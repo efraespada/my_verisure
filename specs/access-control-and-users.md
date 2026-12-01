@@ -21,6 +21,13 @@ La rama añade el inventario privado de llaves y mandos mediante `list_keys`, co
 
 Se abrieron la lista y el editor de una llave en Chrome y en el WebView nativo: nombre, habilitación, seguimiento y avisos por email/push coincidían. Se observaron lecturas de llaves y usuarios secundarios; ninguna escritura. El cliente contiene variantes por panel y feature flag para actualización y seguimiento.
 
+`list_installation_users` usa `xSUsers` en la familia de paneles que el cliente
+dirige a la lista completa de usuarios. Presenta a administradores de HA con
+sesión propietaria el alias, rol e indicadores de acceso digital y PIN cuando
+se informan, junto con los permisos por partición y modo. El documento GraphQL
+selecciona estos campos y el adaptador valida las referencias de modos.
+[Lista oficial por panel](https://customers.verisure.es/3.9.0/static/js/1921.dc56c213.chunk.js)
+
 La [auditoría](../docs/technical/2026-11-24-app-capability-audit.md) y el [inventario de operaciones](../docs/validation/2026-11-24-app-capabilities.json) separan fuente estática, UI nativa/web y consultas observadas. Este SDD no declara nuevas funciones instaladas.
 
 ## 3. Actors, surfaces and terminology

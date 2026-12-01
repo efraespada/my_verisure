@@ -160,6 +160,9 @@ async def test_installation_action_resolves_only_loaded_selected_entry(hass, ins
         (ManagementAction.RENAME_KEY, {"key_ref": "a" * 64, "alias": "Example"}, {"changed": True}),
         (ManagementAction.GET_BATTERY_DELIVERY, {"case_ref": "b" * 64}, {"courierCompany": "Example"}),
         (ManagementAction.SET_ROUTINE_NOTIFICATIONS, {"only_failures": False}, {"notify_only_failures": False}),
+        (ManagementAction.RENAME_REMINDER, {"reminder_ref": "c" * 64, "name": "Example"}, {"changed": False}),
+        (ManagementAction.LIST_INSTALLATION_USERS, {}, {"items": [{"role": "OWNER"}]}),
+        (ManagementAction.GET_BATTERY_DELIVERY_HISTORY, {"case_ref": "b" * 64}, {"events": []}),
     ],
 )
 async def test_followup_actions_forward_typed_parameters_for_selected_installation(

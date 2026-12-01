@@ -17,7 +17,14 @@ Se aplica íntegramente la [base común de gestión](app-management-foundation.m
 
 ## 2. Problem, current behavior and evidence
 
-La rama añade lectura privada por variantes Smart, legacy, Conéctame y cerraduras, condicionada a los servicios. La selección explícita evita consultar varias variantes por una sola acción. Para el servicio de rutinas legacy, `set_routine_notifications` lee `notifOnlyKo`, envía el booleano deseado como `notify` y confirma el resultado con una segunda lectura. La creación, edición o ejecución de rutinas queda pendiente de verificación. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
+La rama añade lectura privada por variantes Smart, legacy, Conéctame y cerraduras, condicionada a los servicios. La selección explícita evita consultar varias variantes por una sola acción. Para el servicio de rutinas legacy, `set_routine_notifications` lee `notifOnlyKo`, envía el booleano deseado como `notify` y confirma el resultado con una segunda lectura. La creación y ejecución de programas y la edición de sus horarios quedan pendientes de verificación. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
+
+En FAST/FSW, `rename_reminder` permite cambiar el nombre de un aviso Conéctame
+identificado con `reminder_ref`. Requiere servicio 62, estado legal positivo y
+una definición vigente que reproduzca los campos del formulario oficial.
+Conserva condición, estado, intervalo, hora, días y recurrencia. Si el proveedor
+devuelve fechas ambiguas, un preaviso configurado o cualquier valor que la
+mutación no pueda preservar, la acción rechaza el cambio antes de enviarlo.
 
 Los clientes muestran Rutinas; el buzón nativo anuncia esa evolución. Se observó la consulta resumida xSScheduler. Las operaciones detalladas, recordatorios, smart routines y planes largos están declaradas en el cliente, pero no se crearon ni activaron programas.
 

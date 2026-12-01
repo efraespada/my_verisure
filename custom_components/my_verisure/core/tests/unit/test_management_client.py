@@ -1105,6 +1105,164 @@ async def test_battery_delivery_refuses_stale_cases_and_wrong_responses(transpor
     assert sum(root == "xSDiyGetBatteriesTracking" for _, root, _ in calls) == (failure == "wrong_case")
 
 
+async def test_battery_delivery_history_projects_supported_milestones(transport, context):
+    client, calls, replies, _ = transport
+    snapshot = {"res": "OK", "DIYList": [{"idMant": "shipment", "state": 1}]}
+    replies.extend([snapshot, snapshot, {"tracking": [
+        {"status": "IN_DELIVERY", "date": "2027-01-03T08:30:00Z", "address": "private"},
+        {"status": "INCIDENT", "incident": "ABSENT", "date": "2027-01-03T10:00:00+01:00"},
+        {"status": "INCIDENT", "incident": "private", "date": "invalid date"},
+        {"status": "private"},
+    ], "courier": {"contactInfo": "private"}}])
+    ref = (await client.execute(ManagementAction.LIST_BATTERY_REPLACEMENTS, context, None, {}))["items"][0]["case_ref"]
+    assert await client.execute(
+        ManagementAction.GET_BATTERY_DELIVERY_HISTORY, context, None, {"case_ref": ref},
+    ) == {"events": [
+        {"status": "IN_DELIVERY", "date": "2027-01-03T08:30:00+00:00"},
+        {"status": "INCIDENT", "incident": "ABSENT", "date": "2027-01-03T10:00:00+01:00"},
+        {"status": "INCIDENT", "incident": None, "date": None},
+        {"status": None},
+    ]}
+    assert calls[-1] == ("query", "xSDiyGetBatteriesTrackingDetails", {"maintenanceId": "shipment"})
+
+
+def _reminder(**changes):
+    return {
+        "idSch": "provider-reminder", "description": "Original reminder", "action": "PERIMETRAL",
+        "startDate": "2027-02-01T00:00:00Z", "endDate": None, "days": "1000010", "time": "20:30",
+        "active": False, "repeat": True, "prenotification": False, **changes,
+    }
+
+
+@pytest.mark.parametrize("end_date", [None, "2027-03-01"])
+async def test_rename_reminder_preserves_schedule_condition_and_state(transport, end_date):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    row = _reminder(endDate=end_date)
+    snapshot = {"legal": True, "scheduleList": [row]}
+    replies.extend([snapshot, snapshot, {"res": "OK"}, {
+        "legal": True, "scheduleList": [{**row, "description": "New reminder", "startDate": "2027-02-01"}],
+    }])
+    reminders = await client.execute(ManagementAction.LIST_ROUTINES, context, None, {"variant": "protect_me"})
+    ref = reminders["items"][0]["reminder_ref"]
+    assert "idSch" not in reminders["items"][0]
+    assert await client.execute(
+        ManagementAction.RENAME_REMINDER, context, None, {"reminder_ref": ref, "name": "New reminder"},
+    ) == {"name": "New reminder", "changed": True}
+    variables = {
+        "numinst": "installation", "idSch": "provider-reminder", "actionSch": "PERIMETRAL",
+        "startDate": "01-02-2027", "timeSch": "20:30", "daysSch": "1000010",
+        "active": False, "descSch": "New reminder",
+    }
+    if end_date:
+        variables["endDate"] = "01-03-2027"
+    assert calls[2] == ("mutation", "xSUpdateProtectMe", variables)
+    assert calls[3][1] == "xSProtectMe"
+
+
+@pytest.mark.parametrize("invalid", [
+    {"action": "OTHER"}, {"active": 0}, {"repeat": False}, {"prenotification": True},
+    {"days": "0000000"}, {"time": "25:00"}, {"startDate": None}, {"startDate": "2027-02-31"},
+    {"startDate": "2027-01-01T11:00:00Z"}, {"endDate": "2027-01-30"},
+])
+async def test_incomplete_reminder_has_no_edit_reference(transport, invalid):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    replies.append({"legal": True, "scheduleList": [_reminder(**invalid)]})
+    result = await client.execute(ManagementAction.LIST_ROUTINES, context, None, {"variant": "protect_me"})
+    assert "reminder_ref" not in result["items"][0]
+    assert [root for _, root, _ in calls] == ["xSProtectMe"]
+
+
+@pytest.mark.parametrize("failure", ["same", "unknown", "duplicate", "change_condition", "terms_missing"])
+async def test_reminder_mutation_is_bounded_by_fresh_record_and_readback(transport, failure):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    row = _reminder(action="PARCIAL", startDate="2027-02-01T00:00:00.000Z")
+    snapshot = {"legal": True, "scheduleList": [row]}
+    replies.append(snapshot)
+    ref = (await client.execute(
+        ManagementAction.LIST_ROUTINES, context, None, {"variant": "protect_me"},
+    ))["items"][0]["reminder_ref"]
+    replies.append({
+        "legal": failure != "terms_missing",
+        "scheduleList": {"unknown": [], "duplicate": [row, row]}.get(failure, [row]),
+    })
+    if failure == "change_condition":
+        replies.extend([{"res": "OK"}, {"legal": True, "scheduleList": [
+            {**row, "description": "New", "action": "TOTAL"},
+        ]}])
+    name = "Original reminder" if failure == "same" else "New"
+    values = {"reminder_ref": ref, "name": name}
+    if failure == "same":
+        assert await client.execute(ManagementAction.RENAME_REMINDER, context, None, values) == {
+            "name": name, "changed": False,
+        }
+    else:
+        with pytest.raises(MyVerisureError):
+            await client.execute(ManagementAction.RENAME_REMINDER, context, None, values)
+    assert sum(kind == "mutation" for kind, _, _ in calls) == (failure == "change_condition")
+
+
+@pytest.mark.parametrize("legal,id_sch,name", [(True, None, ""), (False, "id", "\n")])
+async def test_reminder_without_consent_or_id_can_only_be_read(transport, legal, id_sch, name):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    replies.append({"legal": legal, "scheduleList": [_reminder(idSch=id_sch)]})
+    result = await client.execute(ManagementAction.LIST_ROUTINES, context, None, {"variant": "protect_me"})
+    assert "reminder_ref" not in result["items"][0]
+    with pytest.raises(MyVerisureError, match="printable characters"):
+        await client.execute(
+            ManagementAction.RENAME_REMINDER, context, None, {"reminder_ref": "a" * 64, "name": name},
+        )
+    assert len(calls) == 1
+
+
+async def test_partitioned_installation_access_projection_preserves_known_permissions(transport):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVECU", "permissions", {})
+    replies.append([
+        {
+            "alias": "Example", "role": "OWNER", "appAccess": False, "hasPin": True,
+            "login": "private", "email": "private", "phone": "private", "pin": "private",
+            "armModesPermissions": [{"id": "P1", "armModes": [
+                {"id": "M1", "userPermissions": {"leaveState": False, "enterState": True}},
+                {"id": "M2", "userPermissions": {"leaveState": "unknown"}},
+                {"id": "M3", "userPermissions": None},
+            ]}, {"id": None}],
+        },
+        {"alias": "Other", "hasPin": None},
+    ])
+    assert await client.execute(ManagementAction.LIST_INSTALLATION_USERS, context, None, {}) == {"items": [
+        {"alias": "Example", "role": "OWNER", "app_access": False, "has_pin": True, "partitions": [
+            {"id": "P1", "modes": [
+                {"id": "M1", "leaveState": False, "enterState": True},
+                {"id": "M2", "leaveState": None, "enterState": None},
+                {"id": "M3"},
+            ]},
+        ]},
+        {"alias": "Other"},
+    ]}
+    assert calls == [("query", "xSUsers", {"numinst": "installation", "panel": "SDVECU"})]
+
+
+@pytest.mark.parametrize("reply", [{}, [{"armModesPermissions": [{"id": "P", "armModes": [{"id": None}]}]}]])
+async def test_installation_access_rejects_malformed_roster_or_permission_id(transport, reply):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVECU", "permissions", {})
+    replies.append(reply)
+    with pytest.raises(MyVerisureError):
+        await client.execute(ManagementAction.LIST_INSTALLATION_USERS, context, None, {})
+    assert len(calls) == 1
+
+
+async def test_legacy_panel_cannot_query_partitioned_roster(transport, context):
+    client, calls, _, _ = transport
+    with pytest.raises(MyVerisureError, match="unavailable"):
+        await client.execute(ManagementAction.LIST_INSTALLATION_USERS, context, None, {})
+    assert calls == []
+
+
 async def test_invalid_confirmation_slot_leaves_appointment_change_unconfirmed(transport, appointments):
     client, calls, replies, _ = transport
     context, reference = appointments

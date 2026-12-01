@@ -33,6 +33,7 @@ class ManagementAction(StrEnum):
     SET_COMFORT_THRESHOLDS = "set_comfort_thresholds"
     LIST_KEYS = "list_keys"
     RENAME_KEY = "rename_key"
+    LIST_INSTALLATION_USERS = "list_installation_users"
     LIST_MAINTENANCE = "list_maintenance"
     LIST_MAINTENANCE_SLOTS = "list_maintenance_slots"
     SCHEDULE_MAINTENANCE = "schedule_maintenance"
@@ -40,8 +41,10 @@ class ManagementAction(StrEnum):
     LIST_MAINTENANCE_HISTORY = "list_maintenance_history"
     LIST_BATTERY_REPLACEMENTS = "list_battery_replacements"
     GET_BATTERY_DELIVERY = "get_battery_delivery"
+    GET_BATTERY_DELIVERY_HISTORY = "get_battery_delivery_history"
     LIST_ROUTINES = "list_routines"
     SET_ROUTINE_NOTIFICATIONS = "set_routine_notifications"
+    RENAME_REMINDER = "rename_reminder"
 
 
 class RoutineKind(StrEnum):
@@ -76,6 +79,7 @@ WRITE_ACTIONS = frozenset({
     ManagementAction.SET_COMFORT_THRESHOLDS,
     ManagementAction.SCHEDULE_MAINTENANCE, ManagementAction.CANCEL_MAINTENANCE,
     ManagementAction.RENAME_KEY, ManagementAction.SET_ROUTINE_NOTIFICATIONS,
+    ManagementAction.RENAME_REMINDER,
 })
 
 APPOINTMENT_ACTIONS = frozenset({
@@ -157,10 +161,15 @@ class ManagementContext:
             return "67" in self.services
         if action is ManagementAction.RENAME_KEY:
             return self.panel in LEGACY_PANELS and "40" in self.services
+        if action is ManagementAction.LIST_INSTALLATION_USERS:
+            return self.panel in PARTITION_PANELS
+        if action is ManagementAction.RENAME_REMINDER:
+            return self.panel in LEGACY_PANELS and self.supports_routines(RoutineKind.REMINDERS)
         service = {
             ManagementAction.LIST_KEYS: "40",
             ManagementAction.LIST_BATTERY_REPLACEMENTS: "66",
             ManagementAction.GET_BATTERY_DELIVERY: "66",
+            ManagementAction.GET_BATTERY_DELIVERY_HISTORY: "66",
             ManagementAction.SET_ROUTINE_NOTIFICATIONS: "60",
             ManagementAction.GET_COMFORT: "68",
             ManagementAction.GET_COMFORT_THRESHOLDS: "68",

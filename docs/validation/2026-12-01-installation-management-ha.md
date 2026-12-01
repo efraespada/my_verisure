@@ -84,3 +84,19 @@ volvió a cargar con 22 dispositivos y 28 entidades.
 
 Las dos consultas manuales se separaron más de 30 segundos. No se enviaron
 órdenes de alarma ni se modificaron ajustes de la instalación de Verisure.
+
+## Despliegue de cb2163b
+
+`ha core check` pasó antes de un reinicio de Core. Se comprobaron los 165
+archivos activos con SHA‑256 y el respaldo de la versión anterior. La entrada
+cargó con 22 dispositivos y 28 entidades.
+
+| Comprobación | Resultado en la instancia |
+|---|---|
+| Llaves y mandos | La consulta devolvió seis registros. Ninguno publicó `key_ref`, así que el renombrado quedó sin prueba de escritura. |
+| Avisos de rutinas | La consulta devolvió `notify_only_failures: false`. Aplicar el mismo valor devolvió `changed: false`. |
+| Pilas | La consulta devolvió cero tareas digitales y cero no digitales. HA registró la acción de entrega. No había un caso con envío que permitiera comprobarla de extremo a extremo. |
+| Logs y opciones | El tramo revisado tenía 14 entradas de My Verisure, cero errores y cero pausas de peticiones del proveedor. La gestión se restauró a desactivada. Push siguió habilitado y el sondeo conservó sus 10 minutos. |
+
+Las pruebas manuales se separaron más de 30 segundos. No se enviaron órdenes
+de alarma ni se cambiaron alias, preferencias ni ajustes en Verisure.

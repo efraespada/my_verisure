@@ -22,14 +22,20 @@ bajo demanda. Los resultados privados se devuelven en la respuesta de la acción
 | Wi-Fi | `my_verisure.get_wifi_configuration` | Red configurada, si el panel la devuelve. Usa **Reconfigurar** en la entrada para añadir o cambiar una red WPA2 con el SSID manual. |
 | Confort y clima | `my_verisure.get_comfort`, `my_verisure.get_comfort_thresholds`, `my_verisure.set_comfort_thresholds` | Lecturas y umbrales de alertas de los dispositivos compatibles. Copia el `device_ref` de la primera acción para usar las otras dos. La previsión exterior aparece en `forecast`. |
 | Llaves y mandos | `my_verisure.list_keys`, `my_verisure.rename_key` | Alias, tipo, activación y seguimiento cuando el proveedor los devuelve. Puedes cambiar el alias en FAST/FSW si la llave o mando tiene `key_ref` y `alias_max_length`. |
+| Usuarios y permisos | `my_verisure.list_installation_users` | En paneles particionados compatibles, consulta alias, rol, acceso a la app, existencia de PIN y permisos por partición y modo cuando están disponibles. |
 | Mantenimientos | `my_verisure.list_maintenance`, `my_verisure.list_maintenance_history`, `my_verisure.list_maintenance_slots`, `my_verisure.schedule_maintenance`, `my_verisure.cancel_maintenance` | Citas, historial y disponibilidad según servicio. Para gestionar una visita técnica, usa la referencia que devuelve el listado. Reservar o cancelar requiere confirmación. |
-| Sustitución de pilas | `my_verisure.list_battery_replacements`, `my_verisure.get_battery_delivery` | Tareas, días restantes e instrucciones disponibles. Cuando un caso devuelve `case_ref`, puedes consultar el transportista y la fecha prevista. |
-| Rutinas | `my_verisure.list_routines`, `my_verisure.set_routine_notifications` | Selecciona Smart Routines, rutinas legacy, Conéctame o programas de cerradura. En rutinas legacy, `only_failures` ajusta los avisos globales y el listado devuelve `notify_only_failures` si Verisure publica su valor. |
+| Sustitución de pilas | `my_verisure.list_battery_replacements`, `my_verisure.get_battery_delivery`, `my_verisure.get_battery_delivery_history` | Tareas, días restantes e instrucciones disponibles. Cuando un caso devuelve `case_ref`, puedes consultar el transportista, la fecha prevista y los estados de entrega publicados. |
+| Rutinas | `my_verisure.list_routines`, `my_verisure.set_routine_notifications`, `my_verisure.rename_reminder` | Selecciona Smart Routines, rutinas legacy, Conéctame o programas de cerradura. En rutinas legacy, `only_failures` ajusta los avisos globales y el listado devuelve `notify_only_failures` si Verisure publica su valor. |
 
 Para renombrar una llave o mando, copia su `key_ref` de la respuesta de
 `list_keys`. La integración vuelve a identificar el elemento antes de editar
 y comprueba el nombre, la activación, el usuario y el seguimiento después de
 la confirmación de Verisure.
+
+Para cambiar el nombre de un aviso de Conéctame, ejecuta `list_routines` con
+la fuente `protect_me`. Si el aviso devuelve `reminder_ref`, úsala en
+`rename_reminder` con el nombre deseado. La acción comprueba después el
+nombre, el horario, la condición y el estado del aviso.
 
 El seguimiento de pilas y las instrucciones son consultas. El procedimiento
 físico, desde abrir el detector hasta validar la sustitución, se completa en
@@ -54,7 +60,7 @@ pausar temporalmente las peticiones y la integración respeta esa pausa.
 El registro de dispositivos funciona desde el primer inventario disponible.
 Las nuevas consultas sólo se hacen al usar una acción. El despliegue y las pruebas reales de la primera versión están en el
 [informe de validación](../validation/2026-12-01-installation-management-ha.md).
-Tiempos por partición, umbrales, edición de alias de llaves, avisos de rutinas y
-seguimiento de pilas se han probado con respuestas simuladas. El soporte real
+Tiempos por partición, umbrales y las nuevas acciones de usuarios, renombrado de
+recordatorios e historial de envíos se han comprobado con respuestas simuladas. El soporte real
 puede variar por panel, cuenta y servicio habilitado. Consulta los [SDDs de gestión](../../specs/CATALOG.md)
 para ver los flujos que todavía están en investigación.

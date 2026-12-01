@@ -18,6 +18,9 @@ módulos públicos y de respuestas sintéticas. El primer despliegue y sus lectu
 | Mantenimiento y pilas | `xSListAppointment`, `xSGetMaintenanceHistory`, `xSDiyList`, `xSDiyGetBatteriesTracking` | Citas, historial, tareas guiadas y datos básicos de entrega para casos con envío. [Historial](https://customers.verisure.es/3.9.0/static/js/4442.0558b6e8.chunk.js) |
 | Rutinas | `xSScheduler`, `xSProtectMe`, `xSDoorlockScheduler`, `xSSmartRoutines`, `xSNotifyScheduler` | Lectura por fuente explícita y edición de la preferencia global de avisos de rutinas legacy. [Rutinas](https://customers.verisure.es/3.9.0/static/js/1243.845e08be.chunk.js) · [Avisos](https://customers.verisure.es/3.9.0/static/js/3315.bcff70c2.chunk.js) |
 | Llaves | `xSKeys`, `xSUpdateKey`, `xSKeyupdStatus` | Inventario privado y edición del alias en FAST/FSW, con confirmación y relectura de los campos preservados. [Llaves y mandos](https://customers.verisure.es/3.9.0/static/js/3809.48487030.chunk.js) |
+| Usuarios | `xSUsers` | Lectura privada de rol, acceso y permisos por modo en los paneles que usan la lista completa. [Lista de usuarios](https://customers.verisure.es/3.9.0/static/js/1921.dc56c213.chunk.js) |
+| Avisos Conéctame | `xSProtectMe`, `xSUpdateProtectMe` | Cambio de nombre conservando condición y programación en FAST/FSW. [Cliente oficial](https://customers.verisure.es/3.9.0/static/js/main.92db4f09.js) |
+| Historial de entrega de pilas | `xSDiyGetBatteriesTrackingDetails` | Etapas e incidencias de un caso actual identificado en `xSDiyList`. [Cliente oficial](https://customers.verisure.es/3.9.0/static/js/main.92db4f09.js) |
 
 Home Assistant reutiliza su registro de dispositivos, sus selectores de acciones
 y su flujo de reconfiguración. El core modela selección, capacidad y confirmación
@@ -32,7 +35,8 @@ La suite completa usa Home Assistant Core 2026.11.2.
 
 Quedan por verificar en un panel compatible los tiempos por partición y los
 umbrales de Confort, las escrituras de citas y alias de llaves, la preferencia de
-avisos y la consulta de entrega de pilas. El procedimiento físico asistido,
-las modificaciones de programas y los cambios de acceso de llaves siguen en
+avisos, la consulta de entrega de pilas, el cambio de nombre de Conéctame y la
+lectura de permisos en un panel particionado. El procedimiento físico asistido,
+el cambio de horarios de programas y los cambios de acceso de llaves siguen en
 diseño. Los permisos, efectos y estados finales se verifican con el modelo y
 servicio correspondientes.

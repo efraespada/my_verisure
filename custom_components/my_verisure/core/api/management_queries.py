@@ -94,6 +94,10 @@ SET_WIFI_LEGACY = Query("xSUpdateWifiFastConnection", _WIFI_INPUT, _WIFI_INPUT_A
 SET_WIFI_LEGACY_STATUS = _status("xSUpdateWifiFastConnectionStatus")
 _KEY_FIELDS = "alias keyType activate controlled"
 KEYS = Query("xSKeys", _PANEL, _PANEL_ARG, f"keysList {{ {_KEY_FIELDS} }}")
+INSTALLATION_USERS = Query(
+    "xSUsers", _PANEL, _PANEL_ARG,
+    "alias role appAccess hasPin armModesPermissions { id armModes { id userPermissions { leaveState enterState } } }",
+)
 KEY_DETAILS = Query(
     "xSKeys", _PANEL, _PANEL_ARG,
     f"keysList {{ {_KEY_FIELDS} lix lixCu armType serialNumber workOrder sendEmail sendPush user {{ idUser }} }}",
@@ -144,6 +148,10 @@ BATTERY_DELIVERY = Query(
     "xSDiyGetBatteriesTracking", "maintenanceId: String!", "maintenanceId: $maintenanceId",
     "res maintenanceId deliveryDeadlineDate courierCompany",
 )
+BATTERY_DELIVERY_HISTORY = Query(
+    "xSDiyGetBatteriesTrackingDetails", "maintenanceId: String!", "maintenanceId: $maintenanceId",
+    "tracking { date status incident }",
+)
 ROUTINES = Query(
     "xSSmartRoutines", fields=(
         "res scheduledTasks { smartRoutineType schedulerType active "
@@ -159,4 +167,16 @@ SET_ROUTINE_NOTIFICATIONS = Query(
     mutation=True,
 )
 REMINDERS = Query("xSProtectMe", fields=_SCHEDULE_FIELDS)
+REMINDER_DETAILS = Query(
+    "xSProtectMe", fields="legal scheduleList { idSch description action startDate endDate time "
+    "repeat prenotification days active }",
+)
+RENAME_REMINDER = Query(
+    "xSUpdateProtectMe",
+    f"{_NUMINST}, active: Boolean!, idSch: String!, actionSch: ProtectMeTask!, startDate: Datetime!, "
+    "endDate: Datetime, timeSch: Time!, descSch: String!, daysSch: String!",
+    f"{_NUMINST_ARG}, idSch: $idSch, active: $active, input: {{actionSch: $actionSch, startDate: $startDate, "
+    "repeat: true, endDate: $endDate, prenotification: false, timeSch: $timeSch, descSch: $descSch, daysSch: $daysSch}",
+    mutation=True,
+)
 DOOR_LOCK_SCHEDULES = Query("xSDoorlockScheduler", fields=_SCHEDULE_FIELDS)

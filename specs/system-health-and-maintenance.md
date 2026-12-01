@@ -117,8 +117,10 @@ La acción de consulta incluye los pasos escritos y, cuando se informa, el núme
 de casos no digitales. Los casos con envío en estado enviado, vencido o recibido
 pueden devolver `case_ref`. `get_battery_delivery` verifica la referencia en
 la lista actual y consulta el transportista y la fecha prevista con
-`xSDiyGetBatteriesTracking`. La respuesta se limita a esos dos campos.
-El procedimiento interactivo sigue pendiente.
+`xSDiyGetBatteriesTracking`. `get_battery_delivery_history` vuelve a verificar
+el caso y consulta las etapas publicadas mediante
+`xSDiyGetBatteriesTrackingDetails`. La respuesta contiene fechas, estados e
+incidencias reconocidas.
 
 Observar elegibilidad por dispositivo, estado, días restantes, tutorial/pasos,
 envío y seguimiento cuando el proveedor los devuelva. `DIYList` selecciona
@@ -126,12 +128,13 @@ envío y seguimiento cuando el proveedor los devuelva. `DIYList` selecciona
 casos no digitales; son datos del proceso, no un porcentaje de batería. Lista
 vacía no significa que las pilas de todos los aparatos estén llenas.
 
-`DIYInit` y `DIYCheck` son **mutaciones** en los documentos recuperados. Para
-la variante observada, la app permite entrar en el procedimiento con las pilas
-recibidas y el servidor devuelve el intento actual. La validación puede quedar
-pendiente aunque la operación devuelva `OK`. Antes de integrar la intervención,
-hay que comprobar el estado de protección del detector al abandonar el flujo,
-al perder la conexión y cuando se agotan los intentos.
+`DIYInit` y `DIYCheck` son **mutaciones** en los documentos recuperados.
+Con pilas recibidas, la app inicia el intento y consulta `xSDiyGetTampers` hasta
+observar el estado `deviceOK`. La validación posterior puede quedar pendiente
+aunque `DIYCheck` devuelva `OK`. Para integrar la intervención física falta
+verificar con un caso elegible qué estado devuelve el panel al salir del flujo,
+al perder la conexión y cuando se agotan los intentos. El cliente público no
+demuestra que abandonar la pantalla restablezca la protección del detector.
 
 Inicio,
 comprobación, aceptación, rechazo, reenvío y contingencia no se ejecutan al crear

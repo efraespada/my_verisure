@@ -260,6 +260,17 @@ rename_key:
       selector:
         text:
 
+list_installation_users:
+  name: "List installation users"
+  description: "Read the alias, role and available alarm permissions on compatible partitioned panels."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
 list_maintenance:
   name: "List maintenance appointments"
   description: "Read scheduled maintenance appointments."
@@ -287,6 +298,23 @@ list_battery_replacements:
 get_battery_delivery:
   name: "Read battery delivery"
   description: "Read the courier and expected delivery date for a guided battery replacement."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    case_ref:
+      name: "Battery replacement reference"
+      description: "Copy case_ref from List battery replacements."
+      required: true
+      selector:
+        text:
+
+get_battery_delivery_history:
+  name: "Read battery delivery history"
+  description: "Read the delivery milestones for a guided battery replacement."
   fields:
     config_entry_id:
       name: "Installation"
@@ -342,6 +370,28 @@ set_routine_notifications:
       required: true
       selector:
         boolean:
+
+rename_reminder:
+  name: "Rename Conéctame reminder"
+  description: "Change the name of a compatible Conéctame reminder."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    reminder_ref:
+      name: "Reminder reference"
+      description: "Copy reminder_ref from List routines with the Conéctame source selected."
+      required: true
+      selector:
+        text:
+    name:
+      name: "New name"
+      required: true
+      selector:
+        text:
 
 get_comfort:
   name: "Read comfort and climate"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
+from datetime import datetime
 from hashlib import sha256
 import math
 import re
@@ -23,6 +24,7 @@ from ..application.management import (
     ComfortThresholds, PartitionDelayChange, SensorModes, validate_alias, validate_delays, valid_partition_id,
     WifiNetwork, management_reference, validate_key_alias,
 )
+from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference
 from . import management_queries as q
 from .access_keys import key_alias_input, key_alias_limit, key_reference
 from .base_client import BaseClient
@@ -43,6 +45,10 @@ _DELAY_VARIABLES = ("delayEnter", "delayExit", "delayEnterPartial", "delayExitPa
 _SUPPORTED_MODES = frozenset({"TOTAL", "PARTIALDAY", "PARTIALNIGHT"})
 _MAX_ROWS = 256
 _BATTERY_TRACKING_STATES = (1, 2, 3)  # Sent, timed out, or received in My Verisure.
+_DELIVERY_EVENTS = frozenset({
+    "IN_PREPARATION", "WHAREHOUSE_DEPARTURE", "IN_DELIVERY", "DELIVERED", "INCIDENT", "DELIVERED_IN_PARCEL_SHOP",
+})
+_DELIVERY_INCIDENTS = ("ABSENT", "WRONG_ADDRESS", "REJECTED")
 _UNCONFIRMED = "Verisure has not confirmed the operation. Check the current setting before repeating it."
 
 
@@ -168,14 +174,18 @@ class ManagementClient(BaseClient):
             return await self._routines(request, context, RoutineKind(values.get("variant", "legacy")))
         if action is ManagementAction.SET_ROUTINE_NOTIFICATIONS:
             return await self._set_routine_notifications(request, values.get("only_failures"))
+        if action is ManagementAction.RENAME_REMINDER:
+            return await self._rename_reminder(request, context.installation_id, values)
         if action is ManagementAction.LIST_KEYS:
             return await self._list_keys(request, context)
         if action is ManagementAction.RENAME_KEY:
             return await self._rename_key(request, context.installation_id, values)
+        if action is ManagementAction.LIST_INSTALLATION_USERS:
+            return {"items": [_installation_user(row) for row in await request.read_collection(q.INSTALLATION_USERS)]}
         if action is ManagementAction.LIST_BATTERY_REPLACEMENTS:
             return _battery_tasks(await request.read(q.BATTERIES), context.installation_id)
-        if action is ManagementAction.GET_BATTERY_DELIVERY:
-            return await self._battery_delivery(request, context.installation_id, values.get("case_ref"))
+        if action in (ManagementAction.GET_BATTERY_DELIVERY, ManagementAction.GET_BATTERY_DELIVERY_HISTORY):
+            return await self._battery_delivery(request, context.installation_id, action, values.get("case_ref"))
         if action is ManagementAction.LIST_MAINTENANCE:
             snapshot = await request.read(q.MAINTENANCE)
             return _appointment_list(snapshot, context.installation_id)
@@ -226,7 +236,7 @@ class ManagementClient(BaseClient):
         return {"alias": alias, "changed": True}
 
     async def _battery_delivery(
-        self, request: _ManagementRequest, installation_id: str, value: object,
+        self, request: _ManagementRequest, installation_id: str, action: ManagementAction, value: object,
     ) -> dict[str, Any]:
         reference = management_reference(value, "List battery replacements")
         cases = await request.read(q.BATTERIES)
@@ -238,6 +248,9 @@ class ManagementClient(BaseClient):
         if len(matches) != 1 or not _has_battery_delivery(matches[0][1]):
             raise ManagementError("Battery delivery is unavailable for the selected case")
         identifier, _ = matches[0]
+        if action is ManagementAction.GET_BATTERY_DELIVERY_HISTORY:
+            history = await request.read(q.BATTERY_DELIVERY_HISTORY, expect_result=False, maintenanceId=identifier)
+            return {"events": [_delivery_event(item) for item in _records(history.get("tracking"))]}
         delivery = await request.read(q.BATTERY_DELIVERY, maintenanceId=identifier)
         if maintenance_id(delivery.get("maintenanceId")) != identifier:
             raise ManagementError("Verisure returned an unidentified battery delivery")
@@ -300,11 +313,41 @@ class ManagementClient(BaseClient):
             RoutineKind.REMINDERS: q.REMINDERS,
             RoutineKind.DOOR_LOCK: q.DOOR_LOCK_SCHEDULES,
         }[kind]
+        if kind is RoutineKind.REMINDERS and context.supports(ManagementAction.RENAME_REMINDER, None):
+            query = q.REMINDER_DETAILS
         payload = await request.read(query, expect_result=False)
-        result: dict[str, Any] = {"items": [_schedule(row) for row in _records(payload.get("scheduleList"))]}
+        items = []
+        for row in _records(payload.get("scheduleList")):
+            item = _schedule(row)
+            if query is q.REMINDER_DETAILS and payload.get("legal") is True:
+                reference = reminder_reference(context.installation_id, row.get("idSch"))
+                if reference is not None:
+                    try:
+                        reminder_edit_variables(row, reminder_name(row.get("description")))
+                    except ManagementError:
+                        pass
+                    else:
+                        item["reminder_ref"] = reference
+            items.append(item)
+        result: dict[str, Any] = {"items": items}
         if kind is RoutineKind.LEGACY and type(payload.get("notifOnlyKo")) is bool:
             result["notify_only_failures"] = payload["notifOnlyKo"]
         return result
+
+    async def _rename_reminder(
+        self, request: _ManagementRequest, installation_id: str, values: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        reference = management_reference(values.get("reminder_ref"), "List routines (Conéctame)")
+        name = reminder_name(values.get("name"))
+        current = await _find_reminder(request, installation_id, reference)
+        desired = reminder_edit_variables(current, name)
+        if current.get("description") == name:
+            return {"name": name, "changed": False}
+        await request.read(q.RENAME_REMINDER, **desired)
+        observed = await _find_reminder(request, installation_id, reference)
+        if reminder_edit_variables(observed, reminder_name(observed.get("description"))) != desired:
+            raise ManagementError(_UNCONFIRMED)
+        return {"name": name, "changed": True}
 
     async def _set_routine_notifications(self, request: _ManagementRequest, only_failures: object) -> dict[str, Any]:
         if type(only_failures) is not bool:
@@ -560,9 +603,71 @@ async def _find_key(request: _ManagementRequest, installation_id: str, reference
     return matches[0]
 
 
+async def _find_reminder(
+    request: _ManagementRequest, installation_id: str, reference: str,
+) -> dict[str, Any]:
+    snapshot = await request.read(q.REMINDER_DETAILS, expect_result=False)
+    if snapshot.get("legal") is not True:
+        raise ManagementError("Conéctame reminder editing is unavailable")
+    matches = [
+        row for row in _records(snapshot.get("scheduleList"))
+        if reminder_reference(installation_id, row.get("idSch")) == reference
+    ]
+    if len(matches) != 1:
+        raise ManagementError("The selected Conéctame reminder is unavailable")
+    return matches[0]
+
+
 def _has_battery_delivery(row: Mapping[str, Any]) -> bool:
     state = row.get("state")
     return type(state) is int and state in _BATTERY_TRACKING_STATES
+
+
+def _delivery_event(row: Mapping[str, Any]) -> dict[str, Any]:
+    """Keep only the published delivery statuses, incident codes and event time."""
+    status = row.get("status")
+    incident = row.get("incident")
+    value = row.get("date")
+    result: dict[str, Any] = {
+        "status": status if isinstance(status, str) and status in _DELIVERY_EVENTS else None,
+    }
+    if status == "INCIDENT":
+        result["incident"] = incident if incident in _DELIVERY_INCIDENTS else None
+    if isinstance(value, str) and 10 <= len(value) <= 35:
+        try:
+            result["date"] = datetime.fromisoformat(value).isoformat()
+        except ValueError:
+            result["date"] = None
+    return result
+
+
+def _installation_user(row: Mapping[str, Any]) -> dict[str, Any]:
+    """Project the official roster without login, contact or credential data."""
+    user = _fields(row, ("alias", "role"))
+    for source, target in (("appAccess", "app_access"), ("hasPin", "has_pin")):
+        if type(row.get(source)) is bool:
+            user[target] = row[source]
+    if (permissions := row.get("armModesPermissions")) is not None:
+        user["partitions"] = [
+            {"id": partition.get("id"), "modes": [
+                _mode_permissions(mode) for mode in _records(partition.get("armModes"))
+            ]}
+            for partition in _records(permissions)
+            if isinstance(partition.get("id"), str) and valid_partition_id(partition["id"])
+        ]
+    return user
+
+
+def _mode_permissions(mode: Mapping[str, Any]) -> dict[str, Any]:
+    mode_id = mode.get("id")
+    if not isinstance(mode_id, str) or not valid_partition_id(mode_id):
+        raise ManagementError("Verisure returned an unidentified permission mode")
+    result: dict[str, Any] = {"id": mode_id}
+    permissions = mode.get("userPermissions")
+    if isinstance(permissions, Mapping):
+        for field in ("leaveState", "enterState"):
+            result[field] = permissions[field] if type(permissions.get(field)) is bool else None
+    return result
 
 
 def _battery_tasks(payload: Mapping[str, Any], installation_id: str) -> dict[str, Any]:
@@ -677,7 +782,7 @@ class _ManagementRequest:
         self._token = token
         self._context = context
 
-    async def _send(self, query: q.Query, values: Mapping[str, Any]) -> dict[str, Any]:
+    async def _fetch(self, query: q.Query, values: Mapping[str, Any]) -> object:
         loop = asyncio.get_running_loop()
         remaining = self._client._next_management_request - loop.time()
         if remaining > 0:
@@ -696,10 +801,16 @@ class _ManagementRequest:
         if self._client._get_current_credentials()[0] != self._token:
             raise MyVerisureAuthenticationError("Verisure session changed during management")
         data = payload.get("data") if isinstance(payload, dict) and "errors" not in payload else None
-        result = data.get(query.root) if isinstance(data, dict) else None
+        return data.get(query.root) if isinstance(data, dict) else None
+
+    async def _send(self, query: q.Query, values: Mapping[str, Any]) -> dict[str, Any]:
+        result = await self._fetch(query, values)
         if not isinstance(result, dict):
             raise ManagementError(_UNCONFIRMED)
         return result
+
+    async def read_collection(self, query: q.Query) -> list[dict[str, Any]]:
+        return _records(await self._fetch(query, {}))
 
     async def read(self, query: q.Query, *, expect_result: bool = True, **values: Any) -> dict[str, Any]:
         payload = await self._send(query, values)

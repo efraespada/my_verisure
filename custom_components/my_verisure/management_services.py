@@ -53,7 +53,12 @@ _FIELDS: dict[ManagementAction, dict[Any, Any]] = {
         probatio.Required("alias"): str,
     },
     ManagementAction.GET_BATTERY_DELIVERY: {probatio.Required("case_ref"): str},
+    ManagementAction.GET_BATTERY_DELIVERY_HISTORY: {probatio.Required("case_ref"): str},
     ManagementAction.SET_ROUTINE_NOTIFICATIONS: {probatio.Required("only_failures"): bool},
+    ManagementAction.RENAME_REMINDER: {
+        probatio.Required("reminder_ref"): str,
+        probatio.Required("name"): str,
+    },
     ManagementAction.LIST_ROUTINES: {
         probatio.Optional("variant", default=RoutineKind.LEGACY.value): probatio.In(
             [kind.value for kind in RoutineKind],
