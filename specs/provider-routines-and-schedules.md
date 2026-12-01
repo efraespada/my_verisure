@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: provider-routines-and-schedules
-- Last verified: 2026-11-24, investigación y diseño; implementación futura
+- Last verified: 2026-12-01, contratos públicos 3.9.0 y pruebas sintéticas; rollout pendiente
 - Owners: My Verisure maintainers
 - Scope: automatizaciones almacenadas en Verisure, independientes de las automatizaciones locales de HA
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -16,6 +16,8 @@ Consultar y gestionar programas del proveedor con calendario, recurrencia y esta
 Se aplica íntegramente la [base común de gestión](app-management-foundation.md), especialmente permisos, admisión, privacidad, confirmación y aislamiento.
 
 ## 2. Problem, current behavior and evidence
+
+La rama añade lectura privada por variantes Smart, legacy, Conéctame y cerraduras, condicionada a los servicios. La selección explícita evita consultar varias variantes por una sola acción. La creación, edición o ejecución de rutinas queda pendiente de verificación. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación inicial y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
 
 Los clientes muestran Rutinas; el buzón nativo anuncia esa evolución. Se observó la consulta resumida xSScheduler. Las operaciones detalladas, recordatorios, smart routines y planes largos están declaradas en el cliente, pero no se crearon ni activaron programas.
 

@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: app-management-foundation
-- Last verified: 2026-11-24, investigación y diseño; implementación futura
+- Last verified: 2026-12-01, contratos públicos 3.9.0 y pruebas sintéticas; rollout pendiente
 - Owners: My Verisure maintainers
 - Scope: descubrimiento, autorización, operaciones, privacidad y ciclo de vida comunes a las nuevas capacidades
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -17,6 +17,8 @@ investigación; no constituye una autorización del proveedor ni una promesa de
 soporte de todos los dispositivos. Los once SDDs Draft describen trabajo futuro.
 
 ## 2. Problem, current behavior and evidence
+
+La rama añade inventario durante el sondeo existente y gestión bajo demanda, habilitada por entrada con `management_enabled`. Las acciones de HA requieren un usuario administrador identificado y rol OWNER del proveedor. El único flujo con contraseña nueva es el de Wi-Fi, en la reconfiguración privada. La admisión y el orden del panel se comparten con el coordinador. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación inicial y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
 
 La [auditoría global](../docs/technical/2026-11-24-app-capability-audit.md) distingue
 la web 3.8.0, el WebView nativo 10.192.1/3, las consultas observadas y los contratos

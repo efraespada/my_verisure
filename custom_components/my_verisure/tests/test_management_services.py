@@ -1,0 +1,230 @@
+"""Exercise installation actions through Home Assistant's service registry."""
+
+import logging
+from unittest.mock import AsyncMock, Mock
+
+from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import Context
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from pytest_homeassistant.common import MockConfigEntry
+import probatio
+import pytest
+
+from custom_components.my_verisure.coordinator import MyVerisureDataUpdateCoordinator
+from custom_components.my_verisure.core.api.management_client import ManagementClient
+from custom_components.my_verisure.core.application.management import ManagementAction
+from custom_components.my_verisure.core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
+from custom_components.my_verisure.device import async_setup_device
+from custom_components.my_verisure.device_inventory import async_track_physical_devices
+from custom_components.my_verisure.management_services import (
+    async_setup_management_services, async_unload_management_services,
+)
+
+
+@pytest.fixture
+async def admin(hass):
+    user = await hass.auth.async_create_user("Admin", group_ids=[GROUP_ID_ADMIN])
+    return Context(user_id=user.id)
+
+
+@pytest.fixture
+async def installation(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN, state=ConfigEntryState.LOADED,
+        data={"installation_id": "test"}, options={CONF_MANAGEMENT_ENABLED: True},
+    )
+    entry.add_to_hass(hass)
+    await async_setup_device(hass, entry)
+    coordinator = object.__new__(MyVerisureDataUpdateCoordinator)
+    coordinator.config_entry = entry
+    coordinator.installation_id = "test"
+    coordinator.async_login = AsyncMock(return_value=True)
+    coordinator._async_ensure_installation_context = AsyncMock(return_value=("SDVFAST", "permissions"))
+    coordinator.async_cleanup = AsyncMock()
+    coordinator.composition_root = Mock()
+    coordinator.data = {"detailed_installation": {"installation": {
+        "numinst": "test", "role": "OWNER", "services": [
+            {"id_service": "508", "active": True, "visible": True},
+        ], "devices": [
+            {"type": "MG", "id": "public-id", "id_service": "1", "code": "06", "is_active": True},
+        ],
+    }}}
+    entry.runtime_data = coordinator
+    registry = dr.async_get(hass)
+    inventory = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="inventory test")
+    inventory.async_set_updated_data(coordinator.data)
+    async_track_physical_devices(hass, entry, inventory)
+    device_id = next(
+        device.id for device in dr.async_entries_for_config_entry(registry, entry.entry_id)
+        if device.model == "ShockSensor"
+    )
+    client = Mock(spec=ManagementClient)
+    client.execute = AsyncMock(return_value={"alias": "Example"})
+    coordinator.composition_root.get.return_value = client
+    async_setup_management_services(hass)
+    yield entry, device_id, coordinator, client
+    async_unload_management_services(hass)
+
+
+async def _call(hass, action, values, context=None, *, response=False):
+    return await hass.services.async_call(
+        DOMAIN, action.value, values, context=context, blocking=True, return_response=response,
+    )
+
+
+async def test_device_action_resolves_opaque_target_and_waits_for_confirmation(hass, installation, admin):
+    _, device_id, _, client = installation
+    result = await _call(
+        hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"},
+        admin, response=True,
+    )
+    assert result == {"alias": "Example"}
+    action, context, target, values = client.execute.await_args.args
+    assert (action, context.installation_id, target.code, values) == (
+        ManagementAction.RENAME_DEVICE, "test", "06", {"alias": "Example"},
+    )
+
+
+@pytest.mark.parametrize("with_user", [True, False])
+async def test_actions_require_an_authenticated_administrator(hass, installation, admin, with_user):
+    _, device_id, coordinator, client = installation
+    user = await hass.auth.async_create_user("Member", group_ids=[GROUP_ID_USER])
+    context = Context(user_id=user.id) if with_user else Context()
+    with pytest.raises(Unauthorized):
+        await _call(
+            hass, ManagementAction.RENAME_DEVICE,
+            {"device_id": device_id, "alias": "Example"}, context,
+        )
+    coordinator.async_login.assert_not_awaited()
+    client.execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize("data", [{"alias": "_invalid"}, {"alias": "    "}, {"alias": "Nice", "other": "unexpected"}])
+async def test_invalid_or_extra_parameters_stop_before_authentication(hass, installation, admin, data):
+    _, device_id, coordinator, client = installation
+    with pytest.raises(probatio.Invalid):
+        await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, **data}, admin)
+    coordinator.async_login.assert_not_awaited()
+    client.execute.assert_not_awaited()
+
+
+async def test_sensor_mode_write_requires_one_partial_mode(hass, installation, admin):
+    _, device_id, _, client = installation
+    with pytest.raises(probatio.Invalid, match="partial_day or partial_night"):
+        await _call(hass, ManagementAction.SET_SENSOR_MODES, {"device_id": device_id}, admin)
+    client.execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize("failure", ["disabled", "foreign", "role", "vanished", "busy"])
+async def test_target_and_permissions_fail_without_provider_management_requests(
+    hass, installation, admin, failure,
+):
+    entry, device_id, coordinator, client = installation
+    if failure == "disabled":
+        hass.config_entries.async_update_entry(entry, options={})
+    elif failure == "foreign":
+        device_id = "not-in-the-registry"
+    elif failure == "role":
+        coordinator.data["detailed_installation"]["installation"]["role"] = "GUEST"
+    elif failure == "vanished":
+        coordinator.data["detailed_installation"]["installation"]["devices"] = []
+    else:
+        await coordinator._get_operation_state().lock.acquire()
+    try:
+        with pytest.raises(HomeAssistantError):
+            await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"}, admin)
+    finally:
+        if failure == "busy":
+            coordinator._get_operation_state().lock.release()
+    client.execute.assert_not_awaited()
+
+
+async def test_installation_action_resolves_only_loaded_selected_entry(hass, installation, admin):
+    entry, _, _, client = installation
+    unloaded = MockConfigEntry(domain=DOMAIN, data={"installation_id": "outside"})
+    unloaded.add_to_hass(hass)
+    action = ManagementAction.LIST_MAINTENANCE
+    with pytest.raises(HomeAssistantError, match="unavailable"):
+        await _call(hass, action, {"config_entry_id": unloaded.entry_id}, admin, response=True)
+    await _call(hass, action, {"config_entry_id": entry.entry_id}, admin, response=True)
+    client.execute.assert_awaited_once()
+    assert client.execute.await_args.args[2] is None
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+async def test_wifi_configuration_uses_private_flow_and_discards_passphrase(
+    hass, installation, enable_custom_integrations, confirmed,
+):
+    entry, _, _, client = installation
+    old_data = dict(entry.data)
+    old_options = dict(entry.options)
+    initial = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id},
+    )
+    assert initial["type"] == "form"
+    password_field = next(key for key in initial["data_schema"].schema if key.schema == "wifi_passphrase")
+    assert initial["data_schema"].schema[password_field].config["type"] == "password"
+    assert not hass.services.has_service(DOMAIN, ManagementAction.SET_WIFI_CONFIGURATION.value)
+
+    result = await hass.config_entries.flow.async_configure(initial["flow_id"], {
+        "wifi_ssid": "Example", "wifi_passphrase": "test-passphrase", "wifi_confirm": confirmed,
+    })
+    assert "test-passphrase" not in repr(result)
+    if confirmed:
+        assert result["reason"] == "reconfigure_successful"
+        assert client.execute.await_args.args[0] is ManagementAction.SET_WIFI_CONFIGURATION
+        assert client.execute.await_args.args[3]["network"].passphrase == "test-passphrase"
+    else:
+        assert result["errors"] == {"wifi_confirm": "wifi_confirm_required"}
+        client.execute.assert_not_awaited()
+    assert dict(entry.data) == old_data
+    assert dict(entry.options) == old_options
+
+
+async def test_management_port_is_available_in_the_real_composition_root(tmp_path):
+    from custom_components.my_verisure.core.application.management import ManagementRepository
+    from custom_components.my_verisure.core.dependency_injection.composition_root import (
+        build_my_verisure_composition_root,
+    )
+
+    root = build_my_verisure_composition_root(project_root=tmp_path)
+    assert isinstance(root.get(ManagementRepository), ManagementClient)
+
+
+@pytest.mark.parametrize("error_name", ["auth", "blocked", "internal"])
+async def test_management_provider_errors_never_expose_payloads(hass, installation, admin, error_name):
+    from custom_components.my_verisure.core.application.exceptions import (
+        MyVerisureAuthenticationError, MyVerisureServiceBlockedError, MyVerisureError,
+    )
+
+    _, device_id, _, client = installation
+    error, message = {
+        "auth": (MyVerisureAuthenticationError, "authentication"),
+        "blocked": (MyVerisureServiceBlockedError, "blocked requests"),
+        "internal": (MyVerisureError, "could not confirm"),
+    }[error_name]
+    client.execute.side_effect = error("private message")
+    with pytest.raises(HomeAssistantError, match=message) as caught:
+        await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"}, admin)
+    assert "private message" not in str(caught.value)
+
+
+async def test_sensor_mode_write_accepts_explicit_false(hass, installation, admin):
+    _, device_id, _, client = installation
+    await _call(
+        hass, ManagementAction.SET_SENSOR_MODES,
+        {"device_id": device_id, "partial_night": False}, admin,
+    )
+    assert client.execute.await_args.args[3] == {"partial_night": False}
+
+
+async def test_installation_hub_is_not_a_physical_management_target(hass, installation, admin):
+    entry, _, coordinator, client = installation
+    hub = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
+    with pytest.raises(HomeAssistantError, match="physical"):
+        await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": hub.id, "alias": "Example"}, admin)
+    coordinator.async_login.assert_not_awaited()
+    client.execute.assert_not_awaited()

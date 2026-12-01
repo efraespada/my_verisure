@@ -47,7 +47,7 @@ Eleven Draft SDDs cover the shared management foundation, physical device invent
 and device settings, provider routines, activity/inbox/incidents, connected-camera
 media, smart locks, health/maintenance, protected administration and personal/native
 services. Their proposed acceptance cases and numeric test budgets are future
-work; no new entities, actions or tests are claimed by adding these specifications.
+work. The [initial implementation record](../docs/technical/2026-12-01-app-management-implementation.md) tracks the new device registry and management slices and their verification.
 `lastVerified` for a Draft denotes research/design review, not runtime validation.
 See [CATALOG.md](CATALOG.md) for priorities and unresolved gates.
 

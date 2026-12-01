@@ -38,6 +38,15 @@
           "user": "ID de Usuario (DNI/NIE)",
           "password": "Contraseña"
         }
+      },
+      "reconfigure": {
+        "title": "Cambiar Wi-Fi de la alarma",
+        "description": "Introduce una red WPA2 compatible. El panel puede perder conexión mientras aplica el cambio.",
+        "data": {
+          "wifi_ssid": "Nombre de la red (SSID)",
+          "wifi_passphrase": "Contraseña WPA2",
+          "wifi_confirm": "Aplicar el cambio a mi alarma"
+        }
       }
     },
     "error": {
@@ -55,11 +64,18 @@
       "authentication_required": "Debes completar la autenticación antes de seleccionar una instalación",
       "otp_failed": "Error al enviar el código OTP",
       "otp_reauth_required": "Se requiere de nuevo la autenticación de dos factores. Reconfigura la integración para proporcionar un código OTP nuevo.",
-      "session_expired": "Tu sesión ha expirado. Reconfigura la integración para autenticarte de nuevo."
+      "session_expired": "Tu sesión ha expirado. Reconfigura la integración para autenticarte de nuevo.",
+      "wifi_invalid_network": "Comprueba el nombre de red y la contraseña WPA2.",
+      "wifi_confirm_required": "Confirma que quieres aplicar el cambio."
     },
     "abort": {
       "already_configured": "La cuenta ya está configurada",
-      "reauth_successful": "La re-autenticación fue exitosa"
+      "reauth_successful": "La re-autenticación fue exitosa",
+      "management_disabled": "Activa Gestión de la instalación en las opciones.",
+      "wifi_installation_unavailable": "La instalación no está cargada.",
+      "wifi_provider_blocked": "Verisure ha pausado las peticiones. Comprueba el estado antes de repetir.",
+      "wifi_change_unconfirmed": "Verisure no ha confirmado el cambio. Consulta la red actual antes de repetir.",
+      "reconfigure_successful": "Verisure ha confirmado la red Wi-Fi."
     }
   },
   "options": {
@@ -75,14 +91,16 @@
           "notification_observation": "Mostrar avisos y resultados confirmados",
           "push_state_refresh": "Actualizar el estado de alarma tras un aviso",
           "external_photo_updates": "Importar fotos solicitadas fuera de Home Assistant",
-          "advanced_event_bus": "Exportar al bus de eventos avanzado"
+          "advanced_event_bus": "Exportar al bus de eventos avanzado",
+          "management_enabled": "Gestión de la instalación"
         },
         "data_description": {
           "push_enabled": "Recibe avisos mediante un receptor independiente. Puede requerir verificar de nuevo el dispositivo por SMS.",
           "notification_observation": "Muestra entidades de evento y permite la publicación opcional en el bus. La recepción y las actualizaciones habilitadas continúan por separado.",
           "push_state_refresh": "Consulta el estado actual de forma limitada cuando Verisure notifica un cambio de alarma. Requiere recibir notificaciones.",
           "external_photo_updates": "Importa fotos existentes de avisos de cámaras verificadas, incluidas las solicitadas desde la app oficial. Requiere recibir notificaciones.",
-          "advanced_event_bus": "Refleja los mismos eventos seguros en my_verisure_event. Elige una fuente de eventos por automatización. Requiere mostrar avisos y resultados."
+          "advanced_event_bus": "Refleja los mismos eventos seguros en my_verisure_event. Elige una fuente de eventos por automatización. Requiere mostrar avisos y resultados.",
+          "management_enabled": "Habilita acciones administrativas bajo demanda para consultar o cambiar la configuración de Verisure."
         }
       }
     },

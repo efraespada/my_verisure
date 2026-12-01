@@ -1,0 +1,123 @@
+"""Authenticated Home Assistant actions for installation management."""
+
+from __future__ import annotations
+
+from functools import partial
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.service import async_register_admin_service
+import probatio
+
+from .coordinator import MyVerisureDataUpdateCoordinator
+from .core.application.exceptions import (
+    MyVerisureAuthenticationError, MyVerisureError, MyVerisureServiceBlockedError,
+)
+from .core.application.management import (
+    DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementError, RoutineKind, validate_alias,
+)
+from .core.const import DOMAIN
+
+
+_SERVICE_ACTIONS = tuple(
+    action for action in ManagementAction if action is not ManagementAction.SET_WIFI_CONFIGURATION
+)
+
+
+def _alias(value: str) -> str:
+    try:
+        return validate_alias(value)
+    except ValueError as error:
+        raise probatio.Invalid(str(error)) from None
+
+
+def _partial_modes(data: dict[str, Any]) -> dict[str, Any]:
+    if not {"partial_day", "partial_night"} & data.keys():
+        raise probatio.Invalid("Provide partial_day or partial_night")
+    return data
+
+
+_FIELDS: dict[ManagementAction, dict[Any, Any]] = {
+    ManagementAction.RENAME_DEVICE: {probatio.Required("alias"): probatio.All(str, _alias)},
+    ManagementAction.SET_SENSOR_MODES: {
+        probatio.Optional("partial_day"): bool,
+        probatio.Optional("partial_night"): bool,
+    },
+    ManagementAction.SET_DEVICE_CHIME: {probatio.Required("enabled"): bool},
+    ManagementAction.LIST_ROUTINES: {
+        probatio.Optional("variant", default=RoutineKind.LEGACY.value): probatio.In(
+            [kind.value for kind in RoutineKind],
+        ),
+    },
+    ManagementAction.SET_ENTRY_EXIT_DELAYS: {
+        probatio.Required(field): probatio.All(int, probatio.Range(min=0, max=9999))
+        for field in ("entry_time_total", "exit_time_total", "entry_time_partial", "exit_time_partial")
+    },
+}
+
+
+def management_service_schema(action: ManagementAction) -> probatio.Schema:
+    """Build the field schema shared by service registration and metadata tests."""
+    target = "device_id" if action in DEVICE_ACTIONS else "config_entry_id"
+    return probatio.Schema({probatio.Required(target): str, **_FIELDS.get(action, {})})
+
+
+async def _handle(
+    hass: HomeAssistant, action: ManagementAction, call: ServiceCall,
+) -> dict[str, Any] | None:
+    if call.context.user_id is None:
+        raise Unauthorized(context=call.context)
+    values = dict(call.data)
+    references: frozenset[tuple[str, str]] = frozenset()
+    if action in DEVICE_ACTIONS:
+        device = dr.async_get(hass).async_get(values.pop("device_id"))
+        if device is None or device.disabled or device.config_entry_id is None:
+            raise HomeAssistantError("Select one available My Verisure device")
+        references = frozenset(device.identifiers)
+        if not any(domain == DOMAIN and value.startswith("physical_") for domain, value in references):
+            raise HomeAssistantError("Select a physical My Verisure device")
+        entry_id = device.config_entry_id
+    else:
+        entry_id = values.pop("config_entry_id")
+    entry = hass.config_entries.async_get_entry(entry_id)
+    coordinator = getattr(entry, "runtime_data", None)
+    if (
+        entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED
+        or not isinstance(coordinator, MyVerisureDataUpdateCoordinator)
+    ):
+        raise HomeAssistantError("Selected Verisure installation is unavailable")
+    try:
+        response = await coordinator.async_manage_installation(action, references, values)
+    except MyVerisureServiceBlockedError:
+        raise HomeAssistantError("Verisure temporarily blocked requests. Wait before retrying.") from None
+    except MyVerisureAuthenticationError:
+        raise HomeAssistantError("Verisure authentication is required.") from None
+    except ManagementError as error:
+        raise HomeAssistantError(str(error)) from None
+    except MyVerisureError:
+        raise HomeAssistantError("Verisure could not confirm this management action.") from None
+    return response if call.return_response else None
+
+
+@callback
+def async_setup_management_services(hass: HomeAssistant) -> None:
+    """Register schemas, require admin access, and use only semantic actions."""
+    for action in _SERVICE_ACTIONS:
+        schema = management_service_schema(action)
+        handler = partial(_handle, hass, action)
+        if action is ManagementAction.SET_SENSOR_MODES:
+            schema = probatio.Schema(probatio.All(schema, _partial_modes))
+        async_register_admin_service(
+            hass, DOMAIN, action.value, handler, schema,
+            SupportsResponse.OPTIONAL if action in WRITE_ACTIONS else SupportsResponse.ONLY,
+        )
+
+
+@callback
+def async_unload_management_services(hass: HomeAssistant) -> None:
+    """Remove management actions when the last integration instance unloads."""
+    for action in _SERVICE_ACTIONS:
+        hass.services.async_remove(DOMAIN, action.value)

@@ -34,6 +34,8 @@ from ..use_cases.implementations.create_dummy_camera_images_use_case_impl import
 from ..config_manager import ConfigManager
 from ..log_manager import LogManager
 from ..api.device_manager import DeviceManager
+from ..api.management_client import ManagementClient
+from ..application.management import ManagementRepository
 from ..file_manager import FileManager
 from ..session_manager import SessionManager
 from ..application.auth_session_persistence import AuthSessionPersistence
@@ -122,6 +124,14 @@ class MyVerisureModule(Module):
     def provide_alarm_client(self, session_manager: SessionManager, profile: ProfileContext) -> AlarmClient:
         """Provide AlarmClient with the graph-owned session manager."""
         return AlarmClient(session_manager=session_manager, profile_context=profile)
+
+    @singleton
+    @provider
+    def provide_management_client(
+        self, session_manager: SessionManager, profile: ProfileContext,
+    ) -> ManagementRepository:
+        """Bind the management port to the authenticated provider adapter."""
+        return ManagementClient(session_manager, profile)
 
     @singleton
     @provider

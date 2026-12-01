@@ -129,14 +129,26 @@ async def test_mode_sync_does_not_disarm_for_unknown_helper_values(hass):
 
 
 async def test_service_descriptions_only_advertise_supported_fields():
+    from custom_components.my_verisure.core.application.management import ManagementAction
+    from custom_components.my_verisure.management_services import management_service_schema
+
     metadata = load_yaml(str(
         ROOT / "custom_components/my_verisure/services.yaml"
     ))
     for name, description in metadata.items():
-        schema = getattr(integration_services, f"SERVICE_{name.upper()}_SCHEMA")
+        if name in ManagementAction:
+            schema = management_service_schema(ManagementAction(name))
+        else:
+            schema = getattr(integration_services, f"SERVICE_{name.upper()}_SCHEMA")
         assert "target" not in description
         fields = description["fields"]
         assert set(fields) == {marker.schema for marker in schema.schema}
-        values = {field: "camera.synthetic" if field == "camera_entity_id"
-                  else "synthetic-installation" for field in fields}
+        selectors = {
+            "boolean": True, "number": 45, "entity": "camera.synthetic",
+            "text": "Test device", "select": "legacy", "device": "synthetic-device", "config_entry": "synthetic-entry",
+        }
+        values = {
+            field: selectors[next(iter(definition["selector"]))]
+            for field, definition in fields.items()
+        }
         assert schema(values) == values

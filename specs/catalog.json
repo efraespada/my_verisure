@@ -262,19 +262,29 @@
       "status": "draft",
       "scope": "Shared admission, semantic ports, per-entry scope, explicit permissions and safe operation lifecycle.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-11-24",
+      "lastVerified": "2026-12-01",
       "specs": [
         "specs/app-management-foundation.md"
       ],
       "workflows": [],
-      "entrypoints": [],
-      "code": [],
-      "tests": [],
+      "entrypoints": [
+        "custom_components/my_verisure/management_services.py"
+      ],
+      "code": [
+        "custom_components/my_verisure/core/application/management.py",
+        "custom_components/my_verisure/core/api/management_client.py"
+      ],
+      "tests": [
+        "custom_components/my_verisure/core/tests/unit/test_management_client.py",
+        "custom_components/my_verisure/tests/test_management_services.py"
+      ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
         "docs/validation/2026-11-24-app-capabilities.json",
         "specs/README.md",
-        "docs/adr/0001-core-and-adapter-dependencies.md"
+        "docs/adr/0001-core-and-adapter-dependencies.md",
+        "docs/technical/2026-12-01-app-management-implementation.md",
+        "docs/user-guide/installation-management.md"
       ]
     },
     {
@@ -283,19 +293,29 @@
       "status": "draft",
       "scope": "Inventory, access/tracking changes, reassignment and authorized user administration across panel variants.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-11-24",
+      "lastVerified": "2026-12-01",
       "specs": [
         "specs/access-control-and-users.md"
       ],
       "workflows": [],
-      "entrypoints": [],
-      "code": [],
-      "tests": [],
+      "entrypoints": [
+        "custom_components/my_verisure/management_services.py"
+      ],
+      "code": [
+        "custom_components/my_verisure/core/application/management.py",
+        "custom_components/my_verisure/core/api/management_client.py"
+      ],
+      "tests": [
+        "custom_components/my_verisure/core/tests/unit/test_management_client.py",
+        "custom_components/my_verisure/tests/test_management_services.py"
+      ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
         "docs/validation/2026-11-24-app-capabilities.json",
         "specs/README.md",
-        "docs/adr/0001-core-and-adapter-dependencies.md"
+        "docs/adr/0001-core-and-adapter-dependencies.md",
+        "docs/technical/2026-12-01-app-management-implementation.md",
+        "docs/user-guide/installation-management.md"
       ]
     },
     {
@@ -304,20 +324,28 @@
       "status": "draft",
       "scope": "All physical device families, metadata, HA registry identity/hierarchy, independent local/remote names and migration compatibility.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-11-24",
+      "lastVerified": "2026-12-01",
       "specs": [
         "specs/physical-device-inventory.md"
       ],
       "workflows": [],
-      "entrypoints": [],
-      "code": [],
-      "tests": [],
+      "entrypoints": [
+        "custom_components/my_verisure/device_inventory.py"
+      ],
+      "code": [
+        "custom_components/my_verisure/core/application/device_inventory.py"
+      ],
+      "tests": [
+        "custom_components/my_verisure/tests/test_physical_device_inventory.py"
+      ],
       "documentation": [
         "docs/technical/2026-11-24-configuration-screen-audit.md",
         "docs/technical/2026-11-24-app-capability-audit.md",
         "docs/validation/2026-11-24-app-capabilities.json",
         "specs/README.md",
-        "docs/adr/0001-core-and-adapter-dependencies.md"
+        "docs/adr/0001-core-and-adapter-dependencies.md",
+        "docs/technical/2026-12-01-app-management-implementation.md",
+        "docs/user-guide/installation-management.md"
       ]
     },
     {
@@ -326,20 +354,30 @@
       "status": "draft",
       "scope": "Panel delays/partitions, sensor participation, sounds, aliases and network settings.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-11-24",
+      "lastVerified": "2026-12-01",
       "specs": [
         "specs/installation-and-device-settings.md"
       ],
       "workflows": [],
-      "entrypoints": [],
-      "code": [],
-      "tests": [],
+      "entrypoints": [
+        "custom_components/my_verisure/management_services.py"
+      ],
+      "code": [
+        "custom_components/my_verisure/core/application/management.py",
+        "custom_components/my_verisure/core/api/management_client.py"
+      ],
+      "tests": [
+        "custom_components/my_verisure/core/tests/unit/test_management_client.py",
+        "custom_components/my_verisure/tests/test_management_services.py"
+      ],
       "documentation": [
         "docs/technical/2026-11-24-configuration-screen-audit.md",
         "docs/technical/2026-11-24-app-capability-audit.md",
         "docs/validation/2026-11-24-app-capabilities.json",
         "specs/README.md",
-        "docs/adr/0001-core-and-adapter-dependencies.md"
+        "docs/adr/0001-core-and-adapter-dependencies.md",
+        "docs/technical/2026-12-01-app-management-implementation.md",
+        "docs/user-guide/installation-management.md"
       ]
     },
     {
@@ -348,20 +386,30 @@
       "status": "draft",
       "scope": "Provider schedules, reminders, long periods, pet mode and device/lock programs.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-11-24",
+      "lastVerified": "2026-12-01",
       "specs": [
         "specs/provider-routines-and-schedules.md"
       ],
       "workflows": [],
-      "entrypoints": [],
-      "code": [],
-      "tests": [],
+      "entrypoints": [
+        "custom_components/my_verisure/management_services.py"
+      ],
+      "code": [
+        "custom_components/my_verisure/core/application/management.py",
+        "custom_components/my_verisure/core/api/management_client.py"
+      ],
+      "tests": [
+        "custom_components/my_verisure/core/tests/unit/test_management_client.py",
+        "custom_components/my_verisure/tests/test_management_services.py"
+      ],
       "documentation": [
         "docs/technical/2026-11-24-configuration-screen-audit.md",
         "docs/technical/2026-11-24-app-capability-audit.md",
         "docs/validation/2026-11-24-app-capabilities.json",
         "specs/README.md",
-        "docs/adr/0001-core-and-adapter-dependencies.md"
+        "docs/adr/0001-core-and-adapter-dependencies.md",
+        "docs/technical/2026-12-01-app-management-implementation.md",
+        "docs/user-guide/installation-management.md"
       ]
     },
     {
@@ -433,20 +481,30 @@
       "status": "draft",
       "scope": "Verified diagnostics, environmental readings, battery workflows and maintenance observations.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-11-24",
+      "lastVerified": "2026-12-01",
       "specs": [
         "specs/system-health-and-maintenance.md"
       ],
       "workflows": [],
-      "entrypoints": [],
-      "code": [],
-      "tests": [],
+      "entrypoints": [
+        "custom_components/my_verisure/management_services.py"
+      ],
+      "code": [
+        "custom_components/my_verisure/core/application/management.py",
+        "custom_components/my_verisure/core/api/management_client.py"
+      ],
+      "tests": [
+        "custom_components/my_verisure/core/tests/unit/test_management_client.py",
+        "custom_components/my_verisure/tests/test_management_services.py"
+      ],
       "documentation": [
         "docs/technical/2026-11-24-configuration-screen-audit.md",
         "docs/technical/2026-11-24-app-capability-audit.md",
         "docs/validation/2026-11-24-app-capabilities.json",
         "specs/README.md",
-        "docs/adr/0001-core-and-adapter-dependencies.md"
+        "docs/adr/0001-core-and-adapter-dependencies.md",
+        "docs/technical/2026-12-01-app-management-implementation.md",
+        "docs/user-guide/installation-management.md"
       ]
     },
     {

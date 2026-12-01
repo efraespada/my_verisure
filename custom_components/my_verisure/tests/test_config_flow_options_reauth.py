@@ -12,6 +12,7 @@ from custom_components.my_verisure.core.const import (
     CONF_EXTERNAL_PHOTO_UPDATES,
     CONF_ADVANCED_EVENT_BUS,
     CONF_INSTALLATION_ID,
+    CONF_MANAGEMENT_ENABLED,
     CONF_SCAN_INTERVAL,
     CONF_USER,
     DOMAIN,
@@ -56,4 +57,5 @@ async def test_options_flow_persists_scan_and_runtime_options(
         CONF_PUSH_STATE_REFRESH: False,
         CONF_EXTERNAL_PHOTO_UPDATES: False,
         CONF_ADVANCED_EVENT_BUS: False,
+        CONF_MANAGEMENT_ENABLED: False,
     }

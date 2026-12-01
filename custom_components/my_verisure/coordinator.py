@@ -50,6 +50,11 @@ from .core.application.coordinator_session_policy import (
     SessionAction,
 )
 from .core.application.installation_snapshot_service import InstallationSnapshotService
+from .core.application.device_inventory import physical_inventory
+from .core.application.management import (
+    DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementContext, ManagementError,
+    ManagementRepository,
+)
 from .core.application.polling import normalize_scan_interval
 from .core.use_cases.interfaces.auth_use_case import AuthUseCase
 from .core.use_cases.interfaces.installation_use_case import InstallationUseCase
@@ -61,6 +66,7 @@ from .core.session_manager import SessionManager
 from .core.file_manager import FileManager
 from .core.const import (
     CONF_INSTALLATION_ID,
+    CONF_MANAGEMENT_ENABLED,
     CONF_USER,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
@@ -72,6 +78,7 @@ from .core.const import (
 )
 from .core.log_utils import redact_sensitive_data, reset_dev_mode, set_dev_mode, should_log_detailed
 from .core.application.models.alarm import AlarmStatus, ArmResult, DisarmResult
+from .device_inventory import registry_identifier
 
 _P = ParamSpec("_P")
 _T = TypeVar("_T")
@@ -604,6 +611,40 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         self.data = {**(self.data or {}), "detailed_installation": detailed.dict()}
         self._installation_auth_hash = current_hash
         return panel, caps
+
+    @_entry_operation
+    async def async_manage_installation(
+        self, action: ManagementAction, device_references: frozenset[tuple[str, str]],
+        values: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Run an explicit management action under the installation's operation lock."""
+        if self.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
+            raise ManagementError("Enable installation management in the integration options")
+        state = self._get_operation_state()
+        if state.lock.locked():
+            raise ManagementError("Another panel operation is already in progress")
+        async with state.lock:
+            if not await self.async_login():
+                raise MyVerisureAuthenticationError("Authenticated session unavailable")
+            panel, caps = await self._async_ensure_installation_context()
+            snapshot = self.data or {}
+            context = ManagementContext.from_snapshot(snapshot, self.installation_id, panel, caps)
+            device = None
+            if action in DEVICE_ACTIONS:
+                inventory = physical_inventory(snapshot, self.installation_id)
+                matches = [
+                    record for record in inventory
+                    if registry_identifier(
+                        self.config_entry.entry_id, self.installation_id, record,
+                    ) in device_references
+                ]
+                if len(matches) != 1 or sum(record.code == matches[0].code for record in inventory) != 1:
+                    raise ManagementError("Selected Verisure device is unavailable")
+                device = matches[0]
+            if action in WRITE_ACTIONS:
+                await self._advance_state_generation()
+            repository = self.composition_root.get(cast(type[ManagementRepository], ManagementRepository))
+            return await repository.execute(action, context, device, values)
 
     @_entry_operation
     async def _async_execute_alarm_command(self, command_name: str) -> ArmResult | DisarmResult:

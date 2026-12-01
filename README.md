@@ -84,6 +84,10 @@ The [configuration screen checklist](docs/technical/2026-11-24-configuration-scr
 maps device inventory, naming, modes, chime, Wi-Fi, delays, comfort, maintenance,
 routines and battery workflows to their requirements and evidence limits.
 
+The [installation management guide](docs/user-guide/installation-management.md)
+describes the physical device registry and the administrative actions available
+in the implementation branch.
+
 ## 🔧 Available Entities
 
 Home Assistant assigns entity IDs from **friendly names** and **unique IDs** (see `custom_components/my_verisure/`). Typical patterns:

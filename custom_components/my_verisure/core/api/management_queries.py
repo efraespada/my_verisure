@@ -1,0 +1,108 @@
+"""Fixed GraphQL documents for the verified management operations."""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Query:
+    """Declare one fixed provider operation and its terminal selection."""
+
+    root: str
+    declarations: str = "numinst: String!"
+    arguments: str = "numinst: $numinst"
+    fields: str = "res"
+    mutation: bool = False
+
+    @property
+    def document(self) -> str:
+        definitions = ", ".join(f"${field}" for field in self.declarations.split(", "))
+        keyword = "mutation" if self.mutation else "query"
+        return f"{keyword} {self.root}({definitions}) {{ {self.root}({self.arguments}) {{ {self.fields} }} }}"
+
+
+_NUMINST = "numinst: String!"
+_NUMINST_ARG = "numinst: $numinst"
+_PANEL = f"{_NUMINST}, panel: String!"
+_PANEL_ARG = f"{_NUMINST_ARG}, panel: $panel"
+_USER = f"{_NUMINST}, user: String!"
+_USER_ARG = f"{_NUMINST_ARG}, user: $user"
+_USER_PANEL = f"{_USER}, panel: String!"
+_USER_PANEL_ARG = f"{_USER_ARG}, panel: $panel"
+_CODE = f"{_PANEL}, code: String!"
+_CODE_ARG = f"{_PANEL_ARG}, code: $code"
+
+
+def _status(root: str, *, panel: bool = False, user: bool = False,
+            fields: str = "res", optional_counter: bool = False) -> Query:
+    declarations = _USER_PANEL if user else _PANEL if panel else _NUMINST
+    arguments = _USER_PANEL_ARG if user else _PANEL_ARG if panel else _NUMINST_ARG
+    counter = "Int" if optional_counter else "Int!"
+    return Query(
+        root, f"{declarations}, referenceId: String!, counter: {counter}",
+        f"{arguments}, referenceId: $referenceId, counter: $counter", fields,
+    )
+
+
+RENAME = Query(
+    "xSUpdateDevice", f"{_PANEL}, device: String!, type: String!, alias: String!",
+    f"{_PANEL_ARG}, input: {{device: $device, panel: $panel, type: $type, alias: $alias}}",
+    "res referenceId", True,
+)
+RENAME_STATUS = _status("xSUpdateDeviceStatus")
+SENSOR_MODES = Query("xSGetDeviceProgram", _CODE, _CODE_ARG, "res referenceId")
+SENSOR_MODES_STATUS = _status("xSGetDeviceProgramStatus", panel=True, fields="res armModes")
+SET_SENSOR_MODES = Query(
+    "xSUpdateDeviceProgram", f"{_CODE}, armModes: [String!]!",
+    f"{_CODE_ARG}, armModes: $armModes", "res referenceId", True,
+)
+SET_SENSOR_MODES_STATUS = _status("xSUpdateDeviceProgramStatus", panel=True, fields="res armModes")
+SET_CHIME = Query(
+    "xSUpdateChime", f"{_PANEL}, device: String!, action: ChimeAction!",
+    f"{_PANEL_ARG}, device: $device, action: $action", "res referenceId", True,
+)
+SET_CHIME_STATUS = _status("xSUpdateChimeStatus", panel=True)
+LEGACY_DELAYS = Query("xSGetPanelConfig", _USER_PANEL, _USER_PANEL_ARG, "res referenceId")
+LEGACY_DELAYS_STATUS = _status(
+    "xSGetPanelConfigStatus", user=True,
+    fields="res alarmModes { entryTimeF exitTimeF entryTimeP exitTimeP }",
+)
+SET_LEGACY_DELAYS = Query(
+    "xSUpdatePanelConfig",
+    f"{_PANEL}, delayEnter: Int!, delayExit: Int!, delayEnterPartial: Int, delayExitPartial: Int",
+    f"{_PANEL_ARG}, delayEnter: $delayEnter, delayExit: $delayExit, "
+    "delayEnterPartial: $delayEnterPartial, delayExitPartial: $delayExitPartial",
+    "res referenceId", True,
+)
+SET_LEGACY_DELAYS_STATUS = _status("xSUpdatePanelConfigStatus", optional_counter=True)
+PARTITION_DELAYS = Query(
+    "xSGetAlarmPartitions", _USER, _USER_ARG,
+    "res alarmPartitions { id name armModes { id label entryTime exitTime } }",
+)
+WIFI_CONFIG = Query("xSGetConnectionConfig", fields="res wifi { ssid }")
+LEGACY_WIFI_CONFIG = Query("xSGetWifiConnectionFast", fields="res referenceId", mutation=True)
+LEGACY_WIFI_CONFIG_STATUS = _status("xSGetWifiConnectionFastStatus", fields="res wifi { ssid }")
+_WIFI_INPUT = f"{_NUMINST}, input: UpdateWifiConnectionInput!"
+_WIFI_INPUT_ARG = f"{_NUMINST_ARG}, input: $input"
+SET_WIFI_CU = Query("xSUpdateWifiCuConnection", _WIFI_INPUT, _WIFI_INPUT_ARG, "res referenceId", True)
+SET_WIFI_CU_STATUS = _status("xSUpdateWifiCuConnectionStatus")
+SET_WIFI_LEGACY = Query("xSUpdateWifiFastConnection", _WIFI_INPUT, _WIFI_INPUT_ARG, "res referenceId", True)
+SET_WIFI_LEGACY_STATUS = _status("xSUpdateWifiFastConnectionStatus")
+KEYS = Query("xSKeys", _PANEL, _PANEL_ARG, "keysList { alias keyType activate controlled }")
+MAINTENANCE = Query("xSListAppointment", fields="res maintenances { date slot duration type suspended }")
+MAINTENANCE_HISTORY = Query("xSGetMaintenanceHistory", fields="res maintenances { date callType }")
+COMFORT = Query("xSComfort", fields=(
+    "res devices { alias status { temperature humidity airQualityCode } } "
+    "forecast { currentHum currentTemp forecastCode forecastedDays { date forecastCode maxTemp minTemp } }"
+))
+BATTERIES = Query("xSDiyList", _PANEL, _PANEL_ARG, "res DIYList { alias state remainingDays }")
+ROUTINES = Query(
+    "xSSmartRoutines", fields=(
+        "res scheduledTasks { smartRoutineType schedulerType active "
+        "schedulerInfo { description startDate endDate time repeat days active alarmType action } "
+        "reminderInfo { description startDate endDate time repeat days active action } }"
+    ),
+)
+_SCHEDULE_FIELDS = "scheduleList { description action startDate endDate time repeat days active }"
+LEGACY_ROUTINES = Query("xSScheduler", fields=_SCHEDULE_FIELDS)
+REMINDERS = Query("xSProtectMe", fields=_SCHEDULE_FIELDS)
+DOOR_LOCK_SCHEDULES = Query("xSDoorlockScheduler", fields=_SCHEDULE_FIELDS)

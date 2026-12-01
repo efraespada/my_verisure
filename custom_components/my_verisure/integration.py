@@ -14,6 +14,8 @@ from .core.const import DOMAIN, LOGGER
 from .core.application.exceptions import MyVerisureError
 from .coordinator import MyVerisureDataUpdateCoordinator
 from .device import async_setup_device
+from .device_inventory import async_track_physical_devices
+from .management_services import async_setup_management_services, async_unload_management_services
 from .services import async_setup_services, async_unload_services
 
 PLATFORMS: list[Platform] = [
@@ -78,6 +80,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         # Set up all platforms for this device/entry
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        async_track_physical_devices(hass, entry, coordinator)
 
         # Attach consumers before accepting fresh public events. Startup backlog
         # must not be replayed as new activity when platforms become ready.
@@ -88,6 +91,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Set up services (only once)
         if not hass.data[DOMAIN].get("services_setup"):
             await async_setup_services(hass)
+            async_setup_management_services(hass)
             hass.data[DOMAIN]["services_setup"] = True
 
         # Update options
@@ -134,6 +138,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ]
     if not remaining_entries:
         await async_unload_services(hass)
+        async_unload_management_services(hass)
         hass.data.pop(DOMAIN, None)
 
     return True

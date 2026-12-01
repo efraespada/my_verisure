@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: system-health-and-maintenance
-- Last verified: 2026-11-24, investigación y diseño; implementación futura
+- Last verified: 2026-12-01, contratos públicos 3.9.0 y pruebas sintéticas; rollout pendiente
 - Owners: My Verisure maintainers
 - Scope: diagnósticos, avisos, medidas ambientales verificadas, procesos DIY y agenda técnica
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -16,6 +16,8 @@ Mostrar hechos de salud y mantenimiento con su fuente y antigüedad. Las métric
 Se aplica íntegramente la [base común de gestión](app-management-foundation.md), especialmente permisos, admisión, privacidad, confirmación y aislamiento.
 
 ## 2. Problem, current behavior and evidence
+
+La rama incorpora proyecciones privadas de citas, historial, sustitución de pilas y Confort. El cliente 3.9.0 ofrece datos ambientales si existe un equipo compatible. La previsión exterior se devuelve como un campo independiente. Los procesos operativos guiados y la edición de umbrales quedan pendientes. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación inicial y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
 
 La app ofrece Mi alarma al día, Información de dispositivos, Confort y clima, sustitución de pilas y visitas. Existen contratos DSR, revisiones, tamper, DIY y envíos. La ayuda oficial indica que el proceso guiado permite cambiar pilas sin generar una alarma: iniciarlo es una acción operativa, incluso si usa una query GraphQL.
 

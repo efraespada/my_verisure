@@ -10,11 +10,13 @@ import probatio
 
 from homeassistant.config_entries import (
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
 )
 from homeassistant.core import callback
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
 from .core.application.exceptions import (
     MyVerisureAuthenticationError,
@@ -23,6 +25,7 @@ from .core.application.exceptions import (
     MyVerisureError,
     MyVerisureOTPError,
     MyVerisurePersistenceError,
+    MyVerisureServiceBlockedError,
     MyVerisureTimeoutError,
 )
 from homeassistant.helpers.storage import STORAGE_DIR
@@ -44,7 +47,9 @@ from .core.application.polling import (
     normalize_scan_interval,
 )
 from .core.application.auth_flow_transactions import AuthFlowTransactionService
+from .core.application.management import ManagementAction, WifiNetwork
 from .core.application.models.camera_refresh import CameraRefresh
+from .coordinator import MyVerisureDataUpdateCoordinator
 from .core.const import (
     CONF_USER,
     CONF_PASSWORD,
@@ -62,6 +67,7 @@ from .core.const import (
     CONF_PUSH_STATE_REFRESH,
     CONF_EXTERNAL_PHOTO_UPDATES,
     CONF_ADVANCED_EVENT_BUS,
+    CONF_MANAGEMENT_ENABLED,
 )
 
 
@@ -701,6 +707,50 @@ class MyVerisureConfigFlowHandler(
             )
         return await self._async_abort_with_cleanup(reason="reauth_successful")
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Change the panel Wi-Fi network without persisting its password."""
+        entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+        if (
+            entry is None or entry.state is not ConfigEntryState.LOADED
+            or not isinstance(coordinator := entry.runtime_data, MyVerisureDataUpdateCoordinator)
+        ):
+            return self.async_abort(reason="wifi_installation_unavailable")
+        if entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
+            return self.async_abort(reason="management_disabled")
+
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                network = WifiNetwork(user_input["wifi_ssid"], user_input["wifi_passphrase"])
+            except ValueError:
+                errors["base"] = "wifi_invalid_network"
+            else:
+                if user_input["wifi_confirm"] is not True:
+                    errors["wifi_confirm"] = "wifi_confirm_required"
+                else:
+                    try:
+                        await coordinator.async_manage_installation(
+                            ManagementAction.SET_WIFI_CONFIGURATION, frozenset(), {"network": network},
+                        )
+                    except MyVerisureServiceBlockedError:
+                        return self.async_abort(reason="wifi_provider_blocked")
+                    except MyVerisureError:
+                        return self.async_abort(reason="wifi_change_unconfirmed")
+                    return self.async_abort(reason="reconfigure_successful")
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=probatio.Schema({
+                probatio.Required("wifi_ssid"): TextSelector(),
+                probatio.Required("wifi_passphrase"): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD),
+                ),
+                probatio.Required("wifi_confirm", default=False): bool,
+            }),
+            errors=errors,
+        )
+
     async def async_step_reauth(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -895,6 +945,10 @@ class MyVerisureOptionsFlowHandler(OptionsFlow):
                     probatio.Optional(
                         CONF_ADVANCED_EVENT_BUS,
                         default=options.get(CONF_ADVANCED_EVENT_BUS, False),
+                    ): bool,
+                    probatio.Optional(
+                        CONF_MANAGEMENT_ENABLED,
+                        default=options.get(CONF_MANAGEMENT_ENABLED, False),
                     ): bool,
                     probatio.Optional(
                         CONF_DEV_MODE,

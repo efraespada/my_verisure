@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: installation-and-device-settings
-- Last verified: 2026-11-24, investigación y diseño; implementación futura
+- Last verified: 2026-12-01, contratos públicos 3.9.0 y pruebas sintéticas; rollout pendiente
 - Owners: My Verisure maintainers
 - Scope: alias, idioma, temporizadores, particiones, modos de sensor, sonidos y conectividad
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -16,6 +16,8 @@ Ofrecer configuración tipada con confirmación y con límites específicos del 
 Se aplica íntegramente la [base común de gestión](app-management-foundation.md), especialmente permisos, admisión, privacidad, confirmación y aislamiento.
 
 ## 2. Problem, current behavior and evidence
+
+La rama incorpora alias remoto, modos parciales independientes, timbre explícito, tiempos legacy y cambio WPA2 por SSID manual. Incluye lectura de tiempos por partición y de la red configurada. La confirmación por radio y los permisos tienen pruebas simuladas. El soporte por hardware en producción sigue pendiente. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación inicial y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
 
 Se observaron editor de tiempos, lectura Wi-Fi y modos de un fotodetector. Las lecturas de panel, red y programa de dispositivo iniciaban una solicitud y consultaban estados WAIT/OK. El menú y sus formularios se contrastaron con el nativo; no se guardaron valores.
 
@@ -55,7 +57,7 @@ flowchart LR
     C --> E[Pendiente o requiere acción]
 ```
 
-Equivalente: permiso del recurso → lectura/intención concreta → validación y confirmación → representación HA. Si falta contrato, permiso o resultado, no se publica un éxito. El estado actual es investigación; la implementación seguirá esta separación.
+Equivalente: permiso del recurso → lectura/intención concreta → validación y confirmación → representación HA. Si falta contrato, permiso o resultado, no se publica un éxito. La implementación inicial aplica esta separación a las acciones descritas en §2.
 
 ## 6. Functional behavior and state model
 
@@ -144,7 +146,7 @@ Las rutas y tipos anteriores son propuestas. Reutilizar el grafo por entrada, la
 
 Mostrar tiempos por modo real del proveedor, equivalencia de configuración y antigüedad de lectura. «Conectando con el panel» es distinto de «Esperando guardado». Los controles inaccesibles explican su motivo. No reutilizar el botón armado total dentro de un editor de modos.
 
-Etiquetas accesibles, localización y controles equivalentes en móvil/escritorio. Las acciones propuestas aún no existen en la versión instalada.
+Etiquetas accesibles, localización y controles equivalentes en móvil/escritorio. La guía documenta las acciones disponibles en la rama y sus permisos.
 
 ## 10. Failure, recovery and cleanup
 

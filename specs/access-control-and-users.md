@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: access-control-and-users
-- Last verified: 2026-11-24, investigación y diseño; implementación futura
+- Last verified: 2026-12-01, contratos públicos 3.9.0 y pruebas sintéticas; rollout pendiente
 - Owners: My Verisure maintainers
 - Scope: dispositivos físicos de acceso y usuarios asociados a una instalación
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -16,6 +16,8 @@ Consultar y gestionar llaves/mandos y usuarios mediante intenciones explícitas 
 Se aplica íntegramente la [base común de gestión](app-management-foundation.md), especialmente permisos, admisión, privacidad, confirmación y aislamiento.
 
 ## 2. Problem, current behavior and evidence
+
+La rama añade el inventario privado de llaves y mandos mediante `list_keys`. Devuelve alias, tipo y los campos de activación y seguimiento que entregue Verisure. La edición y las operaciones protegidas permanecen en diseño. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación inicial y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
 
 Se abrieron la lista y el editor de una llave en Chrome y en el WebView nativo: nombre, habilitación, seguimiento y avisos por email/push coincidían. Se observaron lecturas de llaves y usuarios secundarios; ninguna escritura. El cliente contiene variantes por panel y feature flag para actualización y seguimiento.
 

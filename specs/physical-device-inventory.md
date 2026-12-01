@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: physical-device-inventory
-- Last verified: 2026-11-24, UI, código y diseño; implementación futura
+- Last verified: 2026-12-01, contratos públicos 3.9.0 y pruebas sintéticas; rollout pendiente
 - Owners: My Verisure maintainers
 - Scope: todos los dispositivos físicos de la instalación, información, jerarquía, identidad, nombres y migración del registro HA
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -23,6 +23,8 @@ añade la proyección física que no describía suficientemente la baseline de c
 
 ## 2. Problem, current behavior and evidence
 
+La rama registra fichas a partir de la lista detallada que ya recibe el coordinador. La identidad deriva de entrada, instalación, servicio, familia e ID del equipo. Las fichas ambiguas se omiten, las listas parciales conservan dispositivos registrados y la proyección omite seriales. El hub y las asociaciones de entidades existentes se conservan. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación inicial y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
+
 La revisión nativa recorrió el listado completo y fichas representativas de panel,
 lector, sirena, contacto y perimetral; el fotodetector se contrastó con la revisión
 web anterior y las capturas proporcionadas por el usuario. Distintos dispositivos
@@ -32,7 +34,7 @@ información descriptiva y controles diferentes según la familia.
 En 1.1.0, `device.py:get_device_info` y `async_setup_device` registran el hub por
 entrada. `camera.py` asocia también sus cámaras a ese hub. Tener la lista completa
 en `DeviceList` no equivale a registrar cada pieza física en HA. Esto es una
-carencia funcional a cubrir; no se modifica ese código en esta entrega documental.
+carencia de la versión 1.1.0 que cubre el adaptador de la rama actual.
 
 La [matriz de pantallas](../docs/technical/2026-11-24-configuration-screen-audit.md)
 distingue lo observado de contratos sin probar y no publica alias domésticos.
@@ -118,7 +120,7 @@ Modelos puros propuestos: `PhysicalDevice`, `DeviceIdentity`, `InventorySnapshot
 Puerto `DeviceInventoryRepository`; caso de uso `ReconcileDeviceInventory` sin
 importar HA. Las políticas de completitud, identidad y reemplazo permanecen puras.
 
-Adaptador futuro `device_inventory.py` fuera del core registra fichas mediante
+El adaptador `device_inventory.py` fuera del core registra fichas mediante
 `device_registry.async_get_or_create`; actualiza metadatos propios y relaciones
 `via_device_id` de HA Core 2026.11.2. No usar la API de child devices para ocultar
 sensores físicos independientes como partes lógicas del panel. El core no conoce

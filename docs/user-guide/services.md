@@ -72,3 +72,9 @@ data:
 ## Related
 
 - Per-service pages: [api-reference/services/](../api-reference/services/)
+
+## Installation management
+
+The [installation management guide](installation-management.md) lists the optional
+administrative actions for compatible devices, panel settings, Wi-Fi, comfort
+readings, maintenance, routines, battery tasks and access key inventory.

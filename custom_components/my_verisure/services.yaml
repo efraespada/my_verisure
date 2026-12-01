@@ -78,3 +78,235 @@ refresh_camera_images:
         entity:
           integration: my_verisure
           domain: camera
+
+rename_device:
+  name: "Rename Verisure device"
+  description: "Change the remote name after Verisure confirms the request."
+  fields:
+    device_id:
+      name: "Device"
+      description: "Choose one physical Verisure device."
+      required: true
+      selector:
+        device:
+          integration: my_verisure
+    alias:
+      name: "Remote name"
+      description: "Use 1–11 letters, numbers or spaces."
+      required: true
+      selector:
+        text:
+
+get_sensor_modes:
+  name: "Read sensor modes"
+  description: "Read this sensor’s participation in the Verisure alarm modes."
+  fields:
+    device_id:
+      name: "Device"
+      description: "Choose one physical Verisure device."
+      required: true
+      selector:
+        device:
+          integration: my_verisure
+
+set_sensor_modes:
+  name: "Set sensor modes"
+  description: "Change participation in partial day, partial night, or both."
+  fields:
+    device_id:
+      name: "Device"
+      description: "Choose one physical Verisure device."
+      required: true
+      selector:
+        device:
+          integration: my_verisure
+    partial_day:
+      name: "Partial day"
+      description: "Include the sensor in partial day."
+      selector:
+        boolean:
+    partial_night:
+      name: "Partial night"
+      description: "Include the sensor in partial night."
+      selector:
+        boolean:
+
+set_device_chime:
+  name: "Set device chime"
+  description: "Enable or disable the chime for one compatible detector."
+  fields:
+    device_id:
+      name: "Device"
+      description: "Choose one physical Verisure device."
+      required: true
+      selector:
+        device:
+          integration: my_verisure
+    enabled:
+      name: "Enabled"
+      description: "Enable chime for this detector. The panel bell must also be on."
+      required: true
+      selector:
+        boolean:
+
+get_entry_exit_delays:
+  name: "Read entry and exit times"
+  description: "Read the panel’s times by mode or partition."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+set_entry_exit_delays:
+  name: "Set entry and exit times"
+  description: "Change the four times offered for a compatible legacy panel."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    entry_time_total:
+      name: "Total entry"
+      description: "Time in seconds from the read action’s write options."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 9999
+          mode: box
+          unit_of_measurement: s
+    exit_time_total:
+      name: "Total exit"
+      description: "Time in seconds from the read action’s write options."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 9999
+          mode: box
+          unit_of_measurement: s
+    entry_time_partial:
+      name: "Partial entry"
+      description: "Time in seconds from the read action’s write options."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 9999
+          mode: box
+          unit_of_measurement: s
+    exit_time_partial:
+      name: "Partial exit"
+      description: "Time in seconds from the read action’s write options."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 9999
+          mode: box
+          unit_of_measurement: s
+
+get_wifi_configuration:
+  name: "Read configured Wi-Fi"
+  description: "Read the current network name in the action response."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+list_keys:
+  name: "List keys and remotes"
+  description: "Read names, types and configuration flags for physical access keys."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+list_maintenance:
+  name: "List maintenance appointments"
+  description: "Read scheduled maintenance appointments."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+list_battery_replacements:
+  name: "List battery replacements"
+  description: "Read guided battery replacement tasks."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+list_routines:
+  name: "List routines"
+  description: "Read configured smart routines and reminders."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    variant:
+      name: "Routines source"
+      description: "Choose legacy schedules, Smart Routines, Conéctame or lock schedules."
+      selector:
+        select:
+          options:
+            - label: "Legacy schedules"
+              value: legacy
+            - label: "Smart Routines"
+              value: smart
+            - label: "Conéctame"
+              value: protect_me
+            - label: "Door lock"
+              value: door_lock
+
+get_comfort:
+  name: "Read comfort and climate"
+  description: "Read compatible Verisure climate devices and the installation forecast."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+list_maintenance_history:
+  name: "List maintenance history"
+  description: "Read historical maintenance dates and call types."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
