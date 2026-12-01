@@ -19,6 +19,7 @@ from .core.application.exceptions import (
 from .core.application.management import (
     DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementError, RoutineKind, validate_alias,
 )
+from .core.application.maintenance import CANCELLATION_REASONS
 from .core.const import DOMAIN
 
 
@@ -63,6 +64,21 @@ _FIELDS: dict[ManagementAction, dict[Any, Any]] = {
         probatio.Optional("exit_time"): probatio.All(int, probatio.Range(min=0, max=9999)),
     },
     ManagementAction.GET_COMFORT_THRESHOLDS: {probatio.Required("device_ref"): str},
+    ManagementAction.LIST_MAINTENANCE_SLOTS: {
+        probatio.Required("appointment_ref"): str,
+        probatio.Required("date_from"): str,
+    },
+    ManagementAction.SCHEDULE_MAINTENANCE: {
+        probatio.Required("appointment_ref"): str,
+        probatio.Required("date"): str,
+        probatio.Required("slot"): str,
+        probatio.Required("confirm"): bool,
+    },
+    ManagementAction.CANCEL_MAINTENANCE: {
+        probatio.Required("appointment_ref"): str,
+        probatio.Required("reason"): probatio.In(CANCELLATION_REASONS),
+        probatio.Required("confirm"): bool,
+    },
     ManagementAction.SET_COMFORT_THRESHOLDS: {
         probatio.Required("device_ref"): str,
         **{

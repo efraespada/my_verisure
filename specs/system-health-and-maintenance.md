@@ -7,7 +7,7 @@
 - Owners: My Verisure maintainers
 - Scope: diagnósticos, avisos, medidas ambientales verificadas, procesos DIY y agenda técnica
 - Required review gates: behavior, architecture, testing, documentation, security/operations
-- Open decisions blocking readiness: fuente/unidades de cada medida ambiental, semántica DSR por dispositivo, efectos y finalización de DIY, contratos de reprogramación/cancelación de cita y evidencia de entrega de avisos
+- Open decisions blocking readiness: fuente/unidades de cada medida ambiental, semántica DSR por dispositivo, efectos y finalización de DIY, validación de reprogramación y cancelación con una cita real y evidencia de entrega de avisos
 
 ## 1. Executive summary
 
@@ -68,7 +68,7 @@ Equivalente: permiso del recurso → lectura/intención concreta → validación
 | Diagnóstico | `xSGetDSRDevicesInfo`, últimas revisiones e informes | contratos estáticos; fuentes por dispositivo pendientes |
 | Pilas/tamper | DIYList, DIYGetTamper, DIYBatteriesTracking/Details | separar notificación y dato actual |
 | Proceso guiado | DIYInit, DIYCheck, DiyAcceptance, Received/Rejection/Resend/Contingency | posibles efectos operativos; no son polling |
-| Visitas | Maintenances, AppointmentDIYCapacity, xSAppointmentCapacity | modificar/cancelar requiere contrato adicional |
+| Visitas | `xSListAppointment`, `xSAppointmentCapacity`, `xSScheduleAppointment`, `xSCancelAppointment` | reserva, cambio y cancelación de visita técnica con relectura y pruebas sintéticas |
 | Entorno | Confort y clima; fuente exacta sin capturar | no atribuir telemetría a AllInOne sólo por su nombre |
 | Soporte | mkCallMeMutation y canales oficiales | acción explícita/manual, nunca respuesta automática a un aviso |
 
@@ -100,10 +100,16 @@ interior en esta revisión no descarta hardware contratado en otras instalacione
 Proponer calendario de visitas y próximo mantenimiento a partir de fecha, franja,
 duración, tipo y suspensión verificadas de `xSListAppointment`. Mantener creación,
 cambio, cancelación y disponibilidad de franja como operaciones diferentes. Una
-respuesta vacía es una lista sin citas, no un fallo de todo el sistema. La UI
-describe cambio de fecha y avisos del técnico en camino, pero no se capturó ese
-flujo ni su setter: administración condicionada al contrato y eventos sólo cuando
-se reciban y clasifiquen legítimamente. `technicianUrl` no va a atributos públicos.
+respuesta vacía indica que no hay citas. El listado devuelve una referencia
+privada ligada a la instalación. La reserva comprueba que la franja siga ofertada
+y la cancelación exige un motivo admitido por el cliente oficial. Ambas acciones
+requieren confirmación explícita, el servicio de visitas y una relectura para
+confirmar el resultado. La prueba real queda pendiente de una cita disponible.
+`technicianUrl` queda fuera de atributos públicos.
+
+El contrato se contrastó con los módulos oficiales de
+[citas](https://customers.verisure.es/3.9.0/static/js/5608.f8c912da.chunk.js)
+y [disponibilidad](https://customers.verisure.es/3.9.0/static/js/9601.fff87577.chunk.js).
 
 ### Sustitución guiada de pilas — HEALTH-3/4/5/7
 

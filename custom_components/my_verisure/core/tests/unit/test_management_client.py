@@ -754,3 +754,213 @@ async def test_battery_actions_expose_instructions_and_counts_without_starting_w
         "non_digital_count": 1,
     }
     assert calls == [("query", "xSDiyList", {"numinst": "installation", "panel": "SDVFAST"})]
+
+
+def _maintenance_snapshot(*, visit_date="2027-01-07", slot="9:00 - 13:00", suspended=False):
+    return {"res": "OK", "maintenances": [
+        {"id": "visit-01", "date": visit_date, "slot": slot, "suspended": suspended},
+        {"id": 577, "date": "2027-01-03", "slot": "8-12"},
+    ]}
+
+
+def _maintenance_availability():
+    return {"res": "OK", "maintenance": {
+        "highPrio": [{"date": "2027-01-09", "slot": "9-13"}],
+        "lowPrio": [{"date": "2027-01-10", "slot": "14:00 - 18:00"}],
+    }}
+
+
+@pytest.fixture
+def appointments():
+    from custom_components.my_verisure.core.application.maintenance import appointment_reference
+
+    return (
+        ManagementContext("installation", "SDVFAST", "permissions", {"67": {}}),
+        appointment_reference("installation", "visit-01"),
+    )
+
+
+async def test_list_appointment_refs_and_available_slots(transport, appointments):
+    client, calls, replies, _ = transport
+    context, reference = appointments
+    replies.extend([_maintenance_snapshot(), _maintenance_snapshot(), _maintenance_availability()])
+    visits = await client.execute(ManagementAction.LIST_MAINTENANCE, context, None, {})
+    assert visits["items"][0]["appointment_ref"] == reference
+    assert "visit-01" not in repr(visits) and "577" not in repr(visits)
+    assert await client.execute(ManagementAction.LIST_MAINTENANCE_SLOTS, context, None, {
+        "appointment_ref": reference, "date_from": "2027-01-09",
+    }) == {"slots": [
+        {"date": "2027-01-09", "slot": "9-13", "priority": "high"},
+        {"date": "2027-01-10", "slot": "14:00 - 18:00", "priority": "low"},
+    ]}
+    assert calls[-1] == ("query", "xSAppointmentCapacity", {
+        "numinst": "installation", "maintenanceId": "visit-01", "dateFrom": "2027-01-09",
+    })
+
+
+@pytest.mark.parametrize("initially_booked", [True, False])
+async def test_schedule_uses_offer_and_confirms_authoritative_formatted_time(
+    transport, appointments, initially_booked,
+):
+    client, calls, replies, _ = transport
+    context, reference = appointments
+    initial = _maintenance_snapshot() if initially_booked else _maintenance_snapshot(visit_date=None, slot=None)
+    replies.extend([
+        initial, _maintenance_availability(), {"res": "OK"},
+        _maintenance_snapshot(visit_date="2027-01-09", slot="09:00 - 13:00"),
+    ])
+    outcome = await client.execute(ManagementAction.SCHEDULE_MAINTENANCE, context, None, {
+        "appointment_ref": reference, "date": "2027-01-09", "slot": "9-13", "confirm": True,
+    })
+    assert outcome == {"scheduled": True, "changed": True, "date": "2027-01-09", "slot": "9-13"}
+    assert calls[2] == ("mutation", "xSScheduleAppointment", {
+        "numinst": "installation", "maintenanceId": "visit-01", "date": "2027-01-09", "slot": "9-13",
+    })
+    assert calls[-1][1] == "xSListAppointment"
+
+
+@pytest.mark.parametrize("missing", [False, True])
+async def test_cancel_checks_that_the_visit_is_unscheduled(transport, appointments, missing):
+    client, calls, replies, _ = transport
+    context, reference = appointments
+    result = _maintenance_snapshot(visit_date=None, slot=None)
+    if missing:
+        result["maintenances"].pop(0)
+    replies.extend([_maintenance_snapshot(), {"res": "OK"}, result])
+    outcome = await client.execute(ManagementAction.CANCEL_MAINTENANCE, context, None, {
+        "appointment_ref": reference, "reason": "canNot", "confirm": True,
+    })
+    assert outcome == {"scheduled": False, "changed": True}
+    assert [item[1] for item in calls] == [
+        "xSListAppointment", "xSCancelAppointment", "xSListAppointment",
+    ]
+    assert calls[1][2]["reason"] == "canNot"
+
+
+@pytest.mark.parametrize("command", ["schedule", "cancel"])
+async def test_unchanged_appointment_intent_does_not_send_mutation(transport, appointments, command):
+    client, calls, replies, _ = transport
+    context, reference = appointments
+    args = {"appointment_ref": reference, "confirm": True}
+    if command == "schedule":
+        action = ManagementAction.SCHEDULE_MAINTENANCE
+        args.update(date="2027-01-07", slot="9-13")
+        replies.append(_maintenance_snapshot())
+    else:
+        action = ManagementAction.CANCEL_MAINTENANCE
+        args.update(reason="dontWant")
+        replies.append(_maintenance_snapshot(visit_date=None, slot=None))
+    result = await client.execute(action, context, None, args)
+    assert result["changed"] is False
+    assert [kind for kind, _, _ in calls] == ["query"]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("appointment_ref", "wrong"),
+        ("date", "2027-02-31"),
+        ("date", "tomorrow"),
+        ("slot", "23-6"),
+        ("slot", "09:82 - 13:00"),
+        ("slot", "evening"),
+        ("confirm", False),
+    ],
+)
+async def test_invalid_schedule_is_rejected_before_provider_io(transport, appointments, field, value):
+    client, calls, _, _ = transport
+    context, reference = appointments
+    args = {"appointment_ref": reference, "date": "2027-01-09", "slot": "9-13", "confirm": True}
+    args[field] = value
+    with pytest.raises(MyVerisureError):
+        await client.execute(ManagementAction.SCHEDULE_MAINTENANCE, context, None, args)
+    assert calls == []
+
+
+@pytest.mark.parametrize("failure", ["wrong-ref", "suspended", "ambiguous", "invalid-id", "no-slot", "no-availability"])
+async def test_schedule_defer_when_no_current_authoritative_offer(transport, appointments, failure):
+    client, calls, replies, _ = transport
+    context, reference = appointments
+    snapshot = _maintenance_snapshot(suspended=failure == "suspended")
+    if failure == "ambiguous":
+        snapshot["maintenances"].append(deepcopy(snapshot["maintenances"][0]))
+    elif failure == "invalid-id":
+        snapshot["maintenances"][1]["id"] = None
+    if failure == "wrong-ref":
+        reference = "f" * 64
+    availability = {"res": "OK", "maintenance": {"highPrio": []}} if failure == "no-slot" else {"res": "OK"}
+    replies.extend([snapshot, availability])
+    with pytest.raises(MyVerisureError):
+        await client.execute(ManagementAction.SCHEDULE_MAINTENANCE, context, None, {
+            "appointment_ref": reference, "date": "2027-01-09", "slot": "9-13", "confirm": True,
+        })
+    assert all(kind == "query" for kind, _, _ in calls)
+
+
+@pytest.mark.parametrize("command", ["schedule", "cancel"])
+async def test_appointment_change_with_uncertain_readback_is_not_replayed(transport, appointments, command):
+    client, calls, replies, _ = transport
+    context, reference = appointments
+    replies.append(_maintenance_snapshot())
+    args = {"appointment_ref": reference, "confirm": True}
+    if command == "schedule":
+        action = ManagementAction.SCHEDULE_MAINTENANCE
+        args.update(date="2027-01-09", slot="9-13")
+        replies.append(_maintenance_availability())
+    else:
+        action = ManagementAction.CANCEL_MAINTENANCE
+        args.update(reason="dontWant")
+    replies.extend([{"res": "OK"}, _maintenance_snapshot()])
+    with pytest.raises(MyVerisureError, match="has not confirmed"):
+        await client.execute(action, context, None, args)
+    assert sum(kind == "mutation" for kind, _, _ in calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("provider_modes", "expected"),
+    [
+        ([], {"total": None, "partial_day": False, "partial_night": False}),
+        (["PARTIALDAY"], {"total": None, "partial_day": True, "partial_night": False}),
+        (["PARTIALNIGHT", "PARTIALNIGHT"], {"total": None, "partial_day": False, "partial_night": True}),
+        (["TOTAL", "PERIMETRAL", "PARTIALDAY"], {"total": True, "partial_day": True, "partial_night": None}),
+        (["FUTURE"], {"total": None, "partial_day": None, "partial_night": None}),
+    ],
+)
+async def test_sensor_mode_read_reports_partial_and_unknown_values(transport, context, sensor, provider_modes, expected):
+    client, calls, replies, _ = transport
+    replies.extend([{"res": "WAIT", "referenceId": "r"}, {"res": "OK", "armModes": provider_modes}])
+    assert await client.execute(ManagementAction.GET_SENSOR_MODES, context, sensor, {}) == expected
+    assert [kind for kind, _, _ in calls] == ["query", "query"]
+
+
+@pytest.mark.parametrize("provider_modes", [None, "TOTAL", [{}], ["TOTAL"] * 33, [""]])
+async def test_sensor_mode_read_rejects_malformed_values(transport, context, sensor, provider_modes):
+    client, _, replies, _ = transport
+    replies.extend([{"res": "WAIT", "referenceId": "r"}, {"res": "OK", "armModes": provider_modes}])
+    with pytest.raises(MyVerisureError, match="invalid list"):
+        await client.execute(ManagementAction.GET_SENSOR_MODES, context, sensor, {})
+
+
+@pytest.mark.parametrize("reason", [None, "other"])
+async def test_cancellation_requires_a_reason_from_the_official_form(transport, appointments, reason):
+    client, calls, _, _ = transport
+    context, reference = appointments
+    with pytest.raises(MyVerisureError, match="supported cancellation reason"):
+        await client.execute(ManagementAction.CANCEL_MAINTENANCE, context, None, {
+            "appointment_ref": reference, "reason": reason, "confirm": True,
+        })
+    assert calls == []
+
+
+async def test_invalid_confirmation_slot_leaves_appointment_change_unconfirmed(transport, appointments):
+    client, calls, replies, _ = transport
+    context, reference = appointments
+    replies.extend([
+        _maintenance_snapshot(), _maintenance_availability(), {"res": "OK"},
+        _maintenance_snapshot(visit_date="2027-01-09", slot="unknown"),
+    ])
+    with pytest.raises(MyVerisureError, match="has not confirmed"):
+        await client.execute(ManagementAction.SCHEDULE_MAINTENANCE, context, None, {
+            "appointment_ref": reference, "date": "2027-01-09", "slot": "9-13", "confirm": True,
+        })
+    assert sum(kind == "mutation" for kind, _, _ in calls) == 1

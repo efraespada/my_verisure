@@ -428,3 +428,91 @@ set_comfort_thresholds:
           max: 100
           mode: box
           unit_of_measurement: "%"
+
+list_maintenance_slots:
+  name: "List maintenance appointment slots"
+  description: "Read available time slots for a specific technical visit."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    appointment_ref:
+      name: "Appointment reference"
+      description: "Copy the appointment_ref value from List maintenance appointments."
+      required: true
+      selector:
+        text:
+    date_from:
+      name: "From date"
+      required: true
+      selector:
+        date:
+
+schedule_maintenance:
+  name: "Schedule or reschedule maintenance"
+  description: "Book a currently available slot for a specific technical visit."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    appointment_ref:
+      name: "Appointment reference"
+      description: "Copy the appointment_ref value from List maintenance appointments."
+      required: true
+      selector:
+        text:
+    date:
+      name: "Date"
+      description: "Use a date from List maintenance appointment slots."
+      required: true
+      selector:
+        date:
+    slot:
+      name: "Time slot"
+      description: "Copy the time slot exactly as it appears in the response."
+      required: true
+      selector:
+        text:
+    confirm:
+      name: "Confirm the booking"
+      required: true
+      selector:
+        boolean:
+
+cancel_maintenance:
+  name: "Cancel maintenance appointment"
+  description: "Cancel a scheduled technical visit for this installation."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    appointment_ref:
+      name: "Appointment reference"
+      description: "Copy the appointment_ref value from List maintenance appointments."
+      required: true
+      selector:
+        text:
+    reason:
+      name: "Cancellation reason"
+      required: true
+      selector:
+        select:
+          options:
+            - label: "I am unavailable"
+              value: canNot
+            - label: "I no longer want the visit"
+              value: dontWant
+    confirm:
+      name: "Confirm the cancellation"
+      required: true
+      selector:
+        boolean:

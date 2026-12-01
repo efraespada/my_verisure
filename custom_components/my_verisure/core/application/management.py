@@ -33,6 +33,9 @@ class ManagementAction(StrEnum):
     SET_COMFORT_THRESHOLDS = "set_comfort_thresholds"
     LIST_KEYS = "list_keys"
     LIST_MAINTENANCE = "list_maintenance"
+    LIST_MAINTENANCE_SLOTS = "list_maintenance_slots"
+    SCHEDULE_MAINTENANCE = "schedule_maintenance"
+    CANCEL_MAINTENANCE = "cancel_maintenance"
     LIST_MAINTENANCE_HISTORY = "list_maintenance_history"
     LIST_BATTERY_REPLACEMENTS = "list_battery_replacements"
     LIST_ROUTINES = "list_routines"
@@ -68,6 +71,13 @@ WRITE_ACTIONS = frozenset({
     ManagementAction.SET_DEVICE_CHIME, ManagementAction.SET_ENTRY_EXIT_DELAYS,
     ManagementAction.SET_PARTITION_DELAYS, ManagementAction.SET_WIFI_CONFIGURATION,
     ManagementAction.SET_COMFORT_THRESHOLDS,
+    ManagementAction.SCHEDULE_MAINTENANCE, ManagementAction.CANCEL_MAINTENANCE,
+})
+
+APPOINTMENT_ACTIONS = frozenset({
+    ManagementAction.LIST_MAINTENANCE_SLOTS,
+    ManagementAction.SCHEDULE_MAINTENANCE,
+    ManagementAction.CANCEL_MAINTENANCE,
 })
 
 LEGACY_PANELS = frozenset({"SDVFAST", "SDVFSW"})
@@ -139,6 +149,8 @@ class ManagementContext:
             )
         if action in (ManagementAction.GET_WIFI_CONFIGURATION, ManagementAction.SET_WIFI_CONFIGURATION):
             return self.panel in LEGACY_PANELS | PARTITION_PANELS and "509" in self.services
+        if action in APPOINTMENT_ACTIONS:
+            return "67" in self.services
         service = {
             ManagementAction.LIST_KEYS: "40",
             ManagementAction.LIST_BATTERY_REPLACEMENTS: "66",

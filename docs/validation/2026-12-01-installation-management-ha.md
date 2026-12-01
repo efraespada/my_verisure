@@ -38,3 +38,33 @@ La lectura de modos conserva sus requisitos de panel y servicio, y ahora
 acepta los contactos cuyo indicador de actividad no habilita escrituras,
 igual que la vista de detalle del cliente oficial. La instalación de ese
 ajuste y su nueva comprobación real quedan pendientes.
+
+
+## Despliegue de 5121efc
+
+Se verificaron los 163 archivos instalados y la copia de la versión anterior.
+La comprobación de Core pasó y la entrada cargó en HA Core 2026.11.3 con los
+22 dispositivos y las 28 entidades. La primera consulta de modos confirmó que
+el contacto avanzaba más allá de la comprobación de compatibilidad. Verisure
+respondió y el lector de `5121efc` rechazó el formato de la lista de modos.
+La prueba no identifica qué valor concreto provocó el rechazo.
+
+El módulo público de [detalle del sensor](https://customers.verisure.es/3.9.0/static/js/8906.0742652a.chunk.js)
+proyecta los modos presentes. El siguiente cambio aplica esa lectura sin suponer
+que total llegó en la respuesta y conserva como desconocidos los valores que no
+puedan establecerse. La escritura sigue exigiendo que el programa sea completo.
+
+Pilas devolvió cero tareas digitales y cero no digitales. Confort devolvió
+previsión y ningún equipo ambiental tras esperar a que el panel quedara libre.
+Los umbrales de Confort se verificaron con respuestas simuladas.
+
+La lectura de tiempos confirmó un panel legacy. Las escrituras de tiempos por
+partición quedan pendientes de comprobar con un panel que ofrezca particiones.
+Se mantuvo un mínimo de 30 segundos entre consultas manuales y se confirmó
+el estado anterior de la opción de gestión. El tramo de logs revisado quedó
+sin errores de My Verisure ni pausas del proveedor. Las pruebas no enviaron
+órdenes de armado ni cambiaron ajustes de Verisure.
+
+El trabajo posterior en el repositorio añade franjas, reserva, cambio y
+cancelación de visitas técnicas. Se verificó con respuestas simuladas.
+La instalación de pruebas no tenía una cita con la que probar ese flujo real.

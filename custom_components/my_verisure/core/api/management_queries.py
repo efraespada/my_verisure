@@ -93,8 +93,23 @@ SET_WIFI_CU_STATUS = _status("xSUpdateWifiCuConnectionStatus")
 SET_WIFI_LEGACY = Query("xSUpdateWifiFastConnection", _WIFI_INPUT, _WIFI_INPUT_ARG, "res referenceId", True)
 SET_WIFI_LEGACY_STATUS = _status("xSUpdateWifiFastConnectionStatus")
 KEYS = Query("xSKeys", _PANEL, _PANEL_ARG, "keysList { alias keyType activate controlled }")
-MAINTENANCE = Query("xSListAppointment", fields="res maintenances { date slot duration type suspended }")
+MAINTENANCE = Query("xSListAppointment", fields="res maintenances { id date slot duration type suspended }")
 MAINTENANCE_HISTORY = Query("xSGetMaintenanceHistory", fields="res maintenances { date callType }")
+_APPOINTMENT = f"{_NUMINST}, maintenanceId: String!"
+_APPOINTMENT_ARG = f"{_NUMINST_ARG}, maintenanceId: $maintenanceId"
+MAINTENANCE_SLOTS = Query(
+    "xSAppointmentCapacity", f"{_APPOINTMENT}, dateFrom: Datetime!",
+    f"{_APPOINTMENT_ARG}, dateFrom: $dateFrom",
+    "res maintenance { highPrio { date slot } lowPrio { date slot } }",
+)
+SCHEDULE_MAINTENANCE = Query(
+    "xSScheduleAppointment", f"{_APPOINTMENT}, date: Datetime!, slot: String!",
+    f"{_APPOINTMENT_ARG}, date: $date, slot: $slot, isFlexible: false", mutation=True,
+)
+CANCEL_MAINTENANCE = Query(
+    "xSCancelAppointment", f"{_APPOINTMENT}, reason: String!",
+    f"{_APPOINTMENT_ARG}, reason: $reason", mutation=True,
+)
 COMFORT = Query("xSComfort", fields=(
     "res devices { alias zone status { temperature humidity airQualityCode } } "
     "forecast { currentHum currentTemp forecastCode forecastedDays { date forecastCode maxTemp minTemp } }"

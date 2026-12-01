@@ -145,10 +145,15 @@ async def test_service_descriptions_only_advertise_supported_fields():
         assert set(fields) == {marker.schema for marker in schema.schema}
         selectors = {
             "boolean": True, "number": 30, "entity": "camera.synthetic",
-            "text": "Test device", "select": "legacy", "device": "synthetic-device", "config_entry": "synthetic-entry",
+            "text": "Test device", "device": "synthetic-device",
+            "config_entry": "synthetic-entry", "date": "2027-01-02",
         }
-        values = {
-            field: selectors[next(iter(definition["selector"]))]
-            for field, definition in fields.items()
-        }
+        values = {}
+        for field, definition in fields.items():
+            selector, config = next(iter(definition["selector"].items()))
+            if selector == "select":
+                option = config["options"][0]
+                values[field] = option["value"] if isinstance(option, dict) else option
+            else:
+                values[field] = selectors[selector]
         assert schema(values) == values

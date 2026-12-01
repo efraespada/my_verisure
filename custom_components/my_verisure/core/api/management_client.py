@@ -13,8 +13,13 @@ from ..application.device_inventory import InventoryDevice
 from ..application.exceptions import (
     MyVerisureAuthenticationError, MyVerisureServiceBlockedError,
 )
+from ..application.maintenance import (
+    AppointmentIntent, appointment_date, appointment_id, appointment_reference,
+    appointment_slot, slot_clock,
+)
 from ..application.management import (
-    DEVICE_ACTIONS, LEGACY_PANELS, ManagementAction, ManagementContext, ManagementError, RoutineKind,
+    APPOINTMENT_ACTIONS, DEVICE_ACTIONS, LEGACY_PANELS, ManagementAction, ManagementContext,
+    ManagementError, RoutineKind,
     ComfortThresholds, PartitionDelayChange, SensorModes, validate_alias, validate_delays, valid_partition_id,
     WifiNetwork,
 )
@@ -84,6 +89,23 @@ def _participation(payload: Mapping[str, Any]) -> SensorModes:
     return SensorModes("PARTIALDAY" in modes, "PARTIALNIGHT" in modes)
 
 
+def _read_participation(payload: Mapping[str, Any]) -> dict[str, bool | None]:
+    """Return observed modes even when the response omits the fixed total mode."""
+    modes = payload.get("armModes")
+    if (
+        not isinstance(modes, list) or len(modes) > 32
+        or any(not isinstance(mode, str) or not 1 <= len(mode) <= 48 for mode in modes)
+    ):
+        raise ManagementError("Verisure returned an invalid list of sensor modes")
+    unknown = set(modes) - _SUPPORTED_MODES
+    absent_value = None if unknown else False
+    return {
+        "partial_day": True if "PARTIALDAY" in modes else absent_value,
+        "partial_night": True if "PARTIALNIGHT" in modes else absent_value,
+        "total": True if "TOTAL" in modes else None,
+    }
+
+
 class ManagementClient(BaseClient):
     """Own management wire formats and a bounded confirmation workflow."""
 
@@ -144,12 +166,16 @@ class ManagementClient(BaseClient):
             return await self._routines(request, context, RoutineKind(values.get("variant", "legacy")))
         if action is ManagementAction.LIST_BATTERY_REPLACEMENTS:
             return _battery_tasks(await request.read(q.BATTERIES))
+        if action is ManagementAction.LIST_MAINTENANCE:
+            snapshot = await request.read(q.MAINTENANCE)
+            return _appointment_list(snapshot, context.installation_id)
+        if action in APPOINTMENT_ACTIONS:
+            return await self._appointments(
+                request, context.installation_id, action, AppointmentIntent.parse(action, values),
+            )
 
         query, collection, fields = {
             ManagementAction.LIST_KEYS: (q.KEYS, "keysList", ("alias", "keyType", "activate", "controlled")),
-            ManagementAction.LIST_MAINTENANCE: (
-                q.MAINTENANCE, "maintenances", ("date", "slot", "duration", "type", "suspended"),
-            ),
             ManagementAction.LIST_MAINTENANCE_HISTORY: (
                 q.MAINTENANCE_HISTORY, "maintenances", ("date", "callType"),
             ),
@@ -157,6 +183,43 @@ class ManagementClient(BaseClient):
         result = await request.read(query, expect_result=query is not q.KEYS)
         rows = _records(result.get(collection))
         return {"items": [_fields(row, fields) for row in rows]}
+
+    async def _appointments(
+        self, request: _ManagementRequest, installation_id: str, action: ManagementAction,
+        intent: AppointmentIntent,
+    ) -> dict[str, Any]:
+        current = await request.read(q.MAINTENANCE)
+        match = _find_appointment(current, installation_id, intent.reference)
+        if match is None or match[1].get("suspended") is True:
+            raise ManagementError("The selected maintenance appointment is unavailable")
+        identifier, row = match
+        if action is ManagementAction.CANCEL_MAINTENANCE:
+            if _unscheduled(row):
+                return {"scheduled": False, "changed": False}
+            appointment_date(row.get("date"))
+            appointment_slot(row.get("slot"))
+            await request.read(q.CANCEL_MAINTENANCE, maintenanceId=identifier, reason=intent.reason)
+            latest = await request.read(q.MAINTENANCE)
+            result = _find_appointment(latest, installation_id, intent.reference)
+            if result is not None and not _unscheduled(result[1]):
+                raise ManagementError(_UNCONFIRMED)
+            return {"scheduled": False, "changed": True}
+
+        assert intent.date is not None
+        if action is ManagementAction.SCHEDULE_MAINTENANCE and _same_appointment(row, intent):
+            return {"scheduled": True, "changed": False, "date": intent.date, "slot": intent.slot}
+        availability = await request.read(q.MAINTENANCE_SLOTS, maintenanceId=identifier, dateFrom=intent.date)
+        slots = _appointment_slots(availability)
+        if action is ManagementAction.LIST_MAINTENANCE_SLOTS:
+            return {"slots": slots}
+        if not any(item["date"] == intent.date and item["slot"] == intent.slot for item in slots):
+            raise ManagementError("The selected appointment slot is no longer available")
+        await request.read(q.SCHEDULE_MAINTENANCE, maintenanceId=identifier, date=intent.date, slot=intent.slot)
+        latest = await request.read(q.MAINTENANCE)
+        result = _find_appointment(latest, installation_id, intent.reference)
+        if result is None or not _same_appointment(result[1], intent):
+            raise ManagementError(_UNCONFIRMED)
+        return {"scheduled": True, "changed": True, "date": intent.date, "slot": intent.slot}
 
     async def _routines(
         self, request: _ManagementRequest, context: ManagementContext, kind: RoutineKind,
@@ -289,9 +352,10 @@ class ManagementClient(BaseClient):
                 action="ACTIVATE" if values["enabled"] else "DEACTIVATE",
             )
             return {"enabled": values["enabled"]}
-        current = _participation(await request.complete(q.SENSOR_MODES, q.SENSOR_MODES_STATUS, code=device.code))
+        observed_program = await request.complete(q.SENSOR_MODES, q.SENSOR_MODES_STATUS, code=device.code)
         if action is ManagementAction.GET_SENSOR_MODES:
-            return current.response()
+            return _read_participation(observed_program)
+        current = _participation(observed_program)
         desired = SensorModes(
             values.get("partial_day", current.partial_day),
             values.get("partial_night", current.partial_night),
@@ -431,6 +495,62 @@ def _battery_tasks(payload: Mapping[str, Any]) -> dict[str, Any]:
     if isinstance(non_digital := payload.get("noDigitalDIYList"), list):
         result["non_digital_count"] = len(_records(non_digital))
     return result
+
+
+def _appointment_list(payload: Mapping[str, Any], installation_id: str) -> dict[str, Any]:
+    items = []
+    for row in _records(payload.get("maintenances")):
+        item = _fields(row, ("date", "slot", "duration", "type", "suspended"))
+        if (identifier := appointment_id(row.get("id"))) is not None:
+            item["appointment_ref"] = appointment_reference(installation_id, identifier)
+        items.append(item)
+    return {"items": items}
+
+
+def _find_appointment(
+    payload: Mapping[str, Any], installation_id: str, reference: str,
+) -> tuple[str, dict[str, Any]] | None:
+    matches = []
+    for row in _records(payload.get("maintenances")):
+        identifier = appointment_id(row.get("id"))
+        if identifier is None:
+            raise ManagementError("Verisure returned an unidentified maintenance appointment")
+        if appointment_reference(installation_id, identifier) == reference:
+            matches.append((identifier, row))
+    if len(matches) > 1:
+        raise ManagementError("Verisure returned an ambiguous maintenance appointment")
+    return matches[0] if matches else None
+
+
+def _appointment_slots(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
+    availability = payload.get("maintenance")
+    if not isinstance(availability, dict):
+        raise ManagementError("Verisure returned no appointment availability")
+    result = []
+    for key in ("highPrio", "lowPrio"):
+        rows = availability.get(key)
+        if rows is None:
+            continue
+        for item in _records(rows):
+            result.append({
+                "date": appointment_date(item.get("date")),
+                "slot": appointment_slot(item.get("slot")),
+                "priority": "high" if key == "highPrio" else "low",
+            })
+    return result
+
+
+def _same_appointment(row: Mapping[str, Any], intent: AppointmentIntent) -> bool:
+    if row.get("date") != intent.date or intent.slot is None:
+        return False
+    try:
+        return slot_clock(appointment_slot(row.get("slot"))) == slot_clock(intent.slot)
+    except ManagementError:
+        return False
+
+
+def _unscheduled(row: Mapping[str, Any]) -> bool:
+    return all(key in row and row[key] is None for key in ("date", "slot"))
 
 
 def _comfort_device_ref(installation_id: str, zone: str) -> str:
