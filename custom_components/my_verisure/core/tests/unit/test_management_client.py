@@ -203,13 +203,19 @@ async def test_delay_validation_and_positive_permission(transport, context, enti
     assert calls == []
 
 
-async def test_read_partition_delays(transport):
+@pytest.mark.parametrize("editable", [True, False])
+async def test_read_partition_delays(transport, editable):
     client, calls, replies, _ = transport
-    context = ManagementContext("installation", "SDVECU", "permissions", {"511": {}, "509": {}})
+    services = {"511": {}} if editable else {"403": {}}
+    context = ManagementContext("installation", "SDVECU", "permissions", services)
     replies.append({"res": "OK", "alarmPartitions": [
         {"id": "MAIN", "name": "Home", "private": "secret", "armModes": [{"id": "TOTAL", "entryTime": 30}]},
     ]})
-    assert await client.execute(ManagementAction.GET_ENTRY_EXIT_DELAYS, context, None, {}) == {
+    result = await client.execute(ManagementAction.GET_ENTRY_EXIT_DELAYS, context, None, {})
+    assert result.pop("write_options", None) == (
+        {"entry": [30, 60, 90, 120], "exit": [30, 60, 90, 120]} if editable else None
+    )
+    assert result == {
         "partitions": [{"id": "MAIN", "name": "Home", "modes": [{"id": "TOTAL", "entryTime": 30}]}],
     }
     assert calls == [("query", "xSGetAlarmPartitions", {"numinst": "installation", "user": "owner"})]
@@ -355,7 +361,10 @@ async def test_comfort_keeps_observed_sentinel_data_separate_from_forecast(trans
         }}],
         "forecast": {"city": "private", "currentTemp": 9, "forecastedDays": [{"minTemp": 2}]},
     })
-    assert await client.execute(ManagementAction.GET_COMFORT, context, None, {}) == {
+    response = await client.execute(ManagementAction.GET_COMFORT, context, None, {})
+    device = response["devices"][0]
+    assert re.fullmatch(r"[a-f0-9]{64}", device.pop("device_ref"))
+    assert response == {
         "devices": [{"alias": "Example", "temperature": 19.5, "airQualityCode": 2}],
         "forecast": {"currentTemp": 9, "days": [{"minTemp": 2}]},
     }
@@ -402,7 +411,6 @@ async def test_requested_routine_source_requires_its_own_entitlement(transport, 
 @pytest.mark.parametrize("device", [
     None,
     InventoryDevice(("1", "MG", "registry-id"), "MG", "Contact", None, True),
-    InventoryDevice(("1", "MG", "registry-id"), "MG", "Contact", "06", False),
     InventoryDevice(("41", "MG", "registry-id"), "MG", "Contact", "06", True),
     InventoryDevice(("1", "YR", "registry-id"), "YR", "Perimeter", "06", True),
 ])
@@ -411,6 +419,20 @@ async def test_sensor_mode_capability_check_precedes_any_request(transport, cont
     with pytest.raises(MyVerisureError, match="unavailable"):
         await client.execute(ManagementAction.GET_SENSOR_MODES, context, device, {})
     assert calls == []
+
+
+async def test_sensor_program_read_uses_the_providers_configuration_capability(
+    transport, context,
+):
+    client, calls, replies, _ = transport
+    device = InventoryDevice(("1", "MG", "sensor"), "MG", "Contact", "06", False)
+    replies.extend([{"res": "WAIT", "referenceId": "r"}, {"res": "OK", "armModes": ["TOTAL"]}])
+    assert await client.execute(ManagementAction.GET_SENSOR_MODES, context, device, {}) == {
+        "partial_day": False, "partial_night": False, "total": True,
+    }
+    with pytest.raises(MyVerisureError, match="unavailable"):
+        await client.execute(ManagementAction.SET_SENSOR_MODES, context, device, {"partial_day": True})
+    assert [kind for kind, _, _ in calls] == ["query", "query"]
 
 
 def test_delay_options_are_per_panel_and_incomplete_overrides_do_not_guess():
@@ -542,3 +564,193 @@ async def test_smart_routine_keeps_optional_details_absent(transport, context):
     assert await client.execute(
         ManagementAction.LIST_ROUTINES, context, None, {"variant": "smart"},
     ) == {"items": [{"schedulerType": "REMINDER", "reminderInfo": {"action": "notify"}}]}
+
+
+def _partition_payload(entry_time=30, exit_time=90):
+    return {"res": "OK", "alarmPartitions": [
+        {"id": "MAIN", "name": "Home", "armModes": [
+            {"id": "ARM_TOTAL", "label": "Total", "entryTime": 30, "exitTime": 120},
+            {"id": "ARM_PARTIAL", "label": "Partial", "entryTime": entry_time, "exitTime": exit_time},
+        ]},
+        {"id": "PERIMETRAL", "name": "Outdoor", "armModes": [
+            {"id": "ARM_PERIMETER", "label": "Outdoor", "entryTime": 60, "exitTime": 60},
+        ]},
+    ]}
+
+
+@pytest.mark.parametrize("requested", [{"entry_time": 60}, {"exit_time": 120}, {"entry_time": 60, "exit_time": 120}])
+async def test_partition_update_preserves_every_other_mode_and_reads_back(transport, requested):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVECU", "permissions", {"511": {}})
+    expected = {"entry_time": 30, "exit_time": 90, **requested}
+    before = _partition_payload()
+    updated = _partition_payload(**expected)
+    noisy = deepcopy(before)
+    noisy["alarmPartitions"][0]["private"] = "filtered"
+    noisy["alarmPartitions"][0]["armModes"][0]["__typename"] = "Filtered"
+    replies.extend([noisy, {"res": "WAIT", "referenceId": "r"}, {"res": "OK"}, updated])
+    target = {"partition_id": "MAIN", "mode_id": "ARM_PARTIAL"}
+
+    assert await client.execute(
+        ManagementAction.SET_PARTITION_DELAYS, context, None, {**target, **requested},
+    ) == {**target, **expected}
+    assert [root for _, root, _ in calls] == [
+        "xSGetAlarmPartitions", "xSUpdateAlarmPartitions",
+        "xSUpdateAlarmPartitionsStatus", "xSGetAlarmPartitions",
+    ]
+    assert calls[1][2]["input"] == {"alarmPartitions": updated["alarmPartitions"]}
+    assert before == _partition_payload()
+
+
+@pytest.mark.parametrize(("panel", "args"), [
+    ("SDVFAST", {"entry_time": 60}),
+    ("SDVECU", {"entry_time": 45}),
+    ("SDVECU", {"exit_time": True}),
+    ("SDVECU", {"partition_id": ""}),
+    ("SDVECU", {"mode_id": "invalid mode", "entry_time": 60}),
+    ("SDVECU", {}),
+])
+async def test_invalid_partition_write_is_rejected_before_provider_io(transport, panel, args):
+    client, calls, _, _ = transport
+    context = ManagementContext("installation", panel, "permissions", {"511": {}})
+    with pytest.raises(MyVerisureError):
+        await client.execute(ManagementAction.SET_PARTITION_DELAYS, context, None, {
+            "partition_id": "MAIN", "mode_id": "ARM_PARTIAL", **args,
+        })
+    assert calls == []
+
+
+@pytest.mark.parametrize("condition", ["same", "unknown", "duplicate", "missing", "ambiguous", "invalid_mode"])
+async def test_partition_target_must_be_unique_and_complete(transport, condition):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVECU", "permissions", {"511": {}})
+    payload = _partition_payload()
+    args = {"partition_id": "MAIN", "mode_id": "ARM_PARTIAL", "entry_time": 30}
+    first = payload["alarmPartitions"][0]
+    if condition == "unknown":
+        args["partition_id"] = "ABSENT"
+    if condition == "duplicate":
+        first["armModes"].append(deepcopy(first["armModes"][1]))
+    if condition == "missing":
+        first["armModes"][0].pop("exitTime")
+    if condition == "ambiguous":
+        payload["alarmPartitions"].append(deepcopy(first))
+    if condition == "invalid_mode":
+        first["armModes"][0]["entryTime"] = True
+    replies.append(payload)
+    if condition == "same":
+        result = await client.execute(ManagementAction.SET_PARTITION_DELAYS, context, None, args)
+        assert result["entry_time"] == 30
+    else:
+        with pytest.raises(MyVerisureError):
+            await client.execute(ManagementAction.SET_PARTITION_DELAYS, context, None, args)
+    assert [kind for kind, _, _ in calls] == ["query"]
+
+
+async def test_partition_confirmation_mismatch_never_replays_mutation(transport):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVECU", "permissions", {"511": {}})
+    replies.extend([
+        _partition_payload(), {"res": "WAIT", "referenceId": "r"},
+        {"res": "OK"}, _partition_payload(),
+    ])
+    with pytest.raises(MyVerisureError, match="has not confirmed"):
+        await client.execute(ManagementAction.SET_PARTITION_DELAYS, context, None, {
+            "partition_id": "MAIN", "mode_id": "ARM_PARTIAL", "entry_time": 60,
+        })
+    assert sum(kind == "mutation" for kind, _, _ in calls) == 1
+
+
+def _comfort_config(zone: str = "SYNTH-01", temp_min: int = 5, temp_max: int = 30) -> dict:
+    return {"res": "OK", "config": {
+        "zone": zone, "temperature": {"min": temp_min, "max": temp_max},
+        "humidity": {"min": 20, "max": 80},
+    }}
+
+
+@pytest.mark.parametrize("command", ["read", "unchanged", "update", "mismatch"])
+async def test_comfort_thresholds_resolve_current_device_and_verify_updates(transport, command):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"68": {}})
+    inventory = {"res": "OK", "devices": [{"zone": "SYNTH-01", "alias": "Example"}]}
+    replies.extend([inventory, inventory, _comfort_config()])
+    response = await client.execute(ManagementAction.GET_COMFORT, context, None, {})
+    reference = response["devices"][0]["device_ref"]
+    assert "SYNTH-01" not in repr(response)
+
+    action = ManagementAction.GET_COMFORT_THRESHOLDS if command == "read" else ManagementAction.SET_COMFORT_THRESHOLDS
+    values = {"device_ref": reference, "temperature_min": 5, "temperature_max": 30,
+              "humidity_min": 20, "humidity_max": 80}
+    if command in ("update", "mismatch"):
+        values["temperature_min"] = 10
+        replies.extend([{"res": "OK"}, _comfort_config(temp_min=10 if command == "update" else 5)])
+    if command == "mismatch":
+        with pytest.raises(MyVerisureError, match="has not confirmed"):
+            await client.execute(action, context, None, values)
+    else:
+        assert await client.execute(action, context, None, values) == {
+            key: value for key, value in values.items() if key != "device_ref"
+        }
+    mut = [variables for kind, _, variables in calls if kind == "mutation"]
+    assert mut == ([{"numinst": "installation", "deviceConfig": {
+        "zone": "SYNTH-01", "temperature": {"min": 10, "max": 30}, "humidity": {"min": 20, "max": 80},
+    }}] if command in ("update", "mismatch") else [])
+    assert calls[2][2]["zone"] == "SYNTH-01"
+
+
+@pytest.mark.parametrize("argument", [
+    {"temperature_min": 35, "temperature_max": 30}, {"temperature_max": 41},
+    {"humidity_min": 20, "humidity_max": 20}, {"humidity_max": 101}, {"humidity_min": True},
+    {"humidity_max": None}, {"device_ref": "bad"},
+])
+async def test_invalid_comfort_threshold_parameters_fail_before_requests(transport, argument):
+    client, calls, _, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"68": {}})
+    with pytest.raises(MyVerisureError, match="Invalid|valid comfort device"):
+        await client.execute(ManagementAction.SET_COMFORT_THRESHOLDS, context, None, {
+            "device_ref": "a" * 64, "temperature_min": 5, "temperature_max": 30,
+            "humidity_min": 20, "humidity_max": 80, **argument,
+        })
+    assert calls == []
+
+
+@pytest.mark.parametrize("error", ["foreign", "duplicate", "mismatched_zone", "missing_thresholds"])
+async def test_comfort_device_reference_must_match_unique_provider_configuration(transport, error):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"68": {}})
+    device = {"zone": "SYNTH-01", "alias": "Example"}
+    replies.append({"res": "OK", "devices": [device]})
+    response = await client.execute(ManagementAction.GET_COMFORT, context, None, {})
+    reference = response["devices"][0]["device_ref"]
+    inventory = [device]
+    if error == "foreign":
+        inventory = [{"zone": "SYNTH-02"}, {"zone": "\n"}]
+    elif error == "duplicate":
+        inventory = [device, device]
+    replies.append({"res": "OK", "devices": inventory})
+    if error == "mismatched_zone":
+        replies.append(_comfort_config(zone="SYNTH-02"))
+    elif error == "missing_thresholds":
+        replies.append({"res": "OK", "config": {"zone": "SYNTH-01"}})
+    with pytest.raises(MyVerisureError):
+        await client.execute(ManagementAction.GET_COMFORT_THRESHOLDS, context, None, {"device_ref": reference})
+    assert all(kind == "query" for kind, _, _ in calls)
+
+
+async def test_battery_actions_expose_instructions_and_counts_without_starting_work(transport, context):
+    client, calls, replies, _ = transport
+    replies.append({"res": "OK", "DIYList": [{
+        "name": "Detector", "state": "PENDING", "mediaType": "TEXT", "idZone": "private",
+        "steps": [
+            {"pos": 1, "advice": "Read the entire guide", "text": "Step one", "img": "private"},
+            {"pos": 2, "text": "x" * 2049},
+        ],
+    }], "noDigitalDIYList": [{"idMant": "private"}]})
+    assert await client.execute(ManagementAction.LIST_BATTERY_REPLACEMENTS, context, None, {}) == {
+        "items": [{
+            "name": "Detector", "state": "PENDING", "mediaType": "TEXT",
+            "steps": [{"pos": 1, "advice": "Read the entire guide", "text": "Step one"}, {"pos": 2}],
+        }],
+        "non_digital_count": 1,
+    }
+    assert calls == [("query", "xSDiyList", {"numinst": "installation", "panel": "SDVFAST"})]

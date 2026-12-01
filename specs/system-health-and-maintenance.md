@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: system-health-and-maintenance
-- Last verified: 2026-12-01, contratos públicos 3.9.0 y pruebas sintéticas; rollout pendiente
+- Last verified: 2026-12-01, consultas reales de clima, citas y pilas; umbrales con pruebas sintéticas
 - Owners: My Verisure maintainers
 - Scope: diagnósticos, avisos, medidas ambientales verificadas, procesos DIY y agenda técnica
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -17,7 +17,7 @@ Se aplica íntegramente la [base común de gestión](app-management-foundation.m
 
 ## 2. Problem, current behavior and evidence
 
-La rama incorpora proyecciones privadas de citas, historial, sustitución de pilas y Confort. El cliente 3.9.0 ofrece datos ambientales si existe un equipo compatible. La previsión exterior se devuelve como un campo independiente. Los procesos operativos guiados y la edición de umbrales quedan pendientes. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación inicial y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
+La rama incorpora proyecciones privadas de citas, historial, sustitución de pilas y Confort. El cliente 3.9.0 ofrece datos ambientales si existe un equipo compatible. La previsión exterior se devuelve como un campo independiente. La rama posterior añade umbrales de Confort y pasos de pilas. El proceso interactivo de sustitución queda pendiente. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación inicial y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
 
 La app ofrece Mi alarma al día, Información de dispositivos, Confort y clima, sustitución de pilas y visitas. Existen contratos DSR, revisiones, tamper, DIY y envíos. La ayuda oficial indica que el proceso guiado permite cambiar pilas sin generar una alarma: iniciarlo es una acción operativa, incluso si usa una query GraphQL.
 
@@ -78,6 +78,10 @@ Aplicar estados unknown/stale/pending/confirmed/partial/ambiguous según la base
 
 ### Confort y clima — HEALTH-2
 
+La rama posterior al despliegue consulta y edita los umbrales de temperatura y
+humedad del dispositivo elegido mediante su referencia de Confort. Confirma los
+cuatro límites con una nueva lectura. Requiere servicio 68 y hardware descubierto.
+
 Separar tres contratos: telemetría real de un dispositivo ambiental, previsión
 meteorológica y preferencias visuales de la app. La página observada ofrece
 previsión actual/varios días y ajustes «Mostrar en pantalla de inicio» y «Mostrar
@@ -102,6 +106,9 @@ flujo ni su setter: administración condicionada al contrato y eventos sólo cua
 se reciban y clasifiquen legítimamente. `technicianUrl` no va a atributos públicos.
 
 ### Sustitución guiada de pilas — HEALTH-3/4/5/7
+
+La acción de consulta incluye los pasos escritos y, cuando se informa, el número
+de casos no digitales. El procedimiento interactivo sigue pendiente.
 
 Observar elegibilidad por dispositivo, estado, días restantes, tutorial/pasos,
 envío y seguimiento cuando el proveedor los devuelva. `DIYList` selecciona

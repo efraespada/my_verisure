@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: physical-device-inventory
-- Last verified: 2026-12-01, contratos públicos 3.9.0 y pruebas sintéticas; rollout pendiente
+- Last verified: 2026-12-01, 22 dispositivos y 28 entidades comprobados en HA
 - Owners: My Verisure maintainers
 - Scope: todos los dispositivos físicos de la instalación, información, jerarquía, identidad, nombres y migración del registro HA
 - Required review gates: behavior, architecture, testing, documentation, security/operations

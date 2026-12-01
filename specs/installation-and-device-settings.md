@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: installation-and-device-settings
-- Last verified: 2026-12-01, contratos públicos 3.9.0 y pruebas sintéticas; rollout pendiente
+- Last verified: 2026-12-01, lecturas legacy y Wi-Fi en HA; cambios posteriores con pruebas sintéticas
 - Owners: My Verisure maintainers
 - Scope: alias, idioma, temporizadores, particiones, modos de sensor, sonidos y conectividad
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -17,7 +17,7 @@ Se aplica íntegramente la [base común de gestión](app-management-foundation.m
 
 ## 2. Problem, current behavior and evidence
 
-La rama incorpora alias remoto, modos parciales independientes, timbre explícito, tiempos legacy y cambio WPA2 por SSID manual. Incluye lectura de tiempos por partición y de la red configurada. La confirmación por radio y los permisos tienen pruebas simuladas. El soporte por hardware en producción sigue pendiente. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación inicial y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
+La rama incorpora alias remoto, modos parciales independientes, timbre explícito, tiempos legacy y cambio WPA2 por SSID manual. Incluye lectura de la red configurada, y lectura y edición de tiempos por partición en la rama posterior. El panel de pruebas confirmó tiempos legacy y SSID. La escritura por partición queda pendiente de prueba con hardware compatible. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación inicial y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
 
 Se observaron editor de tiempos, lectura Wi-Fi y modos de un fotodetector. Las lecturas de panel, red y programa de dispositivo iniciaban una solicitud y consultaban estados WAIT/OK. El menú y sus formularios se contrastaron con el nativo; no se guardaron valores.
 
@@ -76,6 +76,11 @@ Equivalente: permiso del recurso → lectura/intención concreta → validación
 El cliente inspeccionado define defaults FAST de entrada [30,45,60] y salida [60,75,90,120]; otra rama usa [30,60,90,120]. Son defaults de esas ramas, no una garantía de todos los paneles. Antes de implementar hay que resolver overrides y el contrato efectivo. Los flags/valores ausentes quedan unknown. La desactivación temporal de un sensor no se usa como mecanismo para evitar errores de armado.
 
 Aplicar estados unknown/stale/pending/confirmed/partial/ambiguous según la base común. Un resultado antiguo, duplicado o cancelado no sustituye hechos más recientes.
+
+La escritura por partición de la rama requiere el servicio 511 y un identificador
+de modo observado. Lee el programa vigente, conserva los demás modos, valida
+los valores ofrecidos por el panel y vuelve a leer los tiempos tras la confirmación
+del proveedor. En un programa ambiguo o incompleto no se envía la escritura.
 
 ### Participación de sensores — SET-1/3/6
 

@@ -18,12 +18,12 @@ bajo demanda. Los resultados privados se devuelven en la respuesta de la acción
 | Nombre remoto | `my_verisure.rename_device` | Dispositivo activo en un panel FAST o FSW con servicio de gestión. El nombre admite de 1 a 11 letras ASCII, números o espacios. Se actualiza en la ficha cuando vuelve a llegar el inventario. |
 | Modos del sensor | `my_verisure.get_sensor_modes`, `my_verisure.set_sensor_modes` | Contactos y fotodetectores admitidos. Parcial día y parcial noche son independientes. Total es fijo. |
 | Timbre | `my_verisure.set_device_chime` | Contactos ShockSensor admitidos. El sonido depende también de la campana física del panel. |
-| Tiempos de entrada y salida | `my_verisure.get_entry_exit_delays`, `my_verisure.set_entry_exit_delays` | Lectura por modo o por partición. La edición inicial abarca los cuatro tiempos de paneles FAST/FSW con servicio habilitado. Consulta las opciones admitidas antes de elegir valores. |
+| Tiempos de entrada y salida | `my_verisure.get_entry_exit_delays`, `my_verisure.set_entry_exit_delays`, `my_verisure.set_partition_delays` | Lectura por modo o por partición. En FAST/FSW se editan los cuatro tiempos. En paneles particionados compatibles se elige el ID de la partición y del modo, y se indica el tiempo de entrada, salida o ambos. Consulta las opciones admitidas antes de elegir valores. |
 | Wi-Fi | `my_verisure.get_wifi_configuration` | Red configurada, si el panel la devuelve. Usa **Reconfigurar** en la entrada para añadir o cambiar una red WPA2 con el SSID manual. |
-| Confort y clima | `my_verisure.get_comfort` | Temperatura, humedad y código de calidad de aire cuando el equipo los publica. La previsión exterior aparece en el campo `forecast`. |
+| Confort y clima | `my_verisure.get_comfort`, `my_verisure.get_comfort_thresholds`, `my_verisure.set_comfort_thresholds` | Lecturas y umbrales de alertas de los dispositivos compatibles. Copia el `device_ref` de la primera acción para usar las otras dos. La previsión exterior aparece en `forecast`. |
 | Llaves y mandos | `my_verisure.list_keys` | Alias, tipo, activación y seguimiento cuando el proveedor los devuelve. |
 | Mantenimientos | `my_verisure.list_maintenance`, `my_verisure.list_maintenance_history` | Citas, fechas históricas y tipo de intervención, según servicio. |
-| Sustitución de pilas | `my_verisure.list_battery_replacements` | Tareas de sustitución guiada y días restantes cuando están disponibles. |
+| Sustitución de pilas | `my_verisure.list_battery_replacements` | Tareas, días restantes e instrucciones disponibles. La consulta puede devolver también el número de casos no digitales. |
 | Rutinas | `my_verisure.list_routines` | Selecciona Smart Routines, rutinas legacy, Conéctame o programas de cerradura, según los servicios disponibles. |
 
 En una ficha, cambiar el nombre local en HA sólo modifica su personalización.
@@ -42,7 +42,8 @@ ya está en curso, vuelve a abrir la acción cuando termine. Verisure puede
 pausar temporalmente las peticiones y la integración respeta esa pausa.
 
 El registro de dispositivos funciona desde el primer inventario disponible.
-Las nuevas consultas sólo se hacen al usar una acción. Las pruebas en esta
-rama utilizan respuestas simuladas. El soporte real puede variar por panel,
-cuenta y servicio habilitado. Consulta los [SDDs de gestión](../../specs/CATALOG.md)
+Las nuevas consultas sólo se hacen al usar una acción. El despliegue y las pruebas reales de la primera versión están en el
+[informe de validación](../validation/2026-12-01-installation-management-ha.md).
+Tiempos por partición, umbrales y detalle de pilas se han probado con respuestas
+simuladas. El soporte real puede variar por panel, cuenta y servicio habilitado. Consulta los [SDDs de gestión](../../specs/CATALOG.md)
 para ver los flujos que todavía están en investigación.

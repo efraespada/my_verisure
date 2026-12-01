@@ -310,3 +310,121 @@ list_maintenance_history:
       selector:
         config_entry:
           integration: my_verisure
+
+set_partition_delays:
+  name: "Set partition entry and exit times"
+  description: "Change the entry or exit time of a mode on a compatible partitioned panel."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    partition_id:
+      name: "Partition ID"
+      description: "Use the partition ID from Read entry and exit times."
+      required: true
+      selector:
+        text:
+    mode_id:
+      name: "Mode ID"
+      description: "Use a mode ID listed for that partition."
+      required: true
+      selector:
+        text:
+    entry_time:
+      name: "Entry time"
+      description: "Choose an offered entry time in seconds, or leave unchanged."
+      selector:
+        number:
+          min: 0
+          max: 9999
+          mode: box
+          unit_of_measurement: s
+    exit_time:
+      name: "Exit time"
+      description: "Choose an offered exit time in seconds, or leave unchanged."
+      selector:
+        number:
+          min: 0
+          max: 9999
+          mode: box
+          unit_of_measurement: s
+
+get_comfort_thresholds:
+  name: "Read comfort alert thresholds"
+  description: "Read the temperature and humidity limits for one discovered climate device."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    device_ref:
+      name: "Climate device reference"
+      description: "Copy the device_ref value from Read comfort and climate."
+      required: true
+      selector:
+        text:
+
+set_comfort_thresholds:
+  name: "Set comfort alert thresholds"
+  description: "Change and verify the four alert limits for one discovered climate device."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    device_ref:
+      name: "Climate device reference"
+      description: "Copy the device_ref value from Read comfort and climate."
+      required: true
+      selector:
+        text:
+    temperature_min:
+      name: "Minimum temperature"
+      description: "The lower temperature limit."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 40
+          mode: box
+          unit_of_measurement: "°C"
+    temperature_max:
+      name: "Maximum temperature"
+      description: "The upper temperature limit."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 40
+          mode: box
+          unit_of_measurement: "°C"
+    humidity_min:
+      name: "Minimum humidity"
+      description: "The lower relative humidity limit."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: box
+          unit_of_measurement: "%"
+    humidity_max:
+      name: "Maximum humidity"
+      description: "The upper relative humidity limit."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: box
+          unit_of_measurement: "%"

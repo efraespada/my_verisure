@@ -56,6 +56,23 @@ _FIELDS: dict[ManagementAction, dict[Any, Any]] = {
         probatio.Required(field): probatio.All(int, probatio.Range(min=0, max=9999))
         for field in ("entry_time_total", "exit_time_total", "entry_time_partial", "exit_time_partial")
     },
+    ManagementAction.SET_PARTITION_DELAYS: {
+        probatio.Required("partition_id"): str,
+        probatio.Required("mode_id"): str,
+        probatio.Optional("entry_time"): probatio.All(int, probatio.Range(min=0, max=9999)),
+        probatio.Optional("exit_time"): probatio.All(int, probatio.Range(min=0, max=9999)),
+    },
+    ManagementAction.GET_COMFORT_THRESHOLDS: {probatio.Required("device_ref"): str},
+    ManagementAction.SET_COMFORT_THRESHOLDS: {
+        probatio.Required("device_ref"): str,
+        **{
+            probatio.Required(field): probatio.All(int, probatio.Range(min=0, max=maximum))
+            for field, maximum in (
+                ("temperature_min", 40), ("temperature_max", 40),
+                ("humidity_min", 100), ("humidity_max", 100),
+            )
+        },
+    },
 }
 
 

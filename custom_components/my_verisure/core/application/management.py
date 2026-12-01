@@ -25,9 +25,12 @@ class ManagementAction(StrEnum):
     SET_DEVICE_CHIME = "set_device_chime"
     GET_ENTRY_EXIT_DELAYS = "get_entry_exit_delays"
     SET_ENTRY_EXIT_DELAYS = "set_entry_exit_delays"
+    SET_PARTITION_DELAYS = "set_partition_delays"
     GET_WIFI_CONFIGURATION = "get_wifi_configuration"
     SET_WIFI_CONFIGURATION = "set_wifi_configuration"
     GET_COMFORT = "get_comfort"
+    GET_COMFORT_THRESHOLDS = "get_comfort_thresholds"
+    SET_COMFORT_THRESHOLDS = "set_comfort_thresholds"
     LIST_KEYS = "list_keys"
     LIST_MAINTENANCE = "list_maintenance"
     LIST_MAINTENANCE_HISTORY = "list_maintenance_history"
@@ -63,7 +66,8 @@ DEVICE_ACTIONS = frozenset({
 WRITE_ACTIONS = frozenset({
     ManagementAction.RENAME_DEVICE, ManagementAction.SET_SENSOR_MODES,
     ManagementAction.SET_DEVICE_CHIME, ManagementAction.SET_ENTRY_EXIT_DELAYS,
-    ManagementAction.SET_WIFI_CONFIGURATION,
+    ManagementAction.SET_PARTITION_DELAYS, ManagementAction.SET_WIFI_CONFIGURATION,
+    ManagementAction.SET_COMFORT_THRESHOLDS,
 })
 
 LEGACY_PANELS = frozenset({"SDVFAST", "SDVFSW"})
@@ -110,9 +114,11 @@ class ManagementContext:
         """Check positive entitlements before using a management operation."""
         if action in DEVICE_ACTIONS:
             if (
-                device is None or not device.code or not device.active
+                device is None or not device.code
                 or self.panel not in LEGACY_PANELS or "508" not in self.services
             ):
+                return False
+            if action is not ManagementAction.GET_SENSOR_MODES and not device.active:
                 return False
             if action is ManagementAction.RENAME_DEVICE:
                 return True
@@ -125,6 +131,8 @@ class ManagementContext:
 
         if action is ManagementAction.SET_ENTRY_EXIT_DELAYS:
             return self.panel in LEGACY_PANELS and "511" in self.services
+        if action is ManagementAction.SET_PARTITION_DELAYS:
+            return self.panel in PARTITION_PANELS and "511" in self.services
         if action is ManagementAction.GET_ENTRY_EXIT_DELAYS:
             return self.panel in LEGACY_PANELS | PARTITION_PANELS and bool(
                 {"403", "511"} & self.services.keys()
@@ -135,6 +143,8 @@ class ManagementContext:
             ManagementAction.LIST_KEYS: "40",
             ManagementAction.LIST_BATTERY_REPLACEMENTS: "66",
             ManagementAction.GET_COMFORT: "68",
+            ManagementAction.GET_COMFORT_THRESHOLDS: "68",
+            ManagementAction.SET_COMFORT_THRESHOLDS: "68",
             ManagementAction.LIST_MAINTENANCE_HISTORY: "95",
         }.get(action)
         if action is ManagementAction.LIST_ROUTINES:
@@ -167,9 +177,11 @@ class ManagementContext:
         )
 
     def delay_options(self) -> dict[str, list[int]]:
-        """Use the verified legacy options or the service's complete overrides."""
+        """Use the panel's default options or the service's overrides."""
         attributes = self.attributes("511")
         if not attributes:
+            if self.panel in PARTITION_PANELS:
+                return {"entry": [30, 60, 90, 120], "exit": [30, 60, 90, 120]}
             return {"entry": [30, 45, 60], "exit": [60, 75, 90, 120]}
         options: dict[str, set[int]] = {"entry": set(), "exit": set()}
         for key, value in attributes:
@@ -197,6 +209,73 @@ def validate_delays(context: ManagementContext, values: Mapping[str, Any]) -> No
         )
     ):
         raise ManagementError("Time is not offered for this panel")
+
+
+@dataclass(frozen=True)
+class PartitionDelayChange:
+    """One explicit entry or exit time edit for a discovered mode."""
+
+    partition_id: str
+    mode_id: str
+    entry_time: int | None
+    exit_time: int | None
+
+    @classmethod
+    def parse(
+        cls, context: ManagementContext, values: Mapping[str, Any],
+    ) -> PartitionDelayChange:
+        partition_id = values.get("partition_id")
+        mode_id = values.get("mode_id")
+        if not isinstance(partition_id, str) or not valid_partition_id(partition_id):
+            raise ManagementError("Select a valid partition ID")
+        if not isinstance(mode_id, str) or not valid_partition_id(mode_id):
+            raise ManagementError("Select a valid partition mode ID")
+        if not {"entry_time", "exit_time"} & values.keys():
+            raise ManagementError("Provide entry_time or exit_time")
+        options = context.delay_options()
+        for setting in ("entry_time", "exit_time"):
+            if setting in values and (
+                type(values[setting]) is not int
+                or values[setting] not in options[setting.removesuffix("_time")]
+            ):
+                raise ManagementError("Time is not offered for this panel")
+        return cls(partition_id, mode_id, values.get("entry_time"), values.get("exit_time"))
+
+
+def valid_partition_id(value: str) -> bool:
+    """Accept bounded provider partition and mode references."""
+    return re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", value) is not None
+
+
+@dataclass(frozen=True)
+class ComfortThresholds:
+    """Ranges accepted by the official temperature and humidity editor."""
+
+    temperature_min: int
+    temperature_max: int
+    humidity_min: int
+    humidity_max: int
+
+    @classmethod
+    def parse(cls, values: Mapping[str, Any]) -> ComfortThresholds:
+        for measure, limit in (("temperature", 40), ("humidity", 100)):
+            minimum = values.get(f"{measure}_min")
+            maximum = values.get(f"{measure}_max")
+            if (
+                type(minimum) is not int or type(maximum) is not int
+                or not 0 <= minimum < maximum <= limit
+            ):
+                raise ManagementError(f"Invalid {measure} thresholds")
+        return cls(**{
+            field: values[field]
+            for field in ("temperature_min", "temperature_max", "humidity_min", "humidity_max")
+        })
+
+    def response(self) -> dict[str, int]:
+        return {
+            "temperature_min": self.temperature_min, "temperature_max": self.temperature_max,
+            "humidity_min": self.humidity_min, "humidity_max": self.humidity_max,
+        }
 
 
 @dataclass(frozen=True)

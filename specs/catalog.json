@@ -284,7 +284,8 @@
         "specs/README.md",
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/technical/2026-12-01-app-management-implementation.md",
-        "docs/user-guide/installation-management.md"
+        "docs/user-guide/installation-management.md",
+        "docs/validation/2026-12-01-installation-management-ha.md"
       ]
     },
     {
@@ -315,7 +316,8 @@
         "specs/README.md",
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/technical/2026-12-01-app-management-implementation.md",
-        "docs/user-guide/installation-management.md"
+        "docs/user-guide/installation-management.md",
+        "docs/validation/2026-12-01-installation-management-ha.md"
       ]
     },
     {
@@ -345,7 +347,8 @@
         "specs/README.md",
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/technical/2026-12-01-app-management-implementation.md",
-        "docs/user-guide/installation-management.md"
+        "docs/user-guide/installation-management.md",
+        "docs/validation/2026-12-01-installation-management-ha.md"
       ]
     },
     {
@@ -377,7 +380,8 @@
         "specs/README.md",
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/technical/2026-12-01-app-management-implementation.md",
-        "docs/user-guide/installation-management.md"
+        "docs/user-guide/installation-management.md",
+        "docs/validation/2026-12-01-installation-management-ha.md"
       ]
     },
     {
@@ -409,7 +413,8 @@
         "specs/README.md",
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/technical/2026-12-01-app-management-implementation.md",
-        "docs/user-guide/installation-management.md"
+        "docs/user-guide/installation-management.md",
+        "docs/validation/2026-12-01-installation-management-ha.md"
       ]
     },
     {
@@ -504,7 +509,8 @@
         "specs/README.md",
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/technical/2026-12-01-app-management-implementation.md",
-        "docs/user-guide/installation-management.md"
+        "docs/user-guide/installation-management.md",
+        "docs/validation/2026-12-01-installation-management-ha.md"
       ]
     },
     {

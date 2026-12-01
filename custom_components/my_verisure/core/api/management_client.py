@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
+from hashlib import sha256
 import math
+import re
 from typing import Any
 
 from ..application.device_inventory import InventoryDevice
@@ -13,8 +15,8 @@ from ..application.exceptions import (
 )
 from ..application.management import (
     DEVICE_ACTIONS, LEGACY_PANELS, ManagementAction, ManagementContext, ManagementError, RoutineKind,
-    SensorModes, validate_alias,
-    validate_delays, WifiNetwork,
+    ComfortThresholds, PartitionDelayChange, SensorModes, validate_alias, validate_delays, valid_partition_id,
+    WifiNetwork,
 )
 from . import management_queries as q
 from .base_client import BaseClient
@@ -119,6 +121,9 @@ class ManagementClient(BaseClient):
             return await self._device_action(request, action, device, values)
         if action in (ManagementAction.GET_ENTRY_EXIT_DELAYS, ManagementAction.SET_ENTRY_EXIT_DELAYS):
             return await self._delays(request, context, action, values, user)
+        if action is ManagementAction.SET_PARTITION_DELAYS:
+            change = PartitionDelayChange.parse(context, values)
+            return await self._set_partition_delays(request, change, user)
         if action is ManagementAction.GET_WIFI_CONFIGURATION:
             ssid = await self._wifi_ssid(request, context)
             return {"ssid": ssid.strip().rstrip("+")}
@@ -126,9 +131,19 @@ class ManagementClient(BaseClient):
             await self._set_wifi(request, context, values["network"])
             return {"confirmed": True}
         if action is ManagementAction.GET_COMFORT:
-            return await self._comfort(request)
+            return await self._comfort(request, context.installation_id)
+        if action in (ManagementAction.GET_COMFORT_THRESHOLDS, ManagementAction.SET_COMFORT_THRESHOLDS):
+            desired = ComfortThresholds.parse(values) if action is ManagementAction.SET_COMFORT_THRESHOLDS else None
+            device_ref = values.get("device_ref")
+            if not isinstance(device_ref, str) or re.fullmatch(r"[a-f0-9]{64}", device_ref) is None:
+                raise ManagementError("Select a valid comfort device reference")
+            return await self._comfort_thresholds(
+                request, context.installation_id, device_ref, desired,
+            )
         if action is ManagementAction.LIST_ROUTINES:
             return await self._routines(request, context, RoutineKind(values.get("variant", "legacy")))
+        if action is ManagementAction.LIST_BATTERY_REPLACEMENTS:
+            return _battery_tasks(await request.read(q.BATTERIES))
 
         query, collection, fields = {
             ManagementAction.LIST_KEYS: (q.KEYS, "keysList", ("alias", "keyType", "activate", "controlled")),
@@ -137,9 +152,6 @@ class ManagementClient(BaseClient):
             ),
             ManagementAction.LIST_MAINTENANCE_HISTORY: (
                 q.MAINTENANCE_HISTORY, "maintenances", ("date", "callType"),
-            ),
-            ManagementAction.LIST_BATTERY_REPLACEMENTS: (
-                q.BATTERIES, "DIYList", ("alias", "state", "remainingDays"),
             ),
         }[action]
         result = await request.read(query, expect_result=query is not q.KEYS)
@@ -203,7 +215,7 @@ class ManagementClient(BaseClient):
         ):
             raise ManagementError(_UNCONFIRMED)
 
-    async def _comfort(self, request: _ManagementRequest) -> dict[str, Any]:
+    async def _comfort(self, request: _ManagementRequest, installation_id: str) -> dict[str, Any]:
         payload = await request.read(q.COMFORT)
         devices = payload.get("devices")
         forecast = payload.get("forecast")
@@ -214,6 +226,8 @@ class ManagementClient(BaseClient):
             readings = []
             for device in _records(devices):
                 result = _fields(device, ("alias",))
+                if (zone := _comfort_zone(device)) is not None:
+                    result["device_ref"] = _comfort_device_ref(installation_id, zone)
                 status = device.get("status")
                 if isinstance(status, dict):
                     result.update({
@@ -231,6 +245,35 @@ class ManagementClient(BaseClient):
                     for day in _records(days)
                 ]
         return {"devices": readings, "forecast": weather}
+
+    async def _comfort_thresholds(
+        self, request: _ManagementRequest, installation_id: str, device_ref: str,
+        desired: ComfortThresholds | None,
+    ) -> dict[str, int]:
+        inventory = await request.read(q.COMFORT)
+        matches = [
+            zone for row in _records(inventory.get("devices"))
+            if (zone := _comfort_zone(row)) is not None
+            and _comfort_device_ref(installation_id, zone) == device_ref
+        ]
+        if len(matches) != 1:
+            raise ManagementError("The selected comfort device is unavailable")
+        zone = matches[0]
+        current = _read_comfort_thresholds(await request.read(q.COMFORT_THRESHOLDS, zone=zone), zone)
+        if desired is None or desired == current:
+            return current.response()
+        await request.read(
+            q.SET_COMFORT_THRESHOLDS,
+            deviceConfig={
+                "zone": zone,
+                "temperature": {"min": desired.temperature_min, "max": desired.temperature_max},
+                "humidity": {"min": desired.humidity_min, "max": desired.humidity_max},
+            },
+        )
+        observed = _read_comfort_thresholds(await request.read(q.COMFORT_THRESHOLDS, zone=zone), zone)
+        if observed != desired:
+            raise ManagementError(_UNCONFIRMED)
+        return observed.response()
 
     async def _device_action(
         self, request: _ManagementRequest, action: ManagementAction,
@@ -285,7 +328,10 @@ class ManagementClient(BaseClient):
                     for mode in _records(partition.get("armModes"))
                 ]
                 contents.append(projection)
-            return {"partitions": contents}
+            response: dict[str, Any] = {"partitions": contents}
+            if context.supports(ManagementAction.SET_PARTITION_DELAYS, None):
+                response["write_options"] = context.delay_options()
+            return response
         result = await request.complete(q.LEGACY_DELAYS, q.LEGACY_DELAYS_STATUS, user=user)
         modes = result.get("alarmModes")
         if not isinstance(modes, dict) or any(
@@ -297,6 +343,112 @@ class ManagementClient(BaseClient):
             **{name: modes[key] for name, key in _DELAY_FIELDS.items()},
             "write_options": context.delay_options() if "511" in context.services else None,
         }
+
+    async def _set_partition_delays(
+        self, request: _ManagementRequest, change: PartitionDelayChange, user: str,
+    ) -> dict[str, Any]:
+        current = await request.read(q.PARTITION_DELAYS, user=user)
+        partitions, mode = _partition_settings(current, change)
+        times = {
+            "entryTime": change.entry_time if change.entry_time is not None else mode["entryTime"],
+            "exitTime": change.exit_time if change.exit_time is not None else mode["exitTime"],
+        }
+        if any(mode[field] != value for field, value in times.items()):
+            mode.update(times)
+            await request.complete(
+                q.SET_PARTITION_DELAYS, q.SET_PARTITION_DELAYS_STATUS,
+                input={"alarmPartitions": partitions},
+            )
+            latest = await request.read(q.PARTITION_DELAYS, user=user)
+            _, confirmed = _partition_settings(latest, change)
+            if any(confirmed[field] != value for field, value in times.items()):
+                raise ManagementError(_UNCONFIRMED)
+        return {
+            "partition_id": change.partition_id, "mode_id": change.mode_id,
+            "entry_time": times["entryTime"], "exit_time": times["exitTime"],
+        }
+
+
+def _partition_settings(
+    response: Mapping[str, Any], change: PartitionDelayChange,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Copy the documented settings and require a unique, complete write target."""
+    partitions: list[dict[str, Any]] = []
+    selected = None
+    partition_ids: set[str] = set()
+    for row in _records(response.get("alarmPartitions")):
+        partition_id = row.get("id")
+        if not isinstance(partition_id, str) or not valid_partition_id(partition_id) or partition_id in partition_ids:
+            raise ManagementError("Verisure returned ambiguous alarm partitions")
+        partition_ids.add(partition_id)
+        modes: list[dict[str, Any]] = []
+        mode_ids: set[str] = set()
+        for entry in _records(row.get("armModes")):
+            mode_id = entry.get("id")
+            fields = ("entryTime", "exitTime")
+            if (
+                not isinstance(mode_id, str) or not valid_partition_id(mode_id) or mode_id in mode_ids
+                or any(key not in entry or entry[key] is not None and type(entry[key]) is not int for key in fields)
+            ):
+                raise ManagementError("Verisure returned invalid partition settings")
+            mode_ids.add(mode_id)
+            mode = _fields(entry, ("id", "label", *fields))
+            modes.append(mode)
+            if (partition_id, mode_id) == (change.partition_id, change.mode_id):
+                selected = mode
+        partitions.append({**_fields(row, ("id", "name")), "armModes": modes})
+    if selected is None:
+        raise ManagementError("The partition mode is unavailable")
+    return partitions, selected
+
+
+def _comfort_zone(device: Mapping[str, Any]) -> str | None:
+    zone = device.get("zone")
+    if not isinstance(zone, str) or not 1 <= len(zone) <= 128 or not zone.isprintable() or not zone.strip():
+        return None
+    return zone
+
+
+def _battery_tasks(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Project the available instructions without entering the guided procedure."""
+    items = []
+    for row in _records(payload.get("DIYList")):
+        item = _fields(row, ("alias", "name", "state", "remainingDays", "mediaType"))
+        raw_steps = row.get("steps")
+        if isinstance(raw_steps, list):
+            item["steps"] = [
+                {
+                    **_fields(step, ("pos",)),
+                    **{
+                        field: text for field in ("advice", "text")
+                        if isinstance(text := step.get(field), str) and len(text) <= 2048
+                    },
+                }
+                for step in _records(raw_steps)
+            ]
+        items.append(item)
+    result: dict[str, Any] = {"items": items}
+    if isinstance(non_digital := payload.get("noDigitalDIYList"), list):
+        result["non_digital_count"] = len(_records(non_digital))
+    return result
+
+
+def _comfort_device_ref(installation_id: str, zone: str) -> str:
+    return sha256(f"comfort-v1\0{installation_id}\0{zone}".encode()).hexdigest()
+
+
+def _read_comfort_thresholds(payload: Mapping[str, Any], zone: str) -> ComfortThresholds:
+    config = payload.get("config")
+    if not isinstance(config, Mapping) or config.get("zone") != zone:
+        raise ManagementError("Verisure returned an invalid comfort configuration")
+    values = {}
+    for field in ("temperature", "humidity"):
+        limits = config.get(field)
+        if not isinstance(limits, Mapping):
+            raise ManagementError("Verisure returned incomplete comfort thresholds")
+        values[f"{field}_min"] = limits.get("min")
+        values[f"{field}_max"] = limits.get("max")
+    return ComfortThresholds.parse(values)
 
 
 class _ManagementRequest:

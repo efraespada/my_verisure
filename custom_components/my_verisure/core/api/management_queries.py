@@ -78,6 +78,11 @@ PARTITION_DELAYS = Query(
     "xSGetAlarmPartitions", _USER, _USER_ARG,
     "res alarmPartitions { id name armModes { id label entryTime exitTime } }",
 )
+SET_PARTITION_DELAYS = Query(
+    "xSUpdateAlarmPartitions", f"{_NUMINST}, input: AlarmPartitionsUpdateInput!",
+    f"{_NUMINST_ARG}, input: $input", "res referenceId", True,
+)
+SET_PARTITION_DELAYS_STATUS = _status("xSUpdateAlarmPartitionsStatus")
 WIFI_CONFIG = Query("xSGetConnectionConfig", fields="res wifi { ssid }")
 LEGACY_WIFI_CONFIG = Query("xSGetWifiConnectionFast", fields="res referenceId", mutation=True)
 LEGACY_WIFI_CONFIG_STATUS = _status("xSGetWifiConnectionFastStatus", fields="res wifi { ssid }")
@@ -91,10 +96,23 @@ KEYS = Query("xSKeys", _PANEL, _PANEL_ARG, "keysList { alias keyType activate co
 MAINTENANCE = Query("xSListAppointment", fields="res maintenances { date slot duration type suspended }")
 MAINTENANCE_HISTORY = Query("xSGetMaintenanceHistory", fields="res maintenances { date callType }")
 COMFORT = Query("xSComfort", fields=(
-    "res devices { alias status { temperature humidity airQualityCode } } "
+    "res devices { alias zone status { temperature humidity airQualityCode } } "
     "forecast { currentHum currentTemp forecastCode forecastedDays { date forecastCode maxTemp minTemp } }"
 ))
-BATTERIES = Query("xSDiyList", _PANEL, _PANEL_ARG, "res DIYList { alias state remainingDays }")
+COMFORT_THRESHOLDS = Query(
+    "xSComfortConfig", f"{_NUMINST}, zone: String!",
+    f"{_NUMINST_ARG}, zone: $zone",
+    "res config { zone temperature { min max } humidity { min max } }",
+)
+SET_COMFORT_THRESHOLDS = Query(
+    "xSUpdateConfortDeviceConfig", f"{_NUMINST}, deviceConfig: XSConfortDeviceConfigInput!",
+    f"{_NUMINST_ARG}, deviceConfig: $deviceConfig", "res", True,
+)
+BATTERIES = Query(
+    "xSDiyList", _PANEL, _PANEL_ARG,
+    "res DIYList { alias name state remainingDays mediaType steps { pos advice text } } "
+    "noDigitalDIYList { idMant }",
+)
 ROUTINES = Query(
     "xSSmartRoutines", fields=(
         "res scheduledTasks { smartRoutineType schedulerType active "
