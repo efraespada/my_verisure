@@ -26,7 +26,7 @@ from ..application.management import (
 )
 from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference
 from . import management_queries as q
-from .access_keys import key_alias_input, key_alias_limit, key_reference
+from .access_keys import key_alias_input, key_alias_limit, key_inventory_references, key_reference
 from .base_client import BaseClient
 
 
@@ -200,10 +200,15 @@ class ManagementClient(BaseClient):
     async def _list_keys(self, request: _ManagementRequest, context: ManagementContext) -> dict[str, Any]:
         query = q.KEY_DETAILS if context.supports(ManagementAction.RENAME_KEY, None) else q.KEYS
         snapshot = await request.read(query, expect_result=False)
+        rows = _records(snapshot.get("keysList"))
+        records = (
+            key_inventory_references(context.installation_id, rows)
+            if query is q.KEY_DETAILS else [(row, None) for row in rows]
+        )
         items = []
-        for row in _records(snapshot.get("keysList")):
+        for row, ref in records:
             item = _fields(row, ("alias", "keyType", "activate", "controlled"))
-            if query is q.KEY_DETAILS and (ref := key_reference(context.installation_id, row)) is not None:
+            if ref is not None:
                 try:
                     key_alias_input(row, "")
                 except ManagementError:
@@ -223,11 +228,14 @@ class ManagementClient(BaseClient):
         desired = key_alias_input(current, validate_key_alias(alias, key_alias_limit(current)))
         if current["alias"] == alias:
             return {"alias": alias, "changed": False}
+        # A slot-only reference includes the observed alias to reject stale edits.
+        updated_ref = key_reference(installation_id, {**current, "alias": alias}, unique_slot=True)
+        assert updated_ref is not None
         status_input = {key: desired[key] for key in ("lixCu", "keyType", "serialNumber")}
         await request.complete(
             q.RENAME_KEY, q.RENAME_KEY_STATUS, input=desired, status_values={"input": {"activate": 1, **status_input}},
         )
-        observed = await _find_key(request, installation_id, reference)
+        observed = await _find_key(request, installation_id, updated_ref)
         original_flags = ("activate", "controlled")
         if observed.get("alias") != alias or key_alias_input(observed, alias) != desired or any(
             observed[field] is not current[field] for field in original_flags
@@ -595,8 +603,8 @@ def _comfort_zone(device: Mapping[str, Any]) -> str | None:
 async def _find_key(request: _ManagementRequest, installation_id: str, reference: str) -> dict[str, Any]:
     snapshot = await request.read(q.KEY_DETAILS, expect_result=False)
     matches = [
-        row for row in _records(snapshot.get("keysList"))
-        if key_reference(installation_id, row) == reference
+        row for row, candidate in key_inventory_references(installation_id, _records(snapshot.get("keysList")))
+        if candidate == reference
     ]
     if len(matches) != 1:
         raise ManagementError("The selected key or remote is unavailable")

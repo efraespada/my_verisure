@@ -21,6 +21,16 @@ La rama añade el inventario privado de llaves y mandos mediante `list_keys`, co
 
 Se abrieron la lista y el editor de una llave en Chrome y en el WebView nativo: nombre, habilitación, seguimiento y avisos por email/push coincidían. Se observaron lecturas de llaves y usuarios secundarios; ninguna escritura. El cliente contiene variantes por panel y feature flag para actualización y seguimiento.
 
+El panel FAST observado devuelve `lixCu` y `serialNumber` nulos en todas
+las posiciones y el mismo valor de `workOrder`. Para registros activos con
+un `lix` inequívoco, la referencia se liga a la instalación, la posición,
+el tipo, la orden de trabajo y el alias vigente. Una edición concurrente del
+alias invalida la referencia previa. Si el proveedor entrega identidad de
+hardware completa, la referencia existente se conserva entre renombrados.
+Los campos nulos se mantienen al construir la petición de alias y su consulta
+de estado. Los slots inactivos o duplicados sin identidad de hardware quedan
+disponibles para consulta.
+
 `list_installation_users` usa `xSUsers` en la familia de paneles que el cliente
 dirige a la lista completa de usuarios. Presenta a administradores de HA con
 sesión propietaria el alias, rol e indicadores de acceso digital y PIN cuando

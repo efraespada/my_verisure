@@ -961,6 +961,82 @@ def _key_row(**changes):
     }
 
 
+def _legacy_key_row(**changes):
+    settings = {
+        "lix": "slot-legacy", "lixCu": None, "serialNumber": None, "workOrder": "0",
+        "armType": None, "user": None, **changes,
+    }
+    return _key_row(**settings)
+
+
+async def test_legacy_inventory_allows_only_active_unique_slots_without_serials(transport, context):
+    client, calls, replies, _ = transport
+    available = _legacy_key_row()
+    same_alias = _legacy_key_row(lix="other-slot")
+    ambiguous = _legacy_key_row(lix="duplicate", alias="First")
+    rows = [
+        available, same_alias, _legacy_key_row(lix="inactive", activate=False),
+        ambiguous, {**ambiguous, "alias": "Second"},
+    ]
+    replies.extend([{"keysList": rows}, {"keysList": rows[::-1]}])
+    first = (await client.execute(ManagementAction.LIST_KEYS, context, None, {}))["items"]
+    second = (await client.execute(ManagementAction.LIST_KEYS, context, None, {}))["items"]
+    assert first == second[::-1]
+    assert first[0]["key_ref"] != first[1]["key_ref"]
+    assert all("key_ref" not in item for item in first[2:])
+    assert all(call[1] == "xSKeys" for call in calls)
+    assert all("lix" not in item and "serialNumber" not in item for item in first)
+
+
+@pytest.mark.parametrize("changes", [
+    {"workOrder": None}, {"alias": ""}, {"alias": " \t"}, {"alias": "a" * 129},
+    {"lix": ""}, {"lixCu": "cu-slot"}, {"serialNumber": "serial-only"}, {"sendPush": None},
+])
+async def test_legacy_inventory_does_not_infer_incomplete_settings(transport, context, changes):
+    client, _, replies, _ = transport
+    replies.append({"keysList": [_legacy_key_row(**changes)]})
+    result = await client.execute(ManagementAction.LIST_KEYS, context, None, {})
+    assert "key_ref" not in result["items"][0]
+
+
+async def test_legacy_rename_retains_nullable_wire_fields_and_confirms_new_alias(transport, context):
+    client, calls, replies, _ = transport
+    row = _legacy_key_row(alias="Original label", controlled=True)
+    latest = {"keysList": [{**row, "alias": "New label"}]}
+    replies.extend([{"keysList": [row]}, {"keysList": [row]}, {"res": "WAIT", "referenceId": "r"}, {
+        "res": "OK",
+    }, latest, latest])
+    current = (await client.execute(ManagementAction.LIST_KEYS, context, None, {}))["items"][0]
+    requested = {"key_ref": current["key_ref"], "alias": "New label"}
+    assert await client.execute(ManagementAction.RENAME_KEY, context, None, requested) == {
+        "alias": "New label", "changed": True,
+    }
+    updated = (await client.execute(ManagementAction.LIST_KEYS, context, None, {}))["items"][0]
+    assert updated["key_ref"] != current["key_ref"]
+    assert calls[2] == ("mutation", "xSUpdateKey", {
+        "numinst": "installation", "panel": "SDVFAST",
+        "input": {
+            "lix": "slot-legacy", "lixCu": None, "serialNumber": None, "workorder": "0", "armtype": None,
+            "keyType": "1", "alias": "New label", "activate": 0, "controlled": 0,
+            "oldUserId": None, "sendEmail": False, "sendPush": True,
+        },
+    })
+    assert calls[3][2]["input"] == {"activate": 1, "lixCu": None, "serialNumber": None, "keyType": "1"}
+
+
+@pytest.mark.parametrize("next_state", [
+    [{"alias": "Changed elsewhere"}], [{"activate": False}], [{}, {"alias": "Duplicate"}],
+])
+async def test_legacy_rename_rejects_stale_or_ambiguous_slot_before_mutation(transport, context, next_state):
+    client, calls, replies, _ = transport
+    row = _legacy_key_row()
+    replies.extend([{"keysList": [row]}, {"keysList": [{**row, **changes} for changes in next_state]}])
+    ref = (await client.execute(ManagementAction.LIST_KEYS, context, None, {}))["items"][0]["key_ref"]
+    with pytest.raises(MyVerisureError, match="selected key or remote is unavailable"):
+        await client.execute(ManagementAction.RENAME_KEY, context, None, {"key_ref": ref, "alias": "Requested"})
+    assert all(kind == "query" for kind, _, _ in calls)
+
+
 async def test_key_inventory_returns_only_alias_metadata_and_scoped_reference(transport, context):
     client, calls, replies, _ = transport
     replies.append({"keysList": [_key_row(), _key_row(keyType="8"), _key_row(user={})]})

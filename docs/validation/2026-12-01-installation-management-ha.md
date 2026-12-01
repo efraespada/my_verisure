@@ -100,3 +100,16 @@ cargó con 22 dispositivos y 28 entidades.
 
 Las pruebas manuales se separaron más de 30 segundos. No se enviaron órdenes
 de alarma ni se cambiaron alias, preferencias ni ajustes en Verisure.
+
+### Diagnóstico del renombrado en FAST
+
+Una lectura de `xSKeys` en la web oficial devolvió seis registros con
+`lixCu` y `serialNumber` nulos. Las seis posiciones `lix` eran distintas.
+Dos estaban activas. La orden de trabajo era común y no permitía
+distinguirlas por sí sola. La comprobación de `cb2163b` exigía los tres
+identificadores y descartaba las dos posiciones en uso.
+
+El ajuste de la rama permite editar los slots activos e inequívocos de ese
+formato. Se valida con respuestas simuladas que reproducen la forma
+observada y que incluyen cambios de alias concurrentes y posiciones
+duplicadas. La consulta en la web oficial fue de sólo lectura.

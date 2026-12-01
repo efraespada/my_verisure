@@ -1,5 +1,6 @@
 """Adapt physical key inventory and alias edits to the provider contract."""
 
+from collections import Counter
 from collections.abc import Mapping
 from hashlib import sha256
 import re
@@ -17,14 +18,41 @@ def _wire_id(value: object) -> bool:
     )
 
 
-def key_reference(installation_id: str, row: Mapping[str, Any]) -> str | None:
-    """Derive a stable reference that changes if a physical slot is reused."""
-    identifiers = tuple(row.get(field) for field in ("lix", "lixCu", "serialNumber"))
+def key_reference(
+    installation_id: str, row: Mapping[str, Any], *, unique_slot: bool = False,
+) -> str | None:
+    """Derive a reference from hardware identity or a confirmed legacy slot and alias."""
     kind = row.get("keyType")
-    if not isinstance(kind, str) or kind not in _KEY_ALIAS_LIMITS or not all(map(_wire_id, identifiers)):
+    if not isinstance(kind, str) or kind not in _KEY_ALIAS_LIMITS:
         return None
-    parts = ("physical-key-v1", installation_id, kind, *map(str, identifiers))
+    slot, cu_slot, serial = (row.get(field) for field in ("lix", "lixCu", "serialNumber"))
+    if all(map(_wire_id, (slot, cu_slot, serial))):
+        parts = ("physical-key-v1", installation_id, kind, str(slot), str(cu_slot), str(serial))
+    else:
+        alias = row.get("alias")
+        order = row.get("workOrder")
+        if (
+            not unique_slot or row.get("activate") is not True or not _wire_id(slot)
+            or "lixCu" not in row or cu_slot is not None
+            or "serialNumber" not in row or serial is not None
+            or not _wire_id(order)
+            or not isinstance(alias, str) or not alias.strip() or not alias.isprintable()
+            or len(alias) > 128
+        ):
+            return None
+        parts = ("legacy-key-slot-v1", installation_id, kind, str(slot), str(order), alias)
     return sha256("\0".join(parts).encode()).hexdigest()
+
+
+def key_inventory_references(
+    installation_id: str, rows: list[dict[str, Any]],
+) -> list[tuple[dict[str, Any], str | None]]:
+    """Require a uniquely addressable position before allowing a legacy-only edit."""
+    counts = Counter(str(row["lix"]) for row in rows if _wire_id(row.get("lix")))
+    return [
+        (row, key_reference(installation_id, row, unique_slot=counts[str(row.get("lix"))] == 1))
+        for row in rows
+    ]
 
 
 def key_alias_limit(row: Mapping[str, Any]) -> int:

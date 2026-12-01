@@ -30,7 +30,10 @@ bajo demanda. Los resultados privados se devuelven en la respuesta de la acción
 Para renombrar una llave o mando, copia su `key_ref` de la respuesta de
 `list_keys`. La integración vuelve a identificar el elemento antes de editar
 y comprueba el nombre, la activación, el usuario y el seguimiento después de
-la confirmación de Verisure.
+la confirmación de Verisure. Cuando un panel FAST/FSW identifica una llave
+activa sólo por su posición, la referencia incluye el alias actual. Vuelve
+a ejecutar `list_keys` después de un cambio de nombre para obtener
+la referencia actualizada.
 
 Para cambiar el nombre de un aviso de Conéctame, ejecuta `list_routines` con
 la fuente `protect_me`. Si el aviso devuelve `reminder_ref`, úsala en
