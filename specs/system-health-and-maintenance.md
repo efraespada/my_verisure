@@ -114,7 +114,11 @@ y [disponibilidad](https://customers.verisure.es/3.9.0/static/js/9601.fff87577.c
 ### Sustitución guiada de pilas — HEALTH-3/4/5/7
 
 La acción de consulta incluye los pasos escritos y, cuando se informa, el número
-de casos no digitales. El procedimiento interactivo sigue pendiente.
+de casos no digitales. Los casos con envío en estado enviado, vencido o recibido
+pueden devolver `case_ref`. `get_battery_delivery` verifica la referencia en
+la lista actual y consulta el transportista y la fecha prevista con
+`xSDiyGetBatteriesTracking`. La respuesta se limita a esos dos campos.
+El procedimiento interactivo sigue pendiente.
 
 Observar elegibilidad por dispositivo, estado, días restantes, tutorial/pasos,
 envío y seguimiento cuando el proveedor los devuelva. `DIYList` selecciona
@@ -122,7 +126,14 @@ envío y seguimiento cuando el proveedor los devuelva. `DIYList` selecciona
 casos no digitales; son datos del proceso, no un porcentaje de batería. Lista
 vacía no significa que las pilas de todos los aparatos estén llenas.
 
-`DIYInit` y `DIYCheck` son **mutaciones** en los documentos recuperados. Inicio,
+`DIYInit` y `DIYCheck` son **mutaciones** en los documentos recuperados. Para
+la variante observada, la app permite entrar en el procedimiento con las pilas
+recibidas y el servidor devuelve el intento actual. La validación puede quedar
+pendiente aunque la operación devuelva `OK`. Antes de integrar la intervención,
+hay que comprobar el estado de protección del detector al abandonar el flujo,
+al perder la conexión y cuando se agotan los intentos.
+
+Inicio,
 comprobación, aceptación, rechazo, reenvío y contingencia no se ejecutan al crear
 entidades ni en polling de salud. El procedimiento asistido conserva pasos,
 intentos, tamper y finalización confirmada; las fases que afecten protección o

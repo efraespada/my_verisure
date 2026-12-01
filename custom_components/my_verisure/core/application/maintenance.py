@@ -9,12 +9,12 @@ from hashlib import sha256
 import re
 from typing import Any
 
-from .management import ManagementAction, ManagementError
+from .management import ManagementAction, ManagementError, management_reference
 
 CANCELLATION_REASONS = ("canNot", "dontWant")
 
 
-def appointment_id(value: object) -> str | None:
+def maintenance_id(value: object) -> str | None:
     """Accept an identifier that can be reused as a GraphQL string."""
     if type(value) is int:
         value = str(value)
@@ -26,6 +26,12 @@ def appointment_id(value: object) -> str | None:
 def appointment_reference(installation_id: str, identifier: str) -> str:
     """Bind the public reference to a private per-installation appointment."""
     material = f"maintenance-v1\0{installation_id}\0{identifier}"
+    return sha256(material.encode()).hexdigest()
+
+
+def battery_reference(installation_id: str, identifier: str) -> str:
+    """Bind the public reference to a private per-installation battery task."""
+    material = f"battery-v1\0{installation_id}\0{identifier}"
     return sha256(material.encode()).hexdigest()
 
 
@@ -72,9 +78,7 @@ class AppointmentIntent:
 
     @classmethod
     def parse(cls, action: ManagementAction, values: Mapping[str, Any]) -> AppointmentIntent:
-        reference = values.get("appointment_ref")
-        if not isinstance(reference, str) or re.fullmatch(r"[a-f0-9]{64}", reference) is None:
-            raise ManagementError("Use a reference from List maintenance appointments")
+        reference = management_reference(values.get("appointment_ref"), "List maintenance appointments")
         if action is ManagementAction.LIST_MAINTENANCE_SLOTS:
             return cls(reference, date=appointment_date(values.get("date_from")))
         if values.get("confirm") is not True:

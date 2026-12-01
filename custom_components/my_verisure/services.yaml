@@ -237,6 +237,29 @@ list_keys:
         config_entry:
           integration: my_verisure
 
+rename_key:
+  name: "Rename key or remote"
+  description: "Change the Verisure alias of one compatible key or remote."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    key_ref:
+      name: "Key reference"
+      description: "Copy key_ref from List keys and remotes."
+      required: true
+      selector:
+        text:
+    alias:
+      name: "New alias"
+      description: "Use the maximum alias length returned for this key or remote."
+      required: true
+      selector:
+        text:
+
 list_maintenance:
   name: "List maintenance appointments"
   description: "Read scheduled maintenance appointments."
@@ -260,6 +283,23 @@ list_battery_replacements:
       selector:
         config_entry:
           integration: my_verisure
+
+get_battery_delivery:
+  name: "Read battery delivery"
+  description: "Read the courier and expected delivery date for a guided battery replacement."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    case_ref:
+      name: "Battery replacement reference"
+      description: "Copy case_ref from List battery replacements."
+      required: true
+      selector:
+        text:
 
 list_routines:
   name: "List routines"
@@ -286,6 +326,22 @@ list_routines:
               value: protect_me
             - label: "Door lock"
               value: door_lock
+
+set_routine_notifications:
+  name: "Set routine notifications"
+  description: "Choose whether Verisure sends notifications only for failures of scheduled routines."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    only_failures:
+      name: "Notify only about failures"
+      required: true
+      selector:
+        boolean:
 
 get_comfort:
   name: "Read comfort and climate"

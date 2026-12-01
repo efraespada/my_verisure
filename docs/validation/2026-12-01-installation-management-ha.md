@@ -68,3 +68,19 @@ sin errores de My Verisure ni pausas del proveedor. Las pruebas no enviaron
 El trabajo posterior en el repositorio añade franjas, reserva, cambio y
 cancelación de visitas técnicas. Se verificó con respuestas simuladas.
 La instalación de pruebas no tenía una cita con la que probar ese flujo real.
+
+## Despliegue de f6ee3ed
+
+Se verificaron los 164 archivos instalados con SHA‑256 y se guardó una copia
+de la versión anterior. `ha core check` pasó antes del reinicio. La entrada
+volvió a cargar con 22 dispositivos y 28 entidades.
+
+| Comprobación | Resultado en la instancia |
+|---|---|
+| Lectura de modos del mismo contacto | `partial_day: true`, `partial_night: true`, `total: true`. La respuesta describe la participación configurada del contacto. |
+| Visitas técnicas | `list_maintenance` devolvió una lista vacía. Las acciones de franjas, reserva y cancelación figuraron en el selector de HA. No había una cita para comprobar sus resultados reales. |
+| Logs de Core | El tramo revisado tenía diez entradas de My Verisure, cero errores y cero pausas de peticiones del proveedor. |
+| Opciones tras la prueba | Gestión de la instalación desactivada, push habilitado y sondeo de 10 minutos. |
+
+Las dos consultas manuales se separaron más de 30 segundos. No se enviaron
+órdenes de alarma ni se modificaron ajustes de la instalación de Verisure.

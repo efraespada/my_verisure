@@ -154,6 +154,26 @@ async def test_installation_action_resolves_only_loaded_selected_entry(hass, ins
     assert client.execute.await_args.args[2] is None
 
 
+@pytest.mark.parametrize(
+    ("action", "values", "returned"),
+    [
+        (ManagementAction.RENAME_KEY, {"key_ref": "a" * 64, "alias": "Example"}, {"changed": True}),
+        (ManagementAction.GET_BATTERY_DELIVERY, {"case_ref": "b" * 64}, {"courierCompany": "Example"}),
+        (ManagementAction.SET_ROUTINE_NOTIFICATIONS, {"only_failures": False}, {"notify_only_failures": False}),
+    ],
+)
+async def test_followup_actions_forward_typed_parameters_for_selected_installation(
+    hass, installation, admin, action, values, returned,
+):
+    entry, _, _, client = installation
+    client.execute.return_value = returned
+    assert await _call(
+        hass, action, {"config_entry_id": entry.entry_id, **values}, admin, response=True,
+    ) == returned
+    selected, context, target, request = client.execute.await_args.args
+    assert (selected, context.installation_id, target, request) == (action, "test", None, values)
+
+
 @pytest.mark.parametrize("confirmed", [True, False])
 async def test_wifi_configuration_uses_private_flow_and_discards_passphrase(
     hass, installation, enable_custom_integrations, confirmed,

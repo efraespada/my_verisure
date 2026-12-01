@@ -17,7 +17,7 @@ Se aplica íntegramente la [base común de gestión](app-management-foundation.m
 
 ## 2. Problem, current behavior and evidence
 
-La rama añade lectura privada por variantes Smart, legacy, Conéctame y cerraduras, condicionada a los servicios. La selección explícita evita consultar varias variantes por una sola acción. La creación, edición o ejecución de rutinas queda pendiente de verificación. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación inicial y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
+La rama añade lectura privada por variantes Smart, legacy, Conéctame y cerraduras, condicionada a los servicios. La selección explícita evita consultar varias variantes por una sola acción. Para el servicio de rutinas legacy, `set_routine_notifications` lee `notifOnlyKo`, envía el booleano deseado como `notify` y confirma el resultado con una segunda lectura. La creación, edición o ejecución de rutinas queda pendiente de verificación. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
 
 Los clientes muestran Rutinas; el buzón nativo anuncia esa evolución. Se observó la consulta resumida xSScheduler. Las operaciones detalladas, recordatorios, smart routines y planes largos están declaradas en el cliente, pero no se crearon ni activaron programas.
 
@@ -66,6 +66,7 @@ Equivalente: permiso del recurso → lectura/intención concreta → validación
 | CRUD de programa | `AddScheduler`, `EditProgram`, `DelProgram` y estado de configuración | confirmar referencia y releer recurso |
 | Recordatorio | `AddReminder`, `EditReminder`, `DelReminder`, `ProtectMe` | un aviso no es un armado |
 | Estado de rutina | `UpdateAllSmartRoutines` → `xSUpdateStateSmartRoutine` | recibe smartRoutineId, sin estado deseado; no reintentar a ciegas |
+| Avisos globales legacy | `xSScheduler.notifOnlyKo`, `SetSchedulerNotification` → `xSNotifyScheduler` | enviar el valor deseado y releerlo. Conserva los programas y sus horarios. [Preferencia oficial](https://customers.verisure.es/3.9.0/static/js/3315.bcff70c2.chunk.js) |
 | Periodos largos | `LongTermSchedule`, Add/Upd/DelLongTermSchedule | no filtrar contactos de LongTermPlan a calendario |
 | Cerradura/sensor | `DoorlockScheduler`, `AddDoorlockScheduler`, `UpdateDoorlockScheduler`, `DelDoorlockProgram`, `DeviceScheduler` | requieren capacidad y semántica del dispositivo |
 | Mascotas | `xSGetPetMode`, `xSCreatePetMode`, `xSUpdatePetMode` | contrato estático: elegibilidad, efecto, horario y confirmación pendientes; no asumir bypass ni activar por presencia |

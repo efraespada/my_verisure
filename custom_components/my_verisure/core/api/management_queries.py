@@ -92,7 +92,19 @@ SET_WIFI_CU = Query("xSUpdateWifiCuConnection", _WIFI_INPUT, _WIFI_INPUT_ARG, "r
 SET_WIFI_CU_STATUS = _status("xSUpdateWifiCuConnectionStatus")
 SET_WIFI_LEGACY = Query("xSUpdateWifiFastConnection", _WIFI_INPUT, _WIFI_INPUT_ARG, "res referenceId", True)
 SET_WIFI_LEGACY_STATUS = _status("xSUpdateWifiFastConnectionStatus")
-KEYS = Query("xSKeys", _PANEL, _PANEL_ARG, "keysList { alias keyType activate controlled }")
+_KEY_FIELDS = "alias keyType activate controlled"
+KEYS = Query("xSKeys", _PANEL, _PANEL_ARG, f"keysList {{ {_KEY_FIELDS} }}")
+KEY_DETAILS = Query(
+    "xSKeys", _PANEL, _PANEL_ARG,
+    f"keysList {{ {_KEY_FIELDS} lix lixCu armType serialNumber workOrder sendEmail sendPush user {{ idUser }} }}",
+)
+RENAME_KEY = Query(
+    "xSUpdateKey", f"{_PANEL}, input: KeyUpdateInput!", f"{_PANEL_ARG}, input: $input", "res referenceId", True,
+)
+RENAME_KEY_STATUS = Query(
+    "xSKeyupdStatus", f"{_PANEL}, referenceId: String!, counter: Int!, input: KeyUpdStatusInput!",
+    f"{_PANEL_ARG}, referenceId: $referenceId, counter: $counter, input: $input",
+)
 MAINTENANCE = Query("xSListAppointment", fields="res maintenances { id date slot duration type suspended }")
 MAINTENANCE_HISTORY = Query("xSGetMaintenanceHistory", fields="res maintenances { date callType }")
 _APPOINTMENT = f"{_NUMINST}, maintenanceId: String!"
@@ -125,8 +137,12 @@ SET_COMFORT_THRESHOLDS = Query(
 )
 BATTERIES = Query(
     "xSDiyList", _PANEL, _PANEL_ARG,
-    "res DIYList { alias name state remainingDays mediaType steps { pos advice text } } "
+    "res DIYList { idMant alias name state remainingDays mediaType steps { pos advice text } } "
     "noDigitalDIYList { idMant }",
+)
+BATTERY_DELIVERY = Query(
+    "xSDiyGetBatteriesTracking", "maintenanceId: String!", "maintenanceId: $maintenanceId",
+    "res maintenanceId deliveryDeadlineDate courierCompany",
 )
 ROUTINES = Query(
     "xSSmartRoutines", fields=(
@@ -136,6 +152,11 @@ ROUTINES = Query(
     ),
 )
 _SCHEDULE_FIELDS = "scheduleList { description action startDate endDate time repeat days active }"
-LEGACY_ROUTINES = Query("xSScheduler", fields=_SCHEDULE_FIELDS)
+LEGACY_ROUTINES = Query("xSScheduler", fields=f"{_SCHEDULE_FIELDS} notifOnlyKo")
+ROUTINE_NOTIFICATIONS = Query("xSScheduler", fields="notifOnlyKo")
+SET_ROUTINE_NOTIFICATIONS = Query(
+    "xSNotifyScheduler", f"{_NUMINST}, notify: Boolean!", f"{_NUMINST_ARG}, notify: $notify",
+    mutation=True,
+)
 REMINDERS = Query("xSProtectMe", fields=_SCHEDULE_FIELDS)
 DOOR_LOCK_SCHEDULES = Query("xSDoorlockScheduler", fields=_SCHEDULE_FIELDS)

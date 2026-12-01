@@ -48,6 +48,12 @@ _FIELDS: dict[ManagementAction, dict[Any, Any]] = {
         probatio.Optional("partial_night"): bool,
     },
     ManagementAction.SET_DEVICE_CHIME: {probatio.Required("enabled"): bool},
+    ManagementAction.RENAME_KEY: {
+        probatio.Required("key_ref"): str,
+        probatio.Required("alias"): str,
+    },
+    ManagementAction.GET_BATTERY_DELIVERY: {probatio.Required("case_ref"): str},
+    ManagementAction.SET_ROUTINE_NOTIFICATIONS: {probatio.Required("only_failures"): bool},
     ManagementAction.LIST_ROUTINES: {
         probatio.Optional("variant", default=RoutineKind.LEGACY.value): probatio.In(
             [kind.value for kind in RoutineKind],

@@ -952,6 +952,159 @@ async def test_cancellation_requires_a_reason_from_the_official_form(transport, 
     assert calls == []
 
 
+def _key_row(**changes):
+    return {
+        "alias": "Example", "keyType": "1", "activate": True, "controlled": False,
+        "lix": 2, "lixCu": "slot-02", "armType": "3", "workOrder": 4,
+        "serialNumber": "synthetic-serial", "sendEmail": False, "sendPush": True,
+        "user": {"idUser": "synthetic-user"}, **changes,
+    }
+
+
+async def test_key_inventory_returns_only_alias_metadata_and_scoped_reference(transport, context):
+    client, calls, replies, _ = transport
+    replies.append({"keysList": [_key_row(), _key_row(keyType="8"), _key_row(user={})]})
+    result = await client.execute(ManagementAction.LIST_KEYS, context, None, {})
+    first, unsupported, incomplete = result["items"]
+    assert re.fullmatch(r"[a-f0-9]{64}", first.pop("key_ref"))
+    assert first == {
+        "alias": "Example", "keyType": "1", "activate": True, "controlled": False, "alias_max_length": 25,
+    }
+    assert unsupported == {"alias": "Example", "keyType": "8", "activate": True, "controlled": False}
+    assert incomplete == {"alias": "Example", "keyType": "1", "activate": True, "controlled": False}
+    assert [root for _, root, _ in calls] == ["xSKeys"]
+
+
+@pytest.mark.parametrize("linked_user", [True, False])
+async def test_key_rename_preserves_access_and_uses_a_separate_status_input(transport, context, linked_user):
+    client, calls, replies, _ = transport
+    item = _key_row(user={"idUser": "synthetic-user"} if linked_user else None)
+    replies.extend([{"keysList": [item]}, {"keysList": [item]}])
+    ref = (await client.execute(ManagementAction.LIST_KEYS, context, None, {}))["items"][0]["key_ref"]
+    replies.extend([{"res": "WAIT", "referenceId": "r"}, {"res": "OK"}, {
+        "keysList": [{**item, "alias": "Nombre nuevo"}],
+    }])
+    assert await client.execute(
+        ManagementAction.RENAME_KEY, context, None, {"alias": "Nombre nuevo", "key_ref": ref},
+    ) == {"alias": "Nombre nuevo", "changed": True}
+    expected = {
+        "alias": "Nombre nuevo", "lix": 2, "lixCu": "slot-02", "armtype": "3", "workorder": 4,
+        "keyType": "1", "serialNumber": "synthetic-serial", "sendEmail": False, "sendPush": True,
+        "activate": 0, "controlled": 0, "oldUserId": "synthetic-user" if linked_user else None,
+    }
+    if linked_user:
+        expected["newUserId"] = "synthetic-user"
+    assert calls[2] == ("mutation", "xSUpdateKey", {
+        "numinst": "installation", "panel": "SDVFAST", "input": expected,
+    })
+    assert calls[3] == ("query", "xSKeyupdStatus", {
+        "numinst": "installation", "panel": "SDVFAST", "referenceId": "r", "counter": 1,
+        "input": {"activate": 1, "lixCu": "slot-02", "keyType": "1", "serialNumber": "synthetic-serial"},
+    })
+    assert calls[4][1] == "xSKeys"
+
+
+@pytest.mark.parametrize("failure", ["same", "other_key", "duplicate", "incomplete", "too_long", "unconfirmed"])
+async def test_key_rename_stops_on_stale_input_or_uncertain_result(transport, context, failure):
+    client, calls, replies, _ = transport
+    item = _key_row(keyType="0")
+    replies.append({"keysList": [item]})
+    ref = (await client.execute(ManagementAction.LIST_KEYS, context, None, {}))["items"][0]["key_ref"]
+    rows = {
+        "other_key": [{**item, "serialNumber": "replacement"}],
+        "duplicate": [item, item],
+        "incomplete": [{**item, "sendPush": None}],
+    }.get(failure, [item])
+    replies.append({"keysList": rows})
+    if failure == "unconfirmed":
+        replies.extend([{"res": "OK", "referenceId": "r"}, {"res": "OK"}, {
+            "keysList": [{**item, "alias": "New", "activate": False}],
+        }])
+    values = {"key_ref": ref, "alias": {"same": "Example", "too_long": "a" * 12}.get(failure, "New")}
+    if failure == "same":
+        assert await client.execute(ManagementAction.RENAME_KEY, context, None, values) == {
+            "alias": "Example", "changed": False,
+        }
+    else:
+        with pytest.raises(MyVerisureError):
+            await client.execute(ManagementAction.RENAME_KEY, context, None, values)
+    assert sum(kind == "mutation" for kind, _, _ in calls) == (failure == "unconfirmed")
+
+
+@pytest.mark.parametrize("current,desired", [(True, True), (False, True), (True, False)])
+async def test_routine_notification_preference_only_writes_the_requested_flag(transport, context, current, desired):
+    client, calls, replies, _ = transport
+    replies.extend([{"scheduleList": [], "notifOnlyKo": current}, {"notifOnlyKo": current}])
+    assert await client.execute(ManagementAction.LIST_ROUTINES, context, None, {}) == {
+        "items": [], "notify_only_failures": current,
+    }
+    changed = current != desired
+    if changed:
+        replies.extend([{"res": "OK"}, {"notifOnlyKo": desired}])
+    assert await client.execute(
+        ManagementAction.SET_ROUTINE_NOTIFICATIONS, context, None, {"only_failures": desired},
+    ) == {"notify_only_failures": desired, "changed": changed}
+    assert [(root, data) for kind, root, data in calls if kind == "mutation"] == (
+        [("xSNotifyScheduler", {"numinst": "installation", "notify": desired})] if changed else []
+    )
+
+
+@pytest.mark.parametrize("setting,readback", [(None, False), (False, False), (False, "true")])
+async def test_routine_notification_preference_requires_boolean_observations(transport, context, setting, readback):
+    client, calls, replies, _ = transport
+    replies.extend([{"notifOnlyKo": setting}, {"res": "OK"}, {"notifOnlyKo": readback}])
+    with pytest.raises(MyVerisureError):
+        await client.execute(ManagementAction.SET_ROUTINE_NOTIFICATIONS, context, None, {"only_failures": True})
+    assert sum(kind == "mutation" for kind, _, _ in calls) == (setting is False)
+
+
+@pytest.mark.parametrize("value", [None, 1, "true"])
+async def test_routine_notification_preference_rejects_non_boolean_intent_before_requests(transport, context, value):
+    client, calls, _, _ = transport
+    with pytest.raises(MyVerisureError, match="Choose whether"):
+        await client.execute(ManagementAction.SET_ROUTINE_NOTIFICATIONS, context, None, {"only_failures": value})
+    assert calls == []
+
+
+@pytest.mark.parametrize("state", [1, 2, 3])
+async def test_battery_delivery_is_scoped_to_current_shipped_case_and_omits_personal_data(transport, context, state):
+    client, calls, replies, _ = transport
+    snapshot = {"res": "OK", "DIYList": [
+        {"idMant": "synthetic-case", "alias": "Detector", "state": state},
+        {"idMant": "unshipped-case", "state": 0},
+    ]}
+    replies.extend([snapshot, snapshot, {
+        "res": "OK", "maintenanceId": "synthetic-case", "deliveryDeadlineDate": "2027-01-03",
+        "courierCompany": "Example courier", "trackingNumber": "private", "address": "private",
+    }])
+    cases = await client.execute(ManagementAction.LIST_BATTERY_REPLACEMENTS, context, None, {})
+    first, unshipped = cases["items"]
+    assert set(first) == {"alias", "state", "case_ref"}
+    assert unshipped == {"state": 0}
+    assert await client.execute(
+        ManagementAction.GET_BATTERY_DELIVERY, context, None, {"case_ref": first["case_ref"]},
+    ) == {"deliveryDeadlineDate": "2027-01-03", "courierCompany": "Example courier"}
+    assert calls[-1] == ("query", "xSDiyGetBatteriesTracking", {"maintenanceId": "synthetic-case"})
+
+
+@pytest.mark.parametrize("failure", ["wrong_case", "case_finished", "duplicate", "foreign", "bad_ref"])
+async def test_battery_delivery_refuses_stale_cases_and_wrong_responses(transport, context, failure):
+    client, calls, replies, _ = transport
+    row = {"idMant": "test-case", "state": 2}
+    replies.append({"res": "OK", "DIYList": [row]})
+    ref = (await client.execute(ManagementAction.LIST_BATTERY_REPLACEMENTS, context, None, {}))["items"][0]["case_ref"]
+    observed = {
+        "case_finished": [{**row, "state": 4}], "duplicate": [row, row],
+        "foreign": [{**row, "idMant": "new-case"}],
+    }.get(failure, [row])
+    replies.extend([{"res": "OK", "DIYList": observed}, {"res": "OK", "maintenanceId": "other-case"}])
+    with pytest.raises(MyVerisureError):
+        await client.execute(
+            ManagementAction.GET_BATTERY_DELIVERY, context, None, {"case_ref": "bad" if failure == "bad_ref" else ref},
+        )
+    assert sum(root == "xSDiyGetBatteriesTracking" for _, root, _ in calls) == (failure == "wrong_case")
+
+
 async def test_invalid_confirmation_slot_leaves_appointment_change_unconfirmed(transport, appointments):
     client, calls, replies, _ = transport
     context, reference = appointments

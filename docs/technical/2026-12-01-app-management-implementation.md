@@ -15,9 +15,9 @@ módulos públicos y de respuestas sintéticas. El primer despliegue y sus lectu
 | Tiempos | `xSGetPanelConfig`, `xSUpdatePanelConfig`, `xSGetAlarmPartitions` | Lectura y edición legacy y por particiones según servicio. La edición por particiones se incorporó después de la prueba real. [Tiempos](https://customers.verisure.es/3.9.0/static/js/1140.8509fe48.chunk.js) |
 | Wi-Fi | `xSGetWifiConnectionFast` y `xSGetConnectionConfig`, setters FAST/CU | Lectura del SSID. Edición WPA2 en un formulario privado. FAST espera el resultado de cada fase, y ambos modelos verifican el SSID tras el cambio. [Wi-Fi](https://customers.verisure.es/3.9.0/static/js/6712.14eb0673.chunk.js) |
 | Confort | `xSComfort` y `xSComfortConfig` | Lecturas presentes de sensores y previsión exterior bajo demanda. La rama posterior permite consultar y editar umbrales. [Confort](https://customers.verisure.es/3.9.0/static/js/1636.07d57b53.chunk.js) |
-| Mantenimiento y pilas | `xSListAppointment`, `xSGetMaintenanceHistory`, `xSDiyList` | Citas, historial y tareas guiadas. [Historial](https://customers.verisure.es/3.9.0/static/js/4442.0558b6e8.chunk.js) |
-| Rutinas | `xSScheduler`, `xSProtectMe`, `xSDoorlockScheduler`, `xSSmartRoutines` | Lectura por fuente explícita. El cliente alterna entre variantes de UI mediante un flag. [Rutinas](https://customers.verisure.es/3.9.0/static/js/1243.845e08be.chunk.js) |
-| Llaves | `xSKeys` | Inventario privado con alias, tipo, activación y seguimiento cuando el proveedor los devuelve. [Llaves y mandos](https://customers.verisure.es/3.9.0/static/js/7139.d23812a7.chunk.js) |
+| Mantenimiento y pilas | `xSListAppointment`, `xSGetMaintenanceHistory`, `xSDiyList`, `xSDiyGetBatteriesTracking` | Citas, historial, tareas guiadas y datos básicos de entrega para casos con envío. [Historial](https://customers.verisure.es/3.9.0/static/js/4442.0558b6e8.chunk.js) |
+| Rutinas | `xSScheduler`, `xSProtectMe`, `xSDoorlockScheduler`, `xSSmartRoutines`, `xSNotifyScheduler` | Lectura por fuente explícita y edición de la preferencia global de avisos de rutinas legacy. [Rutinas](https://customers.verisure.es/3.9.0/static/js/1243.845e08be.chunk.js) · [Avisos](https://customers.verisure.es/3.9.0/static/js/3315.bcff70c2.chunk.js) |
+| Llaves | `xSKeys`, `xSUpdateKey`, `xSKeyupdStatus` | Inventario privado y edición del alias en FAST/FSW, con confirmación y relectura de los campos preservados. [Llaves y mandos](https://customers.verisure.es/3.9.0/static/js/3809.48487030.chunk.js) |
 
 Home Assistant reutiliza su registro de dispositivos, sus selectores de acciones
 y su flujo de reconfiguración. El core modela selección, capacidad y confirmación
@@ -28,12 +28,11 @@ durante la operación. Una respuesta ambigua termina la operación sin replay.
 
 Las pruebas específicas cubren las confirmaciones, el aislamiento de entradas,
 la selección de dispositivos, las variantes de panel y el descarte de secretos.
-Los seis módulos nuevos de inventario y gestión alcanzan el 100 % de líneas y
-ramas en esas pruebas. La suite completa usa Home Assistant Core 2026.11.2.
+La suite completa usa Home Assistant Core 2026.11.2.
 
 Quedan por verificar en un panel compatible los tiempos por partición y los
-umbrales de Confort. Sigue pendiente la publicación de entidades ambientales,
-las variantes de red abierta, el proceso guiado de pilas, la gestión de citas,
-las escrituras de rutinas y llaves y otras
-capacidades del catálogo. Los permisos, efectos y estados finales de esas
-escrituras deben verificarse con el modelo y servicio correspondientes.
+umbrales de Confort, las escrituras de citas y alias de llaves, la preferencia de
+avisos y la consulta de entrega de pilas. El procedimiento físico asistido,
+las modificaciones de programas y los cambios de acceso de llaves siguen en
+diseño. Los permisos, efectos y estados finales se verifican con el modelo y
+servicio correspondientes.

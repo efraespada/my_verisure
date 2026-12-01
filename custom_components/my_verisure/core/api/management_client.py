@@ -14,16 +14,17 @@ from ..application.exceptions import (
     MyVerisureAuthenticationError, MyVerisureServiceBlockedError,
 )
 from ..application.maintenance import (
-    AppointmentIntent, appointment_date, appointment_id, appointment_reference,
-    appointment_slot, slot_clock,
+    AppointmentIntent, appointment_date, appointment_reference,
+    appointment_slot, battery_reference, maintenance_id, slot_clock,
 )
 from ..application.management import (
     APPOINTMENT_ACTIONS, DEVICE_ACTIONS, LEGACY_PANELS, ManagementAction, ManagementContext,
     ManagementError, RoutineKind,
     ComfortThresholds, PartitionDelayChange, SensorModes, validate_alias, validate_delays, valid_partition_id,
-    WifiNetwork,
+    WifiNetwork, management_reference, validate_key_alias,
 )
 from . import management_queries as q
+from .access_keys import key_alias_input, key_alias_limit, key_reference
 from .base_client import BaseClient
 
 
@@ -41,6 +42,7 @@ _DELAY_FIELDS = {
 _DELAY_VARIABLES = ("delayEnter", "delayExit", "delayEnterPartial", "delayExitPartial")
 _SUPPORTED_MODES = frozenset({"TOTAL", "PARTIALDAY", "PARTIALNIGHT"})
 _MAX_ROWS = 256
+_BATTERY_TRACKING_STATES = (1, 2, 3)  # Sent, timed out, or received in My Verisure.
 _UNCONFIRMED = "Verisure has not confirmed the operation. Check the current setting before repeating it."
 
 
@@ -164,8 +166,16 @@ class ManagementClient(BaseClient):
             )
         if action is ManagementAction.LIST_ROUTINES:
             return await self._routines(request, context, RoutineKind(values.get("variant", "legacy")))
+        if action is ManagementAction.SET_ROUTINE_NOTIFICATIONS:
+            return await self._set_routine_notifications(request, values.get("only_failures"))
+        if action is ManagementAction.LIST_KEYS:
+            return await self._list_keys(request, context)
+        if action is ManagementAction.RENAME_KEY:
+            return await self._rename_key(request, context.installation_id, values)
         if action is ManagementAction.LIST_BATTERY_REPLACEMENTS:
-            return _battery_tasks(await request.read(q.BATTERIES))
+            return _battery_tasks(await request.read(q.BATTERIES), context.installation_id)
+        if action is ManagementAction.GET_BATTERY_DELIVERY:
+            return await self._battery_delivery(request, context.installation_id, values.get("case_ref"))
         if action is ManagementAction.LIST_MAINTENANCE:
             snapshot = await request.read(q.MAINTENANCE)
             return _appointment_list(snapshot, context.installation_id)
@@ -174,15 +184,64 @@ class ManagementClient(BaseClient):
                 request, context.installation_id, action, AppointmentIntent.parse(action, values),
             )
 
-        query, collection, fields = {
-            ManagementAction.LIST_KEYS: (q.KEYS, "keysList", ("alias", "keyType", "activate", "controlled")),
-            ManagementAction.LIST_MAINTENANCE_HISTORY: (
-                q.MAINTENANCE_HISTORY, "maintenances", ("date", "callType"),
-            ),
-        }[action]
-        result = await request.read(query, expect_result=query is not q.KEYS)
-        rows = _records(result.get(collection))
-        return {"items": [_fields(row, fields) for row in rows]}
+        result = await request.read(q.MAINTENANCE_HISTORY)
+        return {"items": [_fields(row, ("date", "callType")) for row in _records(result.get("maintenances"))]}
+
+    async def _list_keys(self, request: _ManagementRequest, context: ManagementContext) -> dict[str, Any]:
+        query = q.KEY_DETAILS if context.supports(ManagementAction.RENAME_KEY, None) else q.KEYS
+        snapshot = await request.read(query, expect_result=False)
+        items = []
+        for row in _records(snapshot.get("keysList")):
+            item = _fields(row, ("alias", "keyType", "activate", "controlled"))
+            if query is q.KEY_DETAILS and (ref := key_reference(context.installation_id, row)) is not None:
+                try:
+                    key_alias_input(row, "")
+                except ManagementError:
+                    pass
+                else:
+                    item["key_ref"] = ref
+                    item["alias_max_length"] = key_alias_limit(row)
+            items.append(item)
+        return {"items": items}
+
+    async def _rename_key(
+        self, request: _ManagementRequest, installation_id: str, values: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        reference = management_reference(values.get("key_ref"), "List keys and remotes")
+        alias = validate_key_alias(values.get("alias"))
+        current = await _find_key(request, installation_id, reference)
+        desired = key_alias_input(current, validate_key_alias(alias, key_alias_limit(current)))
+        if current["alias"] == alias:
+            return {"alias": alias, "changed": False}
+        status_input = {key: desired[key] for key in ("lixCu", "keyType", "serialNumber")}
+        await request.complete(
+            q.RENAME_KEY, q.RENAME_KEY_STATUS, input=desired, status_values={"input": {"activate": 1, **status_input}},
+        )
+        observed = await _find_key(request, installation_id, reference)
+        original_flags = ("activate", "controlled")
+        if observed.get("alias") != alias or key_alias_input(observed, alias) != desired or any(
+            observed[field] is not current[field] for field in original_flags
+        ):
+            raise ManagementError(_UNCONFIRMED)
+        return {"alias": alias, "changed": True}
+
+    async def _battery_delivery(
+        self, request: _ManagementRequest, installation_id: str, value: object,
+    ) -> dict[str, Any]:
+        reference = management_reference(value, "List battery replacements")
+        cases = await request.read(q.BATTERIES)
+        matches = [
+            (identifier, row) for row in _records(cases.get("DIYList"))
+            if (identifier := maintenance_id(row.get("idMant"))) is not None
+            and battery_reference(installation_id, identifier) == reference
+        ]
+        if len(matches) != 1 or not _has_battery_delivery(matches[0][1]):
+            raise ManagementError("Battery delivery is unavailable for the selected case")
+        identifier, _ = matches[0]
+        delivery = await request.read(q.BATTERY_DELIVERY, maintenanceId=identifier)
+        if maintenance_id(delivery.get("maintenanceId")) != identifier:
+            raise ManagementError("Verisure returned an unidentified battery delivery")
+        return _fields(delivery, ("deliveryDeadlineDate", "courierCompany"))
 
     async def _appointments(
         self, request: _ManagementRequest, installation_id: str, action: ManagementAction,
@@ -242,7 +301,24 @@ class ManagementClient(BaseClient):
             RoutineKind.DOOR_LOCK: q.DOOR_LOCK_SCHEDULES,
         }[kind]
         payload = await request.read(query, expect_result=False)
-        return {"items": [_schedule(row) for row in _records(payload.get("scheduleList"))]}
+        result: dict[str, Any] = {"items": [_schedule(row) for row in _records(payload.get("scheduleList"))]}
+        if kind is RoutineKind.LEGACY and type(payload.get("notifOnlyKo")) is bool:
+            result["notify_only_failures"] = payload["notifOnlyKo"]
+        return result
+
+    async def _set_routine_notifications(self, request: _ManagementRequest, only_failures: object) -> dict[str, Any]:
+        if type(only_failures) is not bool:
+            raise ManagementError("Choose whether to notify only about routine failures")
+        current = await request.read(q.ROUTINE_NOTIFICATIONS, expect_result=False)
+        if type(current.get("notifOnlyKo")) is not bool:
+            raise ManagementError("The routine notification preference is unavailable")
+        if current["notifOnlyKo"] is only_failures:
+            return {"notify_only_failures": only_failures, "changed": False}
+        await request.read(q.SET_ROUTINE_NOTIFICATIONS, notify=only_failures)
+        observed = await request.read(q.ROUTINE_NOTIFICATIONS, expect_result=False)
+        if observed.get("notifOnlyKo") is not only_failures:
+            raise ManagementError(_UNCONFIRMED)
+        return {"notify_only_failures": only_failures, "changed": True}
 
     async def _wifi_ssid(self, request: _ManagementRequest, context: ManagementContext) -> str:
         if context.panel in LEGACY_PANELS:
@@ -473,11 +549,29 @@ def _comfort_zone(device: Mapping[str, Any]) -> str | None:
     return zone
 
 
-def _battery_tasks(payload: Mapping[str, Any]) -> dict[str, Any]:
+async def _find_key(request: _ManagementRequest, installation_id: str, reference: str) -> dict[str, Any]:
+    snapshot = await request.read(q.KEY_DETAILS, expect_result=False)
+    matches = [
+        row for row in _records(snapshot.get("keysList"))
+        if key_reference(installation_id, row) == reference
+    ]
+    if len(matches) != 1:
+        raise ManagementError("The selected key or remote is unavailable")
+    return matches[0]
+
+
+def _has_battery_delivery(row: Mapping[str, Any]) -> bool:
+    state = row.get("state")
+    return type(state) is int and state in _BATTERY_TRACKING_STATES
+
+
+def _battery_tasks(payload: Mapping[str, Any], installation_id: str) -> dict[str, Any]:
     """Project the available instructions without entering the guided procedure."""
     items = []
     for row in _records(payload.get("DIYList")):
         item = _fields(row, ("alias", "name", "state", "remainingDays", "mediaType"))
+        if _has_battery_delivery(row) and (identifier := maintenance_id(row.get("idMant"))) is not None:
+            item["case_ref"] = battery_reference(installation_id, identifier)
         raw_steps = row.get("steps")
         if isinstance(raw_steps, list):
             item["steps"] = [
@@ -501,7 +595,7 @@ def _appointment_list(payload: Mapping[str, Any], installation_id: str) -> dict[
     items = []
     for row in _records(payload.get("maintenances")):
         item = _fields(row, ("date", "slot", "duration", "type", "suspended"))
-        if (identifier := appointment_id(row.get("id"))) is not None:
+        if (identifier := maintenance_id(row.get("id"))) is not None:
             item["appointment_ref"] = appointment_reference(installation_id, identifier)
         items.append(item)
     return {"items": items}
@@ -512,7 +606,7 @@ def _find_appointment(
 ) -> tuple[str, dict[str, Any]] | None:
     matches = []
     for row in _records(payload.get("maintenances")):
-        identifier = appointment_id(row.get("id"))
+        identifier = maintenance_id(row.get("id"))
         if identifier is None:
             raise ManagementError("Verisure returned an unidentified maintenance appointment")
         if appointment_reference(installation_id, identifier) == reference:
@@ -613,13 +707,17 @@ class _ManagementRequest:
             raise ManagementError(_UNCONFIRMED)
         return payload
 
-    async def complete(self, query: q.Query, status: q.Query, **values: Any) -> dict[str, Any]:
+    async def complete(
+        self, query: q.Query, status: q.Query, *, status_values: Mapping[str, Any] | None = None, **values: Any,
+    ) -> dict[str, Any]:
         initial = await self._send(query, values)
         reference = initial.get("referenceId")
         if initial.get("res") not in ("OK", "WAIT") or not isinstance(reference, str) or not 0 < len(reference) <= 256:
             raise ManagementError(_UNCONFIRMED)
         for counter in range(1, _MAX_POLLS + 1):
-            result = await self._send(status, {**values, "referenceId": reference, "counter": counter})
+            result = await self._send(status, {
+                **(values if status_values is None else status_values), "referenceId": reference, "counter": counter,
+            })
             if result.get("res") == "OK":
                 return result
             if result.get("res") != "WAIT":

@@ -32,13 +32,16 @@ class ManagementAction(StrEnum):
     GET_COMFORT_THRESHOLDS = "get_comfort_thresholds"
     SET_COMFORT_THRESHOLDS = "set_comfort_thresholds"
     LIST_KEYS = "list_keys"
+    RENAME_KEY = "rename_key"
     LIST_MAINTENANCE = "list_maintenance"
     LIST_MAINTENANCE_SLOTS = "list_maintenance_slots"
     SCHEDULE_MAINTENANCE = "schedule_maintenance"
     CANCEL_MAINTENANCE = "cancel_maintenance"
     LIST_MAINTENANCE_HISTORY = "list_maintenance_history"
     LIST_BATTERY_REPLACEMENTS = "list_battery_replacements"
+    GET_BATTERY_DELIVERY = "get_battery_delivery"
     LIST_ROUTINES = "list_routines"
+    SET_ROUTINE_NOTIFICATIONS = "set_routine_notifications"
 
 
 class RoutineKind(StrEnum):
@@ -72,6 +75,7 @@ WRITE_ACTIONS = frozenset({
     ManagementAction.SET_PARTITION_DELAYS, ManagementAction.SET_WIFI_CONFIGURATION,
     ManagementAction.SET_COMFORT_THRESHOLDS,
     ManagementAction.SCHEDULE_MAINTENANCE, ManagementAction.CANCEL_MAINTENANCE,
+    ManagementAction.RENAME_KEY, ManagementAction.SET_ROUTINE_NOTIFICATIONS,
 })
 
 APPOINTMENT_ACTIONS = frozenset({
@@ -151,9 +155,13 @@ class ManagementContext:
             return self.panel in LEGACY_PANELS | PARTITION_PANELS and "509" in self.services
         if action in APPOINTMENT_ACTIONS:
             return "67" in self.services
+        if action is ManagementAction.RENAME_KEY:
+            return self.panel in LEGACY_PANELS and "40" in self.services
         service = {
             ManagementAction.LIST_KEYS: "40",
             ManagementAction.LIST_BATTERY_REPLACEMENTS: "66",
+            ManagementAction.GET_BATTERY_DELIVERY: "66",
+            ManagementAction.SET_ROUTINE_NOTIFICATIONS: "60",
             ManagementAction.GET_COMFORT: "68",
             ManagementAction.GET_COMFORT_THRESHOLDS: "68",
             ManagementAction.SET_COMFORT_THRESHOLDS: "68",
@@ -207,6 +215,23 @@ def validate_alias(value: str) -> str:
     """Apply the legacy device name rules to a requested edit."""
     if not re.fullmatch(r"[a-zA-Z0-9 ]{1,11}", value) or not value.strip():
         raise ValueError("Use 1–11 letters, numbers or spaces")
+    return value
+
+
+def validate_key_alias(value: object, max_length: int = 25) -> str:
+    """Validate an explicit alias using the official key or remote length limit."""
+    if (
+        not isinstance(value, str) or not value.strip() or not value.isprintable()
+        or len(value.encode("utf-16-le")) // 2 > max_length
+    ):
+        raise ManagementError(f"Use a key alias with 1–{max_length} characters")
+    return value
+
+
+def management_reference(value: object, source: str) -> str:
+    """Validate an opaque reference returned by an authorized inventory action."""
+    if not isinstance(value, str) or re.fullmatch(r"[a-f0-9]{64}", value) is None:
+        raise ManagementError(f"Use a reference from {source}")
     return value
 
 
