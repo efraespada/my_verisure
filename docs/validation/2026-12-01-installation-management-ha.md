@@ -113,3 +113,21 @@ El ajuste de la rama permite editar los slots activos e inequívocos de ese
 formato. Se valida con respuestas simuladas que reproducen la forma
 observada y que incluyen cambios de alias concurrentes y posiciones
 duplicadas. La consulta en la web oficial fue de sólo lectura.
+
+## Despliegue de e541a11
+
+`ha core check` pasó antes del reinicio. Se verificaron los 166 archivos
+activos con SHA‑256 y el respaldo de `cb2163b`. La entrada cargó con 22
+dispositivos y 28 entidades.
+
+| Comprobación | Resultado en la instancia |
+|---|---|
+| Inventario de llaves | Seis registros y dos referencias de edición para las llaves activas. |
+| Alias temporal desde HA | La acción devolvió un resultado sin confirmar. Una lectura posterior comprobó que seguía el alias original. |
+| Mismo alias desde el editor web oficial | La mutación `xSUpdateKey` devolvió `Unauthorized` con HTTP 200 y sin referencia de seguimiento. El listado oficial confirmó el alias original. |
+| App nativa para macOS | La sesión llegó a la pantalla de inicio sin solicitar otro SMS. El menú lateral no respondió al control de la ventana y la escritura nativa quedó sin probar. |
+| Logs y opciones | Se revisaron 17 entradas de My Verisure con cero errores de Core y cero pausas de peticiones del proveedor. Gestión desactivada, push habilitado y sondeo de 10 minutos. |
+
+Las pruebas manuales se separaron al menos 30 segundos. No se enviaron
+órdenes de alarma. El cambio siguiente de la rama identifica la denegación
+de autorización del proveedor sin repetir la mutación ni sondear su estado.

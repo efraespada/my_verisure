@@ -808,6 +808,14 @@ class _ManagementRequest:
             self._client._next_management_request = loop.time() + _POLL_SECONDS
         if self._client._get_current_credentials()[0] != self._token:
             raise MyVerisureAuthenticationError("Verisure session changed during management")
+        if query is q.RENAME_KEY and isinstance(payload, dict):
+            errors = payload.get("errors")
+            if isinstance(errors, list) and any(
+                isinstance(error, dict) and error.get("message") == "Unauthorized"
+                and error.get("path") == [query.root]
+                for error in errors
+            ):
+                raise ManagementError("Verisure denied permission to rename this key")
         data = payload.get("data") if isinstance(payload, dict) and "errors" not in payload else None
         return data.get(query.root) if isinstance(data, dict) else None
 

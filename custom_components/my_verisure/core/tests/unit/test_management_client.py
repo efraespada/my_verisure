@@ -1037,6 +1037,36 @@ async def test_legacy_rename_rejects_stale_or_ambiguous_slot_before_mutation(tra
     assert all(kind == "query" for kind, _, _ in calls)
 
 
+@pytest.mark.parametrize(
+    ("errors", "message"),
+    [
+        ([{"message": "Unauthorized", "path": ["xSUpdateKey"], "details": "private"}], "denied permission"),
+        ([{"message": "Unauthorized", "path": ["other"]}], "has not confirmed"),
+        ([None, {"message": "private", "path": ["xSUpdateKey"]}], "has not confirmed"),
+    ],
+)
+async def test_key_rename_reports_provider_denial_without_status_requests(transport, context, monkeypatch, errors, message):
+    client, calls, replies, _ = transport
+    upstream = client._execute_query_direct
+
+    async def execute(query, variables, headers):
+        if query.startswith("mutation xSUpdateKey("):
+            calls.append(("mutation", "xSUpdateKey", deepcopy(variables)))
+            return {"errors": errors}
+        return await upstream(query, variables, headers)
+
+    monkeypatch.setattr(client, "_execute_query_direct", execute)
+    row = _legacy_key_row()
+    replies.extend([{"keysList": [row]}, {"keysList": [row]}])
+    ref = (await client.execute(ManagementAction.LIST_KEYS, context, None, {}))["items"][0]["key_ref"]
+    with pytest.raises(MyVerisureError, match=message) as result:
+        await client.execute(ManagementAction.RENAME_KEY, context, None, {"key_ref": ref, "alias": "Example QA"})
+    assert "private" not in str(result.value)
+    assert [(kind, root) for kind, root, _ in calls] == [
+        ("query", "xSKeys"), ("query", "xSKeys"), ("mutation", "xSUpdateKey"),
+    ]
+
+
 async def test_key_inventory_returns_only_alias_metadata_and_scoped_reference(transport, context):
     client, calls, replies, _ = transport
     replies.append({"keysList": [_key_row(), _key_row(keyType="8"), _key_row(user={})]})

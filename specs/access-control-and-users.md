@@ -31,6 +31,13 @@ Los campos nulos se mantienen al construir la petición de alias y su consulta
 de estado. Los slots inactivos o duplicados sin identidad de hardware quedan
 disponibles para consulta.
 
+Con el ajuste instalado, HA identificó las dos llaves activas. El proveedor
+rechazó la escritura en el propio cliente web mediante un error GraphQL
+`Unauthorized` en `xSUpdateKey`. El cliente de HA identifica esa denegación
+sin crear un seguimiento ni repetir la petición. El permiso efectivo de
+escritura queda pendiente de verificar con una sesión que Verisure autorice.
+[Validación en la instalación](../docs/validation/2026-12-01-installation-management-ha.md)
+
 `list_installation_users` usa `xSUsers` en la familia de paneles que el cliente
 dirige a la lista completa de usuarios. Presenta a administradores de HA con
 sesión propietaria el alias, rol e indicadores de acceso digital y PIN cuando
