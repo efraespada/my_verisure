@@ -1,161 +1,130 @@
-# Estado, control y configuración de cerraduras inteligentes
+# Smart lock status, actions and settings
 
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: smart-lock-management
-- Last verified: 2026-11-24, investigación y diseño; implementación futura
+- Delivery: Research only for physical lock operations. The management branch can list eligible lock schedules
+- Last verified: 2026-11-24, inspected Smartlock and Danalock contracts
 - Owners: My Verisure maintainers
-- Scope: cerraduras compatibles, su estado confirmado, configuración y relación explícita con alarmas
+- Scope: Door lock state, explicit actuation, settings, auto-lock, calibration and schedules
 - Required review gates: behavior, architecture, testing, documentation, security/operations
-- Open decisions blocking readiness: hardware de prueba por familia, enumeraciones y timestamps físicos, permisos, confirmación, autolock y efectos conjuntos con armado; no inferirlos de campos homónimos
+- Open decisions blocking readiness: Exact hardware and entitlement, distinct actions, state freshness, physical confirmation and calibration process
 
 ## 1. Executive summary
 
-Ofrecer una entidad lock sólo cuando exista cerradura y contrato confirmado. Bloquear, desbloquear y abrir son intenciones distintas; calibrar y configurar autolock requieren un flujo específico.
-
-Se aplica íntegramente la [base común de gestión](app-management-foundation.md), especialmente permisos, admisión, privacidad, confirmación y aislamiento.
+Expose a lock entity only for identified, entitled hardware with confirmed semantics. Treat lock, unlock, unlatch/open, calibration and scheduled automation as independent intents.
 
 ## 2. Problem, current behavior and evidence
 
-El cliente contiene contratos Smartlock/Danalock, lectura de estado, cambio de modo, configuración, calibración y sus estados. La app oficial documenta apertura/cierre remotos y permisos. No se realizó ninguna actuación ni se verificó hardware de cerradura durante esta auditoría.
+The official client declares Smartlock and Danalock discovery, state, mode changes, configuration, auto-lock and calibration. The app describes remote opening and closing and lock-specific permissions. The audit established static contracts. It did not verify physical actions. The branch lists eligible door lock programs through the routines adapter. It has no HA lock entity or lock actuation implementation. [App capability audit](../docs/technical/2026-11-24-app-capability-audit.md) · [Provider routines](provider-routines-and-schedules.md)
 
-La [auditoría](../docs/technical/2026-11-24-app-capability-audit.md) y el [inventario de operaciones](../docs/validation/2026-11-24-app-capabilities.json) separan fuente estática, UI nativa/web y consultas observadas. Este SDD no declara nuevas funciones instaladas.
+The owner reports a lock available for future validation. Identify the model and authorized state read first. Physical actuation needs its own authorized test and restoration conditions.
 
 ## 3. Actors, surfaces and terminology
 
-Bloqueado, desbloqueado, puerta abierta, modo del motor y estado de la alarma son hechos diferentes. Autorizar a una persona para usar la app no es añadir un contacto para apertura por la central.
-
-Actores: usuario HA autorizado, principal/rol Verisure, recurso de la cuenta o instalación y adaptadores HA/CLI. La visibilidad de un menú no otorga permisos de backend.
+Door state, bolt state, motor state, alarm state and app access are different observations. Distinguish the lock owner and an authorized actor or service. Provider door-opening contacts have separate rights.
 
 ## 4. Goals, non-goals and fixed invariants
 
-- LOCK-1 — **Descubrimiento:** Crear controles sólo para hardware/permiso positivos y conservar identidad por entrada y dispositivo.
-- LOCK-2 — **Estado real:** Interpretar sólo enumeraciones verificadas; unknown/timeout no significan unlocked ni locked.
-- LOCK-3 — **Acciones distintas:** Implementar lock/unlock/open únicamente si el contrato distingue esas acciones; nunca traducir open a un booleano suponiendo su significado.
-- LOCK-4 — **Confirmación:** Enviar una intención una vez, comprobar referencia/estado/fecha y reconciliar ambigüedad sin repetir una apertura.
-- LOCK-5 — **Configuración y calibración:** Separar autolock, modo, configuración y calibración; ésta requiere un procedimiento manual de hardware validado.
-- LOCK-6 — **Composición explícita:** Armado y cerradura sólo se combinan con opción/intención y permisos independientes, preservando los mapeos existentes de alarma.
-- LOCK-7 — **Ámbito y privacidad:** Comprobar autorización vigente, generación y dispositivo exacto; no registrar IDs/credenciales privados ni conceder acceso al desactivar una opción HA.
-
-Las pruebas domésticas mantienen la prohibición de interior total. No se realizan compras, emergencias o actuaciones físicas por inferirlas de una notificación.
+- LOCK-1. Discover supported hardware and entitlement. Scope identity to the installation and device.
+- LOCK-2. Map only verified state enums and timestamps. Preserve unknown, stale and previous confirmed observations.
+- LOCK-3. Expose lock, unlock and open only according to verified hardware and command semantics.
+- LOCK-4. Send one explicit intent, confirm it and reconcile ambiguous results before another attempt.
+- LOCK-5. Separate auto-lock, configuration, motor mode and calibration. Validate each physical procedure.
+- LOCK-6. Keep alarm composition explicit and independently authorized. Preserve existing alarm mappings.
+- LOCK-7. Validate actor, permission, device scope and generation. Keep private identifiers out of diagnostics.
 
 ## 5. Current versus intended journey
 
 ```mermaid
 flowchart LR
-    A[Capacidad y permiso] --> B[Lectura o intención tipada]
-    B --> C[Validar y confirmar]
-    C --> D[Proyección HA con fecha]
-    C --> E[Pendiente o requiere acción]
+    A[Discover eligible lock] --> B[Read authoritative state]
+    B --> C[Confirm explicit action]
+    C --> D[Await provider outcome]
+    D --> E[Reconcile physical state]
 ```
 
-Equivalente: permiso del recurso → lectura/intención concreta → validación y confirmación → representación HA. Si falta contrato, permiso o resultado, no se publica un éxito. El estado actual es investigación; la implementación seguirá esta separación.
+Start with the model and read-only state. Add each actuation only when provider result and physical observation agree. Offer calibration through the official user workflow while its acceptance remains open.
 
 ## 6. Functional behavior and state model
 
-| Función | Referencia | Condición |
-|---|---|---|
-| Estado | `xSGetLockCurrentMode` | lockStatus/deviceId/statusTimestamp necesitan semántica por familia |
-| Actuación | `xSChangeSmartlockMode`/`Status` | lock:Boolean no demuestra una acción open independiente |
-| Configuración | Get/EditSmartlockConfig, Get/EditDanalockConfig y sus estados | adaptadores separados por generación |
-| Autolock | configuración y `xSEditSmartlockAutolockStatus` | validar read-back y valores admitidos |
-| Calibración | `xSCalibrateSmartlock`/`Status` | no test físico automático |
-| Agenda | DoorlockScheduler | contrato del SDD de rutinas y permisos de lock |
+| Function | Candidate contract and constraint |
+|---|---|
+| State | `xSGetLockCurrentMode`. Verify `lockStatus`, device and timestamp semantics for the exact family |
+| Actuation | `xSChangeSmartlockMode` and status variants. A `lock:Boolean` input leaves the separate open capability unproven |
+| Configuration | Smartlock and Danalock get/edit operations and status variants |
+| Auto-lock | Configuration and `xSEditSmartlockAutolockStatus`. Confirm supported settings and readback |
+| Calibration | `xSCalibrateSmartlock` and status. Use an authorized guided procedure |
+| Schedules | DoorlockScheduler, scoped to hardware and [provider routines](provider-routines-and-schedules.md) |
 
-Estado de operación: idle → enviando → pendiente → confirmado/ambiguo/fallido. El estado físico independiente sólo cambia con datos autoritativos. Una publicación tardía de estado no revierte un comando más reciente. Eliminar la entidad local no revoca usuarios ni desactiva autolock remoto.
-
-Aplicar estados unknown/stale/pending/confirmed/partial/ambiguous según la base común. Un resultado antiguo, duplicado o cancelado no sustituye hechos más recientes.
+Keep operation status idle, submitting, pending, confirmed, ambiguous or failed separate from physical state. A late read cannot override a newer verified result. An unsupported open action must be absent.
 
 ## 7. User-facing configuration
 
-Soporte opcional desactivado hasta validar hardware. Entidad lock; configuración en select/number/switch sólo con metadata conocida. Acciones manuales y automatizaciones autorizadas por separado. Calibración mediante flujo guiado oficial hasta completar su aceptación específica.
+Proposed lock support is opt-in after model verification. Present only supported HA lock features and configuration controls. Authorize manual and automated writes separately. Keep calibration in the official flow pending review.
 
 ## 8. Clean Architecture design
 
-Modelo `LockObservation`, `LockCommand`, `LockSettings`; puerto `SmartLockRepository` y clientes Smartlock/Danalock. Caso de uso compartido con CLI; HA lock adapter proyecta capacidades sin enum del proveedor. Compartir orden por instalación con comandos de alarma.
-
-Las rutas y tipos anteriores son propuestas. Reutilizar el grafo por entrada, las sesiones, el gate de proveedor y los mecanismos de publicación existentes. Extender el guardián de arquitectura y comprobar importaciones sin HA.
+Propose `LockObservation`, `LockCommand` and `LockSettings` with a semantic repository. Keep provider enums and request documents in Smartlock/Danalock adapters. HA and CLI consume the same verified intent boundaries. Share installation ordering with alarm commands.
 
 ## 9. UI/UX and content contract
 
-«Cerradura bloqueada», «Estado desconocido» y «Apertura sin confirmar» con fecha de origen; no usar el color del panel de alarma como estado de puerta. Explicar cuándo una acción requiere presencia/procedimiento físico en la app.
-
-Etiquetas accesibles, localización y controles equivalentes en móvil/escritorio. Las acciones propuestas aún no existen en la versión instalada.
+Show “Locked”, “Unlocked”, “State unknown” and “Command sent. Result unconfirmed” with observation time. Explain physical presence requirements and keep alarm display separate. Identify the exact door and action before submission.
 
 ## 10. Failure, recovery and cleanup
 
-Ante motor/error o respuesta ambigua, no hacer rollback físico ni alternar el booleano para intentar recuperar. Cancelar seguimiento local conserva la incertidumbre y exige una lectura posterior autorizada.
-
-Unload cancela seguimiento y drena persistencia; no equivale a deshacer la operación remota. Limpiar temporales propios conservando hechos confirmados y evidencia privada mínima.
+A motor error, timeout or lost receipt keeps its uncertainty. Read before further actuation. Avoid automatic opposite commands or calibration. Cancel local follow-up and drain owned tasks on unload.
 
 ## 11. Security, permissions and privacy
 
-Permisos de puerta separados de alarma y usuarios. No efectuar aperturas por cualquier push. Las pruebas físicas exigen autorización concreta, condiciones de seguridad del propietario y restauración acordada; nunca se incluyen en CI.
-
-Se aplican controles de ámbito/rol vigentes y autorización explícita de automatizaciones de APP-6/7. Fixtures sintéticas; ningún secreto, dirección, identificador doméstico o captura HAR se incorpora al repositorio.
+Resolve lock permissions independently of alarm and roster roles. A notification alone never authorizes actuation. Have the owner set allowed actions, occupied-door conditions and restoration for physical tests. Avoid exposing identifiers or credentials.
 
 ## 12. Observability and operations
 
-Estado bajo demanda/push verificado cuando exista; agrupación y presupuesto común. Evitar consultas continuas al motor o sondeos por cada notificación de cuenta.
-
-Registrar duración, resultado y motivo local; sin mensajes arbitrarios del proveedor. Los presupuestos comunes son propuestas sujetas a medición, no límites oficiales.
+Use on-demand reads or a confirmed lock-specific push hint. Share admission and bound confirmation polls. Record sanitized duration, result and freshness. Avoid repeated motor operations and account-wide reconciliation for unrelated notifications.
 
 ## 13. Compatibility, migration, rollout and rollback
 
-Habilitación por entrada y capacidad, primero lecturas, después escrituras manuales autorizadas. Preservar UUID, FCM, credenciales, unique_id y automatizaciones existentes. Eliminar/desactivar soporte local no modifica recursos remotos. Rollback mantiene snapshots privados versionados y deja las funciones incompatibles desactivadas.
+Start with authorized reads on one family. Add manual actions and settings after controlled verification. Maintain existing alarm targets, FCM and provider auto-lock settings through removal, rollback and reload.
 
 ## 14. Testing strategy and numeric budget
 
-28 casos: siete riesgos por cuatro variantes, incluyendo estado desconocido, open no soportado, comando ambiguo, actor sin permiso y carreras entre alarma/cerradura.
-
-Son mínimos propuestos para la futura implementación, no tests ya escritos ni cobertura medida. Usar relojes/repositorios/HTTP falsos y cero llamadas domésticas en CI; exigir 100% de líneas/rama en políticas críticas y constructores de mutaciones nuevos y respetar los gates del proyecto.
+Plan 28 cases over seven risk families covering unknown state, unsupported open, lost response, missing roles, duplicate actions, alarm/lock concurrency, entry isolation and restart. Use fake transport in CI. Run physical acceptance separately against permitted hardware.
 
 ## 15. Documentation and discoverability
 
-Mantener este SDD, [CATALOG.md](CATALOG.md), el inventario de operaciones y la auditoría. La futura implementación añadirá guía específica, acciones, permisos, migración y ejemplos con valores ficticios. No anunciar la capacidad como disponible antes de su aceptación.
+Document supported models and capabilities, state freshness, readback, automation permissions and calibration limits. [Capability catalog](CATALOG.md)
 
 ## 16. Acceptance scenarios
 
-| Requisito | Given / When / Then resumido |
+| Requirement | Given / When / Then |
 |---|---|
-| LOCK-1 | La instalación no tiene cerradura; no aparece un lock ficticio. |
-| LOCK-2 | El proveedor devuelve un código nuevo; HA muestra estado desconocido sin acciones derivadas. |
-| LOCK-3 | Sólo se conoce lock:Boolean; open no se anuncia como soportado. |
-| LOCK-4 | Se pierde la respuesta de unlock; no se vuelve a enviar para obtener un OK. |
-| LOCK-5 | HA reinicia; no calibra ni hace girar el motor durante descubrimiento. |
-| LOCK-6 | Se arma Night sin opción de cerradura; no se ejecuta ninguna actuación de puerta. |
-| LOCK-7 | Una entrada intenta operar la cerradura de otra; se rechaza antes de HTTP. |
-
-Cada escenario se descompone en variantes de tipos, autorización, error, concurrencia y recuperación según el presupuesto. La validación física requiere autorización concreta independiente.
+| LOCK-1 | An installation without an eligible lock gets no lock entity |
+| LOCK-2 | A new provider code projects unknown |
+| LOCK-3 | A verified boolean lock contract alone exposes no open action |
+| LOCK-4 | A lost unlock response causes a read and no repeated actuation |
+| LOCK-5 | Startup performs no calibration or motor work |
+| LOCK-6 | An ordinary Night command sends no lock action |
+| LOCK-7 | An entry cannot address another installation's lock |
 
 ## 17. Requirements traceability
 
-| ID | Riesgo/función | Verificación futura | Responsable de implementación |
-|---|---|---|---|
-| LOCK-1 | Descubrimiento | Caso de aceptación LOCK-1; matriz sintética de §14 | Política/caso de uso y adaptador descritos en §8 |
-| LOCK-2 | Estado real | Caso de aceptación LOCK-2; matriz sintética de §14 | Política/caso de uso y adaptador descritos en §8 |
-| LOCK-3 | Acciones distintas | Caso de aceptación LOCK-3; matriz sintética de §14 | Política/caso de uso y adaptador descritos en §8 |
-| LOCK-4 | Confirmación | Caso de aceptación LOCK-4; matriz sintética de §14 | Política/caso de uso y adaptador descritos en §8 |
-| LOCK-5 | Configuración y calibración | Caso de aceptación LOCK-5; matriz sintética de §14 | Política/caso de uso y adaptador descritos en §8 |
-| LOCK-6 | Composición explícita | Caso de aceptación LOCK-6; matriz sintética de §14 | Política/caso de uso y adaptador descritos en §8 |
-| LOCK-7 | Ámbito y privacidad | Caso de aceptación LOCK-7; matriz sintética de §14 | Política/caso de uso y adaptador descritos en §8 |
-
-Tests propuestos: `test_smartlock_contracts.py, test_lock_state_mapping.py, test_lock_command_ordering.py, test_lock_permissions.py`. Son nombres de trabajo futuros, sin atribuirles ejecución actual. La evidencia disponible está en §2/6; los bloqueos del encabezado deben cerrarse antes de Ready for implementation.
+| Requirements | Ownership and planned evidence |
+|---|---|
+| LOCK-1–3 | Lock discovery, typed observation and action capacity, with per-family fixtures and authorized state reads |
+| LOCK-4–7 | Shared ordering, confirm/reconcile workflow and role/privacy policies, with §16 cases and separately authorized physical tests |
 
 ## 18. Implementation or maintenance sequence
 
-Revisar contratos y bloqueos → modelos/puertos semánticos → casos de uso con fakes → matriz de errores/privacidad → adaptador proveedor → presentación HA/CLI → compatibilidad/migración → lecturas controladas → escrituras concretas autorizadas cuando apliquen → rollout. No usar una prueba física peligrosa para completar una matriz sintética.
+Read and identify the available lock. Correlate state and timestamp with the official interface. Implement the supported read-only entity. Verify explicit commands and restoration separately, then add safe configuration and schedule integration.
 
 ## 19. Definition of Done
 
-- [ ] Requisitos y escenarios trazados; bloqueos de protocolo/permiso resueltos.
-- [ ] Contratos por panel/hardware y confirmación comprobados.
-- [ ] Tests, cobertura crítica, aislamiento, cancelación y privacidad verificados.
-- [ ] Migración, rollback, guías y catálogo actualizados.
-- [ ] Evidencia UI, sintética y física separadas, con sus límites publicados.
+- [ ] Each advertised model and capability has evidence.
+- [ ] Physical outcomes and permissions are verified separately from HTTP acknowledgement.
+- [ ] Commands, cleanup, concurrency and rollback pass tests.
+- [ ] Documentation names supported states and calibration, scheduling and automation limits.
 
 ## 20. References and decisions
 
-[Usuarios y permisos de cerradura](https://www.verisure.es/smart-lock/usuarios-permisos) · [Rutinas](provider-routines-and-schedules.md) · [Modos existentes](alarm-modes-and-confirmation.md)
-
-[Base común](app-management-foundation.md) · [Norma de SDDs](README.md) · [Decisión de dependencias](../docs/adr/0001-core-and-adapter-dependencies.md). Estado Draft: la elección de exposiciones HA es una recomendación de diseño, no un comportamiento observado del proveedor.
+[Official lock users and permissions](https://www.verisure.es/smart-lock/usuarios-permisos) · [Provider routines](provider-routines-and-schedules.md) · [Existing alarm mode mapping](alarm-modes-and-confirmation.md) · [Management foundation](app-management-foundation.md)

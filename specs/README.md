@@ -13,8 +13,10 @@ Copilot is not installed or enabled by these documents.
 ## Inventory and status
 
 [catalog.json](catalog.json) follows the inspected version-1 capability inventory
-shape. [CATALOG.md](CATALOG.md) is its human-readable companion, maintained together
-until specification tooling is explicitly integrated.
+shape. [CATALOG.md](CATALOG.md) is its human-readable companion. Write the
+specifications and acceptance criteria in English. Preserve official product
+names and code identifiers. Existing localized UI text and historical evidence
+remain in their source documents.
 
 | Status | Meaning |
 |---|---|
@@ -22,9 +24,12 @@ until specification tooling is explicitly integrated.
 | Ready for implementation | Maintainers have resolved decisions and reviewed acceptance, design and verification |
 | As-built baseline | Evidence-backed description of existing behavior, including known defects and missing evidence |
 
-An as-built baseline is not a claim of complete live validation. Separate observed
-facts, the contract to preserve, limitations, unknown historical rationale and
-proposed improvements. Catalog `as-built-baseline` entries retain that distinction.
+Specification maturity and delivery are separate fields. A Draft can describe
+implemented slices alongside unresolved requirements. For each slice, identify
+the released version or development commit, synthetic test evidence, official
+client observations, any verified HA deployment and remaining acceptance.
+The `lastVerified` date refers to the evidence named in the SDD. Device
+availability reported by the owner is a future validation opportunity.
 
 The five baselines cover native authentication, alarm confirmation,
 installation/camera identity, Linux FCM photo completion and
@@ -35,7 +40,7 @@ support remains distinct from actual non-photo delivery on a household account.
 The [quality record](../docs/quality-status.md) separates pinned offline checks from
 controlled household evidence. Alarm total remains outside the live-tested scope.
 
-## Future coverage of the official app
+## Official app coverage
 
 The [2026-11-24 global audit](../docs/technical/2026-11-24-app-capability-audit.md)
 evaluates the Spanish web 3.8.0 and native WebView 10.192.1. Its
@@ -43,13 +48,13 @@ evaluates the Spanish web 3.8.0 and native WebView 10.192.1. Its
 assigns every recovered document and command to a catalog capability. It is scoped
 to inspected inputs, not every country, hardware SDK or unloaded future module.
 
-Eleven Draft SDDs cover the shared management foundation, physical device inventory, access/users, installation
-and device settings, provider routines, activity/inbox/incidents, connected-camera
-media, smart locks, health/maintenance, protected administration and personal/native
-services. Their proposed acceptance cases and numeric test budgets are future
-work. The [initial implementation record](../docs/technical/2026-12-01-app-management-implementation.md) tracks the new device registry and management slices and their verification.
-`lastVerified` for a Draft denotes research/design review, not runtime validation.
-See [CATALOG.md](CATALOG.md) for priorities and unresolved gates.
+Eleven expansion SDDs cover shared management, physical inventory, access,
+installation/device settings, routines, activity and inbox, connected cameras,
+locks, health and maintenance, protected administration and personal services.
+Use the [capability catalog](CATALOG.md) for current delivery, owner decisions and
+verification order. Use the [implementation record](../docs/technical/2026-12-01-app-management-implementation.md)
+and [household report](../docs/validation/2026-12-01-installation-management-ha.md)
+for dated evidence.
 
 ## Required content
 

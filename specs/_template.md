@@ -3,6 +3,7 @@
 - Status: Draft
 - Date: YYYY-MM-DD
 - Catalog capability ID: stable-capability-id
+- Delivery: released, implemented on a named branch, partially implemented, or research only
 - Last verified: not applicable until evidence is recorded
 - Owners: My Verisure maintainers
 - Scope: one independently reviewable capability
@@ -15,8 +16,10 @@ State the outcome, default and principal correctness rule.
 
 ## 2. Problem, current behavior and evidence
 
-Separate observed behavior, intentional contract, known debt, unknown historical
-rationale and proposed improvements. Link inspected sources and dated evidence.
+Name the released version, development commit and last verified deployment where
+applicable. Describe observed behavior, the intentional contract and remaining
+acceptance. Link inspected sources and dated synthetic, official client and
+household evidence. Record owner-reported equipment as available for validation.
 
 ## 3. Actors, surfaces and terminology
 
@@ -39,6 +42,8 @@ Specify normal, alternative, duplicate, stale, concurrent, canceled and partial 
 
 Document types, defaults, bounds, invalid combinations, precedence, persistence,
 migration and one meaningful alternative.
+For protected writes, describe when provider verification applies, which phone
+selection and secret input the user sees, and how the action is scoped and confirmed.
 
 ## 8. Clean Architecture design
 
@@ -98,4 +103,4 @@ For a baseline, describe future maintenance rather than claiming new implementat
 
 ## 20. References and decisions
 
-Link primary sources, related SDDs and dated decisions. Separate follow-up work.
+Link primary sources, related SDDs and dated owner decisions. Identify follow-up work.

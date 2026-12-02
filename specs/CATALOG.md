@@ -1,37 +1,45 @@
 # Capability catalog
 
-Source: [catalog.json](catalog.json), schema version 1. It contains five as-built baselines and eleven Draft future capabilities. Baselines
-do not claim complete household delivery coverage. Drafts do not add runtime
-features or an installed Copilot workflow.
+[Catalog data](catalog.json) follows schema version 1. This page records delivery and evidence as of 2026-12-02. The five baselines describe released behavior. The eleven expansion SDDs remain **Draft** at capability level while individual slices progress from research through implementation and live verification.
 
-| ID | Specification | Status | Verified | Principal remaining evidence |
-|---|---|---|---|---|
-| `native-authentication` | [Native authentication and session lifecycle](native-authentication-and-session-lifecycle.md) | As-built baseline | 2026-11-23 | future profile compatibility and maintainer review |
-| `alarm-commands-and-state` | [Alarm modes and provider confirmation](alarm-modes-and-confirmation.md) | As-built baseline | 2026-11-23 | broader compound recovery, owner-reserved total test |
-| `installation-and-camera-data` | [Installation data, cameras and identity](installation-cameras-and-entity-identity.md) | As-built baseline | 2026-11-23 | broader camera coverage and freshness UX |
-| `linux-push-photo-completion` | [Linux push reception and photo completion](linux-push-photo-completion.md) | As-built baseline | 2026-11-23 | broader camera/Android coverage; rejection causes |
-| `notification-observability-and-automation` | [Notification observability and automation](notification-observability-and-automation.md) | As-built baseline | 2026-11-23 | non-photo delivery/entitlement; controlled rollout evidence |
+## Released capabilities
 
-See [the specification standard](README.md) for status semantics, evidence rules
-and the explicit boundary before a future Copilot integration.
+`v1.1.0` is the latest tagged release in the recorded GitHub check. It includes the following baselines.
 
-## Future app capabilities — Draft
+| ID | Specification | Verified | Remaining acceptance |
+|---|---|---|---|
+| `native-authentication` | [Native authentication and session lifecycle](native-authentication-and-session-lifecycle.md) | 2026-11-23 | Future provider profile compatibility and maintainer review |
+| `alarm-commands-and-state` | [Alarm modes and provider confirmation](alarm-modes-and-confirmation.md) | 2026-11-23 | Wider compound recovery and owner-reserved interior-total testing |
+| `installation-and-camera-data` | [Installation data, camera snapshots and stable HA identity](installation-cameras-and-entity-identity.md) | 2026-11-23 | Additional camera families and image freshness |
+| `linux-push-photo-completion` | [Linux push reception and photo completion](linux-push-photo-completion.md) | 2026-11-23 | Additional camera and Android coverage and rejection causes |
+| `notification-observability-and-automation` | [Notification observability and automation](notification-observability-and-automation.md) | 2026-11-23 | Actual non-photo delivery by category and entitlement |
 
-The [global app audit](../docs/technical/2026-11-24-app-capability-audit.md) evaluates
-web and native surfaces together. Research dates below do not claim implementation
-or tests. All eleven entries retain open readiness gates; code/test arrays in the JSON
-are empty until the implementation exists.
+Published live evidence includes exterior, night with perimeter, disarming and photo completion by FCM and fallback polling. The owner reserved the interior-total test. [Alarm evidence](../docs/validation/2026-11-22-live-verisure.md) · [Push evidence](../docs/validation/2026-11-23-notification-implementation.json)
 
-| ID | Specification | Status | Research date | Principal readiness gate |
-|---|---|---|---|---|
-| `app-management-foundation` | [Shared management capabilities, permissions and operation lifecycle](app-management-foundation.md) | Draft | 2026-12-01 | capabilities/roles, protected authorization, resource generations and operation admission |
-| `access-control-and-users` | [Llaves, mandos, usuarios y permisos](access-control-and-users.md) | Draft | 2026-12-01 | panel/role contracts, tri-state patches, tracking feature flag and partial confirmation |
-| `physical-device-inventory` | [Inventario físico completo y dispositivos HA](physical-device-inventory.md) | Draft | 2026-12-01 | authoritative inventory/identity, independent naming and migration of device targets |
-| `installation-and-device-settings` | [Configuración de instalación, panel, sensores y red](installation-and-device-settings.md) | Draft | 2026-12-01 | effective panel ranges, radio confirmation, hardware flags and sensitive network flow |
-| `provider-routines-and-schedules` | [Rutinas, recordatorios y calendarios del proveedor](provider-routines-and-schedules.md) | Draft | 2026-12-01 | non-idempotent state changes, timezone/DST, pet-mode semantics and legal gates |
-| `activity-inbox-and-incidents` | [Actividad, buzón e incidencias](activity-inbox-and-incidents.md) | Draft | 2026-11-24 | legitimate native inbox transport, paging, privacy and incident detail contracts |
-| `connected-camera-media` | [Cámaras conectadas, vídeo, galería y configuración](connected-camera-media.md) | Draft | 2026-11-24 | SDK transport, hardware, codecs, media bounds and authorization per camera family |
-| `smart-lock-management` | [Cerraduras inteligentes y configuración](smart-lock-management.md) | Draft | 2026-11-24 | hardware, lock versus open semantics, timestamps and safe physical validation |
-| `system-health-and-maintenance` | [Salud, entorno y mantenimiento](system-health-and-maintenance.md) | Draft | 2026-12-01 | actual environmental source, units, guided DIY mutations and maintenance contracts |
-| `protected-account-administration` | [Administración protegida de cuenta e instalación](protected-account-administration.md) | Draft | 2026-11-24 | intent-bound high-security authorization and private HA administration UX |
-| `personal-protection-and-native-services` | [Protección personal y funciones del dispositivo nativo](personal-protection-and-native-services.md) | Draft | 2026-11-24 | SDK availability, personal consent/scope and legitimate service data; no HA emergency actuation |
+## App capability expansion
+
+The reviewed source is `8e7ad5f` on `feature/app-capability-implementation`. The last documented household deployment was `e541a11` with 22 devices and 28 entities. Protected alias verification at `8e7ad5f` passed synthetic tests and awaits installation and end-to-end verification in the household. Code in the development branch may still carry version `1.1.0` in the manifest. Use its commit to compare delivery. [Household deployment](../docs/validation/2026-12-01-installation-management-ha.md)
+
+| Capability | Delivery and evidence | Remaining acceptance |
+|---|---|---|
+| [Shared management foundation](app-management-foundation.md) | Branch management gate, typed actions, shared admission, device registration and private reconfiguration. Earlier slices deployed | My Verisure panel, device controls, action-by-action automation authorization, coverage of further roles and writes |
+| [Keys, remotes, users and access permissions](access-control-and-users.md) | Household key inventory. Branch alias with SMS and partitioned user reads have synthetic coverage. Official native alias edits confirmed | HA SMS rename, partitioned roster read, then activation, tracking, assignment and user/permission management |
+| [Physical device inventory and HA device registry](physical-device-inventory.md) | Registry verified in the household with existing entities preserved | Diagnostics, supported in-device controls, additional hardware families and migration of camera/device targets |
+| [Installation, panel, sensor and network settings](installation-and-device-settings.md) | Household FAST reads for contact modes, delays and SSID. Supported rename, chime, participation, delays and manual WPA2 writes implemented in the branch | Live writes, partitioned panel validation, more alias, sound, network and reader variants, supported suspension |
+| [Provider routines, reminders and schedules](provider-routines-and-schedules.md) | Branch lists four sources and implements legacy notice preference and supported reminder rename. Household read and no-op verified | Changed-value readback, create/edit/disable/delete, calendars, vacation periods, hardware schedules and pet mode |
+| [Activity, notification inbox and incidents](activity-inbox-and-incidents.md) | Published push and incident verification baseline. Historical activity, inbox and expanded reports in research | Bounded activity and counts, supported inbox transport, incident details and privacy |
+| [Connected cameras, live video and media settings](connected-camera-media.md) | Published photo baseline. Connected media remains in research. Owner reports a video-capable camera available | Exact model, entitlement, streaming lifecycle, codec, gallery, SD and settings |
+| [Smart lock status, actions and settings](smart-lock-management.md) | Branch schedule listing. Lock entity, state, actions and settings in research. Owner reports a lock available | Model and state read, then separately authorized confirmation of supported lock, unlock, open and configuration |
+| [System health, Comfort, maintenance and battery replacement](system-health-and-maintenance.md) | Branch reads, thresholds, visit management and battery task/shipment reads. Household forecast and empty appointment/battery lists verified | Live Comfort device validation, confirmed diagnostics, eligible visit/shipment cases and interactive battery replacement |
+| [Protected installation and account administration](protected-account-administration.md) | Branch key alias SMS implementation and synthetic tests. Other protected operations in design | Validate action-specific verification for PIN, codewords, password and trusted devices, plus authorized plans, contact data and private documents |
+| [Personal protection and native device services](personal-protection-and-native-services.md) | Branch Conéctame reminder list and rename. Native geofencing and personal services in research | Authorized transport, entitlements, consent and freshness for each service. Emergency workflows stay official |
+
+## Owner decisions and validation sequence
+
+- Deliver near-complete official app coverage where the provider contract is supported. Expose a My Verisure panel and relevant controls on device pages.
+- Ask for SMS when Verisure requires it for that action. The interactive flow selects a masked phone, receives the code privately and verifies the exact change. Support sensitive account changes interactively after validating each official flow.
+- Permit automations for reads, notices and explicitly enabled non-SMS changes. If a change requires SMS, leave it for the user to complete interactively.
+- Prioritize household alias revalidation and read-only checks on the owner-reported partitioned panel, Comfort device, connected camera and smart lock. Model, entitlement and supported transport still need verification. Prove an authorized reversible write only after its read and restoration path are clear.
+- Implement remaining access and schedule operations alongside private activity reads and validation of non-photo notices. Visit and battery end-to-end tests need an eligible case. Interior-total validation remains reserved for the owner. Space manual household operations by at least the 30 seconds used in prior tests, honor longer provider backoff and preserve polling fallback.
+
+Review the [specification standard](README.md), [app audit](../docs/technical/2026-11-24-app-capability-audit.md), [screen coverage](../docs/technical/2026-11-24-configuration-screen-audit.md) and [implementation record](../docs/technical/2026-12-01-app-management-implementation.md) for traceable contracts and detailed limits.

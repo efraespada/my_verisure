@@ -177,14 +177,14 @@ the pending-photo wake-up. Existing architecture checks remain required.
 
 ## 9. UI/UX and content contract
 
-Localized labels: **Avisos**, **Resultados confirmados**,
-**Conexión de notificaciones**, **Último aviso válido** and **Última verificación**.
+Localize **Notices**, **Confirmed results**, **Notification connection**,
+**Last valid notice** and **Last verification** in the integration translations.
 Use stable entry-scoped unique IDs; displayed entity IDs are user-customizable.
 Do not tie EventEntity availability to GraphQL freshness or socket connectivity.
 
-Examples: “Nuevo aviso de mantenimiento”, “Foto disponible”, “Pendiente de
-verificar”, “Receptor reconectando”, “Asociación con Verisure pendiente” and
-“Consultas aplazadas por bloqueo temporal”. Localized template text explains
+Use messages such as “New maintenance notice”, “Photo available”, “Waiting for
+verification”, “Receiver reconnecting”, “Verisure association pending” and
+“Requests delayed by a temporary provider block”. Localized template text explains
 the observed condition without copying arbitrary provider text or claiming that
 a connected socket proves all categories are delivered.
 

@@ -1,243 +1,170 @@
-# Base común para ampliar las funciones de My Verisure en HA
+# Shared foundation for installation management
 
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: app-management-foundation
-- Last verified: 2026-12-01, contratos públicos 3.9.0 y pruebas sintéticas; rollout pendiente
+- Delivery: Partially implemented on the management branch
+- Last verified: 2026-12-02, local HA tests and household deployment evidence for earlier commits
 - Owners: My Verisure maintainers
-- Scope: descubrimiento, autorización, operaciones, privacidad y ciclo de vida comunes a las nuevas capacidades
+- Scope: Discovery, authorization, operation ordering, privacy and lifecycle for app capabilities
 - Required review gates: behavior, architecture, testing, documentation, security/operations
-- Open decisions blocking readiness: matriz de permisos por panel/rol, presupuestos medidos y contratos de confirmación de cada escritura
+- Open decisions blocking readiness: Permission matrix across panels and roles, measured operation budgets and confirmation contracts for new writes
 
 ## 1. Executive summary
 
-Ampliar la integración por capacidades independientes, con lecturas bajo demanda,
-comandos tipados y resultados confirmados. El catálogo de la app es una fuente de
-investigación; no constituye una autorización del proveedor ni una promesa de
-soporte de todos los dispositivos. Los once SDDs Draft describen trabajo futuro.
+Aim for near-complete official app coverage inside HA. Deliver each capability once its provider contract, entitlement and recovery are verified. Read on demand, use typed commands and publish confirmed results.
 
 ## 2. Problem, current behavior and evidence
 
-La rama añade inventario durante el sondeo existente y gestión bajo demanda, habilitada por entrada con `management_enabled`. Las acciones de HA requieren un usuario administrador identificado y rol OWNER del proveedor. El único flujo con contraseña nueva es el de Wi-Fi, en la reconfiguración privada. La admisión y el orden del panel se comparten con el coordinador. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación inicial y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
+The management branch registers physical devices using the regular installation snapshot. The entry option `management_enabled` defaults to false. Management actions require an identified HA administrator and a Verisure `OWNER` session. The branch includes private reconfiguration flows for WPA2 and SMS-protected key aliases. The household deployment at `e541a11` verified the earlier foundation. The protected alias flow at `8e7ad5f` has synthetic coverage and awaits household validation. [Management guide](../docs/user-guide/installation-management.md) · [Deployment evidence](../docs/validation/2026-12-01-installation-management-ha.md)
 
-La [auditoría global](../docs/technical/2026-11-24-app-capability-audit.md) distingue
-la web 3.8.0, el WebView nativo 10.192.1/3, las consultas observadas y los contratos
-estáticos. El [inventario](../docs/validation/2026-11-24-app-capabilities.json)
-asigna 263 nombres de operación GraphQL (278 variantes) y 152 comandos del puente nativo. Un comando del
-puente es una llamada al SDK del móvil, no un endpoint HTTP reutilizable.
-
-Las cinco capacidades as-built conservan su alcance actual. Esta especificación
-no cambia las plataformas, acciones ni opciones de la integración instalada 1.1.0.
+The [app audit](../docs/technical/2026-11-24-app-capability-audit.md) distinguishes Spanish web 3.8.0, native WebView 10.192.1 and later management captures. The [operation inventory](../docs/validation/2026-11-24-app-capabilities.json) contains 263 GraphQL operation names (278 variants) and 152 native bridge commands. Bridge commands identify native SDK capabilities. Each Linux adapter needs its own confirmed transport.
 
 ## 3. Actors, surfaces and terminology
 
-La cuenta puede tener varias instalaciones y servicios personales. Cada entrada
-HA posee sesión, identidad nativa, grafo de dependencias y tareas. El administrador
-HA, el titular Verisure, un usuario restringido y un dispositivo autorizado son
-principales distintos. **Disponible**, **contratado**, **permitido**, **soportado
-por el adaptador** y **verificado** son dimensiones independientes.
+A Verisure account may own multiple installations and personal services. Each HA entry owns a session, device identity, composition root and tasks. HA administrators, provider owners, restricted provider users and trusted devices have distinct permissions. Availability, entitlement, permission, adapter support and verification are independent.
 
-Una operación diferencia intención, admisión, acuse del servidor, confirmación
-autoritativa y publicación local. `WAIT`, un `referenceId` o HTTP 200 no prueban
-que la casa, una llave o una rutina hayan cambiado.
+An operation progresses through intent, admission, acknowledgement, authoritative confirmation and local publication. An HTTP 200, `WAIT` or `referenceId` is an acknowledgement.
 
 ## 4. Goals, non-goals and fixed invariants
 
-- APP-1: descubrir capacidades con datos de servicios/roles del proveedor; conservar desconocido y denegar escrituras sin permiso positivo.
-- APP-2: habilitar cada familia por entrada, desactivada inicialmente, reutilizando descubrimiento existente y sin añadir una ráfaga de inicio.
-- APP-3: exponer puertos y acciones semánticos tipados; prohibir proxies públicos de GraphQL, RPC nativa o JSON de proveedor arbitrarios.
-- APP-4: compartir admisión/cooldown por origen y orden de mutaciones por instalación; mantener generaciones de recurso y aislar cuentas.
-- APP-5: confirmar resultados antes de cambiar estados HA; no repetir mutaciones ambiguas, no idempotentes o restauradas tras reinicio.
-- APP-6: separar autenticación ordinaria, autorización del terminal y confirmación de acciones protegidas; nunca fabricar una prueba del móvil.
-- APP-7: mantener secretos/identificadores privados fuera de atributos, Recorder, trazas y diagnósticos; exportar sólo proyecciones permitidas.
-- APP-8: poseer/cancelar/drenar tareas y persistencia por entrada, conservando el sondeo y las identidades ya existentes.
+- APP-1. Discover panel, service and role capabilities. Preserve unknown values and require positive permission to write.
+- APP-2. Gate management per entry. Reuse existing discovery and avoid new startup traffic. Additional family controls remain a design option.
+- APP-3. Expose semantic ports and actions. Validate target references and inputs at their owning boundaries.
+- APP-4. Share provider admission and cooldown. Order mutations and resource generations per installation while isolating accounts.
+- APP-5. Publish only verified outcomes. Reconcile ambiguous results before offering another attempt.
+- APP-6. Bind protected authorization to the action and resource. Regular sign-in, trusted-device authorization and protected challenges each have their own scope.
+- APP-7. Keep credentials, private identifiers and unrestricted provider payloads out of entity attributes, Recorder, traces and diagnostics. Project only allowed fields.
+- APP-8. Own, cancel and drain tasks and persistence per entry. Preserve established entity identities and polling fallback.
+- APP-9. Provide an installation-scoped My Verisure panel and relevant controls on each device page. Both surfaces use the same permission, action and confirmation contracts.
+- APP-10. Support automation for reads, notices and individually enabled changes that require no SMS. If Verisure requires verification, leave the change for an interactive administrator.
 
-Las operaciones de emergencia, compras, consentimiento contractual y destrucción
-de datos no se convierten en acciones automáticas por aparecer en el cliente.
-Las pruebas domésticas continúan prohibiendo el armado interior total.
+Purchases, emergencies, contractual consent and irreversible actions follow their official user journeys. Interior-total arming remains outside agent-operated household validation.
 
 ## 5. Current versus intended journey
 
 ```mermaid
 flowchart LR
-    A[Familia habilitada] --> B[Capacidad y permiso]
-    B --> C[Intención tipada]
-    C --> D[Admisión y sesión vigente]
-    D --> E[Acuse o WAIT]
-    E --> F[Confirmación o lectura autoritativa]
-    F --> G[Proyección HA]
-    E --> H[Resultado ambiguo: reconciliar]
+    A[Entry option] --> B[Capability and permission]
+    B --> C[Typed intent]
+    C --> D[Admission and current session]
+    D --> E[Acknowledgement]
+    E --> F[Provider confirmation and readback]
+    F --> G[HA result]
+    E --> H[Ambiguous outcome]
+    H --> I[Reconcile current resource]
 ```
 
-Equivalente: habilitación explícita → permiso → intención validada → admisión →
-acuse → confirmación → publicación. La reconciliación consulta hechos actuales;
-no reenvía el comando anterior.
+The entry admits an explicit operation after validating permissions and intent. Once the provider responds, the adapter confirms and publishes the result. For ambiguous outcomes, reconcile current state before repeating an intent.
 
 ## 6. Functional behavior and state model
 
-| Estado | Hecho | Tratamiento |
+| State | Evidence | Handling |
 |---|---|---|
-| `unsupported` | adaptador/panel sin contrato | sin control ejecutable; motivo visible |
-| `not_entitled` / `unauthorized` | servicio/rol insuficiente | sin reintentos ni ampliación de permisos |
-| `unknown` / `stale` | dato ausente o antiguo | conservar fecha; no mostrar falso/off confirmado |
-| `pending` | operación admitida sin resultado | mostrar progreso y plazo |
-| `confirmed` | resultado vigente y validado | publicar una vez, con generación y fecha |
-| `partial` | sólo una fase confirmada | mostrar qué cambió; no compensar permisos a ciegas |
-| `ambiguous` | envío posible sin confirmación | bloquear repetición automática y reconciliar |
+| `unsupported` | Adapter or panel lacks the contract | Omit the executable control and describe the reason |
+| `not_entitled` / `unauthorized` | Provider service or role is insufficient | Surface the permission result |
+| `unknown` / `stale` | Missing or old data | Preserve the timestamp and show the actual certainty |
+| `pending` | Operation admitted, outcome pending | Show progress and deadline |
+| `confirmed` | Authoritative result validated | Publish once with generation and timestamp |
+| `partial` | A subset of stages was confirmed | List confirmed changes and reconcile the rest |
+| `ambiguous` | Submission may have reached the provider | Read back the resource before a new attempt |
 
-Cada recurso conserva generación, fuente, fecha de observación y ámbito. Un dato
-anterior a una escritura no puede sobrescribir su resultado. Duplicados de una
-intención confirmada son no-op; una nueva intención requiere nueva autorización.
-Cancelar la espera local no demuestra cancelar el trabajo remoto.
+Track each resource's generation, source, observation time and scope. Older observations cannot overwrite newer confirmed writes. A duplicate desired value can be treated as a no-op after reading the current resource. Cancellation ends local waiting. Remote cancellation depends on provider support.
 
 ## 7. User-facing configuration
 
-Propuesta: `management_enabled` y opciones por familia, todos booleanos con valor
-inicial `false`; `management_automations` será una lista explícita de acciones
-permitidas, inicialmente vacía. Mostrar diagnóstico de capacidades sin registrar
-automáticamente todas las entidades administrativas. Los nombres son propuestos,
-no opciones disponibles en 1.1.0.
+Developed management is opt-in per entry using `management_enabled`. Most controls are administrator actions. Wi-Fi and protected key verification use private reconfiguration forms with transient secret fields.
 
-Los secretos se introducen en flujos de configuración protegidos, sin precargar
-OTP, PIN o palabras clave en formularios normales. La alternativa inicial de
-menor superficie es ofrecer sólo acciones de lectura bajo demanda.
+For the intended panel and device controls, offer reads wherever the source and user permissions allow. The future automation allowlist defaults to empty for changes and is scoped to the entry and action. The existing event and polling baselines remain useful without management.
 
 ## 8. Clean Architecture design
 
-Futuros modelos/políticas en `core/application/management/`; puertos semánticos en
-`core/repositories/interfaces/management/`; casos de uso en `core/use_cases/`;
-clientes/DTOs en `core/api/management/` y repositorios en `core/repositories/implementations/`.
-El coordinador HA y `management_services.py` adaptarán esos casos de uso. La CLI
-podrá consumir los mismos puertos sin importar Home Assistant.
+`core/application/management.py` owns management actions, the repository protocol and eligibility rules. `core/api/management_client.py` and `management_queries.py` own provider documents and confirmation. `coordinator.py` resolves the current session, serializes installation operations and passes typed requests through the composition root. `management_services.py` and `config_flow.py` adapt those requests to HA.
 
-Reutilizar el grafo de `core/dependency_injection/module.py`, la admisión de
-`core/api/provider_request_gate.py`, autenticación y el orden físico definido por
-`coordinator.py`. No crear sesiones globales ni un segundo receptor FCM. Los
-modelos de dominio no importarán aiohttp, HA, Pillow, filesystem ni GraphQL.
-
-El guardián AST deberá incluir las nuevas rutas; tests de importación sin HA y de
-dos entradas comprobarán independencia. No se crearán módulos vacíos como prueba
-de que una función está implementada.
+Compose dependencies through `core/dependency_injection/module.py`. Reuse `core/api/provider_request_gate.py`, existing HA polling and the entry-owned FCM receiver. Core policy stays independent of Home Assistant and the HTTP implementation. Verify with `scripts/architecture_guard.py` and multi-entry isolation tests.
 
 ## 9. UI/UX and content contract
 
-Mensajes: «Consultando configuración…», «Esperando confirmación del panel»,
-«Hace falta verificar una acción en la app», «Permiso insuficiente»,
-«Resultado sin confirmar; consulta el estado antes de repetir» y «Guardado y verificado».
-No mostrar éxito por un acuse. Cada entidad/control identifica recurso y entrada,
-cuenta con etiqueta accesible y mantiene el mismo estado en escritorio y móvil.
+Use plain messages such as “Reading settings”, “Waiting for panel confirmation”, “Verification required”, “Permission denied”, “Check the current setting before retrying” and “Saved and verified”. Identify the target and installation. Give secret fields and controls accessible labels and consistent mobile and desktop behavior.
+
+The My Verisure panel is the primary entry point for installation status, devices, access, schedules, maintenance, activity, media and supported account settings. In multi-installation accounts, switching the selected installation changes only the presentation scope. Device pages surface the supported controls for their own device. Use HA-native fields and the relevant [vypdev/ha-ui components](https://github.com/vypdev/ha-ui) when building custom UI. Reuse action handlers and data models across the panel, device pages and existing HA actions.
 
 ## 10. Failure, recovery and cleanup
 
-Una fase fallida conserva hechos ya confirmados. Si hay cambio remoto confirmado
-y fallo local de persistencia, distinguir ambos resultados y reconciliar después.
-No ejecutar rollback remoto que reactive una llave, abra una cerradura o duplique
-un programa. Reintentar lecturas sólo dentro del presupuesto del recurso.
+Preserve confirmed stages when a later stage fails. For a confirmed remote write and failed local persistence, report both outcomes and reconcile the current value. An automatic compensation could reactivate a key, move a lock or duplicate a routine. Keep remote compensation an explicit decision.
 
-Unloading cancela la admisión pendiente y los sondeos; drena escritores antes de
-liberar su lock. Reiniciar restaura metadatos privados mínimos y consulta el
-estado, sin reenviar escrituras ni publicar hechos históricos como nuevos.
+On unload, cancel queued work and pollers and drain owned writers before releasing lifecycle locks. On restart, recover necessary private metadata and reconcile current provider state before issuing further writes.
 
 ## 11. Security, permissions and privacy
 
-Las escrituras administrativas requieren permiso proveedor renovado para la
-sesión/instalación actual y usuario HA autorizado. Un contexto de automatización
-sin usuario no se trata como administrador: necesita una autorización previa y
-acotada del propietario. Los recursos se resuelven por referencias opacas locales;
-no se aceptan IDs de otra entrada ni URLs arbitrarias.
+Resolve provider permissions for the active session and installation. Require an authenticated and authorized HA administrator for interactive management. An automation write requires explicit enablement for its exact non-SMS action and installation and still checks provider permission. If the provider unexpectedly challenges an automated write, terminate it with a safe action-required result. SMS delivery and verification belong to the separate interactive flow. Resolve resources through local opaque references and provider-scoped snapshots.
 
-Los pasos protegidos requieren intención, recurso, caducidad y uso único. Una
-sesión válida o un token FCM no sustituyen la autorización de alta seguridad.
-Guardar material privado con permisos 0600; no persistir OTP usados. Alias que el
-usuario decida mostrar no habilitan publicar DNI, móviles, ubicación, seriales,
-tokens, PIN, palabras clave o cuerpos libres del proveedor.
+A protected challenge has an intent, resource, session, expiry and single-use rules. Treat passwords, PINs, keywords, OTPs, tokens, contact details, serials and location as private. Store any required durable secret with restrictive permissions. Discard codes and temporary authorization material when a flow ends.
 
 ## 12. Observability and operations
 
-Medir por recurso: admisiones, consultas, duración, resultados, descartes,
-cooldown, cancelación y reconciliación, con códigos locales y sin cuerpos privados.
-Los siguientes son presupuestos iniciales propuestos, no límites publicados:
-metadatos con TTL de 5 minutos y marca de antigüedad; sólo lecturas explícitas para
-radio; hasta 12 consultas de estado separadas al menos 5 segundos, con plazo total
-de 65 segundos incluyendo HTTP. Ajustarlos únicamente con evidencia controlada.
+Measure admission, request count, duration, result, discard, cooldown, cancellation and reconciliation using local codes. Keep raw provider bodies out of telemetry. The current management adapter waits at least five seconds between its requests, allows up to twelve status polls and uses a 65-second operation deadline. Those are integration budgets. A five-minute metadata TTL remains a design proposal for other capabilities.
 
-El tráfico de fondo se agrupa y difiere ante comandos de alarma. No retener la
-admisión HTTP durante esperas. Una mutación de configuración ya enviada puede
-ocupar el panel: declarar esa limitación, priorizar nuevas admisiones de seguridad
-y no prometer interrumpir una operación remota que el protocolo no cancela.
+Keep HTTP admission free during local waits. Defer background work during security commands where the existing gate permits. An already-submitted panel operation may continue remotely and delay another operation.
+
+For app parity, compare the same operation in HA and the official client when the account, device, session state and initial setting are comparable. Record provider acknowledgement, confirmed result, total user-visible time and request count separately. Investigate avoidable HA round trips while keeping the existing backoff and polling fallback. Report the measured samples and conditions.
 
 ## 13. Compatibility, migration, rollout and rollback
 
-Rollout por familia y panel, empezando por lectura, luego escritura manual y por
-último automatización autorizada. Preservar UUID, FCM, credenciales, entidades y
-opciones de 1.1.0. Nuevas entidades desactivadas por defecto cuando corresponda;
-retirar una opción detiene consultas sin borrar la configuración de Verisure.
-Rollback de código conserva un formato privado versionado y no cambia la casa.
+Roll out by panel and resource, beginning with reads, then explicit manual writes and any separately reviewed automation. Preserve UUIDs, FCM registration, credentials, existing entity targets and options. Disabling management ends in-scope polling or operation admission where appropriate. Code rollback does not revert previously committed provider changes.
 
 ## 14. Testing strategy and numeric budget
 
-Presupuesto mínimo futuro: 30 casos distintos: 8 permisos/ámbitos, 8 orden y
-generaciones, 6 cancelación/reinicio, 4 admisión/cooldown y 4 privacidad.
-Usar reloj determinista, repositorios falsos y HTTP sintético; cero llamadas
-domésticas en CI. Exigir 100% de líneas/rama en nuevas políticas críticas y
-constructores de mutaciones, además del mínimo vigente del proyecto. No hay
-todavía cobertura de implementación de estas capacidades Draft.
+The first management slices have synthetic provider tests and HA adapter tests. The recorded `8e7ad5f` run passed 1,990 tests and reached 100% executable line and branch coverage in the management client and key-rename policy. The project still uses scoped coverage floors.
+
+For the remaining shared behavior, plan at least 30 distinct cases across permissions and scope (8), ordering and generations (8), cancellation and restart (6), admission and cooldown (4), and privacy (4). Use deterministic clocks, simulated HTTP and two-entry fixtures. Keep CI offline and require complete line and branch coverage of new critical policies and mutation builders.
+
+Add a presentation and automation matrix for panel/device action parity, installation selection, denied or unknown capabilities, and opt-in per-action behavior. Include a provider surprise challenge during automation and verify that no SMS is sent.
 
 ## 15. Documentation and discoverability
 
-Mantener este SDD, el [catálogo](CATALOG.md), el inventario de operaciones y la
-auditoría. La futura implementación añadirá guías de acciones y ejemplos con
-valores sintéticos, dependencias y permisos explícitos. El README diferencia
-capacidades instaladas y planificación.
+Keep the [catalog](CATALOG.md), the action guide and the dated implementation report aligned with the capability SDDs. Document defaults, required permissions and synthetic example values. Label implementation, published delivery and household validation separately.
 
 ## 16. Acceptance scenarios
 
-| Requisito | Given / When / Then |
+| Requirement | Given / When / Then |
 |---|---|
-| APP-1 | Permiso desconocido; se pide escribir; se rechaza antes de HTTP. |
-| APP-2 | Entrada recién actualizada; arranca HA; ninguna familia Draft provoca consultas nuevas. |
-| APP-3 | Payload con operación arbitraria o recurso ajeno; llega al adaptador; el esquema lo rechaza. |
-| APP-4 | Dos entradas comparten instalación/origen; compiten comandos; se ordenan sin mezclar cuentas ni ignorar cooldown. |
-| APP-5 | Escritura enviada y timeout; se reinicia; sólo se reconcilia, sin repetir el envío. |
-| APP-6 | Login válido sin terminal autorizado; se pide acción protegida; aparece el paso requerido, sin fingir autorización. |
-| APP-7 | Respuesta con tokens y datos personales; se proyecta; estados/diagnósticos sólo contienen campos permitidos. |
-| APP-8 | Writer activo y unload; se cancela; su propiedad dura hasta completar/cerrar la escritura. |
+| APP-1 | Unknown or insufficient entitlement rejects a write before HTTP |
+| APP-2 | Starting an entry with management disabled uses existing startup traffic only |
+| APP-3 | An unknown action or foreign resource fails validation |
+| APP-4 | Operations for the same installation serialize and share cooldown without crossing account boundaries |
+| APP-5 | Restart after an ambiguous write reconciles without resending the operation |
+| APP-6 | A valid sign-in still prompts for the action-specific verification when required |
+| APP-7 | Public projections and diagnostics omit private fields from the response |
+| APP-8 | Unload cancels pending operations and keeps writer ownership until cleanup finishes |
+| APP-9 | The same supported device change from the panel and device page uses the same typed operation and result, with entry isolation |
+| APP-10 | An eligible configured automation can write without SMS. An unlisted or challenged change terminates before SMS delivery or continuation |
 
 ## 17. Requirements traceability
 
-| ID | Política/caso de uso propuesto | Test futuro y aceptación |
+| Requirements | Code or proposed ownership | Verification |
 |---|---|---|
-| APP-1 | Descubrir capacidades y resolver permiso positivo | `test_management_permissions.py`; escenario APP-1 |
-| APP-2 | Habilitar familias por entrada sin consultas implícitas | `test_management_permissions.py`; escenario APP-2 |
-| APP-3 | Validar intención y referencia semántica | `test_management_permissions.py`; escenario APP-3 |
-| APP-4 | Admitir operaciones y ordenar generaciones por ámbito | `test_management_ordering.py`; escenario APP-4 |
-| APP-5 | Confirmar/reconciliar sin replay de mutación | `test_management_ordering.py`; escenario APP-5 |
-| APP-6 | Verificar intención protegida y autorización acotada | `test_management_permissions.py`; escenario APP-6 |
-| APP-7 | Proyectar y persistir sólo material permitido | `test_management_privacy.py`; escenario APP-7 |
-| APP-8 | Cancelar/drenar tareas y escritores por entrada | `test_management_lifecycle.py`; escenario APP-8 |
-
-Los nombres de tests y módulos de §8 son futuros, no referencias a archivos ya
-existentes ni evidencia de ejecución. Los treinta casos de §14 descomponen estos
-escenarios en variantes independientes de ámbito, error, concurrencia y recuperación.
+| APP-1–3, APP-7 | Management context, request validation and HA actions | `test_management_client.py` and `test_management_services.py` |
+| APP-4–5 | Coordinator, provider request gate and management client | `test_provider_request_gate.py`, `test_notification_state_epochs.py` and management tests |
+| APP-6 | Key-rename policy and private reconfiguration. Additional protected flows remain in design | `test_management_client.py` and `test_management_services.py` |
+| APP-8 | Entry lifecycle and coordinator | `test_ha_lifecycle.py` and operation-specific cancellation or restart tests |
+| APP-9 | Proposed HA panel and device presentation | Multi-installation, permission, mobile and shared-action acceptance |
+| APP-10 | Proposed application policy and HA automation adapter | Positive allowlist, negative scope, challenge and redaction cases |
 
 ## 18. Implementation or maintenance sequence
 
-Contratos por familia → modelos y reglas puras → repositorio simulado → pruebas
-de riesgos → adaptador proveedor → HA/CLI → migración y diagnóstico → lectura
-controlada → escritura manual autorizada y reversible → rollout por capacidad.
-Una función cuyo contrato siga desconocido permanece sin control ejecutable.
+Establish the contract for the panel and role. Model and test the policy with fakes, then add the fixed provider adapter and HA presentation. Validate reads first. Use a permitted reversible write to close each available live acceptance case. Review rollback before release.
 
 ## 19. Definition of Done
 
-- [ ] Permisos, capacidades y confirmación verificados por cada panel soportado.
-- [ ] Presupuestos y prioridad de alarmas medidos; sin ráfagas ni replay de comandos.
-- [ ] Tests, aislamiento, cobertura, privacidad y arquitectura comprobados.
-- [ ] Migración, rollback y documentación de cada familia revisados.
-- [ ] Evidencia sintética, UI y física separadas; catálogo actualizado sólo con pruebas reales.
+- [ ] Supported panel and role combinations have verified permissions and confirmation.
+- [ ] Operational budgets, cooldown and command ordering have evidence.
+- [ ] Tests cover accounting, isolation, architecture, privacy and lifecycle.
+- [ ] Migration, rollback and user documentation have been reviewed.
+- [ ] The catalog records published, branch and household evidence accurately.
 
 ## 20. References and decisions
 
-La [decisión de dependencias](../docs/adr/0001-core-and-adapter-dependencies.md),
-la [norma de SDDs](README.md) y las cinco baselines siguen vigentes. Las decisiones
-de este documento son propuestas para revisión; no modifican el comportamiento
-instalado ni habilitan pruebas de alarmas por sí mismas.
+[Dependency direction](../docs/adr/0001-core-and-adapter-dependencies.md) · [Specification standard](README.md) · [Initial management implementation](../docs/technical/2026-12-01-app-management-implementation.md)
+
+Owner decisions on 2026-12-02 establish the My Verisure panel and relevant device controls, SMS when Verisure requires it for the action, automation limited to reads, notices and explicitly enabled non-SMS changes, and interactive sensitive account changes after validation of each official flow.

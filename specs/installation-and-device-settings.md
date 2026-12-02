@@ -1,246 +1,139 @@
-# Configuración de instalación, panel, sensores y red
+# Installation, panel, sensor and network settings
 
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: installation-and-device-settings
-- Last verified: 2026-12-01, lecturas legacy y Wi-Fi en HA; cambios posteriores con pruebas sintéticas
+- Delivery: Supported aliases, sensor modes, chime, delays and manual WPA2 configuration implemented on the management branch
+- Last verified: 2026-12-01, household FAST reads and synthetic write confirmation
 - Owners: My Verisure maintainers
-- Scope: alias, idioma, temporizadores, particiones, modos de sensor, sonidos y conectividad
+- Scope: Device, alarm panel and network configuration
 - Required review gates: behavior, architecture, testing, documentation, security/operations
-- Open decisions blocking readiness: variantes de panel/partición y rangos efectivos, confirmación de escrituras, flags MOK y chime/volumen por hardware; ausencia de contrato no habilita un control
+- Open decisions blocking readiness: Effective ranges and writes by panel, chime and reader evidence, alias and network variants, sensor suspension and hardware-specific controls
 
 ## 1. Executive summary
 
-Ofrecer configuración tipada con confirmación y con límites específicos del panel. Configurar en qué modos participa un sensor no es armarlo ni cambiar el mapeo Home/Night/Away de HA.
-
-Se aplica íntegramente la [base común de gestión](app-management-foundation.md), especialmente permisos, admisión, privacidad, confirmación y aislamiento.
+Expose settings supported by the exact panel and device. Keep configuration separate from alarm actuation. Confirm writes against the provider and collect network secrets only in a private form.
 
 ## 2. Problem, current behavior and evidence
 
-La rama incorpora alias remoto, modos parciales independientes, timbre explícito, tiempos legacy y cambio WPA2 por SSID manual. Incluye lectura de la red configurada, y lectura y edición de tiempos por partición en la rama posterior. El panel de pruebas confirmó tiempos legacy y SSID. La escritura por partición queda pendiente de prueba con hardware compatible. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación inicial y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
+The branch implements remote device rename, sensor-mode read/write, ShockSensor chime, legacy and partitioned delays, SSID read and manual WPA2 configuration. The household FAST panel confirmed contact participation in both partial modes, all four legacy delay reads and the current SSID. It displayed the private Wi-Fi form. No equivalent write was verified there. The owner now reports access to a partitioned panel for future validation. [Management guide](../docs/user-guide/installation-management.md) · [Deployment evidence](../docs/validation/2026-12-01-installation-management-ha.md)
 
-Se observaron editor de tiempos, lectura Wi-Fi y modos de un fotodetector. Las lecturas de panel, red y programa de dispositivo iniciaban una solicitud y consultaban estados WAIT/OK. El menú y sus formularios se contrastaron con el nativo; no se guardaron valores.
-
-La segunda revisión contrastó las siete capturas del usuario y recorrió el listado
-nativo completo, fichas de distintas familias, modos de un contacto, timbre
-filtrado y formulario de otra red. La [matriz de pantallas](../docs/technical/2026-11-24-configuration-screen-audit.md)
-registra cada control, información, nivel de evidencia y requisito. El inventario
-físico completo en HA tiene ahora [SDD propio](physical-device-inventory.md).
-
-La [auditoría](../docs/technical/2026-11-24-app-capability-audit.md) y el [inventario de operaciones](../docs/validation/2026-11-24-app-capabilities.json) separan fuente estática, UI nativa/web y consultas observadas. Este SDD no declara nuevas funciones instaladas.
+The native app and supplied screenshots showed two independent partial-mode checkboxes, fixed Total, the per-contact and general chime screens, the physical bell dependency and both entry points to delay settings. The Wi-Fi list requested phone location and still allowed manual network entry with permission denied. [Screen audit](../docs/technical/2026-11-24-configuration-screen-audit.md)
 
 ## 3. Actors, surfaces and terminology
 
-Tiempo de entrada/salida, participación de un sensor, desactivación temporal, timbre, volumen, sirena y armado actual son conceptos separados. Un SSID es dato de red; su contraseña es un secreto.
-
-Actores: usuario HA autorizado, principal/rol Verisure, recurso de la cuenta o instalación y adaptadores HA/CLI. La visibilidad de un menú no otorga permisos de backend.
+A Verisure owner and HA administrator choose an installation, device and setting. Panel family, service entitlement, per-device permission and locally verified support are separate inputs. “Sensor participation” means the saved program for an arm mode. “Chime configured” describes a sensor setting, while actual sound depends on the panel.
 
 ## 4. Goals, non-goals and fixed invariants
 
-- SET-1 — **Capacidad concreta:** Derivar controles de panel, dispositivo, servicio y permiso reales; no asumir iguales flags o temporizadores en todas las instalaciones.
-- SET-2 — **Tiempos por modo:** Leer y validar los cuatro tiempos legacy o las particiones admitidas; no convertir un rango general de segundos en valores universalmente válidos.
-- SET-3 — **Participación del sensor:** Traducir TOTAL/PARTIALDAY/PARTIALNIGHT y ARM_TOTAL/ARM_DAY/ARM_NIGHT en el adaptador; preservar el total invariable del cliente y separar configuración de actuación.
-- SET-4 — **Sonidos y flags:** Separar timbre por sensor, configuración de doorbell, volumen del panel y flags del lector; no presentar todos como una única sirena.
-- SET-5 — **Red y secretos:** Consultar red y fuerza por sus contratos; configurar Wi-Fi requiere un flujo privado, sin password/SSID bruto en diagnósticos ni escaneos del servidor fingiendo ser el móvil.
-- SET-6 — **Confirmación y suspensión:** Esperar el resultado autoritativo de cada escritura; tratar desactivaciones de sensores y mantenimiento como reducción de protección con límites y finalización explícitos.
-- SET-7 — **Alias y concurrencia:** Preservar identidades al cambiar alias/idioma y detectar cambios concurrentes; no reenviar un formulario viejo al reiniciar.
+- SET-1. Derive controls from the concrete panel, device, service and permissions.
+- SET-2. Validate four legacy delays or the effective ranges for the selected partition and mode.
+- SET-3. Map provider participation codes in the adapter. Preserve independent partial modes, fixed modes and current arming state.
+- SET-4. Keep sensor chime, panel bell, doorbell, panel volume and reader flags separate.
+- SET-5. Resolve SSID, signal and network changes from their own contracts. Use a private, transient Wi-Fi credential form.
+- SET-6. Confirm writes with provider evidence. Require explicit bounds, expiry and recovery for sensor suspension.
+- SET-7. Preserve identity and local presentation across alias or language changes. Reject stale or conflicting edits.
 
-Las pruebas domésticas mantienen la prohibición de interior total. No se realizan compras, emergencias o actuaciones físicas por inferirlas de una notificación.
+An authorized setting test does not authorize interior-total arming.
 
 ## 5. Current versus intended journey
 
 ```mermaid
 flowchart LR
-    A[Capacidad y permiso] --> B[Lectura o intención tipada]
-    B --> C[Validar y confirmar]
-    C --> D[Proyección HA con fecha]
-    C --> E[Pendiente o requiere acción]
+    A[Discover setting for the panel and device] --> B[Read current value and allowed inputs]
+    B --> C[Confirm typed edit]
+    C --> D[Provider confirmation]
+    D --> E[Read back setting]
 ```
 
-Equivalente: permiso del recurso → lectura/intención concreta → validación y confirmación → representación HA. Si falta contrato, permiso o resultado, no se publica un éxito. La implementación inicial aplica esta separación a las acciones descritas en §2.
+Most present controls use administrator actions. In-device controls and a coherent settings view are design work. Both delay entry points should resolve the same capability and state.
 
 ## 6. Functional behavior and state model
 
-| Área | Contratos | Precisión necesaria |
-|---|---|---|
-| Panel legacy | `xSGetPanelConfig`/`Status`, `xSUpdatePanelConfig`/`Status` | `entryTimeF/exitTimeF/entryTimeP/exitTimeP`; `user` coincide con el login en la lectura observada |
-| Particiones | `xSGetAlarmPartitions`, `xSUpdateAlarmPartitions`/`Status` | esquema distinto; no reducir a cuatro campos sin evidencia |
-| Sensor | `xSGetDeviceProgram`/`Status`, `xSUpdateDeviceProgram`/`Status` | respuesta usa TOTAL/PARTIALDAY/PARTIALNIGHT; UI usa ARM_* |
-| Alias | `InstallationEdit`, `xSUpdateDevice`/`Status`, `UpdateCameraAlias` | resolver el identificador correcto de cada tipo |
-| Timbre/lector | `UpdateChime`/`Status`, `xSGetDoorbellConfig`, `xSEditDoorbellConfig`/`Status`, `xSUpdMokSetting`/`Status` | flags y permisos por dispositivo |
-| Audio | `xSUpdateSVKConfig`/`Status` | perfiles y dB del hardware, no sonido universal |
-| Red | `xSGetConnectionConfig`, `xSGetWifiConnectionFast`/`Status`, `xSWifi*Strength*`, `xSUpdateWifi*Connection*` | lecturas radio y setters son operaciones diferentes |
-| Wi-Fi sensing | `xSGetDeviceConfigsWifiSensing` | contrato estático: resolver campos, hardware y significado antes de ofrecer diagnóstico o presencia |
-| Suspensión | `UpdateSensor`/`UpdateSensorStatus`, `DeactivationHistoryEligibility` | confirmar límites/impacto y fin de la suspensión; no es una lectura rutinaria |
+| Area | Provider contract and state |
+|---|---|
+| Legacy delays | `xSGetPanelConfig`, `xSUpdatePanelConfig` and status variants. Four fields represent total and partial entry and exit. The observed legacy read sends the login user |
+| Partition delays | `xSGetAlarmPartitions` and `xSUpdateAlarmPartitions` with status. Service 511 and an observed mode ID. Keep other mode settings and use the panel's allowed values |
+| Participation | `xSGetDeviceProgram` and `xSUpdateDeviceProgram` with status. Map `TOTAL`, `PARTIALDAY` and `PARTIALNIGHT` from provider data to UI equivalents |
+| Alias | `xSUpdateDevice` and status are implemented on supported FAST/FSW hardware. `InstallationEdit`, contact language and `UpdateCameraAlias` need their own identity and contract checks |
+| Chime and reader | `xSUpdateChime` and status are implemented for supported ShockSensors. `xSGetDoorbellConfig`, `xSEditDoorbellConfig`, `xSUpdMokSetting` and the panel bell need separate evidence |
+| Audio | `xSUpdateSVKConfig` and status are candidate contracts for real hardware profiles and levels |
+| Network | `xSGetConnectionConfig` and `xSGetWifiConnectionFast` cover reads in their families. FAST and CU WPA2 setters use distinct confirmation and SSID readback |
+| Signal and Wi-Fi sensing | Strength and `xSGetDeviceConfigsWifiSensing` require supported fields, hardware and verified meaning |
+| Sensor suspension | `UpdateSensor`, `UpdateSensorStatus` and `DeactivationHistoryEligibility` require verified protection effects and restoration |
 
-El cliente inspeccionado define defaults FAST de entrada [30,45,60] y salida [60,75,90,120]; otra rama usa [30,60,90,120]. Son defaults de esas ramas, no una garantía de todos los paneles. Antes de implementar hay que resolver overrides y el contrato efectivo. Los flags/valores ausentes quedan unknown. La desactivación temporal de un sensor no se usa como mecanismo para evitar errores de armado.
+Inspected FAST defaults included entry [30, 45, 60] and exit [60, 75, 90, 120] seconds. Another branch showed [30, 60, 90, 120]. Validate effective options and overrides from the selected panel. Unknown and stale fields stay distinct from confirmed values.
 
-Aplicar estados unknown/stale/pending/confirmed/partial/ambiguous según la base común. Un resultado antiguo, duplicado o cancelado no sustituye hechos más recientes.
+Partial day and night have four combinations. Fixed Total and fixed exterior stay read-only. Confirm the whole sensor program before and after a targeted write. Keep `chime_enabled`, the `doorbellButton` capability and physical panel bell state distinct. If the panel bell cannot be read, chime effectiveness stays unknown. A single-device chime action targets one device.
 
-La escritura por partición de la rama requiere el servicio 511 y un identificador
-de modo observado. Lee el programa vigente, conserva los demás modos, valida
-los valores ofrecidos por el panel y vuelve a leer los tiempos tras la confirmación
-del proveedor. En un programa ambiguo o incompleto no se envía la escritura.
-
-### Participación de sensores — SET-1/3/6
-
-Parcial día y parcial noche son **booleanos independientes**: se observó un
-contacto con ambos seleccionados. Proyectar dos `switch` de configuración cuando
-se admitan, preservando las cuatro combinaciones. Un `select` exclusivo entre
-total/día/noche perdería información. Total permanece de sólo lectura cuando el
-cliente lo fija; los perimetrales observados muestran participación exterior no
-editable. Leer/conservar el programa completo antes de cambiar un campo y
-confirmar después; no mandar ninguna orden ARM ni modificar el mapeo Home/Night/Away.
-
-### Timbre — SET-1/4/6
-
-Separar `chime_enabled` del sensor y habilitación de campana del panel. La UI
-indica que la campana física debe estar encendida: una configuración de sensor
-guardada no demuestra que se vaya a oír un sonido. No confundir el flag de
-capacidad `doorbellButton`, un dispositivo doorbell y un estado efectivo del timbre.
-Cuando no exista lectura autoritativa, el estado sigue unknown aunque haya botones
-Activar/Desactivar; se pueden ofrecer acciones explícitas con resultado confirmado
-sin inventar un switch optimista. El enlace desde una ficha filtra un sensor;
-el menú general lista varios. Cambiar uno nunca aplica la intención a todos.
-
-### Red — SET-5/6
-
-La app observada permite SSID manual, contraseña, tipo de seguridad y QR. El
-formulario muestra red abierta/WPA2; no asumir que todos los paneles admiten esos
-mismos tipos ni anunciar WPA3 sin contrato. El escaneo de redes solicita ubicación
-al móvil; se rechazó el permiso y aun así se pudo abrir el formulario manual.
-La futura edición HA por SSID manual no debe depender del escáner del teléfono
-ni de ubicación, cámara o un adaptador Wi-Fi del host HA. QR es una comodidad de
-frontend opcional, nunca una capacidad de escaneo ficticia del servidor Linux.
-
-El cambio requiere permiso de administración, validación por panel, consentimiento
-concreto y seguimiento hasta confirmación. Puede cortar la conectividad: el estado
-ambiguo no se reenvía ni se revierte automáticamente. No poner contraseña en
-acciones públicas, eventos, atributos, trazas de automatizaciones o Recorder;
-recogerla en un flujo privado autenticado y descartarla al terminar/cancelar.
-
-### Alias y tiempos — SET-2/7
-
-El nombre remoto es independiente de `name_by_user` en HA (INV-5). Proponer `text`
-de configuración del alias remoto con límites del proveedor y confirmación;
-conservar identidad, áreas y nombres locales. Un cambio local no escribe en Verisure.
-«Tiempos de entrada y salida» del listado de dispositivos y «Modificar tiempos
-de entrada/salida» del menú general son accesos a una misma capacidad de gestión:
-no crear dos juegos divergentes de valores ni repetir consultas radio por ambos.
-El adaptador debe resolver el recurso concreto por ruta/panel; que dos enlaces
-ofrezcan tiempos no prueba un único endpoint para todas las generaciones.
+Manual WPA2 is the current supported HA form. Official open-network or QR options need individual review. Phone scanning may depend on location and hardware. Manual entry remains independent of mobile location, camera and the HA host's radio.
 
 ## 7. User-facing configuration
 
-Familia desactivada inicialmente. Proponer acciones independientes para alias, delays, programa de sensor, sonido y red; `select`/`number` de configuración sólo cuando se conozcan opciones efectivas. No ampliar el sondeo normal. Contraseña Wi-Fi: entrada secreta temporal; no restaurarla en formularios ni atributos.
-
-Contrato de presentación propuesto: `text` para alias remoto, dos `switch` para
-participación día/noche, `switch` o acciones explícitas de timbre según lectura
-disponible, cuatro controles de tiempo legacy o particiones equivalentes según
-capacidad, lectura de red/fuerza y flujo privado de cambio Wi-Fi. Son entidades
-de configuración asociadas al aparato correcto; no sustituirlas por una lista de
-atributos del hub ni prometer estado instantáneo de puerta/movimiento.
+Management is disabled by default. Keep secret Wi-Fi input in **Reconfigure**. Future entity candidates include a remote-name `text` control, two partial-mode switches, a chime action or switch when state is known, and allowed-values selectors for delays.
 
 ## 8. Clean Architecture design
 
-Puertos `InstallationSettingsRepository`, `SensorConfigurationRepository` y `NetworkConfigurationRepository`; modelos puros `PanelDelays`, `SensorParticipation`, `SoundProfile`, `NetworkObservation`. Futuros clientes por protocolo en `core/api/management/`; adaptadores HA separan acciones de configuración de `AlarmUseCase`. Pruebas AST impiden importar modelos de HA en el core.
-
-Las rutas y tipos anteriores son propuestas. Reutilizar el grafo por entrada, las sesiones, el gate de proveedor y los mecanismos de publicación existentes. Extender el guardián de arquitectura y comprobar importaciones sin HA.
+`management.py` holds action, mode, Wi-Fi and delay policies. `management_client.py` and `management_queries.py` hold provider mapping, status phases and readback. The HA service layer and config flow project those contracts. Reuse shared admission, session ownership and registry references.
 
 ## 9. UI/UX and content contract
 
-Mostrar tiempos por modo real del proveedor, equivalencia de configuración y antigüedad de lectura. «Conectando con el panel» es distinto de «Esperando guardado». Los controles inaccesibles explican su motivo. No reutilizar el botón armado total dentro de un editor de modos.
-
-Etiquetas accesibles, localización y controles equivalentes en móvil/escritorio. La guía documenta las acciones disponibles en la rama y sus permisos.
+Identify the device, mode or partition affected. Show unknown sound effectiveness when the physical bell state is unavailable. Describe network interruption before submitting Wi-Fi changes and expose readback or an unconfirmed outcome afterwards. Use accessible labels and accepted values in both desktop and mobile layouts.
 
 ## 10. Failure, recovery and cleanup
 
-Una lectura radio agotada conserva la configuración anterior con antigüedad; no aplica defaults al servidor. Si una red cambiada deja de responder, declarar resultado ambiguo y guiar al usuario, sin restaurar credenciales anteriores automáticamente. Un alias confirmado se conserva aunque falle otra fase.
-
-Unload cancela seguimiento y drena persistencia; no equivale a deshacer la operación remota. Limpiar temporales propios conservando hechos confirmados y evidencia privada mínima.
+Keep confirmed values with their timestamps after errors. Re-read after an ambiguous delay or network change. Do not retry a write automatically after connectivity loss. A future suspension flow must establish panel protection on cancellation, restart and timeout.
 
 ## 11. Security, permissions and privacy
 
-Las escrituras requieren administración y vínculo sesión/instalación vigente. Un flag del lector que modifica exigencia de PIN requiere tratamiento protegido. No desactivar protección en background ni guardar payloads privados de red o seriales en Recorder.
-
-Se aplican controles de ámbito/rol vigentes y autorización explícita de automatizaciones de APP-6/7. Fixtures sintéticas; ningún secreto, dirección, identificador doméstico o captura HAR se incorpora al repositorio.
+Resolve role, service and target under the active session. Keep the passphrase out of actions, attributes, diagnostics, traces and durable configuration. Return SSID only in private reads. Keep PIN-bearing or protection-reducing steps behind their own explicit intents.
 
 ## 12. Observability and operations
 
-Operaciones radio bajo demanda y con plazos; snapshots independientes del estado de alarma. No retener admisión HTTP durante esperas. Presupuesto común; las lecturas de fuerza Wi-Fi no corren en cada polling de HA.
-
-Registrar duración, resultado y motivo local; sin mensajes arbitrarios del proveedor. Los presupuestos comunes son propuestas sujetas a medición, no límites oficiales.
+Read radio-backed settings on request. Share request pacing across settings and alarm operations. Record phase, safe outcome and elapsed time. The two HA navigation paths for a setting should share one model and read budget.
 
 ## 13. Compatibility, migration, rollout and rollback
 
-Habilitación por entrada y capacidad, primero lecturas, después escrituras manuales autorizadas. Preservar UUID, FCM, credenciales, unique_id y automatizaciones existentes. Eliminar/desactivar soporte local no modifica recursos remotos. Rollback mantiene snapshots privados versionados y deja las funciones incompatibles desactivadas.
+Support only the concrete variant proven for each family. Preserve entity and device IDs, labels, areas and local aliases. Validate reads before writes. Handle provider Wi-Fi changes as independent of code rollback.
 
 ## 14. Testing strategy and numeric budget
 
-44 casos futuros: 28 de siete riesgos por cuatro variantes, incluyendo límites
-por panel, bool/int, WAIT/OK/KO, concurrencia y privacidad; más 16 casos de
-proyección: cuatro combinaciones día/noche, dos modos fijos/ausentes, tres estados
-de timbre/campana/lectura desconocida, tres de Wi-Fi manual/permiso denegado/QR
-opcional, dos de entrada duplicada de tiempos y dos de alias remoto/local.
-
-Son mínimos propuestos para la futura implementación, no tests ya escritos ni cobertura medida. Usar relojes/repositorios/HTTP falsos y cero llamadas domésticas en CI; exigir 100% de líneas/rama en políticas críticas y constructores de mutaciones nuevos y respetar los gates del proyecto.
+Current synthetic tests cover eligibility, data types, status transitions, preservation, pacing and recovery. The planned 44-case matrix includes 28 core permission, type and failure variants and 16 presentation variants for four day/night combinations, fixed/absent modes, chime dependencies, manual Wi-Fi and QR paths, duplicate delay entry points and local versus remote names.
 
 ## 15. Documentation and discoverability
 
-Mantener este SDD, [CATALOG.md](CATALOG.md), el inventario de operaciones y la auditoría. La futura implementación añadirá guía específica, acciones, permisos, migración y ejemplos con valores ficticios. No anunciar la capacidad como disponible antes de su aceptación.
+Document supported panel and action matrices, the private Wi-Fi workflow, chime prerequisites and responsive configuration entry points. [Management guide](../docs/user-guide/installation-management.md) · [Capability catalog](CATALOG.md)
 
 ## 16. Acceptance scenarios
 
-| Requisito | Given / When / Then resumido |
+| Requirement | Given / When / Then |
 |---|---|
-| SET-1 | Dispositivo sin función de timbre; se descubre; no aparece un control ejecutable de timbre. |
-| SET-2 | FAST recibe un tiempo no ofrecido por su contrato; el esquema lo rechaza antes de HTTP. |
-| SET-3 | Se edita sólo participación nocturna; el armado actual no cambia y no se envía un comando ARM. |
-| SET-4 | Hardware devuelve pinCode null; no se crea un switch que lo convierta en falso. |
-| SET-5 | Se solicita cambio de red; hay fallo; no se registra la contraseña ni se repite el cambio. |
-| SET-6 | Una operación devuelve referenceId; la UI sigue pendiente hasta confirmar, no muestra guardado inmediato. |
-| SET-7 | Dos clientes cambian el alias; se detecta conflicto y se relee sin cambiar el unique_id. |
-
-Variantes obligatorias: SET-3 conserva día=true/noche=true y permite modificar
-sólo uno sin armar; exterior fijo no ofrece edición. SET-4 diferencia campana
-desconocida, timbre del sensor y capacidad, sin inferir sonido efectivo. SET-5
-funciona con SSID manual y permiso de ubicación denegado; cancelar no manda el
-setter. SET-2 no duplica recursos por los dos accesos de UI. SET-7 preserva nombre
-local/área al confirmar el alias remoto y nunca escribe por un rename local.
-
-Cada escenario se descompone en variantes de tipos, autorización, error, concurrencia y recuperación según el presupuesto. La validación física requiere autorización concreta independiente.
+| SET-1 | Unsupported chime, reader or mode controls are omitted |
+| SET-2 | Unavailable delay values fail before transport and both navigation paths describe the same values |
+| SET-3 | Editing night participation preserves day and sends no arm command |
+| SET-4 | Unknown bell or reader state stays unknown and the sensor action stays scoped |
+| SET-5 | Manual WPA2 works with location permission denied and cancellation sends no write |
+| SET-6 | A reference remains pending until provider confirmation and state readback |
+| SET-7 | A stale alias or language edit reconciles without changing identity or local settings |
 
 ## 17. Requirements traceability
 
-| ID | Riesgo/función | Verificación futura | Responsable de implementación |
-|---|---|---|---|
-| SET-1 | Capacidad concreta | Caso de aceptación SET-1; matriz sintética de §14 | Política/caso de uso y adaptador descritos en §8 |
-| SET-2 | Tiempos por modo | Caso de aceptación SET-2; matriz sintética de §14 | Política/caso de uso y adaptador descritos en §8 |
-| SET-3 | Participación del sensor | Caso de aceptación SET-3; matriz sintética de §14 | Política/caso de uso y adaptador descritos en §8 |
-| SET-4 | Sonidos y flags | Caso de aceptación SET-4; matriz sintética de §14 | Política/caso de uso y adaptador descritos en §8 |
-| SET-5 | Red y secretos | Caso de aceptación SET-5; matriz sintética de §14 | Política/caso de uso y adaptador descritos en §8 |
-| SET-6 | Confirmación y suspensión | Caso de aceptación SET-6; matriz sintética de §14 | Política/caso de uso y adaptador descritos en §8 |
-| SET-7 | Alias y concurrencia | Caso de aceptación SET-7; matriz sintética de §14 | Política/caso de uso y adaptador descritos en §8 |
-
-Tests propuestos: `test_panel_configuration.py, test_sensor_configuration.py, test_network_configuration.py, test_device_settings_scope.py`. Son nombres de trabajo futuros, sin atribuirles ejecución actual. La evidencia disponible está en §2/6; los bloqueos del encabezado deben cerrarse antes de Ready for implementation.
+| Requirements | Ownership and evidence |
+|---|---|
+| SET-1–3, SET-5–7 | Management policies, provider adapter, actions and config flow. See `test_management_client.py` and `test_management_services.py` |
+| SET-4 and missing variants of SET-5–7 | Hardware-specific contract and presentation work described in §6–9, with tests planned in §14 |
 
 ## 18. Implementation or maintenance sequence
 
-Revisar contratos y bloqueos → modelos/puertos semánticos → casos de uso con fakes → matriz de errores/privacidad → adaptador proveedor → presentación HA/CLI → compatibilidad/migración → lecturas controladas → escrituras concretas autorizadas cuando apliquen → rollout. No usar una prueba física peligrosa para completar una matriz sintética.
+Verify the available partitioned panel's effective range and authorized read-only behavior. Confirm reversible legacy settings before publishing wider support. Validate Wi-Fi against a suitable reversible setup. Resolve hardware-specific sound, diagnostics, alias and suspension contracts before adding new controls.
 
 ## 19. Definition of Done
 
-- [ ] Requisitos y escenarios trazados; bloqueos de protocolo/permiso resueltos.
-- [ ] Contratos por panel/hardware y confirmación comprobados.
-- [ ] Tests, cobertura crítica, aislamiento, cancelación y privacidad verificados.
-- [ ] Migración, rollback, guías y catálogo actualizados.
-- [ ] Evidencia UI, sintética y física separadas, con sus límites publicados.
+- [ ] Each supported setting has panel, permission, scope and confirmation evidence.
+- [ ] Setters cover same-value, conflicting, cancelled, ambiguous and confirmed results.
+- [ ] Private fields stay out of public HA state and logs.
+- [ ] Tests cover migration, pending states, UI, rollback and supported live evidence.
 
 ## 20. References and decisions
 
-[Configuración oficial](https://www.verisure.es/cliente/configuracion-sistema) · [Datos de instalación actuales](installation-cameras-and-entity-identity.md) · [Administración protegida](protected-account-administration.md)
-
-[Inventario físico](physical-device-inventory.md) ·
-[Matriz de pantallas y controles](../docs/technical/2026-11-24-configuration-screen-audit.md).
-
-[Base común](app-management-foundation.md) · [Norma de SDDs](README.md) · [Decisión de dependencias](../docs/adr/0001-core-and-adapter-dependencies.md). Estado Draft: la elección de exposiciones HA es una recomendación de diseño, no un comportamiento observado del proveedor.
+[Official configuration guide](https://www.verisure.es/cliente/configuracion-sistema) · [Physical inventory](physical-device-inventory.md) · [Shared management foundation](app-management-foundation.md) · [Protected administration](protected-account-administration.md)

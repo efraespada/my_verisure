@@ -1,238 +1,135 @@
-# Inventario físico completo y dispositivos de Home Assistant
+# Physical device inventory and HA device registry
 
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: physical-device-inventory
-- Last verified: 2026-12-01, 22 dispositivos y 28 entidades comprobados en HA
+- Delivery: Physical device registration implemented on the management branch and verified in the household
+- Last verified: 2026-12-01, 22 devices and 28 entities on the household deployment
 - Owners: My Verisure maintainers
-- Scope: todos los dispositivos físicos de la instalación, información, jerarquía, identidad, nombres y migración del registro HA
+- Scope: Physical device families, identity, names, HA registry, diagnostics and migration
 - Required review gates: behavior, architecture, testing, documentation, security/operations
-- Open decisions blocking readiness: identidad autoritativa por familia/panel, completitud de inventario y compatibilidad de targets/device automations al separar cámaras del hub existente
+- Open decisions blocking readiness: Authoritative identity for additional families, replacement/removal evidence and preserving device automation targets when moving entities
 
 ## 1. Executive summary
 
-Cada dispositivo físico listado por Verisure debe tener una representación en el
-registro de dispositivos de HA al habilitar esta ampliación. Esto incluye panel,
-fotodetectores, contactos de acceso, perimetrales, lector y sirena; otros tipos se
-descubren sin una lista cerrada que los descarte. Un recurso sin telemetría puede
-tener ficha de inventario sin inventar entidades de movimiento, apertura o batería.
-
-La [base común](app-management-foundation.md) gobierna permisos y ciclo de vida;
-[ajustes](installation-and-device-settings.md) gobierna cambios remotos. Este SDD
-añade la proyección física que no describía suficientemente la baseline de cámaras.
+Create an HA device for every unambiguously identified physical resource. Preserve existing hub and entity targets and show only independently supported controls and observations.
 
 ## 2. Problem, current behavior and evidence
 
-La rama registra fichas a partir de la lista detallada que ya recibe el coordinador. La identidad deriva de entrada, instalación, servicio, familia e ID del equipo. Las fichas ambiguas se omiten, las listas parciales conservan dispositivos registrados y la proyección omite seriales. El hub y las asociaciones de entidades existentes se conservan. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación inicial y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
+`v1.1.0` associates alarm and camera entities with the installation hub. The development branch uses the existing detailed list to add physical devices under that hub. The household deployment changed the registry from one hub to 22 devices and preserved 28 entities. Existing camera entities continue to use their prior association. [Household deployment](../docs/validation/2026-12-01-installation-management-ha.md)
 
-La revisión nativa recorrió el listado completo y fichas representativas de panel,
-lector, sirena, contacto y perimetral; el fotodetector se contrastó con la revisión
-web anterior y las capturas proporcionadas por el usuario. Distintos dispositivos
-comparten alias, lo que impide usar nombres como identidad. Las fichas ofrecen
-información descriptiva y controles diferentes según la familia.
-
-En 1.1.0, `device.py:get_device_info` y `async_setup_device` registran el hub por
-entrada. `camera.py` asocia también sus cámaras a ese hub. Tener la lista completa
-en `DeviceList` no equivale a registrar cada pieza física en HA. Esto es una
-carencia de la versión 1.1.0 que cubre el adaptador de la rama actual.
-
-La [matriz de pantallas](../docs/technical/2026-11-24-configuration-screen-audit.md)
-distingue lo observado de contratos sin probar y no publica alias domésticos.
+The native review covered panel, reader, siren, contact and perimeter devices. The web review and owner screenshots covered photo detectors. Some devices shared aliases. The [screen audit](../docs/technical/2026-11-24-configuration-screen-audit.md) records the observed controls per family.
 
 ## 3. Actors, surfaces and terminology
 
-Instalación y hub lógico, panel físico, dispositivo físico, entidad HA, función
-configurable y observación son conceptos distintos. Un contacto puede tener
-programa día/noche y timbre sin que la API publique su apertura en tiempo real.
-Una sirena física no demuestra que exista una API para hacerla sonar a voluntad.
-
-`provider_alias` es el nombre remoto; `name_by_user`, área, etiquetas y nombres
-de entidades son personalización HA. El usuario puede mantener nombres distintos.
+Installation, logical hub, physical panel, physical device, entity, capability and observation are distinct. A Verisure alias is the provider's label. The HA user name, area, labels and entity names are local preferences.
 
 ## 4. Goals, non-goals and fixed invariants
 
-- INV-1 — **Inventario completo:** Registrar todos los recursos físicos inequívocos de la entrada; no filtrar por cámara, `remoteUse` o actividad. Ausencia de esas capacidades limita acciones, no borra la ficha.
-- INV-2 — **Identidad y jerarquía:** Resolver identidad estable por instalación/familia/recurso y referencia opaca local; asociar al hub/panel correcto sin duplicar el panel ni mezclar entradas con alias/códigos iguales.
-- INV-3 — **Información fiel:** Preservar tipo, modelo y estado sólo cuando estén demostrados; tipos nuevos permanecen en inventario con información genérica y sin controles inventados.
-- INV-4 — **Entidades por capacidad:** Asociar fotos, configuración y diagnóstico al dispositivo correcto; no fabricar apertura, movimiento, porcentaje de pila, audio o conectividad a partir de descripciones comerciales o presencia en el listado.
-- INV-5 — **Nombres independientes:** Renombrar remotamente requiere una acción explícita y confirmada; cambiar el nombre local de HA no llama a Verisure ni sobreescribe `name_by_user`, áreas o etiquetas al refrescar.
-- INV-6 — **Reconciliación segura:** Una lista parcial, KO, timeout o una omisión aislada no elimina dispositivos/entidades. Las altas son idempotentes; una baja necesita evidencia autoritativa y una política local revisada.
-- INV-7 — **Migración compatible:** Preservar hub, `entity_id`, `unique_id`, historial y personalizaciones. Resolver targets por dispositivo y automatizaciones antes de reasociar entidades existentes; no prometer compatibilidad sólo porque su entity_id no cambia.
-- INV-8 — **Aislamiento y privacidad:** No publicar IDs del proveedor, seriales, ubicación o rutas privadas como atributos; mutaciones y detalles privados verifican entrada/recurso/permiso, también tras renombrar o reemplazar hardware.
+- INV-1. Register all unambiguous physical devices, including inactive devices and devices without `remoteUse` or entities.
+- INV-2. Resolve a stable, opaque identity within the installation and family. Keep hierarchy consistent and isolate entries with repeated aliases or codes.
+- INV-3. Preserve verified type, model and status. Represent unknown families generically.
+- INV-4. Associate photos, settings and diagnostics with the right device. Require data sources for live opening, motion, battery level, audio and connectivity.
+- INV-5. Treat remote rename as a confirmed action. Preserve local naming, areas and labels through refresh.
+- INV-6. Reconcile idempotently and retain known devices on partial lists and provider errors. Require authoritative evidence and a reviewed policy for removal.
+- INV-7. Preserve the hub, `entity_id`, `unique_id`, history and existing device targets. Verify device automation compatibility before reassociation.
+- INV-8. Keep raw identifiers, serials, location and media paths out of public entity data. Check entry and target for private reads and writes.
 
-Esta especificación no autoriza alta física, emparejamiento, compra, eliminación
-remota ni armado interior total. Las llaves personales y miembros de familias
-tienen sus propios SDDs; no se convierten automáticamente en aparatos de la casa.
+Physical pairing, remote removal and purchases follow their own journeys. Keys and members of personal services use separate contracts.
 
 ## 5. Current versus intended journey
 
 ```mermaid
 flowchart LR
-    A[Inventario autorizado] --> B[Completitud e identidad]
-    B --> C[Reconciliar fichas físicas]
-    C --> D[Capacidades y entidades propias]
-    D --> E[Ajuste explícito y confirmado]
-    B --> F[Dato parcial: conservar y explicar]
+    A[Installation inventory] --> B[Validate identity and coverage]
+    B --> C[Reconcile device records]
+    C --> D[Attach verified capabilities]
+    B --> E[Retain known records on partial data]
 ```
 
-Equivalente: leer el inventario de la entrada → validar cobertura e identidad →
-crear/actualizar fichas → asociar sólo funciones demostradas → administrar por
-intención explícita. Un inventario parcial conserva las fichas conocidas.
+The adapter creates or updates stable device records from the existing snapshot. Future controls and entity reassociation depend on field-level evidence and migration rules.
 
 ## 6. Functional behavior and state model
 
-| Familia observada | Ficha HA propuesta | Funciones adicionales condicionadas |
+| Family | Device presentation | Capability conditions |
 |---|---|---|
-| Unidad central/panel | Panel vinculado al hub existente, sin duplicación física | Red, tiempos y diagnóstico; lectura/configuración según panel |
-| Fotodetector | Dispositivo propio y cámara existente asociada de forma compatible | Foto explícita y participación independiente día/noche |
-| Contacto de acceso/Shocksensor | Dispositivo propio y metadatos | Participación día/noche y timbre si se admiten; apertura en vivo no demostrada |
-| Perimetral | Dispositivo exterior y cámara si hay capacidad de foto | Participación exterior fija observada; no ofrecer editor día/noche por analogía |
-| Lector de llaves | Dispositivo propio y alias | Flags/PIN sólo si realmente admitidos; no se observaron esos controles en su ficha |
-| Sirena | Dispositivo propio y alias | No crear una entidad `siren` actuable sin endpoint/permiso específico |
-| Familia futura/desconocida | Ficha genérica con identidad validada | Sin controles hasta descubrir contrato y capacidad positivos |
+| Panel | Installation hub or physical child as identified | Panel-specific delays, network and diagnostics |
+| Photo detector | Physical record and existing camera entity | Explicit photo and supported day/night participation |
+| ShockSensor/contact | Physical record with available metadata | Supported day/night and chime. Live contact telemetry requires its own data source |
+| Perimeter | Physical record and photo capability where present | Maintain the fixed exterior participation when reported |
+| Reader | Physical record and alias | Specific model and verification are required for PIN or flags |
+| Siren | Physical record and alias | An actuable entity requires its own proven contract |
+| Unknown family | Generic record when identity is valid | Add controls only as supported |
 
-Las variantes `xSDeviceList` no seleccionan los mismos campos: algunas sólo tipo,
-otras nombre/tipo, otras identidad/configuración. El adaptador debe escoger un
-inventario autoritativo completo; no alimentar el registro con una selección
-parcial o filtrada como si acreditase una baja. La lista detallada ya usada por
-el core se reutiliza cuando cumple ese contrato, sin una consulta por entidad.
-
-Estados de observación: conocido/vigente, desconocido, antiguo, ausente de una
-lista parcial y retirada confirmada. El cambio de alias o de orden no cambia la
-identidad. Si se reutiliza un código para hardware nuevo, no unirlo por alias:
-resolver evidencia de reemplazo o declarar conflicto y pedir intervención.
+The `xSDeviceList` documents vary in type, alias, identity and configuration fields. Use the existing authoritative detailed snapshot for inventory. Track known, stale, unknown, missing from a partial list and confirmed removed as distinct outcomes. Require replacement evidence when a hardware code reappears for a different device.
 
 ## 7. User-facing configuration
 
-Al habilitar el inventario físico, registrar todas sus familias automáticamente.
-Las escrituras de ajustes continúan con su habilitación y permisos separados.
-Mostrar nombre, familia, funciones admitidas y antigüedad; el dato desconocido
-tiene motivo visible. Una ficha sin entidades debe seguir apareciendo en HA.
-
-Proponer `text` de configuración para el alias remoto cuando el contrato/permiso
-lo permita. El cambio local de nombre en HA conserva su semántica normal. No
-sincronizar ambas direcciones por defecto ni inferir área a partir del alias.
+Find records under **Settings → Devices & services → My Verisure → Devices**. Inventory registration uses normal discovery. Administrative writes require opt-in and permission. Remote naming is currently an action. The intended My Verisure panel links to the device page, where verified device-specific settings are available through the same action and permission policies.
 
 ## 8. Clean Architecture design
 
-Modelos puros propuestos: `PhysicalDevice`, `DeviceIdentity`, `InventorySnapshot`
-(cobertura/fecha/generación), `DeviceCapabilities` y `InventoryReconciliation`.
-Puerto `DeviceInventoryRepository`; caso de uso `ReconcileDeviceInventory` sin
-importar HA. Las políticas de completitud, identidad y reemplazo permanecen puras.
-
-El adaptador `device_inventory.py` fuera del core registra fichas mediante
-`device_registry.async_get_or_create`; actualiza metadatos propios y relaciones
-`via_device_id` de HA Core 2026.11.2. No usar la API de child devices para ocultar
-sensores físicos independientes como partes lógicas del panel. El core no conoce
-DeviceInfo, registros HA, GraphQL ni filesystem. Extender el guardián de arquitectura.
+`core/application/device_inventory.py` owns normalized resource identity. The HA `device_inventory.py` reconciles registry records and links them to the hub. `integration.py` starts tracking and `device.py` owns the existing hub setup. Reuse the coordinator snapshot. Verify the HA registry's `via_device_id`, local `name_by_user` and device automation targets before changing associations. Keep registry types, HTTP, GraphQL and filesystem operations outside pure inventory policy.
 
 ## 9. UI/UX and content contract
 
-La ficha diferencia «Nombre en Verisure» y «Nombre en Home Assistant». Una edición
-remota muestra pendiente/confirmada/ambigua con el recurso inequívoco. En recursos
-sin telemetría, mostrar «Inventariado; estado instantáneo no disponible». Nunca
-mostrar «cerrado», «sin movimiento» o «pila llena» por el mero descubrimiento.
+Distinguish “Name in Verisure” from “Name in Home Assistant”. Show pending, confirmed or unconfirmed remote edits clearly. A device without a telemetry source can show “Registered. Live state unavailable.” Add descriptions, health and age only from supported fields.
 
 ## 10. Failure, recovery and cleanup
 
-Un fallo conserva inventario previo con antigüedad. Un fallo de asociación al
-registro local se reintenta idempotentemente sin consultas remotas adicionales.
-Unload cancela tareas y drena persistencia propia. Rehabilitar la familia no
-duplica dispositivos. Retirar localmente una ficha no borra el aparato en Verisure.
+Retain previous records and show stale observations after a failed or partial read. Retry local registration idempotently. Pause configuration for ambiguous identities. Unload must remove listeners and stop registry writes. A discovery error has no remote effect.
 
 ## 11. Security, permissions and privacy
 
-Resolver referencias locales y sesión/instalación vigentes antes de actuar. No
-aceptar un `device_id` de otra entrada o usar un alias como selección autorizada.
-Guardar el mapa de identidad privado y versionado; no exponer su clave proveedor.
-Los nombres que el usuario elija mostrar no habilitan publicar más datos privados.
+Use opaque device registry identifiers scoped to the entry and installation. Expose allowed aliases and metadata. Resolve administrator actions from the selected registry target and current provider capabilities. Keep private identifiers out of public attributes.
 
 ## 12. Observability and operations
 
-Contadores seguros: fichas creadas/actualizadas, conflictos, cobertura incompleta
-y cambios descartados por generación. Reutilizar el snapshot de descubrimiento;
-no hacer lecturas radio de cada dispositivo al arrancar o renderizar su ficha.
-Las consultas de ajuste individuales siguen los presupuestos de la base común.
+Track valid, ambiguous, missing and newly registered records without logging raw identifiers. Avoid provider requests per device during registry reconciliation. Continue routine polling at the entry's interval.
 
 ## 13. Compatibility, migration, rollout and rollback
 
-Primero probar el registro con fixtures y ofrecer fichas nuevas sin mover nada;
-después revisar una migración por entrada de las cámaras ya existentes. Preservar
-hub y datos de registro, incluso nombres duplicados, áreas y entidades deshabilitadas.
-Sólo reasociar cuando la identidad sea inequívoca y los targets antiguos conserven
-comportamiento compatible, o exista una migración explícita revisada antes del rollout.
-
-La representación física de la central puede reutilizar el hub si corresponde de
-forma inequívoca; si éste sigue siendo lógico, enlazar una ficha física separada
-explicando ambas funciones. Esta decisión debe cerrarse por panel antes de Ready.
-Rollback conserva el mapa local y no cambia configuración, FCM ni recursos remotos.
+Preserve prior alarm and camera device associations until migration can verify existing device automations and `device_id` targets. Keep local area, names and labels across reload and rename. Validate multi-installation cases, late discovery, missing lists and rollback compatibility.
 
 ## 14. Testing strategy and numeric budget
 
-Mínimo futuro: **32 casos**, ocho familias de riesgo por cuatro variantes:
-inventario completo/parcial, alias duplicados/códigos reutilizados, tipo desconocido,
-ausencia de telemetría, nombre remoto/local, altas/bajas/reinicio, migración de
-targets y aislamiento/privacidad. Incluir registro sin entidades, recursos inactivos
-y `remoteUse=None/false`, listas reordenadas y conservación de cámaras existentes.
-
-CI usa datos sintéticos y registros HA reales del entorno fijado, sin proveedor.
-Exigir cobertura completa de nuevas políticas críticas y las puertas vigentes;
-estos casos son futuros y no constituyen cobertura medida actual.
+Current inventory tests cover duplicate labels, initial and late discovery, entry isolation, ambiguous rows, partial snapshots and preservation of user customizations. The planned 32-case matrix covers eight risk groups including partial snapshots, ambiguous identity and replacement, unknown families, absent telemetry, separate names, removal and restart, target migration and privacy. Include inactive records and `remoteUse` false or null. Use synthetic inventory in CI.
 
 ## 15. Documentation and discoverability
 
-Mantener catálogo, matriz de pantallas, inventario de contratos y guía futura de
-dispositivos/renombrado. Separar funciones presentes de propuestas. Documentar
-cómo localizar una ficha sin entidades y qué implica su falta de telemetría.
+Document supported families and the difference between registry presence, configurable functions and live telemetry. [Management guide](../docs/user-guide/installation-management.md) · [Capability catalog](CATALOG.md)
 
 ## 16. Acceptance scenarios
 
-| Requisito | Given / When / Then |
+| Requirement | Given / When / Then |
 |---|---|
-| INV-1 | Lista sintética con seis familias, recursos inactivos y sin remoteUse; se habilita; todos los físicos válidos tienen ficha, incluso sin entidades. |
-| INV-2 | Dos aparatos tienen el mismo alias y dos entradas comparten códigos; se descubren; quedan separados y vinculados a su instalación. |
-| INV-3 | Aparece una familia nueva con modelo null; se reconcilia; se conserva como genérica sin inventar modelo ni descartarla. |
-| INV-4 | Un contacto sólo ofrece alias/programa; se proyecta; no aparece una apertura en tiempo real ficticia. |
-| INV-5 | El usuario puso nombre y área locales; cambia el alias remoto; se verifica y actualiza sin sobrescribir esas personalizaciones. |
-| INV-6 | Una selección sólo devuelve fotodetectores; se recibe; no se eliminan contactos, sirena o perimetrales conocidos. |
-| INV-7 | Una cámara existente tiene automatizaciones/targets; se migra; IDs, historial y comportamiento de los targets preservados se verifican antes de reasociar. |
-| INV-8 | Un cambio remoto usa referencia de otra entrada; se solicita; se rechaza antes de HTTP y no se registran datos privados. |
+| INV-1 | A valid inventory includes inactive and non-camera devices, and each gets a record |
+| INV-2 | Reused aliases and device codes remain distinct across installations |
+| INV-3 | A new family with missing model data gets a generic record |
+| INV-4 | A contact with only participation settings exposes only those verified capabilities |
+| INV-5 | Remote rename preserves local labels, names and area |
+| INV-6 | A partial response retains known devices and an idempotent retry leaves a single record |
+| INV-7 | Migration preserves existing camera and alarm entity and device automation targets |
+| INV-8 | Public projections and errors omit raw provider identifiers |
 
 ## 17. Requirements traceability
 
-| ID | Implementación propuesta | Verificación futura |
-|---|---|---|
-| INV-1 | Caso de uso de inventario y adaptador de registro | Escenario INV-1; `test_physical_device_registry.py` |
-| INV-2 | Política de identidad/jerarquía | Escenario INV-2; `test_device_inventory_identity.py` |
-| INV-3 | Mapeo de familias/metadatos | Escenario INV-3; `test_device_inventory_projection.py` |
-| INV-4 | Política de capacidades | Escenario INV-4; `test_device_inventory_projection.py` |
-| INV-5 | Alias y proyección de nombre | Escenario INV-5; `test_remote_alias_preservation.py` |
-| INV-6 | Reconciliación/completitud | Escenario INV-6; `test_device_inventory_reconciliation.py` |
-| INV-7 | Migración y resolución de targets | Escenario INV-7; `test_physical_device_migration.py` |
-| INV-8 | Permisos/privacidad por recurso | Escenario INV-8; `test_device_inventory_scope.py` |
-
-Los nombres anteriores son archivos futuros. La evidencia actual es UI, fuente
-y revisión del código; no pruebas ejecutadas de esta nueva capacidad.
+| Requirements | Ownership and evidence |
+|---|---|
+| INV-1–3, INV-5–6, INV-8 | Inventory policy and HA registry adapter. See `test_physical_device_inventory.py` and the household receipt |
+| INV-4, INV-7 | Existing camera/device adapters and registry migration. Further per-family telemetry and device target checks remain in scope |
 
 ## 18. Implementation or maintenance sequence
 
-Resolver identidad/completitud → políticas y fixtures → registro de todas las
-familias → presentación sin telemetría inventada → revisión de migración/targets
-→ alias y configuración por capacidad → rollout de lectura → acciones autorizadas.
+Keep the deployed inventory verified. Confirm a reversible remote alias and extend diagnostics from observed per-family fields. Design and test device-target migration before moving existing entities.
 
 ## 19. Definition of Done
 
-- [ ] Inventario completo por panel y registro sin entidades comprobados.
-- [ ] Identidad, alias locales/remotos, reemplazos y parcialidad probados.
-- [ ] Migración de cámaras, targets e historial aceptada antes de habilitarla.
-- [ ] Cobertura crítica, arquitectura, privacidad, docs y rollback verificados.
-- [ ] Ninguna función declarada disponible sólo por existir una ficha física.
+- [ ] Each supported family has evidence for identity and supported controls.
+- [ ] Partial inventory and ambiguous replacements have deterministic behavior.
+- [ ] Entity history, local customization and device automations survive migration and rollback.
+- [ ] Documentation states the source and uncertainty of each field.
 
 ## 20. References and decisions
 
-[Auditoría global](../docs/technical/2026-11-24-app-capability-audit.md) ·
-[Baseline actual](installation-cameras-and-entity-identity.md) ·
-[Registro oficial HA](https://contributors.home-assistant.io/core/integrations/device-registry/) ·
-[Fuente HA Core 2026.11.2](https://github.com/home-assistant/core/blob/2026.11.2/homeassistant/helpers/device_registry.py).
-La API se contrastó con el paquete local de esa versión; la guía web puede avanzar
-con el tiempo. Estado Draft: no hay nueva representación física instalada todavía.
+[Installation and camera identity baseline](installation-cameras-and-entity-identity.md) · [Shared management foundation](app-management-foundation.md) · [Configuration screen audit](../docs/technical/2026-11-24-configuration-screen-audit.md) · [HA device registry](https://contributors.home-assistant.io/core/integrations/device-registry/) · [Pinned registry implementation](https://github.com/home-assistant/core/blob/2026.11.2/homeassistant/helpers/device_registry.py)
