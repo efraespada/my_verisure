@@ -55,8 +55,10 @@ from .core.application.device_management_state import merge_confirmed_alias
 from .management_results import ManagementResults
 from .panel_settings_results import PanelSettingsResults
 from .routine_settings_results import RoutineSettingsResults
+from .private_history_results import PrivateHistoryResults
 from .core.application.panel_settings_state import DELAY_ACTIONS
 from .core.application.routine_settings_state import ROUTINE_ACTIONS
+from .core.application.private_history_state import HISTORY_ACTIONS
 from .core.application.management import (
     DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementContext, ManagementError,
     ManagementRepository,
@@ -682,6 +684,8 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             panel_intent = None
             routine_results = None
             routine_intent = None
+            history_results = None
+            history_intent = None
             if device is not None:
                 if not context.supports(action, device):
                     raise ManagementError("This management action is unavailable for the selected device or panel")
@@ -696,12 +700,23 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             if action in ROUTINE_ACTIONS:
                 routine_results = self._routine_results()
                 routine_intent = routine_results.begin(context, action, values)
+            if action in HISTORY_ACTIONS:
+                history_results = self._history_results()
+                history_intent = history_results.begin(context, action, values)
+                values = history_intent.values
             try:
                 if action is ManagementAction.SET_WIFI_CONFIGURATION:
                     # Invalidate other open Wi-Fi forms even if this dispatched
                     # attempt later ends ambiguously. No unrelated action ages it.
                     self._wifi_form_revision = self.wifi_form_generation() + 1
                 response = await repository.execute(action, context, device, values)
+                if history_results is not None and history_intent is not None:
+                    async with state.publication_lock:
+                        observation = None if getattr(self, "_closing", False) else history_results.confirm(history_intent, response)
+                        if observation is None:
+                            raise ManagementError("Private history result requires a new scoped read")
+                        response = {**response, "observation": observation}
+                        history_results.notify()
                 if action is ManagementAction.SET_WIFI_CONFIGURATION:
                     assert wifi_scope is not None
                     async with state.publication_lock:
@@ -738,6 +753,8 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                         results.notify()
                 return response
             except KeyRenameVerificationRequired:
+                if history_results is not None and history_intent is not None:
+                    history_results.fail(history_intent)
                 if routine_results is not None and routine_intent is not None:
                     routine_results.fail(routine_intent)
                 if results is not None and intent is not None:
@@ -748,6 +765,8 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                     raise ManagementInterventionRequired(action) from None
                 raise
             except BaseException:
+                if history_results is not None and history_intent is not None:
+                    history_results.fail(history_intent)
                 if routine_results is not None and routine_intent is not None:
                     routine_results.fail(routine_intent)
                 if results is not None and intent is not None:
@@ -841,6 +860,40 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     @callback
     def management_routines(self) -> dict[str, Any]:
         results = self.__dict__.get("_routine_settings_results")
+        return results.view() if results is not None else {}
+
+    @callback
+    def _private_history_scope(self) -> tuple[ManagementContext | None, object]:
+        if (
+            getattr(self, "_closing", False) or self.last_update_success is not True
+            or self.config_entry.domain != DOMAIN or self.config_entry.state is not ConfigEntryState.LOADED
+            or getattr(self.config_entry, "runtime_data", None) is not self
+            or self.config_entry.data.get("installation_id") != self.installation_id
+            or self.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True
+        ):
+            return None, None
+        panel, caps = self._panel_capabilities_from_stored_data()
+        if not panel or not caps:
+            return None, None
+        try:
+            context = ManagementContext.from_snapshot(self.data or {}, self.installation_id, panel, caps)
+        except ManagementError:
+            return None, None
+        if not any(context.supports(action, None) for action in HISTORY_ACTIONS):
+            return None, None
+        return context, self.get_session_hash()
+
+    @callback
+    def _history_results(self) -> PrivateHistoryResults:
+        results = self.__dict__.get("_private_history_results")
+        if results is None:
+            results = PrivateHistoryResults(self.hass, self._private_history_scope, self.async_update_listeners, lambda: getattr(self, "_closing", False))
+            self._private_history_results = results
+        return results
+
+    @callback
+    def management_history(self) -> dict[str, Any]:
+        results = self.__dict__.get("_private_history_results")
         return results.view() if results is not None else {}
 
     @callback
@@ -1115,6 +1168,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 routine_results = self.__dict__.get("_routine_settings_results")
                 if routine_results is not None:
                     routine_results.close()
+                history_results = self.__dict__.get("_private_history_results")
+                if history_results is not None:
+                    history_results.close()
                 self._alarm_control_panel = None
                 self._button = None
                 LOGGER.debug("Coordinator cleanup completed")

@@ -1,5 +1,7 @@
 // This adapter is never included in the shipped bundle and has no real HA connection.
 import "./panel.js";
+import { HistoryFixture } from "./history-fixture.js";
+const historyFixture = new HistoryFixture();
 let requests = 0,
   commands = 0,
   sms = 0,
@@ -43,7 +45,7 @@ const names = {
 };
 const receipt = () =>
   (document.querySelector("#receipt").textContent =
-    `${requests} requests · ${commands} service commands · ${wifiReads} private Wi-Fi reads · ${wifiWrites} private Wi-Fi writes · ${routineReads} routine reads · ${routineWrites} routine writes · ${sms} synthetic SMS`);
+    `${requests} requests · ${commands} service commands · ${wifiReads} private Wi-Fi reads · ${wifiWrites} private Wi-Fi writes · ${routineReads} routine reads · ${routineWrites} routine writes · ${historyFixture.reads} history reads · ${sms} synthetic SMS`);
 const flows = new Map();
 let comfortVariant = 0;
 let flowSequence = 0;
@@ -74,7 +76,8 @@ element.hass = {
               reason: enabled ? null : "management_disabled",
               management_enabled: enabled,
               panel: id === "synthetic-one" ? "SDVFAST" : "SDVECU",
-              actions: enabled ? ["get_comfort", "get_wifi_configuration", "get_entry_exit_delays", "list_routines", ...(id === "synthetic-one" ? ["rename_key", "set_routine_notifications", "rename_reminder"] : []), id === "synthetic-one" ? "set_entry_exit_delays" : "set_partition_delays"] : [],
+              actions: enabled ? ["get_comfort", "get_wifi_configuration", "get_entry_exit_delays", "list_routines", ...historyFixture.actions(id), ...(id === "synthetic-one" ? ["rename_key", "set_routine_notifications", "rename_reminder"] : []), id === "synthetic-one" ? "set_entry_exit_delays" : "set_partition_delays"] : [],
+              history: historyFixture.catalog(id, enabled),
               routine_sources: enabled ? routineSources(id) : [],
               routines: structuredClone(routineObservations[id] ?? {}),
               private_actions: enabled ? ["set_wifi_configuration"] : [],
@@ -101,6 +104,12 @@ element.hass = {
       throw Error("Unsupported synthetic command");
     commands++;
     receipt();
+    if (historyFixture.supports(message.service)) {
+      if (!enabled) throw Error("Synthetic management revoked");
+      const { config_entry_id: id, ...values } = message.service_data;
+      try { return await historyFixture.read(id, message.service, values); }
+      finally { receipt(); }
+    }
     if (["list_routines", "set_routine_notifications", "rename_reminder"].includes(message.service)) {
       const { config_entry_id: id, ...values } = message.service_data, model = routineRuntime(id), remote = remoteRoutines[id];
       if (!enabled) throw Error("Synthetic management revoked");
@@ -324,6 +333,11 @@ document.querySelector("#mount").onclick = event => {
   if (element.isConnected) { element.remove(); event.target.textContent = "Reconectar panel"; }
   else { document.body.append(element); event.target.textContent = "Desconectar panel"; }
 };
+document.querySelector("#historyFailure").onclick = () => { historyFixture.failure = true; };
+document.querySelector("#historyChallenge").onclick = () => { historyFixture.challenge = true; };
+document.querySelector("#historyCounts").onclick = () => { historyFixture.unknownCounts = !historyFixture.unknownCounts; };
+document.querySelector("#historyCap").onclick = () => { historyFixture.cap = !historyFixture.cap; };
+document.querySelector("#expireHistory").onclick = () => { historyFixture.expire(); element._controller.refresh(); };
 document.querySelectorAll("aside a").forEach(link => link.addEventListener("click", event => {
   event.preventDefault();
   const target = new URL(link.href);

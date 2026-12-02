@@ -340,6 +340,98 @@ get_battery_delivery_history:
       selector:
         text:
 
+list_activity:
+  name: "Read private activity"
+  description: "Read one bounded historical page without emitting live events or downloading media. Provider time zone is unverified."
+  fields:
+    cursor:
+      name: "Current continuation"
+      description: "Optional cursor from the administrator catalog. Use it alone with the installation to continue the same fresh collection."
+      selector:
+        text:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    offset:
+      name: "Record offset"
+      description: "Zero for a new page. Provider offset navigation may overlap while new events arrive."
+      selector:
+        number:
+          min: 0
+          max: 10000
+          mode: box
+    limit:
+      name: "Maximum records"
+      description: "At most 30 records in this explicit query."
+      selector:
+        number:
+          min: 1
+          max: 30
+          mode: box
+    date_from:
+      name: "Provider date from"
+      description: "Optional first provider date. With no dates the provider uses LASTMONTH."
+      selector:
+        date:
+    date_to:
+      name: "Provider date to"
+      description: "Optional last provider date, using the official 23:59:00 boundary without a time-zone conversion."
+      selector:
+        date:
+    signal_types:
+      name: "Provider signal types"
+      description: "Optional list of integer types. [0] reads all types; it cannot be combined with specific types."
+      example: [31, 32]
+      selector:
+        object:
+
+list_inbox:
+  name: "Read private inbox"
+  description: "Read one ALARM or EVENT page without marking messages read. Native NEWS transport is separate."
+  fields:
+    cursor:
+      name: "Current continuation"
+      description: "Optional cursor from the administrator catalog. Use it alone with the installation to continue the same fresh category."
+      selector:
+        text:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    category:
+      name: "Category"
+      selector:
+        select:
+          options:
+            - label: "Alarm"
+              value: ALARM
+            - label: "Event"
+              value: EVENT
+    page:
+      name: "Page"
+      description: "Zero-based provider page."
+      selector:
+        number:
+          min: 0
+          max: 9999
+          mode: box
+
+get_inbox_counts:
+  name: "Read inbox counters"
+  description: "Read reported GraphQL category counts. This does not read bodies or count native NEWS."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
 list_routines:
   name: "List routines"
   description: "Read configured smart routines and reminders."

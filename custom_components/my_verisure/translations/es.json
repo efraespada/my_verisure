@@ -286,6 +286,18 @@
       },
       "routine_read_door_lock": {
         "name": "Consultar horarios de cerradura"
+      },
+      "history_read_activity": {
+        "name": "Consultar actividad"
+      },
+      "history_read_inbox_alarm": {
+        "name": "Consultar buzón de alarmas"
+      },
+      "history_read_inbox_event": {
+        "name": "Consultar buzón de eventos"
+      },
+      "history_read_counts": {
+        "name": "Consultar contadores del buzón"
       }
     },
     "select": {
@@ -359,6 +371,9 @@
     },
     "routine_intervention_required": {
       "message": "Verisure requiere verificación personal. Completa esta operación en la app oficial."
+    },
+    "history_intervention_required": {
+      "message": "Continúa la verificación de esta lectura en la app oficial de Verisure."
     }
   },
   "selector": {

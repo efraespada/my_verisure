@@ -3,6 +3,7 @@ import { normalizeComfort } from "./comfort.js";
 import { panelDelays, delayAllowed, delayChange, delayConfirmed } from "./delays.js";
 import { entryRoute } from "./entry-route.js";
 import { routineModel, routineIntent, routineConfirmed } from "./routines.js";
+import { historyModel, historyIntent, historyConfirmed } from "./history.js";
 
 export class PanelController {
   constructor(send, changed, now = () => performance.now(), wall = () => Date.now() / 1000) {
@@ -198,10 +199,42 @@ export class PanelController {
     return panelDelays(this.state.selected, this.wall());
   }
   routines() { return routineModel(this.state.selected, this.wall()); }
-  async manageRoutine(operation, input) {
+  history() { return historyModel(this.state.selected, this.wall()); }
+  async readHistory(source, input = {}, scope = null) {
     if (!this.active || this.state.busy || this.state.loading) return;
     let intent;
-    try { intent = routineIntent(this.state.selected, operation, input, this.wall()); }
+    try {
+      if (scope && (scope.entry !== this.state.selected?.entry_id || scope.instance !== this.history().instance)) throw Error("history_scope");
+      intent = historyIntent(this.state.selected, source, input, this.wall());
+    }
+    catch {
+      this.state.error = "history_read_required"; this.state.notice = ""; this.changed(); return;
+    }
+    const selection = this.selection;
+    this.state.busy = true; this.state.error = ""; this.state.notice = "pending"; this.changed();
+    let response, failed = false;
+    try {
+      const result = await this.send({ type: "call_service", domain: "my_verisure", service: intent.action,
+        service_data: { config_entry_id: selection, ...intent.values }, return_response: true });
+      response = result?.response;
+    } catch { failed = true; }
+    if (!this.active) return;
+    await this.refresh();
+    if (!this.active) return;
+    const current = this.selection === selection && this.state.selected?.entry_id === selection
+      && this.state.selected.reason === null && Array.isArray(this.state.selected.actions) && this.state.selected.actions.includes(intent.action);
+    if (current && !failed && response?.outcome === "intervention_required") this.state.notice = "history_intervention_required";
+    else if (current && !failed && historyConfirmed(this.state.selected, intent, response, this.wall())) this.state.notice = "history_read_received";
+    else { this.state.error = "history_unconfirmed"; this.state.notice = ""; }
+    this.state.busy = false; this.changed();
+  }
+  async manageRoutine(operation, input, scope = null) {
+    if (!this.active || this.state.busy || this.state.loading) return;
+    let intent;
+    try {
+      if (scope && (scope.entry !== this.state.selected?.entry_id || scope.instance !== this.routines().instance)) throw Error("routine_scope");
+      intent = routineIntent(this.state.selected, operation, input, this.wall());
+    }
     catch {
       this.state.error = "routine_refresh_required"; this.state.notice = ""; this.changed(); return;
     }

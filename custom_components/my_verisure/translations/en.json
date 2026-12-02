@@ -286,6 +286,18 @@
       },
       "routine_read_door_lock": {
         "name": "Read lock schedules"
+      },
+      "history_read_activity": {
+        "name": "Read activity"
+      },
+      "history_read_inbox_alarm": {
+        "name": "Read alarm inbox"
+      },
+      "history_read_inbox_event": {
+        "name": "Read event inbox"
+      },
+      "history_read_counts": {
+        "name": "Read inbox counters"
       }
     },
     "select": {
@@ -359,6 +371,9 @@
     },
     "routine_intervention_required": {
       "message": "Verisure requires personal verification. Complete this operation in the official app."
+    },
+    "history_intervention_required": {
+      "message": "Continue verification for this read in the official Verisure app."
     }
   },
   "selector": {

@@ -31,6 +31,7 @@ from ..application.management import (
 from ..application.otp_code_policy import is_valid_otp_code
 from ..application.panel_delay_change import LegacyDelayChange, PartitionDelayEdit
 from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference, reminder_state
+from ..application.private_history import ActivityPage, InboxPage, activity_page, inbox_counts, inbox_page
 from . import management_queries as q
 from .access_keys import key_alias_input, key_alias_limit, key_inventory_references, key_reference
 from .base_client import BaseClient
@@ -206,6 +207,16 @@ class ManagementClient(BaseClient):
         headers: dict[str, str], token: str | None, user: str,
     ) -> dict[str, Any]:
         request = _ManagementRequest(self, headers, token, context)
+        if action is ManagementAction.LIST_ACTIVITY:
+            page = ActivityPage.parse(values)
+            return activity_page(await request.read(q.ACTIVITY, **page.variables()), page, context.installation_id)
+        if action is ManagementAction.LIST_INBOX:
+            inbox = InboxPage.parse(values)
+            return inbox_page(await request.read(q.INBOX, **inbox.variables()), inbox, context.installation_id)
+        if action is ManagementAction.GET_INBOX_COUNTS:
+            if not isinstance(values, Mapping) or values:
+                raise ManagementError("Inbox counter reads do not accept changes or filters")
+            return inbox_counts(await request.read(q.INBOX_COUNTS))
         if device is not None:
             return await self._device_action(request, action, device, values)
         if action in (ManagementAction.GET_ENTRY_EXIT_DELAYS, ManagementAction.SET_ENTRY_EXIT_DELAYS):

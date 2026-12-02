@@ -1,5 +1,118 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+
+async function historyFixture() {
+  const calls = [], payload = { instance_id: "a".repeat(32), sources: {} };
+  const selected = { entry_id: "one", reason: null, actions: ["list_activity", "list_inbox", "get_inbox_counts"], history: payload };
+  let receipt = 0;
+  const send = async message => {
+    calls.push(message);
+    if (message.type === "my_verisure/management/catalog") return structuredClone({ entries: [{ entry_id: "one" }], selected });
+    const values = message.service_data;
+    let source, result, query, previous, position;
+    if (message.service === "list_activity") {
+      source = "activity"; previous = values.cursor ? payload.sources.activity.value : null;
+      query = previous ? { ...previous.query, offset: previous.offset + previous.limit } : Object.fromEntries(Object.entries(values).filter(([key]) => key !== "config_entry_id"));
+      position = query.offset;
+      result = { items: [{ reference: String(position + 1).repeat(64), title: "Synthetic activity", kind: 31, signal_type: 31, actor: null, source: null,
+        device_name: null, occurred_at: null, has_media: false, incident_reported: false }], offset: position, limit: query.limit, more_possible: true };
+    } else if (message.service === "list_inbox") {
+      source = "inbox_" + values.category; query = { category: values.category, page: values.page }; position = query.page;
+      result = { category: values.category, page: values.page, pages: 0, items: [] };
+    } else {
+      source = "counts"; query = {}; result = { categories: [], reported_unread: 0 };
+    }
+    const value = { ...result, query };
+    if (source !== "counts") Object.assign(value, { items: [...previous?.items ?? [], ...result.items], capped: false,
+      pages_read: [...previous?.pages_read ?? [], { position, observed_at: 1000, added: result.items.length }] });
+    payload.sources[source] = { state: "confirmed", value, observed_at: 1000, receipt: ++receipt, next_cursor: source === "activity" ? "c".repeat(64) : null,
+      last_confirmed: { value, observed_at: 1000 } };
+    return { response: { ...result, observation: { instance_id: payload.instance_id, source, receipt } } };
+  };
+  const controller = new PanelController(send, () => {}, () => 0, () => 1000);
+  await controller.select("one");
+  return { controller, calls, selected, payload, send };
+}
+
+test("private history reads and continuation use one service each and local-only reconciliation", async () => {
+  const { controller, calls, payload } = await historyFixture();
+  assert.equal(controller.history().sources.length, 4);
+  await controller.readHistory("activity", { limit: 1 });
+  assert.equal(controller.state.notice, "history_read_received");
+  await controller.readHistory("activity", { cursor: payload.sources.activity.next_cursor });
+  assert.equal(controller.state.notice, "history_read_received");
+  assert.equal(controller.history().sources[0].observation.current.value.items.length, 2);
+  const original = structuredClone(payload.sources.activity);
+  for (const source of ["inbox_ALARM", "inbox_EVENT", "counts"]) await controller.readHistory(source, {});
+  assert.deepEqual(payload.sources.activity, original);
+  assert.equal(controller.state.notice, "history_read_received");
+  assert.equal(calls.filter(message => message.type === "call_service").length, 5);
+  assert.equal(calls.filter(message => message.type === "my_verisure/management/catalog").length, 6);
+  controller.dispose(); assert.equal(controller.state.selected, null);
+});
+
+test("invalid busy and disposed history reads do not dispatch or retain draft contents", async () => {
+  const { controller, calls } = await historyFixture();
+  await controller.readHistory("activity", { groups: ["PRIVATE"] });
+  assert.equal(controller.state.error, "history_read_required");
+  controller.state.loading = true; await controller.readHistory("counts", {});
+  controller.state.loading = false; controller.state.busy = true; await controller.readHistory("counts", {});
+  controller.state.busy = false; controller.dispose(); await controller.readHistory("counts", {});
+  assert.equal(calls.length, 1); assert(!JSON.stringify(controller.state).includes("PRIVATE"));
+});
+
+for (const outcome of ["failure", "malformed", "revoked", "challenge"]) test(`private history ${outcome} stops without a retry`, async () => {
+  const { controller, calls, selected } = await historyFixture();
+  controller.send = async message => {
+    calls.push(message);
+    if (message.type === "my_verisure/management/catalog") {
+      if (outcome === "revoked") selected.actions = [];
+      return structuredClone({ entries: [{ entry_id: "one" }], selected });
+    }
+    if (outcome === "failure") throw Error("PRIVATE");
+    return { response: outcome === "challenge" ? { outcome: "intervention_required" } : {} };
+  };
+  await controller.readHistory("counts", {});
+  assert.equal(calls.filter(message => message.type === "call_service").length, 1);
+  assert.equal(controller.state.busy, false);
+  assert.equal(outcome === "challenge" ? controller.state.notice : controller.state.error, outcome === "challenge" ? "history_intervention_required" : "history_unconfirmed");
+  assert(!JSON.stringify(controller.state).includes("PRIVATE"));
+});
+
+for (const boundary of ["command", "refresh"]) test(`disposed history at ${boundary} does not publish late private data`, async () => {
+  const { controller, send } = await historyFixture();
+  let release, entered;
+  const started = new Promise(resolve => entered = resolve);
+  controller.send = message => {
+    if ((boundary === "command") === (message.type === "call_service")) return new Promise(resolve => { release = () => resolve(send(message)); entered(); });
+    return send(message);
+  };
+  const task = controller.readHistory("counts", {});
+  await started;
+  await controller.readHistory("counts", {});
+  controller.dispose(); release(); await task;
+  assert.equal(controller.state.selected, null);
+});
+
+test("queued history callbacks bind the clicked installation and runtime", async () => {
+  const { controller, calls, payload } = await historyFixture();
+  for (const scope of [{ entry: "other", instance: payload.instance_id }, { entry: "one", instance: "f".repeat(32) }])
+    await controller.readHistory("counts", {}, scope);
+  assert.equal(calls.length, 1);
+  await controller.readHistory("counts", undefined, { entry: "one", instance: payload.instance_id });
+  assert.equal(controller.state.notice, "history_read_received");
+});
+
+test("queued routine callbacks cannot use a matching preference from another installation", async () => {
+  const { controller, calls, payload } = await routineFixture();
+  await controller.manageRoutine("read", { source: "legacy" });
+  const before = calls.length;
+  for (const scope of [{ entry: "other", instance: payload.instance_id }, { entry: "one", instance: "f".repeat(32) }])
+    await controller.manageRoutine("notify", { desired: true, expected: false, receipt: payload.notification_preference.receipt }, scope);
+  assert.equal(calls.length, before);
+  await controller.manageRoutine("notify", { desired: true, expected: false, receipt: payload.notification_preference.receipt }, { entry: "one", instance: payload.instance_id });
+  assert.equal(controller.state.notice, "routine_saved");
+});
 import { PanelController } from "./controller.js";
 
 const routineRow = { description: "Synthetic reminder", active: false, action: "PARCIAL", repeat: true, prenotification: false,

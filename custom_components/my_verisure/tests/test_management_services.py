@@ -85,6 +85,9 @@ async def installation(hass):
     routine_results = getattr(coordinator, "_routine_settings_results", None)
     if routine_results is not None:
         routine_results.close()
+    history_results = getattr(coordinator, "_private_history_results", None)
+    if history_results is not None:
+        history_results.close()
     async_unload_management_services(hass)
 
 

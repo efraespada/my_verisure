@@ -10,6 +10,7 @@ import { delayBaseline, delayAllowed } from "./delays.js";
 import { WifiFlow } from "./wifi-flow.js";
 import { entryRoute } from "./entry-route.js";
 import { routinesView } from "./routines-view.js";
+import { historyView } from "./history-view.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
 if (!customElements.get("my-verisure-card-v1"))
@@ -143,6 +144,10 @@ const messages = {
     routine_read_received: "Routines received from Verisure.",
     routine_saved: "Verisure verified the change with a new read.",
     routine_intervention_required: "Verisure requires personal verification. Complete this operation in the official app.",
+    history_read_required: "Choose current history filters or read a fresh page before continuing.",
+    history_unconfirmed: "The private read could not be confirmed. Start a new read to reconcile the current source.",
+    history_read_received: "Private page received from Verisure.",
+    history_intervention_required: "Continue verification for this read in the official Verisure app.",
   },
   es: {
     installation: "Instalación",
@@ -271,6 +276,10 @@ const messages = {
     routine_read_received: "Rutinas recibidas de Verisure.",
     routine_saved: "Verisure ha verificado el cambio con una lectura nueva.",
     routine_intervention_required: "Verisure requiere verificación personal. Completa esta operación en la app oficial.",
+    history_read_required: "Elige filtros válidos o consulta una página actual antes de continuar.",
+    history_unconfirmed: "La lectura privada no se ha podido confirmar. Inicia otra consulta para reconciliar la fuente actual.",
+    history_read_received: "Página privada recibida de Verisure.",
+    history_intervention_required: "Continúa la verificación de esta lectura en la app oficial de Verisure.",
   },
 };
 
@@ -380,6 +389,17 @@ class MyVerisurePanel extends LitElement {
     .routine-name, .routine-details dd { overflow-wrap: anywhere; }
     .routine-details { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(0, 2fr); gap: 8px 16px; }
     .routine-details dd { margin: 0; }
+    .history-filters { display: block; width: 100%; }
+    .history-filters fieldset { margin: 0; padding: 12px; min-width: 0; border: 1px solid var(--divider-color, #aaa); border-radius: 8px; }
+    .history-dates { display: flex; flex-wrap: wrap; gap: 12px; }
+    .history-dates label { display: block; flex: 1 1 150px; min-width: 0; }
+    .history-groups { display: grid; gap: 8px; margin-bottom: 16px; }
+    .history-groups label { display: flex; align-items: center; min-height: 36px; }
+    .history-groups input { flex: 0 0 22px; }
+    .history-record, .history dl, .history li { overflow-wrap: anywhere; }
+    .history-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .history dt { font-weight: 600; }
+    .history dd { margin: 0 0 8px; }
     .readings {
       display: flex;
       flex-wrap: wrap;
@@ -488,7 +508,7 @@ class MyVerisurePanel extends LitElement {
     this._wifi = null;
     this._privateOpen = false;
     this._routineEpoch = 0;
-    this._routineTimer = null;
+    this._observationTimer = null;
     this._expiryTimer = null;
     this._timer = null;
     this._visibility = () => {
@@ -506,9 +526,9 @@ class MyVerisurePanel extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._clearPrivateInputs();
-    this.renderRoot?.querySelectorAll(".routine-edit").forEach(form => form.reset());
+    this.renderRoot?.querySelectorAll(".routine-edit, .history-filters").forEach(form => form.reset());
     this._routineEpoch++;
-    clearTimeout(this._routineTimer); this._routineTimer = null;
+    clearTimeout(this._observationTimer); this._observationTimer = null;
     document.removeEventListener("visibilitychange", this._visibility);
     window.removeEventListener("location-changed", this._routeChanged);
     window.removeEventListener("popstate", this._routeChanged);
@@ -523,11 +543,12 @@ class MyVerisurePanel extends LitElement {
     this._privateOpen = false;
     this._controller?.dispose();
     this._controller = null;
+    this.requestUpdate();
   }
   updated(changes) {
     if (changes.has("hass")) this._connect();
     if (changes.has("route")) this._routeChanged();
-    this._scheduleRoutineExpiry();
+    this._scheduleObservationExpiry();
   }
   _connect() {
     if (!this.isConnected || !this.hass || this._controller) return;
@@ -572,19 +593,29 @@ class MyVerisurePanel extends LitElement {
     );
   }
   _privateActive() { return !!this._protected?.state.entryId || !!this._wifi?.state.entryId; }
-  _scheduleRoutineExpiry() {
-    clearTimeout(this._routineTimer); this._routineTimer = null;
+  _scheduleObservationExpiry() {
+    clearTimeout(this._observationTimer); this._observationTimer = null;
     if (!this.isConnected || !this._controller) return;
     const model = this._controller.routines(), now = this._controller.wall();
-    const current = [...model.sources.map(row => row.observation.current), model.preference.current, model.change.current].filter(Boolean);
-    if (current.length) this._routineTimer = setTimeout(() => { this._routineTimer = null; this._revision++; }, Math.max(1, (Math.min(...current.map(row => row.observed_at + 300)) - now) * 1000 + 1));
+    const current = [...model.sources.map(row => row.observation.current), model.preference.current, model.change.current,
+      ...this._controller.history().sources.map(row => row.observation.current)].filter(Boolean);
+    if (current.length) this._observationTimer = setTimeout(() => { this._observationTimer = null; this._revision++; }, Math.max(1, (Math.min(...current.map(row => row.observed_at + 300)) - now) * 1000 + 1));
   }
   _routineView(busy) {
     if (!this._controller) return html``;
-    const epoch = this._routineEpoch;
-    return routinesView({ selected: this._controller.state.selected, model: this._controller.routines(), language: this.hass?.language,
+    const epoch = this._routineEpoch, selected = this._controller.state.selected, model = this._controller.routines();
+    const scope = { entry: selected?.entry_id, instance: model.instance };
+    return routinesView({ selected, model, language: this.hass?.language,
       formatTime: value => this._time(value), button: (...args) => this._button(...args), busy, scopeKey: epoch,
-      onAction: (operation, input) => { if (this.isConnected && this._routineEpoch === epoch && !this._privateActive()) this._controller?.manageRoutine(operation, input); } });
+      onAction: (operation, input) => { if (this.isConnected && this._routineEpoch === epoch && !this._privateActive()) this._controller?.manageRoutine(operation, input, scope); } });
+  }
+  _historyView(busy) {
+    if (!this._controller) return html``;
+    const epoch = this._routineEpoch, selected = this._controller.state.selected, model = this._controller.history();
+    const scope = { entry: selected?.entry_id, instance: model.instance };
+    return historyView({ selected, model, language: this.hass?.language,
+      formatTime: value => this._time(value), button: (...args) => this._button(...args), busy, scopeKey: epoch,
+      onRead: (source, input) => { if (this.isConnected && this._routineEpoch === epoch && !this._privateActive()) this._controller?.readHistory(source, input, scope); } });
   }
   _clearPrivateInputs() { this.renderRoot?.querySelectorAll(".private form").forEach(form => form.reset()); }
   _executeDevice(reference, action, values) {
@@ -957,6 +988,7 @@ class MyVerisurePanel extends LitElement {
         ${this._comfortView(busy)}
         ${this._delayView(busy)}
         ${this._routineView(busy)}
+        ${this._historyView(busy)}
         ${state.selected
           ? html`<h2>${this._t("devices")}</h2>
               ${!state.selected.devices.length

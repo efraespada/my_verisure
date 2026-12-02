@@ -233,6 +233,36 @@ recordatorios e historial de envíos se han comprobado con respuestas simuladas.
 puede variar por panel, cuenta y servicio habilitado. Consulta los [SDDs de gestión](../../specs/CATALOG.md)
 para ver los flujos que todavía están en investigación.
 
+## Actividad y buzón privados en la rama de desarrollo
+
+El panel incorpora consultas explícitas de **Actividad**, **Buzón de alarmas**,
+**Buzón de eventos** y **Contadores del buzón** cuando el propietario tiene el
+servicio habilitado. La ficha de la instalación ofrece los mismos botones de
+lectura y su enlace abre el panel para ver texto privado, filtros y páginas.
+Los cuerpos y los usuarios no se guardan en los estados de las entidades ni en
+los diagnósticos. Las lecturas históricas no generan avisos en vivo.
+
+Actividad consulta hasta 30 registros por página. Puedes elegir fechas del
+proveedor y grupos de eventos; sin fechas se usa su filtro del último mes.
+La zona horaria efectiva sigue sin verificar. **Consultar página siguiente**
+continúa la misma consulta actual, elimina solapamientos identificables y conserva
+la fecha de recepción de cada página. La colección se limita a 200 registros o
+20 páginas; una nueva consulta con filtros empieza otra colección.
+
+Consultar un mensaje conserva su estado leído o sin leer. **Noticias** depende
+del transporte nativo de la app oficial; los contadores publicados no equivalen
+a todo el buzón. «Desconocido», cero y una lista vacía se muestran por separado.
+El cuerpo se muestra como texto literal. Las referencias a medios son
+informativas y no solicitan imágenes.
+
+La navegación caduca a los cinco minutos. Un fallo conserva la última lectura
+con su fecha, sin repetir la petición. Al cambiar de instalación o cerrar el
+panel se descartan los borradores. Si Verisure exige verificación, continúa en
+la app oficial. Estas superficies se han validado con HA y datos sintéticos;
+su [aceptación doméstica](../validation/2026-12-03-private-history-surfaces.md)
+todavía está pendiente. Las acciones `list_activity`, `list_inbox` y
+`get_inbox_counts` devuelven datos privados como respuesta administrativa.
+
 ## Confort y previsión en el panel de desarrollo
 
 La rama incorpora **Consultar Confort y clima** cuando la instalación tiene

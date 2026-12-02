@@ -21,6 +21,7 @@ from .core.application.management import (
 )
 from .core.application.maintenance import CANCELLATION_REASONS
 from .core.application.management_access import ManagementInterventionRequired, ManagementOrigin
+from .core.application.private_history import ActivityPage, InboxPage
 from .core.const import DOMAIN
 
 
@@ -41,6 +42,19 @@ def _partial_modes(data: dict[str, Any]) -> dict[str, Any]:
 
 
 _FIELDS: dict[ManagementAction, dict[Any, Any]] = {
+    ManagementAction.LIST_ACTIVITY: {
+        probatio.Optional("cursor"): str,
+        probatio.Optional("offset"): probatio.All(int, probatio.Range(min=0, max=10000)),
+        probatio.Optional("limit"): probatio.All(int, probatio.Range(min=1, max=30)),
+        probatio.Optional("date_from"): str,
+        probatio.Optional("date_to"): str,
+        probatio.Optional("signal_types"): [int],
+    },
+    ManagementAction.LIST_INBOX: {
+        probatio.Optional("cursor"): str,
+        probatio.Optional("category"): probatio.In(("ALARM", "EVENT")),
+        probatio.Optional("page"): probatio.All(int, probatio.Range(min=0, max=9999)),
+    },
     ManagementAction.RENAME_DEVICE: {probatio.Required("alias"): probatio.All(str, _alias)},
     ManagementAction.SET_SENSOR_MODES: {
         probatio.Optional("partial_day"): bool,
@@ -147,6 +161,10 @@ async def _handle(
     ):
         raise HomeAssistantError("Selected Verisure installation is unavailable")
     try:
+        if action is ManagementAction.LIST_ACTIVITY and "cursor" not in values:
+            ActivityPage.parse(values)
+        if action is ManagementAction.LIST_INBOX and "cursor" not in values:
+            InboxPage.parse(values)
         response = await coordinator.async_manage_installation(action, references, values, origin=origin)
     except ManagementInterventionRequired as error:
         if call.return_response:

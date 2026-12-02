@@ -47,6 +47,9 @@ class ManagementAction(StrEnum):
     LIST_ROUTINES = "list_routines"
     SET_ROUTINE_NOTIFICATIONS = "set_routine_notifications"
     RENAME_REMINDER = "rename_reminder"
+    LIST_ACTIVITY = "list_activity"
+    LIST_INBOX = "list_inbox"
+    GET_INBOX_COUNTS = "get_inbox_counts"
 
 
 class RoutineKind(StrEnum):
@@ -176,6 +179,9 @@ class ManagementContext:
             return self.panel in PARTITION_PANELS
         if action is ManagementAction.RENAME_REMINDER:
             return self.panel in LEGACY_PANELS and self.supports_routines(RoutineKind.REMINDERS)
+        if action in (ManagementAction.LIST_ACTIVITY, ManagementAction.LIST_INBOX, ManagementAction.GET_INBOX_COUNTS):
+            history_service = "506" if action is ManagementAction.LIST_ACTIVITY else "89"
+            return self.panel in LEGACY_PANELS | PARTITION_PANELS and history_service in self.services
         service = {
             ManagementAction.LIST_KEYS: "40",
             ManagementAction.LIST_BATTERY_REPLACEMENTS: "66",

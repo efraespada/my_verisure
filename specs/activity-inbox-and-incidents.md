@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: activity-inbox-and-incidents
-- Delivery: Published push and incident verification baseline. Historical activity, inbox and expanded reports remain in research
-- Last verified: 2026-11-24, inspected GraphQL contracts and observed native and web views
+- Delivery: Shared private activity/ALARM/EVENT pages, counters, native read buttons and administrator panel implemented in the source candidate. NEWS and inbox mutations remain separate
+- Last verified: 2026-12-03, pinned HA service/registry tests and compiled synthetic browser; public contract snapshot dated 2026-12-02. No new authenticated household read
 - Owners: My Verisure maintainers
 - Scope: Private historical activity, inbox counters and messages, and incident details
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -16,11 +16,13 @@ Provide bounded, private access to provider history and incident details. Preser
 
 ## 2. Problem, current behavior and evidence
 
-The native WebView showed an inbox. Chrome denied the same route. `NotificationsNotifier` returns category counts and unread indicators. Native bridge methods for message listing, detail and deletion have been identified. Full inbox access from HA still needs a supported authenticated transport. The published baseline already normalizes push events and can reconcile open incidents when entitled. Actual non-photo delivery remains installation- and category-specific. [App capability audit](../docs/technical/2026-11-24-app-capability-audit.md) · [Notification baseline](notification-observability-and-automation.md)
+The older main-only audit observed an inbox in the native WebView and access denial in Chrome. It identified `NotificationsNotifier` category counts and native notification methods. New inspection of the public lazy modules establishes `xSGetNotificationsInbox` for ALARM/EVENT categories, while NEWS still uses the native bridge. Opening a GraphQL detail in the official app dispatches a separate READ mutation; that effect must not accompany a private HA read. This corrects the older blanket transport limitation without claiming authenticated household acceptance. The published baseline continues to normalize push events and reconcile entitled open incidents. Actual non-photo delivery remains installation- and category-specific. [App capability audit](../docs/technical/2026-11-24-app-capability-audit.md) · [Current contract evidence](../docs/validation/2026-12-02-private-history-contracts.md) · [Notification baseline](notification-observability-and-automation.md)
 
 ## 3. Actors, surfaces and terminology
 
 An activity signal, FCM notice, inbox message, unread counter, reported incident and verified incident result each has separate identity and scope. A historical read has an observation timestamp and may include a provider occurrence time.
+
+The source candidate exposes `list_activity`, `list_inbox` and `get_inbox_counts` through the same administrator services used by native buttons and the panel. Positive owner/service authority is rechecked around publication. Each explicit read makes one fixed provider query. Message bodies, actor text and definitions remain in the volatile administrator catalog, outside HA states, diagnostics and the live notification hub. [Surface acceptance](../docs/validation/2026-12-03-private-history-surfaces.md)
 
 ## 4. Goals, non-goals and fixed invariants
 
@@ -49,9 +51,10 @@ Expose history by explicit source and range. Sources can share a view while keep
 
 | Source | Contract and scope |
 |---|---|
-| Activity | `ActV2Home`, `xSActV2` and `xSGetSignals`. Validate filters, cursor and provider IDs within this source |
+| Activity | `ActV2Timeline` and `ActV2Home` read `xSActV2`. The timeline uses 30-row offset pages and LASTMONTH or BETWEENTIMESTAMPS. Service TIMELINE is 506. `xSGetSignals` belongs to lock operation/state resolution, not general historical activity |
 | Counters | `NotificationsNotifier` exposes category/unread information. Message bodies require a separate source |
-| Inbox | Native `notifications.*` includes listing, detail, count and deletion. Establish authenticated provider support for HA |
+| Inbox | `xSGetNotificationsInbox` reads ALARM/EVENT by category and zero-based page, under MAILBOX service 89. Native `notifications.*` supplies NEWS listing/detail/count/deletion. A rollout flag and `newDesignInbox` metadata select official presentation; neither proves a different transport or permission |
+| Inbox read state | `xSUpdateNotifications` takes READ/UNREAD and notification identities without an installation input. Any future write needs fresh installation/session/resource provenance and explicit confirmation. Reads never invoke it |
 | Incidents | `xSSmartNotificationsOpenIncidenceList` supports existing authorized open-incident reconciliation. Additional reports need scope checks |
 | Prompts | `xSGetPromptList` identifies informational prompts with their own lifetime |
 
@@ -59,19 +62,27 @@ Resolve requested historical media through its supported adapter without trigger
 
 ## 7. User-facing configuration
 
-Proposed opt-in history uses source, date range and category selection. Prefer on-demand administrator responses and a private view. Optional local retention can start at 100 sanitized records for seven days, subject to approval and measurement.
+Opt-in history uses source, date range and category selection through on-demand administrator responses and a private view. The current implementation plan uses volatile, independently dated pages, a maximum of 200 retained records and five-minute freshness. No persisted history is enabled. Any future persistent retention needs a separate reviewed policy.
 
 ## 8. Clean Architecture design
 
-Propose separate activity, inbox and incident ports. Provider adapters own queries and page mapping. HA projects read results and reuses the existing notification hub. Keep slow history queries out of photo completion and retain the established FCM receiver and request gate.
+The existing authenticated management port carries bounded activity/inbox operations; incident verification retains its own adapter. Provider adapters own fixed queries and page mapping. HA keeps private historical results separate from the live notification hub. Keep slow history queries out of photo completion and retain the established FCM receiver and request gate.
+
+`private_history.py` validates input and revalidates bounded projected results. `private_history_state.py` owns separate activity, ALARM, EVENT and counter observations, five-minute monotonic freshness and one pending intent. `private_history_results.py` adapts its one timer and coalesced notifications to HA. `history_management_entities.py` reuses the installation device and initiating caller context. A private page is never passed to `NotificationHub`. The four new modules are complete executable line/branch coverage gates.
+
+An explicit continuation consumes the current cursor and retains its exact installation/session/filter/source scope. Aggregate collections stop at 200 rows or 20 page receipts. Each page keeps its own observation time; later pages do not re-date earlier records. Overlap deduplicates identified records; contradictory copies fail reconciliation and unidentified records remain distinct/read-only. A service response includes the exact published instance/source/receipt, so the panel cannot borrow another request's newer cache or falsely reject a verified capped page.
 
 ## 9. UI/UX and content contract
 
 Label “Activity”, “Inbox message”, “Notice received” and “Verified result”. Show provider source, timestamps, uncertainty and pagination. If an inbox provider lacks supported transport, show “Inbox unavailable for this account or device”.
 
+The current panel distinguishes the supported ALARM/EVENT categories from native NEWS, and reported category counts from complete-mailbox totals. It shows literal bounded body/actor text and provider occurrence strings, with separate page receipt times. Supported group filters use the official static signal membership; dates retain provider wall-clock semantics. Unknown event types remain literal rather than receiving an invented contextual description. Historical media/incident references are informational and issue no capture or action.
+
 ## 10. Failure, recovery and cleanup
 
 Reconcile current state after gaps and let the user request history pages. Preserve prior records and show partial coverage when pages fail. Stop following a cursor after invalidation. Retain live/restored boundaries across reload and clean temporary private data.
+
+Failure and expiry remove continuation authority and preserve separately dated history. A new filter starts a new collection; restart, authority changes and unload discard private data and cursors. The browser clears drafts on entry changes, expiry and disconnect. Queued panel callbacks bind the clicked entry/runtime, and private key/Wi-Fi forms exclude public history/routine actions. A challenge stops as intervention required without SMS or retry; routine/history-specific verification stays in the official app until its transport is proven.
 
 ## 11. Security, permissions and privacy
 
@@ -79,7 +90,7 @@ Require exact installation or account scope. Validate media destinations. Keep a
 
 ## 12. Observability and operations
 
-Propose up to 50 records per page and 200 per explicit request, subject to provider evidence. Count rejected, unknown, duplicate and recovered records without logging private fields. Use shared backoff and avoid frequent inbox polling.
+The observed activity page has 30 rows; the inbox query supplies page numbers without a caller-controlled page size. Bound responses and retained collections explicitly instead of claiming a universal provider page size. Count rejected, unknown, duplicate and recovered records without logging private fields. Use shared backoff and avoid inbox/history polling. Offset/page navigation has no verified immutable provider snapshot and may contain gaps or overlap while new events arrive.
 
 ## 13. Compatibility, migration, rollout and rollback
 
@@ -111,11 +122,12 @@ Document source availability, observed category coverage, filter bounds and priv
 | Requirements | Ownership and evidence |
 |---|---|
 | HIST-2, HIST-4, HIST-7–8 | Existing notification admission, verification and incident adapters, with [notification tests and live evidence](notification-observability-and-automation.md) |
-| HIST-1, HIST-3, HIST-5–6 | Proposed history and inbox ports. Exercise the acceptance cases once each source contract is confirmed |
+| HIST-1, HIST-3, HIST-5–7 | Private read policy/state, actual HA services/native registry, Node policy/controller and compiled synthetic browser cases in the current surface report. Household page/permission acceptance remains open |
+| HIST-2 | Actual HA history/continuation/expiry checks with the live notification hub and advanced event bus; no history replay or notification hint |
 
 ## 18. Implementation or maintenance sequence
 
-Validate bounded activity and unread counts with the official account. Implement read-only history, then eligible details and incident reports. Establish supported inbox transport before building message workflows. Review mutation semantics separately.
+Execute the [private history implementation plan](../docs/superpowers/plans/2026-12-02-private-history-and-inbox.md): pure input/projection policies, fixed service reads, shared volatile pagination, native read controls and a private panel. Validate equivalent authorized household activity, ALARM/EVENT and counter reads independently. NEWS, state changes, historical media and expanded incident reports require their own contracts and acceptance.
 
 ## 19. Definition of Done
 

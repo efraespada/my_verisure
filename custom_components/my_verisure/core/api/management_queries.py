@@ -22,6 +22,20 @@ class Query:
 
 _NUMINST = "numinst: String!"
 _NUMINST_ARG = "numinst: $numinst"
+ACTIVITY = Query(
+    "xSActV2",
+    f"{_NUMINST}, panel: String, offset: Int!, numRows: Int!, timeFilter: TimeFilter!, "
+    "singleActivityFilter: [Int], dateFrom: Datetime, dateTo: Datetime",
+    f"{_NUMINST_ARG}, input: {{panel: $panel, offset: $offset, numRows: $numRows, "
+    "timeFilter: $timeFilter, singleActivityFilter: $singleActivityFilter, dateFrom: $dateFrom, dateTo: $dateTo}",
+    "res reg { idSignal time type signalType alias device deviceName myVerisureUser source img incidenceId }",
+)
+INBOX = Query(
+    "xSGetNotificationsInbox", f"{_NUMINST}, input: GetNotificationsInboxInput",
+    f"{_NUMINST_ARG}, input: $input",
+    "res category pages notifications { notificationId title body creationDate unread }",
+)
+INBOX_COUNTS = Query("xSGetNotificationsNotifier", fields="res categories { category unread }")
 _PANEL = f"{_NUMINST}, panel: String!"
 _PANEL_ARG = f"{_NUMINST_ARG}, panel: $panel"
 _USER = f"{_NUMINST}, user: String!"

@@ -87,3 +87,21 @@ selection or disconnect discards eligibility/drafts without a provider query.
 An unverified routine challenge directs the owner to the official app. The demo
 adds independent routine reads, consent/conflict/failure/expiry and command
 counters; all data is invented. See the [acceptance report](../docs/validation/2026-12-02-routine-surfaces.md).
+
+Private activity, ALARM/EVENT inbox pages and reported category counters use three
+explicit response services. The same installation-device read buttons reach
+those handlers. Bodies/actors stay in the administrator catalog and literal Lit
+text nodes; native states expose only receipt/count metadata. No historical row
+enters the live notification hub. NEWS transport remains native and opening a
+message here preserves its provider read state.
+
+Activity filters use verified official group membership and provider wall dates.
+Each explicit continuation consumes a current scope-bound cursor, merges overlap
+and preserves each page's receipt time. Collections stop at 200 rows or 20 page
+receipts. Exact response acknowledgements bind the published instance/source and
+receipt, including capped reads. Failure, five-minute expiry, entry changes and
+disconnect discard navigation/drafts; role/session changes discard backend data.
+Queued routine/history callbacks also bind the clicked entry/runtime. The shared
+presentation timer ages these observations without provider calls. The synthetic
+demo now includes `history-fixture.js`, an independent invented page/count
+transport. See [private history acceptance](../docs/validation/2026-12-03-private-history-surfaces.md).
