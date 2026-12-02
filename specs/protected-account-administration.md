@@ -4,7 +4,7 @@
 - Date: 2026-11-24
 - Catalog capability ID: protected-account-administration
 - Delivery: Action-bound SMS for key aliases implemented on the management branch. Other protected operations remain in design
-- Last verified: 2026-12-02, native key-alias SMS exchanges and synthetic HA flow tests
+- Last verified: 2026-12-02, native exchanges, synthetic tests and household HA key-alias SMS cycle with restoration
 - Owners: My Verisure maintainers
 - Scope: Protected configuration, account settings, plans, contact data, trusted devices and private documents
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -17,6 +17,8 @@ Aim for near-complete official app coverage in Home Assistant where authorized a
 ## 2. Problem, current behavior and evidence
 
 The native profile offered trusted-device authorization independently of login. The audit identified secure actions, account data, plans, contacts and invoice documents. The supported key-alias flow at `8e7ad5f` established an action-specific SMS path in synthetic HA tests. Two official app saves produced the challenge, submitted an SMS request and verified the requested alias. Other actions need separate provider evidence and permission checks. [Native and household evidence](../docs/validation/2026-12-01-installation-management-ha.md) · [Key-alias contract](access-control-and-users.md)
+
+The household HA build at `64ec4f3` subsequently completed a temporary alias and its restoration. Each save required a separate SMS, was confirmed by the adapter and was checked through an independently reopened inventory. The management gate returned to its original disabled state. This validates the alias variant only. [HA SMS validation](../docs/validation/2026-12-02-protected-key-alias-ha.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -132,7 +134,7 @@ For ADMIN-2, test both a provider-required SMS and a normal authorized write wit
 
 ## 18. Implementation or maintenance sequence
 
-Verify the key-alias flow in HA. Add protected operations in scoped slices with captured authorization, explicit user input and readback. Prioritize operations whose provider contract and safe recovery can be confirmed. Route unsupported verification and legal procedures to the official app.
+Preserve the verified HA key-alias flow. Add protected operations in scoped slices with captured authorization, explicit user input and readback. Prioritize operations whose provider contract and safe recovery can be confirmed. Route unsupported verification and legal procedures to the official app.
 
 ## 19. Definition of Done
 

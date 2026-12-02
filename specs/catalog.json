@@ -260,7 +260,7 @@
       "id": "app-management-foundation",
       "title": "Shared foundation for installation management",
       "status": "draft",
-      "scope": "Management branch implements entry authorization, typed actions and ordering. The My Verisure panel, device controls and opt-in non-SMS writes for automations remain in design.",
+      "scope": "Management branch implements entry authorization, typed actions and ordering. The household build at 64ec4f3 verified reversible key aliases with SMS. The My Verisure panel, device controls and opt-in non-SMS writes for automations remain in design.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-02",
       "specs": [
@@ -289,14 +289,15 @@
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/technical/2026-12-01-app-management-implementation.md",
         "docs/user-guide/installation-management.md",
-        "docs/validation/2026-12-01-installation-management-ha.md"
+        "docs/validation/2026-12-01-installation-management-ha.md",
+        "docs/validation/2026-12-02-protected-key-alias-ha.md"
       ]
     },
     {
       "id": "access-control-and-users",
       "title": "Keys, remotes, users and access permissions",
       "status": "draft",
-      "scope": "Management branch implements private key inventory, protected aliases and eligible user reads. Household alias verification, activation, tracking, assignment and role changes remain open.",
+      "scope": "Household FAST key inventory and reversible aliases with separate SMS challenges are verified. Eligible partitioned user reads have synthetic coverage. Additional panels and roles, activation, tracking, assignment and role changes remain open.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-02",
       "specs": [
@@ -324,7 +325,8 @@
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/technical/2026-12-01-app-management-implementation.md",
         "docs/user-guide/installation-management.md",
-        "docs/validation/2026-12-01-installation-management-ha.md"
+        "docs/validation/2026-12-01-installation-management-ha.md",
+        "docs/validation/2026-12-02-protected-key-alias-ha.md"
       ]
     },
     {
@@ -533,7 +535,7 @@
       "id": "protected-account-administration",
       "title": "Protected installation and account administration",
       "status": "draft",
-      "scope": "Management branch implements action-bound SMS for key aliases. Additional interactive SMS verification and sensitive account, plan and document flows remain in design.",
+      "scope": "Action-bound key alias SMS and restoration are verified in household HA. Additional interactive SMS verification and sensitive account, plan and document flows remain in design.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-02",
       "specs": [
@@ -555,7 +557,8 @@
         "docs/technical/2026-11-24-app-capability-audit.md",
         "docs/validation/2026-11-24-app-capabilities.json",
         "specs/README.md",
-        "docs/adr/0001-core-and-adapter-dependencies.md"
+        "docs/adr/0001-core-and-adapter-dependencies.md",
+        "docs/validation/2026-12-02-protected-key-alias-ha.md"
       ]
     },
     {

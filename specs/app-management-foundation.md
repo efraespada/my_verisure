@@ -4,7 +4,7 @@
 - Date: 2026-11-24
 - Catalog capability ID: app-management-foundation
 - Delivery: Partially implemented on the management branch
-- Last verified: 2026-12-02, local HA tests and household deployment evidence for earlier commits
+- Last verified: 2026-12-02, local HA tests and household deployment at 64ec4f3 with reversible SMS alias validation
 - Owners: My Verisure maintainers
 - Scope: Discovery, authorization, operation ordering, privacy and lifecycle for app capabilities
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -16,7 +16,7 @@ Aim for near-complete official app coverage inside HA. Deliver each capability o
 
 ## 2. Problem, current behavior and evidence
 
-The management branch registers physical devices using the regular installation snapshot. The entry option `management_enabled` defaults to false. Management actions require an identified HA administrator and a Verisure `OWNER` session. The branch includes private reconfiguration flows for WPA2 and SMS-protected key aliases. The household deployment at `e541a11` verified the earlier foundation. The protected alias flow at `8e7ad5f` has synthetic coverage and awaits household validation. [Management guide](../docs/user-guide/installation-management.md) · [Deployment evidence](../docs/validation/2026-12-01-installation-management-ha.md)
+The management branch registers physical devices using the regular installation snapshot. The entry option `management_enabled` defaults to false. Management actions require an identified HA administrator and a Verisure `OWNER` session. The branch includes private reconfiguration flows for WPA2 and SMS-protected key aliases. The household deployment at `64ec4f3` preserved 22 devices and 28 entities and verified the protected alias flow introduced by `8e7ad5f`. One active FAST key completed a temporary alias and restoration with two SMS challenges and independent readbacks. Management returned to disabled. [Management guide](../docs/user-guide/installation-management.md) · [Earlier deployment evidence](../docs/validation/2026-12-01-installation-management-ha.md) · [HA SMS cycle](../docs/validation/2026-12-02-protected-key-alias-ha.md)
 
 The [app audit](../docs/technical/2026-11-24-app-capability-audit.md) distinguishes Spanish web 3.8.0, native WebView 10.192.1 and later management captures. The [operation inventory](../docs/validation/2026-11-24-app-capabilities.json) contains 263 GraphQL operation names (278 variants) and 152 native bridge commands. Bridge commands identify native SDK capabilities. Each Linux adapter needs its own confirmed transport.
 

@@ -4,11 +4,11 @@
 - Date: 2026-11-24
 - Catalog capability ID: access-control-and-users
 - Delivery: Key inventory, aliases and selected user reads implemented on the management branch
-- Last verified: 2026-12-02, native SMS capture, HA inventory and synthetic verification of protected aliases
+- Last verified: 2026-12-02, household HA SMS alias cycle and restoration, native capture and synthetic tests
 - Owners: My Verisure maintainers
 - Scope: Physical access credentials, installation users, access modes and tracking
 - Required review gates: behavior, architecture, testing, documentation, security/operations
-- Open decisions blocking readiness: Live confirmation through HA, panel and role differences, tracking flags, reassignment, digital access and effects of user changes
+- Open decisions blocking readiness: Additional panel and role differences, tracking flags, reassignment, digital access and effects of user changes
 
 ## 1. Executive summary
 
@@ -18,7 +18,9 @@ Inspect and explicitly manage access resources for one installation. Treat a phy
 
 `list_keys` exposes alias, type, activation and tracking. `e541a11` listed six slots and two editable active references in the household FAST panel. A web edit returned GraphQL `Unauthorized` and left the alias unchanged. The native app subsequently completed two manual edits with SMS and confirmed them by listing the key again. [Household validation](../docs/validation/2026-12-01-installation-management-ha.md) · [Native SMS receipt](../docs/validation/2026-12-01-installation-management-ha.md#guardado-manual-de-una-llave-con-verificación-sms)
 
-`8e7ad5f` adds **Reconfigure → Rename a key or remote**. It requests an SMS for an explicit challenge and verifies the alias and preserved settings after submission. Synthetic tests reproduce the observed responses. Household HA verification remains open. `list_installation_users` uses `xSUsers` on supported partitioned panels and returns alias, role, app access, PIN presence and mode permissions when available. That read has synthetic coverage. The owner reports a partitioned panel available for a future authorized check. [Management guide](../docs/user-guide/installation-management.md)
+`8e7ad5f` adds **Reconfigure → Rename a key or remote**. It requests an SMS for an explicit challenge and verifies the alias and preserved settings after submission. The household build at `64ec4f3` completed a temporary alias and restoration on one active FAST key. Both saves required a separate SMS and were confirmed by the adapter and independent fresh inventories. Management was restored to disabled. [HA SMS validation](../docs/validation/2026-12-02-protected-key-alias-ha.md)
+
+`list_installation_users` uses `xSUsers` on supported partitioned panels and returns alias, role, app access, PIN presence and mode permissions when available. That read has synthetic coverage. The owner reports a partitioned panel available for a future authorized check. [Management guide](../docs/user-guide/installation-management.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -123,11 +125,11 @@ Document supported panels, masked SMS confirmation and how to obtain a new legac
 
 ## 18. Implementation or maintenance sequence
 
-Validate the protected alias in HA with a reversible authorized edit. Confirm the partitioned roster in read-only mode. Then verify activation, tracking and reassignment one at a time, followed by capabilities that grant or change digital access.
+Preserve the verified protected FAST alias cycle. Confirm the partitioned roster in read-only mode. Then verify activation, tracking and reassignment one at a time, followed by capabilities that grant or change digital access.
 
 ## 19. Definition of Done
 
-- [ ] Alias and the verification flow pass a household readback.
+- [x] Alias and the verification flow pass a household readback for the selected active FAST key, including restoration.
 - [ ] Supported panel and role variants have documented evidence.
 - [ ] Activation, tracking and reassignment handle concurrent and partial outcomes safely.
 - [ ] Privacy, rollback and acceptance tests have been reviewed.
