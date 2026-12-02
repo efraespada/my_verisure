@@ -5,6 +5,8 @@ let requests = 0,
   sms = 0,
   fail = false,
   enabled = true;
+let wifiReads = 0, wifiWrites = 0;
+const networks = { "synthetic-one": "Synthetic [network]", "synthetic-two": "Other synthetic network" };
 const observations = {};
 const panelObservations = {};
 const legacyProgram = { entry_time_total: 30, exit_time_total: 60, entry_time_partial: 45, exit_time_partial: 90 };
@@ -30,7 +32,7 @@ const names = {
 };
 const receipt = () =>
   (document.querySelector("#receipt").textContent =
-    `${requests} requests · ${commands} commands · ${sms} synthetic SMS`);
+    `${requests} requests · ${commands} service commands · ${wifiReads} private Wi-Fi reads · ${wifiWrites} private Wi-Fi writes · ${sms} synthetic SMS`);
 const flows = new Map();
 let comfortVariant = 0;
 let flowSequence = 0;
@@ -41,6 +43,8 @@ const privateForm = (id, step) => ({
     key_rename: [{ name: "key_ref", options: [["demo-key", "Llave sintética"]] }, { name: "key_alias" }, { name: "key_confirm" }],
     key_rename_phone: [{ name: "phone_id", options: [["0", "••••08"], ["1", "••••19"]] }],
     key_rename_verify: [{ name: "otp_code", selector: { text: { type: "password" } } }],
+    alarm_wifi: [{ name: "wifi_ssid" }, { name: "wifi_passphrase", selector: { text: { type: "password" } } }, { name: "wifi_confirm" }],
+    wifi_status: [],
   }[step],
 });
 const element = document.querySelector("my-verisure-panel");
@@ -59,7 +63,8 @@ element.hass = {
               reason: enabled ? null : "management_disabled",
               management_enabled: enabled,
               panel: id === "synthetic-one" ? "SDVFAST" : "SDVECU",
-              actions: enabled ? ["rename_key", "get_comfort", "get_entry_exit_delays", id === "synthetic-one" ? "set_entry_exit_delays" : "set_partition_delays"] : [],
+              actions: enabled ? ["rename_key", "get_comfort", "get_wifi_configuration", "get_entry_exit_delays", id === "synthetic-one" ? "set_entry_exit_delays" : "set_partition_delays"] : [],
+              private_actions: enabled ? ["set_wifi_configuration"] : [],
               delay_write_options: enabled ? delayChoices(id) : null,
               panel_delays: structuredClone(panelObservations[id] ?? {}),
               devices: [
@@ -187,17 +192,36 @@ element.hass = {
     receipt();
     if (method === "POST" && path === "config/config_entries/flow") {
       const id = "demo-flow-" + ++flowSequence;
-      flows.set(id, "key_rename");
-      return privateForm(id, "key_rename");
+      if (!enabled) return { type:"abort", handler:"my_verisure", flow_id:id, reason:"management_disabled" };
+      flows.set(id, { step: "installation_management", entryId: values.entry_id });
+      return { type:"menu", handler:"my_verisure", flow_id:id, step_id:"installation_management", menu_options:["key_rename", "alarm_wifi", "wifi_status"] };
     }
     const id = path.split("/").at(-1);
     if (method === "DELETE") { flows.delete(id); return {}; }
-    const step = flows.get(id);
+    const flow = flows.get(id), step = flow?.step;
     if (!step || method !== "POST") throw Error("Synthetic flow unavailable");
+    if (!enabled) { flows.delete(id); return { type:"abort", handler:"my_verisure", flow_id:id, reason:"management_disabled" }; }
     await new Promise((resolve) => setTimeout(resolve, 300));
+    if (step === "installation_management") {
+      if (!["key_rename", "alarm_wifi", "wifi_status"].includes(values.next_step_id)) throw Error("Synthetic selection unavailable");
+      flow.step = values.next_step_id;
+      if (flow.step === "wifi_status") {
+        wifiReads++; receipt();
+        if (fail) { fail=false; flows.delete(id); return { type:"abort", handler:"my_verisure", flow_id:id, reason:"wifi_read_unconfirmed" }; }
+        return { ...privateForm(id, "wifi_status"), description_placeholders: { ssid: networks[flow.entryId].replace(/[\\`*_{}\[\]()#+\-.!<>|~]/g, character => "\\" + character) } };
+      }
+      return privateForm(id, flow.step);
+    }
+    if (step === "alarm_wifi") {
+      if (!values.wifi_confirm) return { ...privateForm(id, step), errors:{wifi_confirm:"wifi_confirm_required"} };
+      wifiWrites++; receipt(); flows.delete(id);
+      if (fail) { fail=false; return { type:"abort", handler:"my_verisure", flow_id:id, reason:"wifi_change_unconfirmed" }; }
+      networks[flow.entryId] = values.wifi_ssid;
+      return { type:"abort", handler:"my_verisure", flow_id:id, reason:"reconfigure_successful" };
+    }
     if (step === "key_rename") {
       if (!values.key_confirm || values.key_ref !== "demo-key") throw Error("Synthetic invalid selection");
-      flows.set(id, "key_rename_phone");
+      flow.step = "key_rename_phone";
       return privateForm(id, "key_rename_phone");
     }
     if (step === "key_rename_phone") {
@@ -205,7 +229,7 @@ element.hass = {
       sms++;
       receipt();
       if (fail) { fail = false; flows.delete(id); throw Error("Synthetic send not acknowledged"); }
-      flows.set(id, "key_rename_verify");
+      flow.step = "key_rename_verify";
       return privateForm(id, "key_rename_verify");
     }
     flows.delete(id);
@@ -231,3 +255,19 @@ document.querySelector("#expireDelays").onclick = () => {
   for (const model of Object.values(panelObservations)) for (const item of [model.read, ...model.resources.flatMap(row => Object.values(row.settings))]) item.observed_at -= 301;
   element._controller.refresh();
 };
+let wifiClockOffset = 0;
+document.querySelector("#expireWifi").onclick = () => {
+  wifiClockOffset += 300001;
+  element._wifi.now = () => performance.now() + wifiClockOffset;
+  element._wifi.tick();
+};
+document.querySelector("#mount").onclick = event => {
+  if (element.isConnected) { element.remove(); event.target.textContent = "Reconectar panel"; }
+  else { document.body.append(element); event.target.textContent = "Desconectar panel"; }
+};
+document.querySelectorAll("aside a").forEach(link => link.addEventListener("click", event => {
+  event.preventDefault();
+  const target = new URL(link.href);
+  history.pushState(null, "", target.pathname + target.search);
+  window.dispatchEvent(new CustomEvent("location-changed"));
+}));

@@ -388,7 +388,7 @@
       "id": "installation-and-device-settings",
       "title": "Installation, panel, sensor and network settings",
       "status": "draft",
-      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and WPA2. Shared panel/native delay controls, current-baseline conflicts and fresh legacy readback have synthetic acceptance. Household FAST reads are verified; writes and partitioned-panel validation remain open.",
+      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and manual WPA2. Shared delay controls and private Wi-Fi panel/native access have synthetic acceptance, including scope, expiry, independent-form conflicts and readback. Household FAST reads are verified; writes and partitioned-panel validation remain open.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-02",
       "specs": [
@@ -398,7 +398,9 @@
       "entrypoints": [
         "custom_components/my_verisure/management_services.py",
         "custom_components/my_verisure/select.py",
-        "frontend/panel.js"
+        "frontend/panel.js",
+        "custom_components/my_verisure/config_flow.py",
+        "custom_components/my_verisure/device.py"
       ],
       "code": [
         "custom_components/my_verisure/core/application/management.py",
@@ -406,7 +408,12 @@
         "custom_components/my_verisure/core/application/panel_delay_change.py",
         "custom_components/my_verisure/core/application/panel_settings_state.py",
         "custom_components/my_verisure/panel_settings_results.py",
-        "custom_components/my_verisure/panel_management_entities.py"
+        "custom_components/my_verisure/panel_management_entities.py",
+        "custom_components/my_verisure/core/application/wifi_form.py",
+        "custom_components/my_verisure/core/application/management_links.py",
+        "custom_components/my_verisure/wifi_config_flow.py",
+        "frontend/wifi-flow.js",
+        "frontend/entry-route.js"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -415,7 +422,12 @@
         "custom_components/my_verisure/core/tests/unit/test_panel_settings_state.py",
         "custom_components/my_verisure/tests/test_panel_settings_results.py",
         "custom_components/my_verisure/tests/test_panel_management_entities.py",
-        "frontend/delays.test.js"
+        "frontend/delays.test.js",
+        "custom_components/my_verisure/core/tests/unit/test_wifi_form.py",
+        "custom_components/my_verisure/core/tests/unit/test_management_links.py",
+        "custom_components/my_verisure/tests/test_wifi_config_flow.py",
+        "frontend/wifi-flow.test.js",
+        "frontend/entry-route.test.js"
       ],
       "documentation": [
         "docs/technical/2026-11-24-configuration-screen-audit.md",
@@ -429,7 +441,8 @@
         "docs/validation/2026-12-02-connected-hardware-readiness.md",
         "docs/technical/2026-12-02-device-panel.md",
         "docs/validation/2026-12-02-device-panel-ha.md",
-        "docs/validation/2026-12-02-panel-delay-controls.md"
+        "docs/validation/2026-12-02-panel-delay-controls.md",
+        "docs/validation/2026-12-02-private-wifi-surfaces.md"
       ]
     },
     {

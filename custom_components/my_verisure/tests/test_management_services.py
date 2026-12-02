@@ -760,12 +760,16 @@ async def test_followup_actions_forward_typed_parameters_for_selected_installati
 async def test_wifi_configuration_uses_private_flow_and_discards_passphrase(
     hass, installation, enable_custom_integrations, confirmed,
 ):
-    entry, _, _, client = installation
+    entry, _, coordinator, client = installation
     old_data = dict(entry.data)
     old_options = dict(entry.options)
+    coordinator.data["detailed_installation"]["installation"]["services"].append({"id_service": "509", "active": True, "visible": True})
+    client.execute.return_value = {"confirmed": True}
     initial = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id},
     )
+    assert initial["menu_options"] == ["wifi_status", "alarm_wifi"]
+    initial = await hass.config_entries.flow.async_configure(initial["flow_id"], {"next_step_id": "alarm_wifi"})
     assert initial["type"] == "form"
     password_field = next(key for key in initial["data_schema"].schema if key.schema == "wifi_passphrase")
     assert initial["data_schema"].schema[password_field].config["type"] == "password"
@@ -784,6 +788,8 @@ async def test_wifi_configuration_uses_private_flow_and_discards_passphrase(
         client.execute.assert_not_awaited()
     assert dict(entry.data) == old_data
     assert dict(entry.options) == old_options
+    if result["type"] == "form":
+        hass.config_entries.flow.async_abort(result["flow_id"])
 
 
 async def _open_key_rename(hass, coordinator, client, entry, items):
@@ -795,7 +801,7 @@ async def _open_key_rename(hass, coordinator, client, entry, items):
         DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id},
     )
     assert menu["type"] == "menu"
-    assert menu["menu_options"] == ["alarm_wifi", "key_rename"]
+    assert menu["menu_options"] == ["key_rename"]
     client.execute.assert_not_awaited()
     return await hass.config_entries.flow.async_configure(menu["flow_id"], {"next_step_id": "key_rename"})
 

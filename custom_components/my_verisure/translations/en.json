@@ -61,7 +61,8 @@
         "title": "Installation management",
         "menu_options": {
           "alarm_wifi": "Alarm Wi-Fi",
-          "key_rename": "Rename a key or remote"
+          "key_rename": "Rename a key or remote",
+          "wifi_status": "Read Wi-Fi network"
         }
       },
       "key_rename": {
@@ -86,6 +87,10 @@
         "data": {
           "otp_code": "SMS code"
         }
+      },
+      "wifi_status": {
+        "title": "Configured Wi-Fi network",
+        "description": "Network reported by Verisure: **{ssid}**. This private query expires after five minutes. It does not establish connection quality."
       }
     },
     "error": {
@@ -122,7 +127,11 @@
       "key_rename_provider_blocked": "Verisure paused requests. Wait and check the current alias before repeating.",
       "key_rename_sms_unconfirmed": "Verisure did not confirm delivery. Wait before requesting another code.",
       "key_rename_unconfirmed": "Verisure did not confirm the change. Check the current alias before repeating.",
-      "key_rename_successful": "Verisure confirmed the alias."
+      "key_rename_successful": "Verisure confirmed the alias.",
+      "wifi_form_expired": "This private Wi-Fi form is no longer current. Open a new form to review and confirm the change.",
+      "management_unavailable": "Current installation management permissions are unavailable.",
+      "wifi_read_closed": "Private Wi-Fi query closed.",
+      "wifi_read_unconfirmed": "The current Wi-Fi network could not be confirmed. Retry explicitly when available."
     }
   },
   "options": {

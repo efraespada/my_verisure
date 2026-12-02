@@ -3,8 +3,9 @@
 This is the product panel source. Its controller uses the existing administrator
 catalog and HA management services. Provider permissions, admission, readback and
 shared observations remain in Python. Public device controls use WebSocket;
-the embedded key-alias forms use only HA's private REST reconfiguration API.
-Wi-Fi remains in HA's native Reconfigure surface.
+the embedded key-alias and Wi-Fi forms use HA's private REST reconfiguration API.
+Native Reconfigure remains available, including the same explicit SSID read and
+confirmed manual WPA2 change.
 
 Reproduce the checked-in bundle using Node 24 and pnpm 10.34.0:
 
@@ -43,6 +44,17 @@ reopening the form; no mutation or SMS is replayed automatically.
 Remaining installation families, other protected flows and eligible household
 hardware acceptance remain in APP-9. The deployed household build is recorded
 separately from source and synthetic UI acceptance.
+
+The installation-device configuration link uses HA's supported internal URL
+protocol and an explicit config-entry ID. Routes contain no action or credential;
+invalid routes clear selection and changes received during an operation/private
+form wait until it ends. `wifi-flow.js` accepts only known private menus/forms,
+requires a password-type field and an explicit interruption confirmation, and
+never retains submitted credentials. Private SSID text uses the native adapter's
+canonical Markdown escaping, decoded only to a literal Lit text node. Close,
+expiry and disconnect discard it and remove only the owned flow. The backend
+checks session, resource revision and deadline around dispatch/readback. A later
+Wi-Fi attempt invalidates older forms without affecting unrelated resources.
 
 The panel also exposes explicit panel-delay reads and confirmed allowed-seconds
 editors for legacy settings and observed partition/mode resources. The catalog

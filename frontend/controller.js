@@ -1,6 +1,7 @@
 // Presentation state only. HA services and core policies remain authoritative.
 import { normalizeComfort } from "./comfort.js";
 import { panelDelays, delayAllowed, delayChange, delayConfirmed } from "./delays.js";
+import { entryRoute } from "./entry-route.js";
 
 export class PanelController {
   constructor(send, changed, now = () => performance.now(), wall = () => Date.now() / 1000) {
@@ -11,6 +12,7 @@ export class PanelController {
     this._clearComfort();
     this.active = true;
     this.selection = null;
+    this._queuedRoute = null;
     this.generation = 0;
     this.state = {
       entries: [],
@@ -25,6 +27,7 @@ export class PanelController {
     this.active = false;
     this.generation++;
     this.state.selected = null;
+    this._queuedRoute = null;
     this._clearComfort();
   }
   async select(id) {
@@ -35,6 +38,21 @@ export class PanelController {
     this.state.error = "";
     this.state.notice = "";
     await this.refresh();
+  }
+  async setRoute(search, blocked = false) {
+    if (!this.active) return;
+    const requested = entryRoute(search);
+    this._queuedRoute = requested.requested ? requested : null;
+    await this.flushRoute(blocked);
+  }
+  async flushRoute(blocked = false) {
+    if (!this.active || blocked || this.state.busy || this.state.loading || this._queuedRoute === null) return;
+    const requested = this._queuedRoute;
+    this._queuedRoute = null;
+    if (requested.invalid) {
+      await this.select(null);
+      if (this.active) { this.state.error = "catalog_unavailable"; this.changed(); }
+    } else if (this.selection !== requested.entryId) await this.select(requested.entryId);
   }
   async refresh() {
     if (!this.active) return;

@@ -7,6 +7,8 @@ import { buttonState } from "@vypdev/ha-ui/button-contracts";
 import { PanelController } from "./controller.js";
 import { KeyAliasFlow } from "./protected-flow.js";
 import { delayBaseline, delayAllowed } from "./delays.js";
+import { WifiFlow } from "./wifi-flow.js";
+import { entryRoute } from "./entry-route.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
 if (!customElements.get("my-verisure-card-v1"))
@@ -118,6 +120,23 @@ const messages = {
     protected_unavailable: "Key management is unavailable for this installation.",
     protected_expired: "This private form expired. Start a new change after checking the current alias.",
     protected_paused: "Verisure paused requests. Wait before checking the alias or starting again.",
+    wifi: "Alarm Wi-Fi",
+    wifi_read: "Read Wi-Fi network",
+    wifi_change: "Change Wi-Fi network",
+    wifi_ssid: "Network name (SSID)",
+    wifi_passphrase: "WPA2 passphrase",
+    wifi_confirm: "Apply this network change to my alarm",
+    wifi_save: "Save Wi-Fi network",
+    wifi_close: "Close private Wi-Fi form",
+    wifi_note: "Use a compatible WPA2 network. The alarm may lose connectivity while applying the change. This private form expires after five minutes. Closing it cannot undo a change already submitted.",
+    wifi_read_note: "This private query expires after five minutes. The reported network name does not establish connection quality.",
+    wifi_read_received: "Private Wi-Fi query received",
+    wifi_confirmed: "Verisure confirmed the network with a new read.",
+    wifi_input_invalid: "Check the network name, WPA2 passphrase and explicit confirmation.",
+    wifi_unavailable: "Wi-Fi management is unavailable for this installation.",
+    wifi_unconfirmed: "The Wi-Fi result could not be confirmed. Check the current network before starting again. No automatic retry was made.",
+    wifi_expired: "This private Wi-Fi form is no longer current. Open a new form to review and confirm the change.",
+    wifi_paused: "Verisure paused requests. Wait before checking the network or starting again.",
   },
   es: {
     installation: "Instalación",
@@ -224,6 +243,23 @@ const messages = {
     protected_unavailable: "La gestión de llaves no está disponible en esta instalación.",
     protected_expired: "Este formulario privado ha caducado. Consulta el alias actual antes de iniciar otro cambio.",
     protected_paused: "Verisure ha pausado las peticiones. Espera antes de consultar el alias o empezar otra vez.",
+    wifi: "Wi-Fi de la alarma",
+    wifi_read: "Consultar red Wi-Fi",
+    wifi_change: "Cambiar red Wi-Fi",
+    wifi_ssid: "Nombre de red (SSID)",
+    wifi_passphrase: "Contraseña WPA2",
+    wifi_confirm: "Aplicar este cambio de red a mi alarma",
+    wifi_save: "Guardar red Wi-Fi",
+    wifi_close: "Cerrar formulario privado de Wi-Fi",
+    wifi_note: "Usa una red WPA2 compatible. La alarma puede perder conexión mientras aplica el cambio. Este formulario privado caduca a los cinco minutos. Cerrarlo no deshace un cambio ya enviado.",
+    wifi_read_note: "Esta consulta privada caduca a los cinco minutos. El nombre de red informado no acredita la calidad de la conexión.",
+    wifi_read_received: "Consulta privada de Wi-Fi recibida",
+    wifi_confirmed: "Verisure ha confirmado la red con una lectura nueva.",
+    wifi_input_invalid: "Revisa el nombre de red, la contraseña WPA2 y la confirmación expresa.",
+    wifi_unavailable: "La gestión de Wi-Fi no está disponible en esta instalación.",
+    wifi_unconfirmed: "No se pudo confirmar el resultado de Wi-Fi. Consulta la red actual antes de empezar otra vez. No se ha reintentado automáticamente.",
+    wifi_expired: "Este formulario privado de Wi-Fi ya no está vigente. Abre otro para revisar y confirmar el cambio.",
+    wifi_paused: "Verisure ha pausado las peticiones. Espera antes de consultar la red o empezar otra vez.",
   },
 };
 
@@ -232,6 +268,7 @@ class MyVerisurePanel extends LitElement {
     hass: { attribute: false },
     narrow: { type: Boolean },
     panel: { attribute: false },
+    route: { attribute: false },
     _revision: { state: true },
   };
   static styles = css`
@@ -432,33 +469,43 @@ class MyVerisurePanel extends LitElement {
     this._revision = 0;
     this._controller = null;
     this._protected = null;
+    this._wifi = null;
     this._privateOpen = false;
     this._expiryTimer = null;
     this._timer = null;
     this._visibility = () => {
       if (!document.hidden) this._refresh();
     };
+    this._routeChanged = () => this._controller?.setRoute(window.location.search, this._privateActive());
   }
   connectedCallback() {
     super.connectedCallback();
     document.addEventListener("visibilitychange", this._visibility);
+    window.addEventListener("location-changed", this._routeChanged);
+    window.addEventListener("popstate", this._routeChanged);
     this._connect();
   }
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._clearPrivateInputs();
     document.removeEventListener("visibilitychange", this._visibility);
+    window.removeEventListener("location-changed", this._routeChanged);
+    window.removeEventListener("popstate", this._routeChanged);
     clearInterval(this._timer);
     this._timer = null;
     clearInterval(this._expiryTimer);
     this._expiryTimer = null;
     this._protected?.dispose();
+    this._wifi?.dispose();
     this._protected = null;
+    this._wifi = null;
     this._privateOpen = false;
     this._controller?.dispose();
     this._controller = null;
   }
   updated(changes) {
     if (changes.has("hass")) this._connect();
+    if (changes.has("route")) this._routeChanged();
   }
   _connect() {
     if (!this.isConnected || !this.hass || this._controller) return;
@@ -466,19 +513,22 @@ class MyVerisurePanel extends LitElement {
       (msg) => this.hass.callWS(msg),
       () => {
         this._revision++;
+        this._controller?.flushRoute(this._privateActive());
       },
     );
-    this._protected = new KeyAliasFlow(
-      (...args) => this.hass.callApi(...args),
-      () => {
+    const privateChanged = () => {
         const wasOpen = this._privateOpen;
-        this._privateOpen = !!this._protected?.state.entryId;
+        this._privateOpen = this._privateActive();
         this._revision++;
-        if (wasOpen && !this._privateOpen) this._refresh();
-      },
+        if (wasOpen && !this._privateOpen) { this._clearPrivateInputs(); this._controller.flushRoute(); this._refresh(); }
+    };
+    this._protected = new KeyAliasFlow(
+      (...args) => this.hass.callApi(...args), privateChanged,
     );
-    this._controller.refresh();
-    this._expiryTimer = setInterval(() => this._protected.tick(), 1000);
+    this._wifi = new WifiFlow((...args) => this.hass.callApi(...args), privateChanged);
+    if (entryRoute(window.location.search).requested) this._routeChanged();
+    else this._controller.refresh();
+    this._expiryTimer = setInterval(() => { this._protected.tick(); this._wifi.tick(); }, 1000);
     this._timer = setInterval(() => {
       if (!document.hidden) this._refresh();
     }, 15000);
@@ -487,7 +537,7 @@ class MyVerisurePanel extends LitElement {
     if (
       this.isConnected &&
       this._controller &&
-      !this._protected?.state.entryId &&
+      !this._privateActive() &&
       !this._controller.state.busy &&
       !this._controller.state.loading
     )
@@ -497,6 +547,11 @@ class MyVerisurePanel extends LitElement {
     return (
       messages[this.hass?.language?.startsWith("es") ? "es" : "en"][key] ?? key
     );
+  }
+  _privateActive() { return !!this._protected?.state.entryId || !!this._wifi?.state.entryId; }
+  _clearPrivateInputs() { this.renderRoot?.querySelectorAll(".private form").forEach(form => form.reset()); }
+  _executeDevice(reference, action, values) {
+    if (!this._privateActive()) this._controller.execute(reference, action, values);
   }
   _button(label, action, disabled = false) {
     return html`<my-verisure-button-v1
@@ -548,7 +603,7 @@ class MyVerisurePanel extends LitElement {
             ${[true, false].map((value) =>
               this._button(
                 this._t(value ? "on" : "off") + " · " + label,
-                () => this._controller.execute(row.reference, action, { [key]: value }),
+                () => this._executeDevice(row.reference, action, { [key]: value }),
                 busy,
               ),
             )}
@@ -566,7 +621,7 @@ class MyVerisurePanel extends LitElement {
               @submit=${(event) => {
                 event.preventDefault();
                 const input = event.currentTarget.elements.namedItem("alias");
-                this._controller.execute(row.reference, "rename_device", {
+                this._executeDevice(row.reference, "rename_device", {
                   alias: input.value,
                 });
               }}
@@ -599,7 +654,7 @@ class MyVerisurePanel extends LitElement {
             ${this._button(
               this._t("read"),
               () =>
-                this._controller.execute(row.reference, "get_sensor_modes", {}),
+                this._executeDevice(row.reference, "get_sensor_modes", {}),
               busy,
             )}
           </div>`
@@ -637,7 +692,7 @@ class MyVerisurePanel extends LitElement {
   }
   _startKeyRename() {
     const state = this._controller.state;
-    if (!state.busy && !state.loading && !state.selected?.reason && state.selected?.actions.includes("rename_key"))
+    if (!this._privateActive() && !state.busy && !state.loading && !state.selected?.reason && state.selected?.actions.includes("rename_key"))
       this._protected.start(state.selected.entry_id);
   }
   _privateSelect(name, label, options, busy) {
@@ -678,6 +733,45 @@ class MyVerisurePanel extends LitElement {
   _reading(label, value, unit) {
     return html`<div><dt>${label}</dt><dd>${typeof value === "number" ? value + unit : this._t("reading_unknown")}</dd></div>`;
   }
+  _wifiControls(busy) {
+    const selected = this._controller?.state.selected;
+    const canRead = delayAllowed(selected, "get_wifi_configuration");
+    const canChange = selected?.reason === null && Array.isArray(selected.private_actions) && selected.private_actions.includes("set_wifi_configuration");
+    if (!canRead && !canChange) return "";
+    return html`<section aria-label=${this._t("wifi")}><h2>${this._t("wifi")}</h2><div class="actions">
+      ${canRead ? this._button(this._t("wifi_read"), () => this._startWifi("read"), busy) : ""}
+      ${canChange ? this._button(this._t("wifi_change"), () => this._startWifi("change"), busy) : ""}
+    </div></section>`;
+  }
+  _startWifi(mode) {
+    const state = this._controller.state, selected = state.selected;
+    if (this._privateActive() || state.busy || state.loading || selected?.reason !== null || selected.entry_id !== this._controller.selection) return;
+    const actions = mode === "read" ? selected.actions : selected.private_actions;
+    if (Array.isArray(actions) && actions.includes(mode === "read" ? "get_wifi_configuration" : "set_wifi_configuration")) this._wifi.start(selected.entry_id, mode);
+  }
+  _wifiForm() {
+    const state = this._wifi?.state;
+    if (!state) return "";
+    return html`${state.error ? html`<p class="status error" role="alert">${this._t(state.error)}</p>` : ""}
+      ${state.notice ? html`<p class="status" role="status">${this._t(state.notice)}</p>` : ""}
+      ${state.entryId ? html`<section class="private" aria-label=${this._t("wifi")}>
+        <h2>${this._t(state.mode === "read" ? "wifi_read" : "wifi_change")}</h2>
+        <p>${this._t(state.mode === "read" ? "wifi_read_note" : "wifi_note")}</p>
+        ${state.step === "wifi_status" ? html`<dl><dt>${this._t("wifi_ssid")}</dt><dd>${state.ssid}</dd></dl>`
+          : state.step ? html`<form autocomplete="off" @submit=${event => {
+            event.preventDefault();
+            const form = event.currentTarget, values = Object.fromEntries(new FormData(form));
+            values.wifi_confirm = values.wifi_confirm === "on";
+            form.reset(); this._wifi.submit(values);
+          }}>
+            <label>${this._t("wifi_ssid")}<input name="wifi_ssid" maxlength="32" autocomplete="off" required ?disabled=${state.busy} /></label>
+            <label>${this._t("wifi_passphrase")}<input name="wifi_passphrase" type="password" minlength="8" maxlength="64" autocomplete="new-password" required ?disabled=${state.busy} /></label>
+            <label><input name="wifi_confirm" type="checkbox" required ?disabled=${state.busy} />${this._t("wifi_confirm")}</label>
+            <my-verisure-button-v1 type="submit" .disabled=${state.busy} .state=${buttonState({label:this._t("wifi_save"), variant:"primary"})}></my-verisure-button-v1>
+          </form>` : html`<p role="status">${this._t("pending")}</p>`}
+        ${this._button(this._t("wifi_close"), () => this._wifi.cancel())}
+      </section>` : ""}`;
+  }
   _comfortView(busy) {
     if (!this._controller?.state.selected?.actions.includes("get_comfort")) return "";
     const observation = this._controller.comfortObservation();
@@ -686,7 +780,7 @@ class MyVerisurePanel extends LitElement {
     return html`<section aria-label=${this._t("comfort")}>
       <h2>${this._t("comfort")}</h2>
       ${this._button(this._t("read_comfort"), () => {
-        if (!this._protected.state.entryId) this._controller.readComfort();
+        if (!this._privateActive()) this._controller.readComfort();
       }, busy)}
       ${data ? html`<div data-comfort-state=${observation.state}>
         ${observation.state !== "confirmed" ? html`<h3>${this._t("comfort_history")} · ${this._t(observation.state + "_state")}</h3>` : ""}
@@ -722,7 +816,7 @@ class MyVerisurePanel extends LitElement {
     return html`<section aria-label=${this._t("delays")}>
       <h2>${this._t("delays")}</h2><p>${this._t("delay_note")}</p>
       ${this._button(this._t("read_delays"), () => {
-        if (!this._protected.state.entryId) this._controller.readPanelDelays();
+        if (!this._privateActive()) this._controller.readPanelDelays();
       }, busy)}
       <p><small>${this._t("state")}: ${this._t(model.read.state + "_state")}${this._time(model.read.observed_at)}</small></p>
       ${!model.resources.length ? html`<p>${this._t("delay_empty")}</p>` : ""}
@@ -735,7 +829,7 @@ class MyVerisurePanel extends LitElement {
             <h4>${this._t(field)}</h4>${this._observation(row, field)}
             ${canWrite ? html`<form @submit=${event => {
               event.preventDefault();
-              if (!this._protected.state.entryId) this._controller.editPanelDelay(row.reference, field, event.currentTarget.elements.namedItem("seconds").value, baseline);
+              if (!this._privateActive()) this._controller.editPanelDelay(row.reference, field, event.currentTarget.elements.namedItem("seconds").value, baseline);
             }}>
               <label>${this._t(field)} · s<select name="seconds" aria-label=${title + " · " + this._t(field) + " · s"} required ?disabled=${busy || baseline === null}>
                 <option value="">${this._t("choose_private")}</option>
@@ -757,7 +851,7 @@ class MyVerisurePanel extends LitElement {
       error: "",
       notice: "",
     };
-    const privateOpen = !!this._protected?.state.entryId;
+    const privateOpen = this._privateActive();
     const busy = state.busy || state.loading || privateOpen;
     return html`<header>
         ${this.narrow
@@ -787,11 +881,12 @@ class MyVerisurePanel extends LitElement {
               ?disabled=${state.busy || privateOpen}
               @change=${(event) => this._controller.select(event.target.value)}
             >
-              <option value="">${this._t("choose")}</option>
+              <option value="" .selected=${!this._controller?.selection}>${this._t("choose")}</option>
               ${state.entries.map(
                 (entry) =>
                   html`<option
                     value=${entry.entry_id}
+                    .selected=${this._controller?.selection === entry.entry_id}
                     ?disabled=${!entry.ready}
                   >
                     ${entry.title}
@@ -807,6 +902,8 @@ class MyVerisurePanel extends LitElement {
           ${this._button(this._t("keys"), () => this._startKeyRename(), busy)}
         </div>` : ""}
         ${this._privateForm()}
+        ${this._wifiControls(busy)}
+        ${this._wifiForm()}
         ${state.error
           ? html`<p class="status error" role="alert">
               ${this._t(state.error)}

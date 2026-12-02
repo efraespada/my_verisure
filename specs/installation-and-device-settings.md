@@ -4,7 +4,7 @@
 - Date: 2026-11-24
 - Catalog capability ID: installation-and-device-settings
 - Delivery: Supported aliases, sensor modes, chime, delays and manual WPA2 configuration implemented on the management branch
-- Last verified: 2026-12-02, paired household FAST program reads through the panel/native button, restored management and earlier delay/SSID reads; writes remain synthetic acceptance
+- Last verified: 2026-12-02, paired household FAST program reads and earlier delay/SSID reads; shared delay and private Wi-Fi surfaces have synthetic acceptance, with household writes still open
 - Owners: My Verisure maintainers
 - Scope: Device, alarm panel and network configuration
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -17,6 +17,8 @@ Expose settings supported by the exact panel and device. Keep configuration sepa
 ## 2. Problem, current behavior and evidence
 
 The branch implements remote device rename, sensor-mode read/write, ShockSensor chime, legacy and partitioned delays, SSID read and manual WPA2 configuration. The household FAST panel confirmed contact participation in both partial modes, all four legacy delay reads and the current SSID. It displayed the private Wi-Fi form. No equivalent write was verified there. A fresh 2026-12-02 HA read again returned the legacy four-field delay contract; a compatible partitioned Verisure target remains unverified. [Management guide](../docs/user-guide/installation-management.md) · [Earlier deployment evidence](../docs/validation/2026-12-01-installation-management-ha.md) · [Hardware readiness](../docs/validation/2026-12-02-connected-hardware-readiness.md)
+
+The branch now also exposes explicit private Wi-Fi reads and manual WPA2 changes in the panel. The existing installation device's internal configuration link selects that entry in the same administrator panel; native Reconfigure retains the same private read/change handlers. Native menus use current positive capabilities. These source/UI changes are synthetic acceptance and are not installed in the household runtime. [Private Wi-Fi surfaces](../docs/validation/2026-12-02-private-wifi-surfaces.md)
 
 The native app and supplied screenshots showed two independent partial-mode checkboxes, fixed Total, the per-contact and general chime screens, the physical bell dependency and both entry points to delay settings. The Wi-Fi list requested phone location and still allowed manual network entry with permission denied. [Screen audit](../docs/technical/2026-11-24-configuration-screen-audit.md)
 
@@ -70,6 +72,8 @@ Partial day and night have four combinations. Fixed Total and fixed exterior sta
 
 Manual WPA2 is the current supported HA form. Official open-network or QR options need individual review. Phone scanning may depend on location and hardware. Manual entry remains independent of mobile location, camera and the HA host's radio.
 
+Private Wi-Fi forms bind installation, panel, authenticated session, resource revision and a strict five-minute deadline. A confirmed submission consumes the form before dispatch; scope is checked again after authentication under the operation lock and before publishing the verified result. A dispatched Wi-Fi attempt invalidates other older forms even if its outcome is ambiguous; unrelated device changes do not age this resource. A private read displays bounded, escaped SSID text only in its owned form. Expiry, cancellation, disconnect and entry unload clear the form and owned handles. No public credential action, SSID entity or password attribute is introduced, and no operation is replayed.
+
 ## 7. User-facing configuration
 
 Management is disabled by default. Keep secret Wi-Fi input in **Reconfigure**. Supported devices use remote-name text, partial-mode/chime switches and an explicit program-read button. The existing installation device offers **Read panel times** and allowed-seconds selectors when eligible. Selectors remain unavailable until their complete baseline is current and all required values are allowed. Unknown, expired, pending, disabled or revoked settings do not become editable defaults.
@@ -81,6 +85,8 @@ Management is disabled by default. Keep secret Wi-Fi input in **Reconfigure**. S
 The branch `device_management_state.py` and HA `management_results.py` share timestamped device observations between the catalog and intended native controls. Exact intents/results, session changes, expiry and failed publication have synthetic coverage. Confirmed aliases publish under the existing generation/operation locks; only a subsequent accepted inventory read reconciles their metadata. Alarm-only refreshes do not re-date device settings. [Shared result implementation](../docs/technical/2026-12-02-shared-device-results.md)
 
 `panel_delay_change.py` owns immutable legacy/partition edit validation and expected-state comparison. `panel_settings_state.py` owns bounded per-resource observations and single-use session-scoped intents. `panel_settings_results.py` owns only HA notification/expiry handles; the coordinator publishes under its existing operation/publication locks. The local catalog, `panel_management_entities.py`, native `select.py` and frontend consume the same observations and management actions. They introduce no provider polling or durable setting cache. The new critical modules join the executable line/branch complete-coverage gate.
+
+`wifi_form.py` owns the credential-free private-form scope and resource revision checks. `wifi_config_flow.py` owns native form transitions, owned expiry/unload handles and exact result admission. The coordinator serializes and checks the scope around the existing provider port; `management_links.py` produces entry-only internal URLs. The panel's `wifi-flow.js` accepts only known private REST steps and drops drafts on submission/closure. Public catalog metadata exposes an eligible private action name, never an SSID, passphrase or private-flow handle. The new policies/adapters join the complete executable line/branch gate.
 
 ## 9. UI/UX and content contract
 

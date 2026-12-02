@@ -346,7 +346,7 @@ class SensorModes:
         return {"partial_day": self.partial_day, "partial_night": self.partial_night, "total": True}
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class WifiNetwork:
     """Network credentials scoped to a single private management flow."""
 
@@ -355,12 +355,14 @@ class WifiNetwork:
 
     def __post_init__(self) -> None:
         if (
-            not self.ssid.strip() or not self.ssid.isprintable()
+            not isinstance(self.ssid, str) or not self.ssid.strip() or not self.ssid.isprintable()
             or len(self.ssid.encode("utf-8")) > 32
         ):
             raise ValueError("Invalid Wi-Fi network name")
         if not (
-            re.fullmatch(r"[ -~]{8,63}", self.passphrase)
-            or re.fullmatch(r"[a-fA-F0-9]{64}", self.passphrase)
+            isinstance(self.passphrase, str) and (
+                re.fullmatch(r"[ -~]{8,63}", self.passphrase)
+                or re.fullmatch(r"[a-fA-F0-9]{64}", self.passphrase)
+            )
         ):
             raise ValueError("Invalid WPA2 passphrase")

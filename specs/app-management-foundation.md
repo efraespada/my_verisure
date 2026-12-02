@@ -89,6 +89,8 @@ The branch shared device result model binds pending intents to resource, session
 
 The branch also provides legacy and partition delay controls in the panel and on the existing installation-device page. Their shared session-scoped observations, exact current-baseline edits, permission gates and fresh provider readback are covered by synthetic HA/native and compiled-UI acceptance. Household writes and compatible partition hardware remain open. [Delay controls](../docs/validation/2026-12-02-panel-delay-controls.md)
 
+Private Wi-Fi reads/changes now share the native Reconfigure handlers through the panel's private REST adapter. The installation-device configuration link carries only an explicit local entry ID. Unknown links clear selection; a link received during public/private work waits until that work ends and never resubmits an operation. Scope, five-minute expiry, Wi-Fi resource revisions and exact readback admission are enforced by the backend. SSID/password fields never enter the public catalog or native entity state. Compiled UI, native registry and real HA REST acceptance are synthetic; household deployment/network writes remain open. [Private Wi-Fi surfaces](../docs/validation/2026-12-02-private-wifi-surfaces.md)
+
 Compose dependencies through `core/dependency_injection/module.py`. Reuse `core/api/provider_request_gate.py`, existing HA polling and the entry-owned FCM receiver. Core policy stays independent of Home Assistant and the HTTP implementation. Verify with `scripts/architecture_guard.py` and multi-entry isolation tests.
 
 ## 9. UI/UX and content contract

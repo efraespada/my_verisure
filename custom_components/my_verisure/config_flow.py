@@ -18,6 +18,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import UnknownFlow
 from homeassistant.helpers.selector import (
     SelectSelector, SelectSelectorConfig, SelectSelectorMode,
     TextSelector, TextSelectorConfig, TextSelectorType,
@@ -53,7 +54,8 @@ from .core.application.polling import (
 )
 from .core.application.auth_flow_transactions import AuthFlowTransactionService
 from .core.application.key_rename import KeyRenameChallenge, KeyRenameVerificationRequired
-from .core.application.management import ManagementAction, ManagementError, WifiNetwork, validate_key_alias
+from .core.application.management import ManagementAction, ManagementError, validate_key_alias
+from .wifi_config_flow import WifiConfigFlow
 from .core.application.management_access import (
     AUTOMATION_WRITE_ACTIONS, ManagementAccess, parse_automation_actions,
 )
@@ -111,6 +113,7 @@ class MyVerisureConfigFlowHandler(
         self._key_rename_options: dict[str, str] = {}
         self._key_rename_challenge: KeyRenameChallenge | None = None
         self._key_rename_expiry: asyncio.TimerHandle | None = None
+        self._wifi_flow: WifiConfigFlow | None = None
 
     @staticmethod
     def _mask_phone(phone: str) -> str:
@@ -723,8 +726,11 @@ class MyVerisureConfigFlowHandler(
     def _management_coordinator(self) -> MyVerisureDataUpdateCoordinator | None:
         entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         if (
-            entry is None or entry.state is not ConfigEntryState.LOADED
-            or not isinstance(coordinator := entry.runtime_data, MyVerisureDataUpdateCoordinator)
+            entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED
+            or not isinstance(coordinator := getattr(entry, "runtime_data", None), MyVerisureDataUpdateCoordinator)
+            or coordinator.config_entry is not entry
+            or coordinator.installation_id != entry.data.get("installation_id")
+            or getattr(coordinator, "_closing", False)
         ):
             return None
         return coordinator
@@ -738,15 +744,45 @@ class MyVerisureConfigFlowHandler(
             return self.async_abort(reason="wifi_installation_unavailable")
         if coordinator.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
             return self.async_abort(reason="management_disabled")
-        if user_input is None and coordinator.management_action_available(ManagementAction.RENAME_KEY):
+        if user_input is None:
             return await self.async_step_installation_management()
         return await self._async_manage_wifi(coordinator, "reconfigure", user_input)
 
     async def async_step_installation_management(self) -> ConfigFlowResult:
         """Choose an available private configuration flow."""
-        return self.async_show_menu(
-            step_id="installation_management", menu_options=["alarm_wifi", "key_rename"],
-        )
+        coordinator = self._management_coordinator()
+        if coordinator is None or coordinator.last_update_success is not True:
+            return self.async_abort(reason="management_unavailable")
+        if coordinator.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
+            return self.async_abort(reason="management_disabled")
+        options = [step for step, action in (
+            ("wifi_status", ManagementAction.GET_WIFI_CONFIGURATION),
+            ("alarm_wifi", ManagementAction.SET_WIFI_CONFIGURATION),
+            ("key_rename", ManagementAction.RENAME_KEY),
+        ) if coordinator.management_action_available(action)]
+        if not options:
+            return self.async_abort(reason="management_unavailable")
+        return self.async_show_menu(step_id="installation_management", menu_options=options)
+
+    def _wifi_private_flow(self) -> WifiConfigFlow:
+        if self._wifi_flow is None:
+            coordinator = self._management_coordinator()
+            assert coordinator is not None
+            self._wifi_flow = WifiConfigFlow(self.hass, self.async_show_form, self.async_abort, self._expire_wifi_flow, coordinator.config_entry)
+        return self._wifi_flow
+
+    @callback
+    def _expire_wifi_flow(self) -> None:
+        try:
+            self.hass.config_entries.flow.async_abort(self.flow_id)
+        except UnknownFlow:
+            pass
+
+    async def async_step_wifi_status(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="wifi_installation_unavailable")
+        return await self._wifi_private_flow().async_read(coordinator, user_input)
 
     async def async_step_alarm_wifi(
         self, user_input: dict[str, Any] | None = None,
@@ -760,38 +796,7 @@ class MyVerisureConfigFlowHandler(
     async def _async_manage_wifi(
         self, coordinator: MyVerisureDataUpdateCoordinator, step_id: str, user_input: dict[str, Any] | None,
     ) -> ConfigFlowResult:
-        if coordinator.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
-            return self.async_abort(reason="management_disabled")
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            try:
-                network = WifiNetwork(user_input["wifi_ssid"], user_input["wifi_passphrase"])
-            except ValueError:
-                errors["base"] = "wifi_invalid_network"
-            else:
-                if user_input["wifi_confirm"] is not True:
-                    errors["wifi_confirm"] = "wifi_confirm_required"
-                else:
-                    try:
-                        await coordinator.async_manage_installation(
-                            ManagementAction.SET_WIFI_CONFIGURATION, frozenset(), {"network": network},
-                        )
-                    except MyVerisureServiceBlockedError:
-                        return self.async_abort(reason="wifi_provider_blocked")
-                    except MyVerisureError:
-                        return self.async_abort(reason="wifi_change_unconfirmed")
-                    return self.async_abort(reason="reconfigure_successful")
-        return self.async_show_form(
-            step_id=step_id,
-            data_schema=probatio.Schema({
-                probatio.Required("wifi_ssid"): TextSelector(),
-                probatio.Required("wifi_passphrase"): TextSelector(
-                    TextSelectorConfig(type=TextSelectorType.PASSWORD),
-                ),
-                probatio.Required("wifi_confirm", default=False): bool,
-            }),
-            errors=errors,
-        )
+        return await self._wifi_private_flow().async_step(coordinator, step_id, user_input)
 
     async def async_step_key_rename(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Choose a supported key and submit a private alias edit."""
@@ -910,6 +915,8 @@ class MyVerisureConfigFlowHandler(
     def async_remove(self) -> None:
         """Discard the private challenge when the flow closes."""
         self._clear_key_verification()
+        if self._wifi_flow is not None:
+            self._wifi_flow.close()
         super().async_remove()
 
     async def async_step_reauth(

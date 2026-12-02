@@ -82,6 +82,8 @@ def management_view(
         "reason": reason,
         "panel": known_panel,
         "actions": installation_actions,
+        "private_actions": ["set_wifi_configuration"] if reason is None and context is not None
+        and context.supports(ManagementAction.SET_WIFI_CONFIGURATION, None) else [],
         "delay_write_options": context.delay_options() if context is not None and (
             "set_entry_exit_delays" in installation_actions or "set_partition_delays" in installation_actions
         ) else None,

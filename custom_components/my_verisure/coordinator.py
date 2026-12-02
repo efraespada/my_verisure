@@ -11,7 +11,7 @@ from typing import Any, Concatenate, Dict, ParamSpec, TypeVar, cast
 from datetime import timedelta
 from pathlib import Path
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_PASSWORD
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -63,6 +63,7 @@ from .core.application.management_access import (
     ManagementAccess, ManagementInterventionRequired, ManagementOrigin,
 )
 from .core.application.key_rename import KeyRenameVerificationRequired
+from .core.application.wifi_form import WifiFormScope
 from .core.application.polling import normalize_scan_interval
 from .core.use_cases.interfaces.auth_use_case import AuthUseCase
 from .core.use_cases.interfaces.installation_use_case import InstallationUseCase
@@ -640,6 +641,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     async def async_manage_installation(
         self, action: ManagementAction, device_references: frozenset[tuple[str, str]],
         values: dict[str, Any], *, origin: ManagementOrigin = ManagementOrigin.INTERACTIVE,
+        wifi_scope: WifiFormScope | None = None,
     ) -> dict[str, Any]:
         """Run an explicit management action under the installation's operation lock."""
         self._require_management_access(action, origin)
@@ -652,6 +654,10 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             panel, caps = await self._async_ensure_installation_context()
             snapshot = self.data or {}
             context = ManagementContext.from_snapshot(snapshot, self.installation_id, panel, caps)
+            if action is ManagementAction.SET_WIFI_CONFIGURATION:
+                if not isinstance(wifi_scope, WifiFormScope):
+                    raise ManagementError("Open a new private Wi-Fi form")
+                wifi_scope.require(context, self.get_session_hash(), now=self.hass.loop.time(), generation=self.wifi_form_generation())
             device = None
             if action in DEVICE_ACTIONS:
                 inventory = physical_inventory(snapshot, self.installation_id)
@@ -684,7 +690,15 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 panel_results = self._panel_results()
                 panel_intent = panel_results.begin(context, action, values)
             try:
+                if action is ManagementAction.SET_WIFI_CONFIGURATION:
+                    # Invalidate other open Wi-Fi forms even if this dispatched
+                    # attempt later ends ambiguously. No unrelated action ages it.
+                    self._wifi_form_revision = self.wifi_form_generation() + 1
                 response = await repository.execute(action, context, device, values)
+                if action is ManagementAction.SET_WIFI_CONFIGURATION:
+                    assert wifi_scope is not None
+                    async with state.publication_lock:
+                        wifi_scope.require_result(self.wifi_form_context(), self.get_session_hash(), now=self.hass.loop.time(), generation=self.wifi_form_generation())
                 if panel_results is not None and panel_intent is not None:
                     async with state.publication_lock:
                         if getattr(self, "_closing", False) or not panel_results.confirm(panel_intent, response):
@@ -723,6 +737,30 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 if panel_results is not None and panel_intent is not None:
                     panel_results.fail(panel_intent)
                 raise
+
+    @callback
+    def wifi_form_generation(self) -> int:
+        """Entry-owned network intent revision; no credentials or provider call."""
+        return self.__dict__.get("_wifi_form_revision", 0)
+
+    @callback
+    def wifi_form_context(self) -> ManagementContext:
+        """Use current entry ownership and cached permissions without a query."""
+        if (
+            getattr(self, "_closing", False) or self.last_update_success is not True
+            or self.config_entry.domain != DOMAIN or self.config_entry.state is not ConfigEntryState.LOADED
+            or getattr(self.config_entry, "runtime_data", None) is not self
+            or self.config_entry.data.get("installation_id") != self.installation_id
+        ):
+            raise ManagementError("Private Wi-Fi configuration is unavailable")
+        self._require_management_access(ManagementAction.SET_WIFI_CONFIGURATION, ManagementOrigin.INTERACTIVE)
+        panel, caps = self._panel_capabilities_from_stored_data()
+        if not panel or not caps:
+            raise ManagementError("Private Wi-Fi configuration is unavailable")
+        context = ManagementContext.from_snapshot(self.data or {}, self.installation_id, panel, caps)
+        if not context.supports(ManagementAction.SET_WIFI_CONFIGURATION, None):
+            raise ManagementError("Private Wi-Fi configuration is unavailable")
+        return context
 
     @callback
     def _panel_settings_scope(self) -> tuple[object, object, object]:

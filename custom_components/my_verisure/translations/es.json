@@ -61,7 +61,8 @@
         "title": "Gestión de la instalación",
         "menu_options": {
           "alarm_wifi": "Conexión Wi-Fi",
-          "key_rename": "Renombrar una llave o mando"
+          "key_rename": "Renombrar una llave o mando",
+          "wifi_status": "Consultar red Wi-Fi"
         }
       },
       "key_rename": {
@@ -86,6 +87,10 @@
         "data": {
           "otp_code": "Código SMS"
         }
+      },
+      "wifi_status": {
+        "title": "Red Wi-Fi configurada",
+        "description": "Red informada por Verisure: **{ssid}**. Esta consulta privada caduca a los cinco minutos. No acredita la calidad de la conexión."
       }
     },
     "error": {
@@ -122,7 +127,11 @@
       "key_rename_provider_blocked": "Verisure ha pausado las peticiones. Espera y consulta el alias actual antes de repetir.",
       "key_rename_sms_unconfirmed": "Verisure no ha confirmado el envío. Espera antes de solicitar otro código.",
       "key_rename_unconfirmed": "Verisure no ha confirmado el cambio. Consulta el alias actual antes de repetir.",
-      "key_rename_successful": "Verisure ha confirmado el alias."
+      "key_rename_successful": "Verisure ha confirmado el alias.",
+      "wifi_form_expired": "Este formulario privado de Wi-Fi ya no está vigente. Abre otro para revisar y confirmar el cambio.",
+      "management_unavailable": "Los permisos actuales de gestión no están disponibles.",
+      "wifi_read_closed": "Consulta privada de Wi-Fi cerrada.",
+      "wifi_read_unconfirmed": "No se pudo confirmar la red Wi-Fi actual. Reintenta expresamente cuando esté disponible."
     }
   },
   "options": {

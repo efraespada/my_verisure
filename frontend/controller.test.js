@@ -24,6 +24,58 @@ const catalog = (id) => ({
     : null,
 });
 
+test("native entry routes select an explicit local catalog without provider commands", async () => {
+  const { controller, calls } = fixture();
+  await controller.setRoute("?config_entry_id=two");
+  assert.equal(controller.selection, "two");
+  assert.equal(controller.state.selected.entry_id, "two");
+  assert.deepEqual(calls, [{ type: "my_verisure/management/catalog", config_entry_id: "two" }]);
+  await controller.setRoute("?config_entry_id=two");
+  assert.equal(calls.length, 1);
+  await controller.setRoute("?config_entry_id=one&wifi_passphrase=PRIVATE");
+  assert.equal(controller.selection, null);
+  assert.equal(controller.state.selected, null);
+  assert.equal(controller.state.error, "catalog_unavailable");
+  assert(!JSON.stringify(controller.state).includes("PRIVATE"));
+});
+
+test("route changes wait for public/private work and never retain operation inputs", async () => {
+  const { controller, calls } = fixture();
+  await controller.setRoute("?config_entry_id=one", true);
+  assert.equal(calls.length, 0);
+  await controller.flushRoute(true);
+  controller.state.loading = true;
+  await controller.flushRoute();
+  controller.state.loading = false;
+  controller.state.busy = true;
+  await controller.flushRoute();
+  controller.state.busy = false;
+  await controller.flushRoute();
+  assert.equal(controller.selection, "one");
+  await controller.flushRoute();
+  assert.equal(calls.length, 1);
+  await controller.setRoute("?config_entry_id=two", true);
+  await controller.setRoute("");
+  await controller.flushRoute();
+  assert.equal(controller.selection, "one");
+  controller.dispose();
+  await controller.setRoute("?config_entry_id=two");
+  await controller.flushRoute();
+  assert.equal(calls.length, 1);
+});
+
+test("invalid route reconciliation cannot publish after disposal", async () => {
+  const { controller } = fixture();
+  const pending = deferred();
+  controller.send = () => pending.promise;
+  const task = controller.setRoute("?config_entry_id=");
+  controller.dispose();
+  pending.resolve(catalog(null));
+  await task;
+  assert.equal(controller.state.selected, null);
+  assert.equal(controller.state.error, "");
+});
+
 const delayRef = "panel_" + "a".repeat(64);
 const delayProgram = { entry_time_total: 30, exit_time_total: 60, entry_time_partial: 45, exit_time_partial: 90 };
 async function delayFixture(kind = "legacy") {

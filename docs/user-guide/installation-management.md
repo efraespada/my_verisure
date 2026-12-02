@@ -67,6 +67,33 @@ Los permisos de Gestión y de automatización siguen siendo los mismos en ambas
 superficies. Esta ampliación todavía no está desplegada ni validada en escritura
 en la instalación doméstica; el panel particionado sigue pendiente de hardware.
 
+## Wi-Fi privado
+
+La rama añade **Consultar red Wi-Fi** y **Cambiar red Wi-Fi** al panel cuando la
+instalación los permite. El enlace de configuración de la ficha de instalación
+abre ese mismo panel con la entrada seleccionada. También puedes abrir
+**Reconfigurar** y elegir la consulta o el cambio admitido. Se conserva el acceso
+nativo a las opciones de la integración.
+
+La consulta es expresa y muestra el nombre de red en un formulario privado; no
+crea una entidad de SSID ni acredita la calidad de la conexión. El cambio usa
+entrada manual de una red WPA2 y un campo de contraseña privado. Confirma la
+interrupción de conectividad antes de guardar. La integración anuncia éxito
+cuando Verisure confirma la operación y la lectura posterior coincide.
+
+Los formularios caducan a los cinco minutos. Cambiar la sesión o intentar otro
+cambio de Wi-Fi invalida los anteriores; un intento sin confirmar también los
+invalida. Vuelve a abrir un formulario para revisar y confirmar el cambio. Ante
+un resultado incierto, consulta primero la red actual. No se repite el envío.
+Cerrar el formulario no deshace una operación ya enviada.
+
+Los otros controles y el selector de instalación quedan bloqueados mientras el
+formulario privado está abierto. Un enlace hacia otra entrada espera a que lo
+cierres. Se borran los campos al enviar, cerrar o desconectar el panel. Las
+contraseñas no aparecen en entidades, atributos, opciones ni el catálogo.
+Esta entrega sigue pendiente de despliegue y validación doméstica de escritura;
+no se ha cambiado la red de la alarma en esta campaña.
+
 ## Automatizaciones y scripts
 
 Con **Gestión de la instalación** habilitada, las automatizaciones pueden usar
