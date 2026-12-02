@@ -30,11 +30,12 @@ async def async_setup_management_panel(hass: HomeAssistant) -> None:
             raise ValueError("My Verisure panel path is already owned by another component")
         return
     version = await hass.async_add_executor_job(_version)
+    # Keep HA's Configure/options and private reconfiguration entry points.
+    # Associating this partial panel with the integration replaces Configure.
     await panel_custom.async_register_panel(
         hass, frontend_url_path=_PANEL, webcomponent_name="my-verisure-panel",
         sidebar_title="My Verisure", sidebar_icon="mdi:shield-home-outline",
         module_url=f"{_STATIC}/panel.js?v={version}", require_admin=True,
-        config_panel_domain="my_verisure",
     )
 
 

@@ -373,16 +373,17 @@ class MyVerisurePanel extends LitElement {
     return html`<section class="setting" aria-label=${label}>
       <h3>${label}</h3>
       ${this._observation(row, field)}
-      <div class="actions">
-        ${[true, false].map((value) =>
-          this._button(
-            this._t(value ? "on" : "off") + " · " + label,
-            () =>
-              this._controller.execute(row.reference, action, { [key]: value }),
-            busy,
-          ),
-        )}
-      </div>
+      ${row.actions.includes(action)
+        ? html`<div class="actions">
+            ${[true, false].map((value) =>
+              this._button(
+                this._t(value ? "on" : "off") + " · " + label,
+                () => this._controller.execute(row.reference, action, { [key]: value }),
+                busy,
+              ),
+            )}
+          </div>`
+        : ""}
     </section>`;
   }
   _device(row, busy) {
@@ -433,7 +434,8 @@ class MyVerisurePanel extends LitElement {
             )}
           </div>`
         : ""}
-      ${row.actions.includes("set_sensor_modes")
+      ${row.actions.includes("get_sensor_modes") ||
+      row.actions.includes("set_sensor_modes")
         ? html`${this._setting(
             row,
             "partial_day",

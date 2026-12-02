@@ -46,7 +46,9 @@ element.hass = {
                   alias: names[id],
                   family: "MG",
                   active: true,
-                  actions: enabled ? actions : [],
+                  actions: enabled
+                    ? id === "synthetic-two" ? ["get_sensor_modes"] : actions
+                    : [],
                   settings: structuredClone(observations[id] ?? {}),
                 },
               ],

@@ -51,10 +51,13 @@ async def test_controls_share_identity_and_confirmed_false_states(hass, installa
     await read.async_press()
     assert day.is_on is False
     assert day.extra_state_attributes["observation"]["source"] == "device_program"
+    assert read.extra_state_attributes["settings"]["partial_day"]["value"] is False
+    assert set(read.extra_state_attributes["settings"]) == {"partial_day", "partial_night", "total"}
     client.execute.return_value = {"alias": "Demo"}
     alias._context = admin
     await alias.async_set_value("Demo")
     assert alias.native_value == "Demo"
+    assert "alias" not in read.extra_state_attributes["settings"]
     assert day.is_on is False
     assert coordinator.management_device_settings(reference)["alias"]["value"] == "Demo"
     assert all(e.available for e in entities)

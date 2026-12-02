@@ -29,6 +29,9 @@ async def test_panel_is_admin_only_and_registration_is_idempotent(hass):
         assert config.url_path == "/my_verisure_frontend" and config.cache_headers is False
         panel = hass.data[frontend.DATA_PANELS]["my-verisure"]
         assert panel.require_admin is True
+        # A domain configuration panel replaces HA's native Configure/options
+        # entry point. This settings slice must preserve that private flow.
+        assert panel.config_panel_domain is None
         assert panel.config["_panel_custom"]["name"] == "my-verisure-panel"
         assert panel.config["_panel_custom"]["module_url"].startswith("/my_verisure_frontend/panel.js?v=")
         frontend.async_remove_panel(hass, "my-verisure")

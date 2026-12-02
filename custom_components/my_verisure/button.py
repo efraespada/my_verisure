@@ -1,6 +1,7 @@
 """Button entities for My Verisure integration."""
 
 import logging
+from typing import Any
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
@@ -22,6 +23,12 @@ class DeviceProgramButton(DeviceManagementEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.execute({})
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose the program read even when no write controls are permitted."""
+        settings = self.coordinator.management_device_settings(self.reference)
+        return {"settings": {key: settings[key] for key in ("partial_day", "partial_night", "total") if key in settings}}
 
 _LOGGER = logging.getLogger(__name__)
 

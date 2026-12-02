@@ -116,3 +116,31 @@ timing remain separate acceptance work. Interior-total arming remains owner-only
 
 Continue toward the draft PR to `develop`, then the later `master` delivery;
 neither this report nor synthetic success closes the persistent parity goal.
+
+## Household rollout follow-up
+
+The initial `4e1bc9c` rollout completed Core check and restart on household Core
+2026.11.3. All 188 runtime files matched the received archive. Hash comparisons
+preserved all 28 earlier entity identity/customization rows and all 22 device
+rows; the non-secret management, automation, push and polling options matched.
+The panel rendered one explicitly selected installation and 21 physical cards,
+with no executable actions while management was disabled. Thirteen supported
+program-read buttons brought the entity registry total to 41. No provider write
+was performed. A 2,000-line Core sample contained 80 My Verisure lines, zero
+My Verisure error/critical entries and zero explicit provider-pause signals.
+
+This acceptance found a navigation regression: assigning `config_panel_domain`
+redirected HA's native Configure action back to the partial custom panel. The
+follow-up removes that association and adds a failing-then-passing registration
+assertion, preserving the native options/private flow entry points.
+
+The read-only household presentation also exposed an inspection finding: program
+values were rendered only alongside write controls, and the native read button
+did not project its result fields. The follow-up renders day/night observations
+whenever program reads are permitted, while keeping mutation buttons conditional
+on write permission. The native button exposes only the shared day/night/total
+observations; aliases and unrelated fields are excluded. Regression tests cover
+false values and the allowlist. A compiled synthetic read-only fixture confirms
+unknown, confirmed false/true, failure/history, zero write buttons and isolation
+from an installation with write permission. Corrected household acceptance is
+still pending at this source checkpoint. Broader APP-9 work remains open.

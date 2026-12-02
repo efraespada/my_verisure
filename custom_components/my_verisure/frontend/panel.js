@@ -272,9 +272,9 @@
                 >`:""}`:""}`}_time(t){return typeof t=="number"?p` · ${new Date(t*1e3).toLocaleString(this.hass?.language)}`:""}_setting(t,e,i,a,s,n){return p`<section class="setting" aria-label=${i}>
       <h3>${i}</h3>
       ${this._observation(t,e)}
-      <div class="actions">
-        ${[!0,!1].map(l=>this._button(this._t(l?"on":"off")+" \xB7 "+i,()=>this._controller.execute(t.reference,a,{[s]:l}),n))}
-      </div>
+      ${t.actions.includes(a)?p`<div class="actions">
+            ${[!0,!1].map(l=>this._button(this._t(l?"on":"off")+" \xB7 "+i,()=>this._controller.execute(t.reference,a,{[s]:l}),n))}
+          </div>`:""}
     </section>`}_device(t,e){return p`<my-verisure-card-v1
       .state=${q({title:t.alias||t.family,headingLevel:3})}
     >
@@ -302,7 +302,7 @@
       ${t.actions.includes("get_sensor_modes")?p`<div class="actions">
             ${this._button(this._t("read"),()=>this._controller.execute(t.reference,"get_sensor_modes",{}),e)}
           </div>`:""}
-      ${t.actions.includes("set_sensor_modes")?p`${this._setting(t,"partial_day",this._t("day"),"set_sensor_modes","partial_day",e)}${this._setting(t,"partial_night",this._t("night"),"set_sensor_modes","partial_night",e)}`:""}
+      ${t.actions.includes("get_sensor_modes")||t.actions.includes("set_sensor_modes")?p`${this._setting(t,"partial_day",this._t("day"),"set_sensor_modes","partial_day",e)}${this._setting(t,"partial_night",this._t("night"),"set_sensor_modes","partial_night",e)}`:""}
       ${t.actions.includes("set_device_chime")?this._setting(t,"chime",this._t("chime"),"set_device_chime","enabled",e):""}
       ${t.actions.length?"":p`<p>${this._t("restricted")}</p>`}
     </my-verisure-card-v1>`}render(){let t=this._controller?.state??{entries:[],selected:null,loading:!0,busy:!1,error:"",notice:""},e=t.busy||t.loading;return p`<header>
