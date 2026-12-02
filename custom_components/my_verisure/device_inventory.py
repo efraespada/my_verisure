@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from hashlib import sha256
-import json
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -12,7 +10,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .core.application.device_inventory import InventoryDevice, physical_inventory
+from .core.application.device_inventory import InventoryDevice, physical_inventory, physical_reference
 from .core.const import DOMAIN
 
 _MODELS = {
@@ -28,9 +26,7 @@ def registry_identifier(
     entry_id: str, installation_id: str, device: InventoryDevice,
 ) -> tuple[str, str]:
     """Derive the same opaque device reference for discovery and targeting."""
-    material = json.dumps((entry_id, installation_id, *device.identity))
-    key = sha256(material.encode("utf-8")).hexdigest()
-    return DOMAIN, f"physical_{key}"
+    return DOMAIN, physical_reference(entry_id, installation_id, device)
 
 
 @callback

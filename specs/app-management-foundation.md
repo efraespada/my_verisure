@@ -83,6 +83,8 @@ For the intended panel and device controls, offer reads wherever the source and 
 
 `core/application/management_access.py` owns origin, the explicit automation write catalog, fail-closed option parsing and the safe intervention result. The HA service adapter derives origin from server-created context: missing/empty user IDs and child contexts are automated. The existing HA wrapper validates supplied users as administrators. The coordinator checks current entry admission before authentication and again before repository dispatch; private configuration remains interactive. [Automation admission](../docs/technical/2026-12-02-management-automation-admission.md)
 
+The branch presentation catalog uses `core/application/management_view.py` and an administrator-only `my_verisure/management/catalog` WebSocket adapter. It projects current local snapshot permissions and maps opaque references to the selected entry's available HA devices, without provider calls. Disabled, stale or uncertain contexts offer no executable actions. The renderer and native device controls remain required APP-9 work. [Catalog implementation](../docs/technical/2026-12-02-management-panel-catalog.md)
+
 Compose dependencies through `core/dependency_injection/module.py`. Reuse `core/api/provider_request_gate.py`, existing HA polling and the entry-owned FCM receiver. Core policy stays independent of Home Assistant and the HTTP implementation. Verify with `scripts/architecture_guard.py` and multi-entry isolation tests.
 
 ## 9. UI/UX and content contract

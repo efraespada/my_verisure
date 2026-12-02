@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
+from hashlib import sha256
+import json
 from typing import Any
 
 
@@ -17,6 +19,12 @@ class InventoryDevice:
     alias: str | None
     code: str | None
     active: bool
+
+
+def physical_reference(entry_id: str, installation_id: str, device: InventoryDevice) -> str:
+    """Preserve the deployed opaque identity across HA presentation adapters."""
+    material = json.dumps((entry_id, installation_id, *device.identity))
+    return "physical_" + sha256(material.encode("utf-8")).hexdigest()
 
 
 def physical_inventory(

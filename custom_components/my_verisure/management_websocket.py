@@ -1,0 +1,93 @@
+"""Administrator-only, local management catalog for presentation consumers.
+
+Generated with ha-integration@aurora-smart-home v1.1.0
+https://github.com/tonylofgren/aurora-smart-home
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
+import probatio
+
+from .coordinator import MyVerisureDataUpdateCoordinator
+from .core.application.management_view import management_view
+from .core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
+
+
+def _entry_coordinator(entry: ConfigEntry[Any] | None) -> MyVerisureDataUpdateCoordinator | None:
+    if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
+        return None
+    coordinator = getattr(entry, "runtime_data", None)
+    if not isinstance(coordinator, MyVerisureDataUpdateCoordinator):
+        return None
+    installation_id = entry.data.get("installation_id")
+    if (
+        not isinstance(installation_id, str) or not installation_id
+        or coordinator.config_entry is not entry
+        or coordinator.installation_id != installation_id
+        or getattr(coordinator, "_closing", False) is not False
+    ):
+        return None
+    return coordinator
+
+
+@callback
+def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, Any]:
+    """Use current entry/registry state and cached provider capabilities only."""
+    entries = [
+        {"entry_id": entry.entry_id, "title": entry.title, "ready": _entry_coordinator(entry) is not None}
+        for entry in hass.config_entries.async_entries(DOMAIN)
+    ]
+    if entry_id is None:
+        return {"entries": entries, "selected": None}
+    entry = hass.config_entries.async_get_entry(entry_id)
+    coordinator = _entry_coordinator(entry)
+    if entry is None or coordinator is None:
+        raise HomeAssistantError("Selected Verisure installation is unavailable")
+    panel, capabilities = coordinator._panel_capabilities_from_stored_data()
+    view = management_view(
+        coordinator.data, entry_id=entry.entry_id, installation_id=coordinator.installation_id,
+        panel=panel, capabilities=capabilities,
+        enabled=entry.options.get(CONF_MANAGEMENT_ENABLED), fresh=coordinator.last_update_success,
+    )
+    registry = dr.async_get(hass)
+    devices = []
+    for row in view["devices"]:
+        device = registry.async_get_device_by_identifier((DOMAIN, row["reference"]), entry.entry_id)
+        if device is not None and not device.disabled:
+            devices.append({**row, "device_id": device.id})
+    return {"entries": entries, "selected": {**view, "entry_id": entry.entry_id, "devices": devices}}
+
+
+@websocket_api.websocket_command(probatio.All(probatio.Schema({
+    "type": "my_verisure/management/catalog",
+}, extra=probatio.ALLOW_EXTRA)))
+@websocket_api.require_admin
+@callback
+def websocket_management_catalog(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any],
+) -> None:
+    """Serve the same bounded catalog to the panel and focused device controls."""
+    # HA's generic schema errors echo invalid values to responses and logs.
+    # Validate this endpoint's fields here so even misplaced secrets are not echoed.
+    if set(msg) - {"id", "type", "config_entry_id"} or (
+        "config_entry_id" in msg and (
+            not isinstance(msg["config_entry_id"], str)
+            or not 1 <= len(msg["config_entry_id"]) <= 128
+        )
+    ):
+        connection.send_error(msg["id"], "invalid_format", "Unsupported management catalog request")
+        return
+    connection.send_result(msg["id"], management_catalog(hass, msg.get("config_entry_id")))
+
+
+@callback
+def async_setup_management_catalog(hass: HomeAssistant) -> None:
+    """Register a HA-owned command without entry listeners or remote requests."""
+    websocket_api.async_register_command(hass, websocket_management_catalog)

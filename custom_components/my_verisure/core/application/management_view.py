@@ -1,0 +1,86 @@
+"""Bounded capability projections shared by management presentation adapters.
+
+Generated with ha-integration@aurora-smart-home v1.1.0
+https://github.com/tonylofgren/aurora-smart-home
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Mapping
+import re
+from typing import Any
+
+from .device_inventory import physical_inventory, physical_reference
+from .management import (
+    DEVICE_ACTIONS, LEGACY_PANELS, PARTITION_PANELS, PRIVATE_ACTIONS,
+    ManagementAction, ManagementContext, ManagementError,
+)
+
+
+def _context(
+    snapshot: Mapping[str, Any] | None, installation_id: str,
+    panel: str | None, capabilities: object,
+) -> ManagementContext | None:
+    if panel is None or not isinstance(capabilities, str) or not capabilities.strip():
+        return None
+    try:
+        return ManagementContext.from_snapshot(snapshot or {}, installation_id, panel, capabilities)
+    except ManagementError:
+        return None
+
+
+def _alias(value: str | None) -> str | None:
+    if value is None or len(value) > 128 or not value.isprintable():
+        return None
+    return value
+
+
+def management_view(
+    snapshot: Mapping[str, Any] | None, *, entry_id: str, installation_id: str,
+    panel: object, capabilities: object, enabled: object, fresh: object,
+) -> dict[str, Any]:
+    """Project cached data without provider IDs or executable uncertain actions."""
+    known_panel = panel if isinstance(panel, str) and panel in LEGACY_PANELS | PARTITION_PANELS else None
+    context = _context(snapshot, installation_id, known_panel, capabilities)
+    reason = None
+    if enabled is not True:
+        reason = "management_disabled"
+    elif fresh is not True:
+        reason = "stale"
+    elif context is None:
+        reason = "capabilities_unavailable"
+
+    records = physical_inventory(snapshot, installation_id)
+    if len(records) > 512:
+        records = ()
+        reason = "inventory_unavailable"
+    codes = Counter(record.code for record in records)
+    devices = []
+    for record in records:
+        actions = []
+        if reason is None and codes[record.code] == 1:
+            assert context is not None
+            actions = sorted(action.value for action in DEVICE_ACTIONS if context.supports(action, record))
+        devices.append({
+            "reference": physical_reference(entry_id, installation_id, record),
+            "alias": _alias(record.alias),
+            "family": record.family if re.fullmatch(r"[A-Z0-9_]{1,16}", record.family) else "Unknown",
+            "active": record.active,
+            "actions": actions,
+        })
+
+    installation_actions = []
+    if reason is None:
+        assert context is not None
+        installation_actions = sorted(
+            action.value for action in ManagementAction
+            if action not in DEVICE_ACTIONS | PRIVATE_ACTIONS and context.supports(action, None)
+        )
+    return {
+        "management_enabled": enabled is True,
+        "reason": reason,
+        "panel": known_panel,
+        "actions": installation_actions,
+        "devices": devices,
+    }

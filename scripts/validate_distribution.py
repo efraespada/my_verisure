@@ -15,6 +15,8 @@ REQUIRED = {
     "manifest.json",
     "config_flow.py",
     "core/application/management_access.py",
+    "core/application/management_view.py",
+    "management_websocket.py",
     "integration.py",
     "strings.json",
     "event.py",
