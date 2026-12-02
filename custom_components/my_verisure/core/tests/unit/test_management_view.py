@@ -59,6 +59,16 @@ def test_owned_catalog_projects_only_public_capabilities(snapshot):
     assert snapshot["detailed_installation"]["installation"]["devices"][0]["secret"] == "PRIVATE_DEVICE"
 
 
+def test_catalog_offers_only_positively_entitled_routine_sources(snapshot):
+    assert project(snapshot)["routine_sources"] == ["smart", "legacy"]
+    snapshot["detailed_installation"]["installation"]["services"] = [
+        {"id_service": code, "active": True, "visible": True} for code in ("62", "519", "524")
+    ]
+    assert project(snapshot)["routine_sources"] == ["smart", "protect_me", "door_lock"]
+    assert project(snapshot, enabled=False)["routine_sources"] == []
+    assert project(snapshot, fresh=False)["routine_sources"] == []
+
+
 @pytest.mark.parametrize("enabled", [False, None, 1, "true"])
 def test_disabled_management_keeps_inventory_without_actions(snapshot, enabled):
     view = project(snapshot, enabled=enabled)

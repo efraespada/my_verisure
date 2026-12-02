@@ -1,0 +1,262 @@
+"""Bounded, session-scoped provider routine observations without persistence.
+
+Generated with ha-integration@aurora-smart-home v1.1.0
+https://github.com/tonylofgren/aurora-smart-home
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Mapping
+from copy import deepcopy
+from dataclasses import dataclass
+from hashlib import sha256
+import json
+import math
+import re
+from typing import Any
+from uuid import uuid4
+
+from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementAction as A, ManagementContext, ManagementError, RoutineKind
+from .reminders import reminder_edit_variables, reminder_name
+
+ROUTINE_ACTIONS = frozenset({A.LIST_ROUTINES, A.SET_ROUTINE_NOTIFICATIONS, A.RENAME_REMINDER})
+_FLAGS = ("active", "repeat", "prenotification", "onFly", "cancel", "postpone")
+_TEXT = ("description", "startDate", "endDate", "time", "alarmType", "action")
+
+
+def _clock(value: object) -> float:
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0 or value > 10**15 or not math.isfinite(value):
+        raise ManagementError("Routine observation time is unavailable")
+    return float(value)
+
+
+def _digest(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}", value) is not None
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) and len(value) <= 128 and value.isprintable() else None
+
+
+def _scalar(value: object) -> object:
+    if type(value) is bool or value is None:
+        return value
+    if isinstance(value, (int, float)) and abs(value) <= 10**12 and math.isfinite(value):
+        return value
+    return _text(value)
+
+
+def _schedule(row: Mapping[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = {key: _text(row[key]) for key in _TEXT if key in row}
+    result.update({key: row[key] if type(row[key]) is bool else None for key in _FLAGS if key in row})
+    for key in ("days", "postponeTime"):
+        if key in row:
+            value = row[key]
+            result[key] = [_scalar(item) for item in value] if key == "days" and isinstance(value, list) and len(value) <= 7 else _scalar(value)
+    return result
+
+
+def _list(source: str, result: Mapping[str, Any]) -> tuple[dict[str, Any], bool | None]:
+    allowed = {"items"}
+    if source in ("legacy", "protect_me"):
+        allowed.add("legal")
+    if source == "legacy":
+        allowed.add("notify_only_failures")
+    if set(result) - allowed or not isinstance(rows := result.get("items"), list) or len(rows) > 256 or any(not isinstance(row, Mapping) for row in rows):
+        raise ManagementError("Verisure returned an invalid routine list")
+    legal = result.get("legal") if type(result.get("legal")) is bool else None
+    identities = Counter(row["reminder_ref"] for row in rows if _digest(row.get("reminder_ref")))
+    items = []
+    for row in rows:
+        item: dict[str, Any]
+        if source == "smart":
+            item = {key: _text(row[key]) for key in ("smartRoutineType", "schedulerType") if key in row}
+            if "active" in row:
+                item["active"] = row["active"] if type(row["active"]) is bool else None
+            for key in ("schedulerInfo", "reminderInfo"):
+                if key in row:
+                    item[key] = _schedule(row[key]) if isinstance(row[key], Mapping) else None
+        else:
+            item = _schedule(row)
+            if source == "protect_me" and legal is True and _digest(row.get("reminder_ref")) and _digest(row.get("reminder_state")) and identities[row["reminder_ref"]] == 1:
+                try:
+                    reminder_edit_variables({**item, "idSch": "projection"}, reminder_name(item.get("description")))
+                except ManagementError:
+                    pass
+                else:
+                    item.update(reminder_ref=row["reminder_ref"], reminder_state=row["reminder_state"])
+        items.append(item)
+    data: dict[str, Any] = {"items": items}
+    if source in ("legacy", "protect_me"):
+        data["legal"] = legal
+    preference = result.get("notify_only_failures")
+    return data, preference if type(preference) is bool else None
+
+
+def _empty(previous: Mapping[str, Any] | None = None, state: str = "unknown") -> dict[str, Any]:
+    return {"state": state, "value": None, "observed_at": None, "expires_at": None, "receipt": None,
+            "last_confirmed": deepcopy(previous["last_confirmed"]) if previous is not None else None}
+
+
+def _observed(value: Any, previous: Mapping[str, Any], now: float, wall: float, receipt: int) -> dict[str, Any]:
+    return {"state": "unknown" if value is None else "confirmed", "value": deepcopy(value), "observed_at": wall, "expires_at": now + 300, "receipt": receipt if value is not None else None,
+            "last_confirmed": deepcopy(previous["last_confirmed"] if value is None else {"value": value, "observed_at": wall})}
+
+
+def _public(value: Mapping[str, Any]) -> dict[str, Any]:
+    return {key: deepcopy(item) for key, item in value.items() if key != "expires_at"}
+
+
+@dataclass(frozen=True, repr=False)
+class RoutineIntent:
+    scope: str
+    source: str
+    action: A
+    desired: tuple[tuple[str, Any], ...]
+    opened_at: float
+    deadline: float
+
+
+class RoutineSettingsState:
+    """Independent dated collections, preference and last verified name change."""
+
+    def __init__(self) -> None:
+        self._instance_id = uuid4().hex
+        self._scope: str | None = None
+        self._sources: dict[str, dict[str, Any]] = {}
+        self._preference = _empty()
+        self._change = _empty()
+        self._pending: RoutineIntent | None = None
+        self.revision = 0
+
+    def clear(self) -> None:
+        if self._scope is not None or self._sources or self._pending is not None:
+            self.revision += 1
+        self._scope = None
+        self._sources.clear()
+        self._preference = _empty()
+        self._change = _empty()
+        self._pending = None
+
+    def synchronize(self, context: ManagementContext | None, session: object) -> bool:
+        sources = []
+        scope = None
+        if (isinstance(context, ManagementContext) and isinstance(context.panel, str) and context.panel in LEGACY_PANELS | PARTITION_PANELS
+            and isinstance(context.installation_id, str) and context.installation_id.strip() and len(context.installation_id) <= 128 and context.installation_id.isprintable()
+            and isinstance(context.services, Mapping)
+            and isinstance(context.capabilities, str) and context.capabilities.strip()
+            and isinstance(session, str) and session.strip() and len(session) <= 16384):
+            sources = [kind.value for kind in RoutineKind if context.supports_routines(kind)]
+            if sources:
+                identity = (context.installation_id, context.panel, session, sources,
+                            context.supports(A.SET_ROUTINE_NOTIFICATIONS, None), context.supports(A.RENAME_REMINDER, None))
+                scope = sha256(json.dumps(identity).encode()).hexdigest()
+        if scope is None or scope != self._scope:
+            self.clear()
+            self._scope = scope
+            self._sources = {source: _empty() for source in sources} if scope is not None else {}
+        return scope is not None
+
+    def begin(self, context: ManagementContext, session: object, action: A, desired: Mapping[str, Any], *, now: float) -> RoutineIntent:
+        opened = _clock(now)
+        if (not self.synchronize(context, session) or not isinstance(action, A) or action not in ROUTINE_ACTIONS
+            or not context.supports(action, None) or not isinstance(desired, Mapping)):
+            raise ManagementError("Routine management scope is unavailable")
+        if self._pending is not None:
+            raise ManagementError("Another routine operation is already in progress")
+        if action is A.LIST_ROUTINES:
+            try:
+                source = RoutineKind(desired.get("variant", "legacy")).value
+            except (TypeError, ValueError):
+                raise ManagementError("Choose one available routine source") from None
+            if set(desired) - {"variant"} or source not in self._sources:
+                raise ManagementError("Choose one available routine source")
+        elif action is A.SET_ROUTINE_NOTIFICATIONS:
+            source = "legacy"
+            if set(desired) - {"only_failures", "expected"} or type(desired.get("only_failures")) is not bool or "expected" in desired and type(desired["expected"]) is not bool:
+                raise ManagementError("Read the routine notification preference before editing")
+        else:
+            source = "protect_me"
+            if (set(desired) - {"reminder_ref", "name", "expected"} or not _digest(desired.get("reminder_ref"))
+                or "expected" in desired and not _digest(desired["expected"])):
+                raise ManagementError("Read the Conéctame reminder before editing")
+            reminder_name(desired.get("name"))
+        assert self._scope is not None
+        token = RoutineIntent(self._scope, source, action, tuple(desired.items()), opened, opened + 300)
+        if action is not A.SET_ROUTINE_NOTIFICATIONS:
+            self._sources[source] = _empty(self._sources[source], "pending")
+        if source == "legacy":
+            self._preference = _empty(self._preference, "pending")
+        if action is A.RENAME_REMINDER:
+            self._change = _empty(self._change, "pending")
+        self._pending = token
+        self.revision += 1
+        return token
+
+    def _current(self, token: RoutineIntent) -> bool:
+        return isinstance(token, RoutineIntent) and self._pending is token and self._scope == token.scope
+
+    def fail(self, token: RoutineIntent) -> bool:
+        if not self._current(token):
+            return False
+        if token.action is not A.SET_ROUTINE_NOTIFICATIONS:
+            self._sources[token.source] = _empty(self._sources[token.source], "unconfirmed")
+        if token.source == "legacy":
+            self._preference = _empty(self._preference, "unconfirmed")
+        if token.action is A.RENAME_REMINDER:
+            self._change = _empty(self._change, "unconfirmed")
+        self._pending = None
+        self.revision += 1
+        return True
+
+    def confirm(self, token: RoutineIntent, result: Mapping[str, Any], *, now: float, observed_at: float) -> bool:
+        if not self._current(token):
+            return False
+        try:
+            current, wall = _clock(now), _clock(observed_at)
+            if not token.opened_at <= current < token.deadline or not isinstance(result, Mapping):
+                raise ManagementError("Routine result requires reconciliation")
+            wanted = dict(token.desired)
+            if token.action is A.LIST_ROUTINES:
+                data, preference = _list(token.source, result)
+                self._sources[token.source] = _observed(data, self._sources[token.source], current, wall, self.revision + 1)
+                if token.source == "legacy":
+                    self._preference = _observed(preference, self._preference, current, wall, self.revision + 1)
+            elif token.action is A.SET_ROUTINE_NOTIFICATIONS:
+                if set(result) != {"notify_only_failures", "changed"} or result["notify_only_failures"] is not wanted["only_failures"] or type(result["changed"]) is not bool:
+                    raise ManagementError("Routine preference was not confirmed")
+                self._preference = _observed(result["notify_only_failures"], self._preference, current, wall, self.revision + 1)
+            else:
+                if (set(result) != {"name", "changed", "reminder_state"} or result["name"] != wanted["name"]
+                    or type(result["changed"]) is not bool or not _digest(result["reminder_state"])):
+                    raise ManagementError("Conéctame reminder was not confirmed")
+                self._sources[token.source] = _empty(self._sources[token.source], "stale")
+                self._change = _observed({"reminder_ref": wanted["reminder_ref"], **result}, self._change, current, wall, self.revision + 1)
+            self._pending = None
+            self.revision += 1
+            return True
+        except ManagementError:
+            self.fail(token)
+            return False
+
+    def expire(self, *, now: float) -> None:
+        current = _clock(now)
+        if self._pending is not None and current >= self._pending.deadline:
+            self.fail(self._pending)
+        for item in [*self._sources.values(), self._preference, self._change]:
+            if item["expires_at"] is not None and current >= item["expires_at"]:
+                item.update(state="stale", value=None, expires_at=None, receipt=None)
+                self.revision += 1
+
+    def next_expiry(self) -> float | None:
+        deadlines = [x["expires_at"] for x in [*self._sources.values(), self._preference, self._change] if x["expires_at"] is not None]
+        if self._pending is not None:
+            deadlines.append(self._pending.deadline)
+        return min(deadlines) if deadlines else None
+
+    def view(self, context: ManagementContext | None, session: object, *, now: float) -> dict[str, Any]:
+        self.synchronize(context, session)
+        self.expire(now=now)
+        return {"instance_id": self._instance_id, "sources": {source: _public(value) for source, value in self._sources.items()},
+                "notification_preference": _public(self._preference), "reminder_change": _public(self._change)}

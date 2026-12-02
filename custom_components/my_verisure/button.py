@@ -15,6 +15,16 @@ from .device import get_device_info
 from .core.application.management import ManagementAction
 from .management_entities import DeviceManagementEntity, async_discover_controls
 from .panel_management_entities import PanelManagementEntity, async_discover_panel_controls
+from .routine_management_entities import RoutineManagementEntity, async_discover_routine_controls
+
+
+class RoutineReadButton(RoutineManagementEntity, ButtonEntity):
+    """Read one entitled source explicitly, through the shared admin action."""
+
+    read_control = True
+
+    async def async_press(self) -> None:
+        await self.execute({"variant": self.source})
 
 
 class PanelDelayReadButton(PanelManagementEntity, ButtonEntity):
@@ -133,6 +143,7 @@ async def async_setup_entry(
     coordinator: MyVerisureDataUpdateCoordinator = config_entry.runtime_data
     async_discover_controls(hass, config_entry, async_add_entities, DeviceProgramButton)
     async_discover_panel_controls(hass, config_entry, async_add_entities, PanelDelayReadButton)
+    async_discover_routine_controls(hass, config_entry, async_add_entities, RoutineReadButton)
     
     # Wait for coordinator data to be available
     if not coordinator.data:

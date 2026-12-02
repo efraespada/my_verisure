@@ -1,0 +1,134 @@
+// Bounded presentation and explicit edits; HA owns provider authority/readback.
+const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
+const epoch = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
+const receipt = value => Number.isSafeInteger(value) && value > 0;
+const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+const text = value => typeof value === "string" && [...value].length <= 128 && !/[\p{C}\p{Z}]/u.test(value.replaceAll(" ", "")) ? value : null;
+const name = value => text(value) !== null && !!value.trim();
+const sources = ["smart", "legacy", "protect_me", "door_lock"];
+const flags = ["active", "repeat", "prenotification", "onFly", "cancel", "postpone"];
+const strings = ["description", "startDate", "endDate", "time", "alarmType", "action", "smartRoutineType", "schedulerType"];
+const allowed = (selected, action) => selected?.reason === null && Array.isArray(selected.actions) && selected.actions.includes(action);
+const scalar = value => typeof value === "boolean" || value === null || typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1e12 ? value : text(value);
+
+export function weekdays(value) {
+  return typeof value === "string" && /^[01]{7}$/.test(value) ? [...value].flatMap((bit, index) => bit === "1" ? [index] : []) : null;
+}
+export function calendarDate(value) {
+  if (typeof value !== "string") return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.000)?Z)?$/.exec(value);
+  if (!match) return null;
+  const [, year, month, day] = match.map(Number), leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return year > 0 && month >= 1 && month <= 12 && day > 0 && day <= lengths[month - 1] ? value.slice(0, 10) : null;
+}
+function eligible(row) {
+  const start = calendarDate(row.startDate), end = calendarDate(row.endDate);
+  return name(row.description) && typeof row.active === "boolean" && ["TOTAL", "PARCIAL", "PERIMETRAL"].includes(row.action)
+    && row.repeat === true && ["prenotification", "onFly", "cancel", "postpone"].every(key => row[key] === false)
+    && row.postponeTime === null && typeof row.time === "string" && /^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$/.test(row.time)
+    && weekdays(row.days)?.length > 0 && start !== null && (row.endDate === null || end !== null && end >= start);
+}
+function cleanRow(row, nested = false) {
+  const result = {};
+  for (const key of strings) if (Object.hasOwn(row, key)) result[key] = text(row[key]);
+  for (const key of flags) if (Object.hasOwn(row, key)) result[key] = typeof row[key] === "boolean" ? row[key] : null;
+  for (const key of ["days", "postponeTime"]) if (Object.hasOwn(row, key)) {
+    const value = row[key];
+    result[key] = key === "days" && Array.isArray(value) && value.length <= 7 ? value.map(scalar) : scalar(value);
+  }
+  if (!nested) for (const key of ["schedulerInfo", "reminderInfo"]) if (Object.hasOwn(row, key))
+    result[key] = record(row[key]) ? cleanRow(row[key], true) : null;
+  return result;
+}
+function collection(value, source) {
+  if (!record(value) || !Array.isArray(value.items) || value.items.length > 256 || value.items.some(row => !record(row))) return null;
+  const counts = new Map();
+  for (const row of value.items) if (digest(row.reminder_ref)) counts.set(row.reminder_ref, (counts.get(row.reminder_ref) ?? 0) + 1);
+  const legal = typeof value.legal === "boolean" ? value.legal : null;
+  const items = value.items.map(row => {
+    const cleaned = cleanRow(row);
+    if (source === "protect_me" && legal === true && digest(row.reminder_ref) && digest(row.reminder_state) && counts.get(row.reminder_ref) === 1 && eligible(cleaned))
+      Object.assign(cleaned, { reminder_ref: row.reminder_ref, reminder_state: row.reminder_state });
+    return cleaned;
+  });
+  return { items, ...(["legacy", "protect_me"].includes(source) ? { legal } : {}) };
+}
+function change(value) {
+  return record(value) && Object.keys(value).sort().join() === "changed,name,reminder_ref,reminder_state" && digest(value.reminder_ref) && digest(value.reminder_state)
+    && name(value.name) && typeof value.changed === "boolean" ? { ...value } : null;
+}
+function observation(value, parse, now) {
+  const empty = { state: "unknown", current: null, history: null };
+  if (!record(value) || !epoch(now)) return empty;
+  let state = ["unknown", "pending", "confirmed", "unconfirmed", "stale"].includes(value.state) ? value.state : "unknown";
+  const data = parse(value.value);
+  if (state === "confirmed") {
+    if (!epoch(value.observed_at) || now < value.observed_at - 60 || now >= value.observed_at + 300) state = "stale";
+    else if (data === null || !receipt(value.receipt)) state = "unknown";
+  }
+  const prior = value.last_confirmed, previous = record(prior) ? parse(prior.value) : null;
+  return { state, current: state === "confirmed" ? { value: data, observed_at: value.observed_at, receipt: value.receipt } : null,
+    history: state !== "confirmed" && record(prior) && previous !== null && epoch(prior.observed_at) && prior.observed_at <= now + 60 ? { value: previous, observed_at: prior.observed_at } : null };
+}
+export function routineModel(selected, now) {
+  const offered = selected?.routine_sources;
+  const permitted = allowed(selected, "list_routines") && Array.isArray(offered) && offered.length <= 4 && offered.every(source => sources.includes(source)) && new Set(offered).size === offered.length ? offered : [];
+  const payload = record(selected?.routines) ? selected.routines : {};
+  const instance = typeof payload.instance_id === "string" && /^[a-f0-9]{32}$/.test(payload.instance_id) ? payload.instance_id : null;
+  const model = { instance, sources: permitted.map(source => ({ source, observation: observation(payload.sources?.[source], value => collection(value, source), now) })),
+    preference: observation(permitted.includes("legacy") ? payload.notification_preference : null, value => typeof value === "boolean" ? value : null, now),
+    change: observation(permitted.includes("protect_me") ? payload.reminder_change : null, change, now) };
+  if (!instance) {
+    for (const row of model.sources) row.observation = { state: "unknown", current: null, history: null };
+    model.preference = model.change = { state: "unknown", current: null, history: null };
+  }
+  return model;
+}
+export function routineIntent(selected, operation, input, now) {
+  const model = routineModel(selected, now);
+  if (!epoch(now) || typeof selected?.entry_id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(selected.entry_id) || !record(input)) throw Error("routine_unavailable");
+  let action, source, values, previous;
+  if (operation === "read") {
+    source = input.source; action = "list_routines";
+    previous = model.sources.find(row => row.source === source)?.observation.current;
+    values = { variant: source };
+  } else if (operation === "notify") {
+    source = "legacy"; action = "set_routine_notifications"; previous = model.preference.current;
+    if (typeof input.desired !== "boolean" || !previous || previous.value !== input.expected || previous.receipt !== input.receipt) throw Error("routine_refresh_required");
+    values = { only_failures: input.desired, expected: input.expected };
+  } else if (operation === "rename") {
+    source = "protect_me"; action = "rename_reminder";
+    previous = model.sources.find(row => row.source === source)?.observation.current;
+    const row = previous?.value.items.find(row => row.reminder_ref === input.reference && row.reminder_state === input.expected);
+    if (!previous || previous.receipt !== input.receipt || !row || !name(input.name) || input.confirm !== true) throw Error("routine_refresh_required");
+    values = { reminder_ref: input.reference, name: input.name, expected: input.expected };
+    previous = model.change.current;
+  } else throw Error("routine_unavailable");
+  if (!allowed(selected, action) || !model.sources.some(row => row.source === source)) throw Error("routine_unavailable");
+  return { entry: selected.entry_id, instance: model.instance, source, action, values, receipt: previous?.receipt ?? 0 };
+}
+export function routineConfirmed(selected, intent, result, now) {
+  if (!record(intent) || !record(result) || !allowed(selected, intent.action) || selected.entry_id !== intent.entry) return false;
+  const model = routineModel(selected, now);
+  if (!model.instance) return false;
+  if (intent.action === "list_routines") {
+    const current = model.sources.find(row => row.source === intent.source)?.observation.current;
+    return !!current && (model.instance !== intent.instance || current.receipt > intent.receipt)
+      && Object.keys(result).every(key => ["items", "legal", "notify_only_failures"].includes(key))
+      && Array.isArray(result.items) && result.items.length === current.value.items.length;
+  }
+  if (model.instance !== intent.instance) return false;
+  if (intent.action === "set_routine_notifications") {
+    const current = model.preference.current;
+    return !!current && current.receipt > intent.receipt && current.value === intent.values.only_failures && result.notify_only_failures === current.value
+      && typeof result.changed === "boolean" && Object.keys(result).sort().join() === "changed,notify_only_failures";
+  }
+  if (intent.action === "rename_reminder") {
+    const current = model.change.current;
+    return !!current && current.receipt > intent.receipt && current.value.reminder_ref === intent.values.reminder_ref && current.value.name === intent.values.name
+      && current.value.name === result.name && current.value.reminder_state === result.reminder_state && current.value.changed === result.changed
+      && Object.keys(result).sort().join() === "changed,name,reminder_state";
+  }
+  return false;
+}

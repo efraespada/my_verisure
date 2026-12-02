@@ -54,7 +54,9 @@ from .core.application.device_inventory import physical_inventory
 from .core.application.device_management_state import merge_confirmed_alias
 from .management_results import ManagementResults
 from .panel_settings_results import PanelSettingsResults
+from .routine_settings_results import RoutineSettingsResults
 from .core.application.panel_settings_state import DELAY_ACTIONS
+from .core.application.routine_settings_state import ROUTINE_ACTIONS
 from .core.application.management import (
     DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementContext, ManagementError,
     ManagementRepository,
@@ -678,6 +680,8 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             intent = None
             panel_results = None
             panel_intent = None
+            routine_results = None
+            routine_intent = None
             if device is not None:
                 if not context.supports(action, device):
                     raise ManagementError("This management action is unavailable for the selected device or panel")
@@ -689,6 +693,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                     raise ManagementError("This panel settings action is unavailable")
                 panel_results = self._panel_results()
                 panel_intent = panel_results.begin(context, action, values)
+            if action in ROUTINE_ACTIONS:
+                routine_results = self._routine_results()
+                routine_intent = routine_results.begin(context, action, values)
             try:
                 if action is ManagementAction.SET_WIFI_CONFIGURATION:
                     # Invalidate other open Wi-Fi forms even if this dispatched
@@ -699,6 +706,13 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                     assert wifi_scope is not None
                     async with state.publication_lock:
                         wifi_scope.require_result(self.wifi_form_context(), self.get_session_hash(), now=self.hass.loop.time(), generation=self.wifi_form_generation())
+                if routine_results is not None and routine_intent is not None:
+                    async with state.publication_lock:
+                        if getattr(self, "_closing", False) or not routine_results.confirm(routine_intent, response):
+                            raise ManagementError("Routine result requires reconciliation before another change")
+                        if action in WRITE_ACTIONS:
+                            state.generation += 1
+                        routine_results.notify()
                 if panel_results is not None and panel_intent is not None:
                     async with state.publication_lock:
                         if getattr(self, "_closing", False) or not panel_results.confirm(panel_intent, response):
@@ -724,6 +738,8 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                         results.notify()
                 return response
             except KeyRenameVerificationRequired:
+                if routine_results is not None and routine_intent is not None:
+                    routine_results.fail(routine_intent)
                 if results is not None and intent is not None:
                     results.fail(intent)
                 if panel_results is not None and panel_intent is not None:
@@ -732,6 +748,8 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                     raise ManagementInterventionRequired(action) from None
                 raise
             except BaseException:
+                if routine_results is not None and routine_intent is not None:
+                    routine_results.fail(routine_intent)
                 if results is not None and intent is not None:
                     results.fail(intent)
                 if panel_results is not None and panel_intent is not None:
@@ -789,6 +807,40 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     def management_panel_settings(self) -> dict[str, Any]:
         """Read shared settings without creating a runtime or provider request."""
         results = self.__dict__.get("_panel_settings_results")
+        return results.view() if results is not None else {}
+
+    @callback
+    def _routine_settings_scope(self) -> tuple[ManagementContext | None, object]:
+        if (
+            getattr(self, "_closing", False) or self.last_update_success is not True
+            or self.config_entry.domain != DOMAIN or self.config_entry.state is not ConfigEntryState.LOADED
+            or getattr(self.config_entry, "runtime_data", None) is not self
+            or self.config_entry.data.get("installation_id") != self.installation_id
+            or self.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True
+        ):
+            return None, None
+        panel, caps = self._panel_capabilities_from_stored_data()
+        if not panel or not caps:
+            return None, None
+        try:
+            context = ManagementContext.from_snapshot(self.data or {}, self.installation_id, panel, caps)
+        except ManagementError:
+            return None, None
+        if not context.supports(ManagementAction.LIST_ROUTINES, None):
+            return None, None
+        return context, self.get_session_hash()
+
+    @callback
+    def _routine_results(self) -> RoutineSettingsResults:
+        results = self.__dict__.get("_routine_settings_results")
+        if results is None:
+            results = RoutineSettingsResults(self.hass, self._routine_settings_scope, self.async_update_listeners, lambda: getattr(self, "_closing", False))
+            self._routine_settings_results = results
+        return results
+
+    @callback
+    def management_routines(self) -> dict[str, Any]:
+        results = self.__dict__.get("_routine_settings_results")
         return results.view() if results is not None else {}
 
     @callback
@@ -1060,6 +1112,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 panel_results = self.__dict__.get("_panel_settings_results")
                 if panel_results is not None:
                     panel_results.close()
+                routine_results = self.__dict__.get("_routine_settings_results")
+                if routine_results is not None:
+                    routine_results.close()
                 self._alarm_control_panel = None
                 self._button = None
                 LOGGER.debug("Coordinator cleanup completed")

@@ -158,18 +158,18 @@ BATTERY_DELIVERY_HISTORY = Query(
 ROUTINES = Query(
     "xSSmartRoutines", fields=(
         "res scheduledTasks { smartRoutineType schedulerType active "
-        "schedulerInfo { description startDate endDate time repeat days active alarmType action } "
-        "reminderInfo { description startDate endDate time repeat days active action } }"
+        "schedulerInfo { description startDate endDate time repeat prenotification days active alarmType action } "
+        "reminderInfo { description startDate endDate time repeat prenotification days active action } }"
     ),
 )
-_SCHEDULE_FIELDS = "scheduleList { description action startDate endDate time repeat days active }"
-LEGACY_ROUTINES = Query("xSScheduler", fields=f"{_SCHEDULE_FIELDS} notifOnlyKo")
+_SCHEDULE_FIELDS = "scheduleList { description action startDate endDate time repeat prenotification days active onFly cancel postpone postponeTime }"
+LEGACY_ROUTINES = Query("xSScheduler", fields=f"{_SCHEDULE_FIELDS} legal notifOnlyKo")
 ROUTINE_NOTIFICATIONS = Query("xSScheduler", fields="notifOnlyKo")
 SET_ROUTINE_NOTIFICATIONS = Query(
     "xSNotifyScheduler", f"{_NUMINST}, notify: Boolean!", f"{_NUMINST_ARG}, notify: $notify",
     mutation=True,
 )
-REMINDERS = Query("xSProtectMe", fields=_SCHEDULE_FIELDS)
+REMINDERS = Query("xSProtectMe", fields=f"{_SCHEDULE_FIELDS} legal")
 REMINDER_DETAILS = Query(
     "xSProtectMe", fields="legal scheduleList { idSch description action startDate endDate time "
     "repeat prenotification days active onFly cancel postpone postponeTime }",

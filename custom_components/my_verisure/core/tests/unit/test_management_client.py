@@ -445,7 +445,8 @@ async def test_selected_routine_source_uses_one_read(transport, variant, service
     ]})
     assert await client.execute(
         ManagementAction.LIST_ROUTINES, context, None, {"variant": variant},
-    ) == {"items": [{"description": "Routine", "days": [1]}]}
+    ) == {"items": [{"description": "Routine", "days": [1], "onFly": True}],
+          **({"legal": None} if variant in ("legacy", "protect_me") else {})}
     assert calls == [("query", root, {"numinst": "installation"})]
 
 
@@ -454,6 +455,17 @@ async def test_requested_routine_source_requires_its_own_entitlement(transport, 
     with pytest.raises(MyVerisureError, match="source is unavailable"):
         await client.execute(ManagementAction.LIST_ROUTINES, context, None, {"variant": "door_lock"})
     assert calls == []
+
+
+@pytest.mark.parametrize("variant", ["legacy", "protect_me"])
+@pytest.mark.parametrize("legal", [True, False, None, 1, "true"])
+async def test_routine_consent_is_observed_without_accepting_terms(transport, variant, legal):
+    client, calls, replies, _ = transport
+    ctx = ManagementContext("installation", "SDVFAST", "permissions", {"60": {}, "62": {}})
+    replies.append({"scheduleList": [], "legal": legal})
+    result = await client.execute(ManagementAction.LIST_ROUTINES, ctx, None, {"variant": variant})
+    assert result["legal"] is (legal if type(legal) is bool else None)
+    assert len(calls) == 1 and calls[0][0] == "query"
 
 
 @pytest.mark.parametrize("device", [
@@ -1403,7 +1415,7 @@ async def test_routine_notification_preference_only_writes_the_requested_flag(tr
     client, calls, replies, _ = transport
     replies.extend([{"scheduleList": [], "notifOnlyKo": current}, {"notifOnlyKo": current}])
     assert await client.execute(ManagementAction.LIST_ROUTINES, context, None, {}) == {
-        "items": [], "notify_only_failures": current,
+        "items": [], "notify_only_failures": current, "legal": None,
     }
     changed = current != desired
     if changed:
@@ -1564,6 +1576,23 @@ async def test_duplicate_reminders_do_not_offer_an_ambiguous_edit_reference(tran
     assert len(result["items"]) == 2
     assert all("reminder_ref" not in row and "reminder_state" not in row for row in result["items"])
     assert not any(kind == "mutation" for kind, _, _ in calls)
+
+
+async def test_reminder_list_retains_string_weekdays_through_the_shared_observation_boundary(transport):
+    from custom_components.my_verisure.core.application.routine_settings_state import RoutineSettingsState
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    replies.append({"legal": True, "scheduleList": [_reminder()]})
+    result = await client.execute(ManagementAction.LIST_ROUTINES, context, None, {"variant": "protect_me"})
+    assert result["items"][0]["days"] == "1000010"
+    state = RoutineSettingsState()
+    token = state.begin(context, "session", ManagementAction.LIST_ROUTINES, {"variant": "protect_me"}, now=0)
+    assert state.confirm(token, result, now=0, observed_at=1000)
+    item = state.view(context, "session", now=0)["sources"]["protect_me"]["value"]["items"][0]
+    assert item["reminder_ref"] == result["items"][0]["reminder_ref"]
+    assert item["reminder_state"] == result["items"][0]["reminder_state"]
+    assert item["days"] == "1000010" and "idSch" not in item
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize("end_date", [None, "2027-03-01"])

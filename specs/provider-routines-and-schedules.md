@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: provider-routines-and-schedules
-- Delivery: Routine listings, legacy notification preference and supported reminder renames implemented; displayed-state conflict and ordinary-reminder policy hardening in the next source checkpoint
-- Last verified: 2026-12-02, synthetic provider-contract regressions; household legacy preference read and same-value no-op remain dated 2026-12-01
+- Delivery: Shared four-family observations, native read/preference controls and administrator reminder-name forms implemented in source; household adoption remains open
+- Last verified: 2026-12-02, pinned HA service/registry tests and compiled synthetic UI; household legacy preference read and same-value no-op remain dated 2026-12-01
 - Owners: My Verisure maintainers
 - Scope: Provider routines, reminders, calendar, vacation periods and hardware schedules
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -21,6 +21,8 @@ The branch lists Smart Routines, legacy routines, `protect_me` reminders and loc
 On supported FAST/FSW panels, `rename_reminder` accepts `reminder_ref` for a Conéctame reminder. It requires positive legal status, service 62 and a complete current definition. Preserve its condition, enabled state, interval, time, weekdays and recurrence. Refuse ambiguous dates or a pre-alert or value the mutation cannot round-trip. This write has synthetic coverage. Creation, schedule changes and deletion remain open. [Management guide](../docs/user-guide/installation-management.md)
 
 The official `ProtectMe` query also reports `onFly`, `cancel`, `postpone` and `postponeTime`; its name-edit mutation does not carry those fields. Eligible name edits now require all three flags explicitly false and a reported null postponement time. Missing/active override state is readable but not editable through this bounded form; preservation of those variants remains unverified. Duplicate provider identities have no edit reference. An eligible list row includes `reminder_state`, a digest of its complete supported definition scoped to the installation. Supplying it as `expected` compares against a new read before either mutation or a same-name no-op. A successful response includes the resulting digest. The notification setter likewise accepts an optional exact boolean `expected` before mutation or no-op. Existing explicit callers without a baseline remain supported. [Contract regression evidence](../docs/validation/2026-12-02-routine-contract-guards.md)
+
+The next source candidate presents four independently dated family reads, observed consent, a separate notification preference and the last verified reminder-name change. It discovers native read buttons and a nullable preference switch on the existing installation device from cached positive entitlements. The device link opens the same administrator panel and eligible reminder editor. Definitions stay in the administrator catalog, outside HA entity states, recorder and browser storage. The new state model, HA expiry wrapper and native controls are complete executable line/branch coverage gates. [Surface acceptance evidence](../docs/validation/2026-12-02-routine-surfaces.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -49,6 +51,8 @@ flowchart LR
 
 Current HA reads one chosen family per request. Future editing needs a verified schedule contract, conflict detection and post-write reconciliation.
 
+Each explicit read publishes a bounded five-minute observation. An unknown value, false flag, empty list and missing list differ. Local refresh, expiry and native discovery issue no provider query. Changing the preference updates only its receipt; renaming invalidates the displayed reminder collection while publishing a separate verified-change receipt. Another row edit requires another explicit read. A scope/session/permission change clears the observations; unload cancels owned notifications and expiry. Restart starts without cached definitions.
+
 ## 6. Functional behavior and state model
 
 | Resource | Contract and constraints |
@@ -66,11 +70,11 @@ Official forms expose names, time, individual weekdays, weekday/weekend/all-day 
 
 ## 7. User-facing configuration
 
-Expose read-only schedules through on-demand actions; a calendar is a future option. Use separate forms for a routine, a reminder and vacation periods. Require permission, the exact resource and a confirmed action for each write.
+The administrator panel and installation-device read buttons offer only positively entitled families. The native configuration switch and panel preference actions share a current boolean baseline. The reminder-name form requires a current eligible row, displayed digest and explicit confirmation. Unknown/pending/stale observations cannot authorize an edit. A calendar and broader schedule forms remain future work.
 
 ## 8. Clean Architecture design
 
-`management.py` and `management_client.py` own current eligibility and fixed provider access. `reminders.py` handles supported intent, canonical displayed-state digests and provider variables; it is a complete executable line/branch coverage gate. Future recurrence, time-zone and reconciliation policies belong to the application layer. Wrap provider scheduling in semantic ports and keep HA presentation independent of recurrence policy.
+`management.py` and `management_client.py` own current eligibility and fixed provider access. `reminders.py` handles supported intent, canonical displayed-state digests and provider variables. `routine_settings_state.py` owns bounded volatile observations, intent identity, receipts and monotonic expiry; `routine_settings_results.py` adapts its single timer and listeners to HA. `routine_management_entities.py` reuses the service handlers and original caller context. `frontend/routines.js` validates presentation/baselines/results; the Lit/ha-ui renderer consumes it. Future recurrence and time-zone policy belong to the application layer.
 
 ## 9. UI/UX and content contract
 
@@ -78,11 +82,13 @@ Identify where a program executes, whether it is enabled and its next occurrence
 
 ## 10. Failure, recovery and cleanup
 
-After an ambiguous create or toggle, read current definitions before offering another operation. Preserve confirmed stages. A restart can restore observations and resume reads without mutating provider schedules. Drain owned writes and pollers on unload.
+After an ambiguous create or toggle, read current definitions before offering another operation. Preserve separately dated history without presenting it as current. A failed edit is not retried. Fresh pre-write comparisons detect edits since the displayed baseline; the official mutation has no verified atomic version precondition, so a change between that read and the write remains a limitation. Post-write reads verify the result. A restart discards observations and leaves provider schedules unchanged. Drain owned operations and cancel local timers on unload.
 
 ## 11. Security, permissions and privacy
 
 Require active provider permission and HA administrative context. Keep calendar projections to consented fields and omit vacation contacts. A legal prompt prevents activation until the owner completes the official step. Apply shared operation and retention rules.
+
+Automation writes require the exact action opt-in in addition to provider authority. A recognized verification challenge ends as intervention required without sending SMS or retrying. Routine-specific interactive SMS transport is unverified; panel/native guidance leads to the official app. Existing key/Wi-Fi private flows do not authorize a routine challenge. A reminder condition or displayed arm-mode description never dispatches an alarm command.
 
 ## 12. Observability and operations
 
@@ -94,7 +100,7 @@ Roll out reads before edits by panel and schedule family. Preserve remotely conf
 
 ## 14. Testing strategy and numeric budget
 
-Current tests cover list projections, notification no-op and write confirmation, and safe reminder names. Plan 32 distinct cases for remaining roles, scope, DST boundaries, validity, duplicate or concurrent toggles, ambiguous submissions, privacy and separation of reminders from commands.
+Current tests cover adapter-to-model projections, independent freshness, consent, nullable flags, displayed baselines, duplicate/concurrent calls, cancellation, session/role revocation, unload/recovery, two HA entries, native registry overrides, automation opt-in/intervention and compiled synthetic forms. The full pinned suite passes 2,788 cases; all 29 critical Python modules cover every executable line/branch. Seven measured frontend policy/controller modules pass 86 Node tests with complete line/branch/function coverage. This is not a renderer-coverage percentage or live provider-write acceptance. Remaining recurrence/DST/activation cases require their own verified contracts.
 
 ## 15. Documentation and discoverability
 
@@ -117,12 +123,13 @@ Document each source selector, the provider failure-only preference and differen
 
 | Requirements | Ownership and evidence |
 |---|---|
-| SCHED-1, SCHED-4, SCHED-8 | Existing list, reminder and preference behavior in management tests and the scoped household receipt |
+| SCHED-1, SCHED-4, SCHED-8 | Adapter/reminder policy, shared routine state, HA dispatch/native controls and frontend policy tests; compiled synthetic UI receipt; older scoped household read/no-op receipt |
+| SCHED-2, SCHED-3, SCHED-7 (bounded name/preference slice) | Fresh baseline/readback, serialized dispatch, intervention, expiry and consent regression cases; external read/write race and broader scheduling remain open |
 | SCHED-2–3, SCHED-5–7 | Proposed recurrence, confirmation and permissions policies and the tests in §14 and §16 |
 
 ## 18. Implementation or maintenance sequence
 
-Confirm a supported reversible reminder edit and a changed preference value. Add complete routine definitions and read-only calendar projection. Validate versions, DST and confirmation before allowing scheduling writes. Add vacation, hardware scheduling and pet mode after their scope and effect are understood.
+Review and adopt the shared observation/native/panel candidate, then confirm an authorized reversible reminder edit and changed preference value on an eligible installation. Compare equivalent official/HA operations before claiming a live timing improvement. Validate versions, time zone, DST and activation before complete schedule editing or calendars. Add vacation, hardware scheduling and pet mode after their scope and effect are understood.
 
 ## 19. Definition of Done
 

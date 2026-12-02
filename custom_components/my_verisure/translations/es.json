@@ -263,6 +263,9 @@
       },
       "device_chime": {
         "name": "Timbre del contacto"
+      },
+      "routine_notifications": {
+        "name": "Avisar solo de fallos de rutinas"
       }
     },
     "button": {
@@ -271,6 +274,18 @@
       },
       "panel_read_delays": {
         "name": "Consultar tiempos del panel"
+      },
+      "routine_read_smart": {
+        "name": "Consultar Smart Routines"
+      },
+      "routine_read_legacy": {
+        "name": "Consultar rutinas del panel"
+      },
+      "routine_read_protect_me": {
+        "name": "Consultar avisos de Conéctame"
+      },
+      "routine_read_door_lock": {
+        "name": "Consultar horarios de cerradura"
       }
     },
     "select": {
@@ -341,6 +356,9 @@
     },
     "management_intervention_required": {
       "message": "Verisure exige verificación por SMS. Completa el cambio en Reconfigurar."
+    },
+    "routine_intervention_required": {
+      "message": "Verisure requiere verificación personal. Completa esta operación en la app oficial."
     }
   },
   "selector": {

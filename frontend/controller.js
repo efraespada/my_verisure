@@ -2,6 +2,7 @@
 import { normalizeComfort } from "./comfort.js";
 import { panelDelays, delayAllowed, delayChange, delayConfirmed } from "./delays.js";
 import { entryRoute } from "./entry-route.js";
+import { routineModel, routineIntent, routineConfirmed } from "./routines.js";
 
 export class PanelController {
   constructor(send, changed, now = () => performance.now(), wall = () => Date.now() / 1000) {
@@ -195,6 +196,33 @@ export class PanelController {
   }
   panelDelays() {
     return panelDelays(this.state.selected, this.wall());
+  }
+  routines() { return routineModel(this.state.selected, this.wall()); }
+  async manageRoutine(operation, input) {
+    if (!this.active || this.state.busy || this.state.loading) return;
+    let intent;
+    try { intent = routineIntent(this.state.selected, operation, input, this.wall()); }
+    catch {
+      this.state.error = "routine_refresh_required"; this.state.notice = ""; this.changed(); return;
+    }
+    const selection = this.selection;
+    this.state.busy = true; this.state.error = ""; this.state.notice = "pending"; this.changed();
+    let response, failed = false;
+    try {
+      const result = await this.send({ type: "call_service", domain: "my_verisure", service: intent.action,
+        service_data: { config_entry_id: selection, ...intent.values }, return_response: true });
+      response = result?.response;
+    } catch { failed = true; }
+    if (!this.active) return;
+    await this.refresh();
+    if (!this.active) return;
+    const current = this.selection === selection && this.state.selected?.entry_id === selection
+      && this.state.selected.reason === null && Array.isArray(this.state.selected.actions) && this.state.selected.actions.includes(intent.action);
+    if (current && !failed && response?.outcome === "intervention_required") this.state.notice = "routine_intervention_required";
+    else if (current && !failed && routineConfirmed(this.state.selected, intent, response, this.wall()))
+      this.state.notice = operation === "read" ? "routine_read_received" : "routine_saved";
+    else { this.state.error = "routine_unconfirmed"; this.state.notice = ""; }
+    this.state.busy = false; this.changed();
   }
   async readPanelDelays() {
     if (!this.active || this.state.busy || this.state.loading) return;

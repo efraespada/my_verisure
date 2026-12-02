@@ -1,0 +1,109 @@
+import { html } from "lit";
+import { keyed } from "lit/directives/keyed.js";
+import { cardState } from "@vypdev/ha-ui/card-contracts";
+import { buttonState } from "@vypdev/ha-ui/button-contracts";
+import { calendarDate, weekdays } from "./routines.js";
+
+const messages = {
+  en: {
+    title: "Routines and reminders", note: "These programs run in Verisure. Time zone is unverified; the next occurrence is not calculated.",
+    smart: "Smart Routines", legacy: "Panel routines", protect_me: "Conéctame reminders", door_lock: "Lock schedules",
+    read: "Read", received: "Query received", history: "Last confirmed read", empty: "No configured programs in this source.",
+    unknown: "Unknown", pending: "Reading or saving", unconfirmed: "Result unconfirmed", stale: "Read again to review the current programs", not_read: "Not read",
+    unnamed: "Unnamed program", status: "Configured state", enabled: "Enabled", disabled: "Disabled", program: "Program", reminder: "Reminder",
+    time: "Time", days: "Weekdays", no_days: "No weekdays", from: "Valid from", until: "Valid until", indefinite: "No end date", repeat: "Weekly repetition",
+    yes: "Yes", no: "No", action: "Action or reminder condition", consent: "Consent in this read", accepted: "Recorded by Verisure", review: "Review in the official app",
+    name: "New reminder name", confirm: "Change only this reminder's name, preserving its condition and schedule", save: "Save reminder name",
+    preference: "Routine notifications", preference_note: "This provider setting changes notifications and preserves program activation and schedules.",
+    failures: "Notify only failures", all: "Notify all routine results", changed: "Verified reminder name change", historical_change: "Last verified name change",
+    weekday: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    condition_TOTAL: "Alarm differs from total mode", condition_PARCIAL: "Alarm differs from partial mode", condition_PERIMETRAL: "Alarm differs from perimeter mode",
+    arm: "Arm total", partial: "Arm partial", disarm: "Disarm", perimeter: "Arm perimeter", annex: "Arm annex", disarm_perimeter: "Disarm perimeter", disarm_annex: "Disarm annex", mode3: "Arm mode 3", mode4: "Arm mode 4",
+  },
+  es: {
+    title: "Rutinas y avisos", note: "Estos programas se ejecutan en Verisure. La zona horaria no está verificada; no se calcula la próxima ejecución.",
+    smart: "Smart Routines", legacy: "Rutinas del panel", protect_me: "Avisos de Conéctame", door_lock: "Horarios de cerradura",
+    read: "Consultar", received: "Consulta recibida", history: "Última lectura confirmada", empty: "No hay programas configurados en esta fuente.",
+    unknown: "Desconocido", pending: "Consultando o guardando", unconfirmed: "Resultado sin confirmar", stale: "Consulta de nuevo para ver los programas actuales", not_read: "Sin consultar",
+    unnamed: "Programa sin nombre", status: "Estado configurado", enabled: "Activado", disabled: "Desactivado", program: "Programa", reminder: "Aviso",
+    time: "Hora", days: "Días de la semana", no_days: "Sin días de la semana", from: "Válido desde", until: "Válido hasta", indefinite: "Sin fecha final", repeat: "Repetición semanal",
+    yes: "Sí", no: "No", action: "Acción o condición del aviso", consent: "Consentimiento en esta lectura", accepted: "Registrado por Verisure", review: "Revisar en la app oficial",
+    name: "Nuevo nombre del aviso", confirm: "Cambiar solo el nombre de este aviso, conservando su condición y horario", save: "Guardar nombre del aviso",
+    preference: "Avisos de rutinas", preference_note: "Esta opción del proveedor cambia los avisos y conserva la activación y los horarios de los programas.",
+    failures: "Avisar solo de fallos", all: "Avisar de todos los resultados", changed: "Cambio de nombre del aviso verificado", historical_change: "Último cambio de nombre verificado",
+    weekday: ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"],
+    condition_TOTAL: "La alarma no está en modo total", condition_PARCIAL: "La alarma no está en modo parcial", condition_PERIMETRAL: "La alarma no está en modo perimetral",
+    arm: "Conectar total", partial: "Conectar parcial", disarm: "Desconectar", perimeter: "Conectar perímetro", annex: "Conectar anexo", disarm_perimeter: "Desconectar perímetro", disarm_annex: "Desconectar anexo", mode3: "Conectar modo 3", mode4: "Conectar modo 4",
+  },
+};
+const actions = { ARM: "arm", DARM: "disarm", ARMNIGHT: "partial", "00": "disarm", "01": "arm", "02": "partial", "03": "mode3", "04": "mode4", "20": "disarm_perimeter", "21": "perimeter", "30": "disarm_annex", "31": "annex" };
+
+export function routinesView({ selected, model, language, formatTime, button, onAction, busy, scopeKey }) {
+  if (!model.sources.length) return html``;
+  const m = messages[language?.startsWith("es") ? "es" : "en"], t = key => m[key] ?? m.unknown;
+  const status = value => value === true ? m.enabled : value === false ? m.disabled : m.unknown;
+  const bool = value => value === true ? m.yes : value === false ? m.no : m.unknown;
+  const clock = value => typeof value === "string" && /^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$/.test(value) ? value : m.unknown;
+  const details = (info, isReminder) => {
+    const days = weekdays(info.days);
+    const action = isReminder ? m["condition_" + info.action] : m[actions[info.action]];
+    return html`<dl class="routine-details">
+      <dt>${m.status}</dt><dd>${status(info.active)}</dd>
+      <dt>${m.action}</dt><dd>${action ?? m.unknown}</dd>
+      <dt>${m.time}</dt><dd>${clock(info.time)}</dd>
+      <dt>${m.days}</dt><dd>${days === null ? m.unknown : days.length ? days.map(index => m.weekday[index]).join(", ") : m.no_days}</dd>
+      <dt>${m.from}</dt><dd>${calendarDate(info.startDate) ?? m.unknown}</dd>
+      <dt>${m.until}</dt><dd>${info.endDate === null ? m.indefinite : calendarDate(info.endDate) ?? m.unknown}</dd>
+      <dt>${m.repeat}</dt><dd>${bool(info.repeat)}</dd>
+    </dl>`;
+  };
+  const receipt = observation => {
+    const record = observation.current ?? observation.history;
+    return html`<p><strong>${observation.current ? m.received : m.history}</strong>${record ? formatTime(record.observed_at) : ""}</p>`;
+  };
+  const family = ({ source, observation }) => {
+    const current = observation.current, record = current ?? observation.history, data = record?.value;
+    return html`<my-verisure-card-v1 .state=${cardState({ title: t(source), headingLevel: 3 })}>
+      ${button(m.read + " · " + t(source), () => onAction("read", { source }), busy)}
+      ${observation.state !== "confirmed" ? html`<p role="status">${t(observation.state === "unknown" ? "not_read" : observation.state)}</p>` : ""}
+      ${record ? receipt(observation) : ""}
+      ${data && Object.hasOwn(data, "legal") ? html`<p>${m.consent}: ${data.legal === true ? m.accepted : data.legal === false ? m.review : m.unknown}</p>` : ""}
+      ${data && !data.items.length ? html`<p>${m.empty}</p>` : ""}
+      ${data?.items.map((row, index) => html`<section class="setting" aria-label=${row.description || row.schedulerInfo?.description || row.reminderInfo?.description || m.unnamed + " " + (index + 1)}>
+        <h4 class="routine-name">${row.description || row.schedulerInfo?.description || row.reminderInfo?.description || m.unnamed + " " + (index + 1)}</h4>
+        ${source === "smart" ? html`<p>${m.status}: ${status(row.active)}</p>
+          ${row.schedulerInfo ? html`<h5>${m.program}</h5>${details(row.schedulerInfo, false)}` : ""}
+          ${row.reminderInfo ? html`<h5>${m.reminder}</h5>${details(row.reminderInfo, true)}` : ""}` : details(row, source === "protect_me")}
+        ${current && row.reminder_ref && selected.actions.includes("rename_reminder") ? keyed(
+          `${scopeKey}:${selected.entry_id}:${model.instance}:${current.receipt}:${row.reminder_ref}:${row.reminder_state}`,
+          html`<form class="routine-edit" autocomplete="off" @submit=${event => {
+            event.preventDefault();
+            const form = event.currentTarget, name = form.elements.namedItem("name").value, confirm = form.elements.namedItem("confirm").checked;
+            form.reset();
+            onAction("rename", { reference: row.reminder_ref, name, expected: row.reminder_state, receipt: current.receipt, confirm });
+          }}>
+            <label>${m.name}<input name="name" maxlength="256" required autocomplete="off" ?disabled=${busy} /></label>
+            <label><input name="confirm" type="checkbox" required ?disabled=${busy} />${m.confirm}</label>
+            <my-verisure-button-v1 type="submit" .disabled=${busy} .state=${buttonState({ label: m.save, variant: "primary" })}></my-verisure-button-v1>
+          </form>`,
+        ) : ""}
+      </section>`)}
+    </my-verisure-card-v1>`;
+  };
+  const preference = model.preference, current = preference.current, previous = current ?? preference.history;
+  const changed = model.change.current ?? model.change.history;
+  return html`<section class="routines" aria-label=${m.title}>
+    <h2>${m.title}</h2><p>${m.note}</p>
+    <div class="grid">${model.sources.map(family)}</div>
+    ${model.sources.some(row => row.source === "legacy") ? html`<section aria-label=${m.preference}>
+      <h3>${m.preference}</h3><p>${m.preference_note}</p>
+      <p>${previous ? previous.value ? m.failures : m.all : m.unknown}</p>
+      ${previous ? receipt(preference) : ""}
+      ${current && selected.actions.includes("set_routine_notifications") ? html`<div class="actions">
+        ${button(m.failures, () => onAction("notify", { desired: true, expected: current.value, receipt: current.receipt }), busy || current.value === true)}
+        ${button(m.all, () => onAction("notify", { desired: false, expected: current.value, receipt: current.receipt }), busy || current.value === false)}
+      </div>` : ""}
+    </section>` : ""}
+    ${changed ? html`<p role="status" class="routine-name"><strong>${model.change.current ? m.changed : m.historical_change}</strong> · ${changed.value.name}${formatTime(changed.observed_at)}</p>` : ""}
+  </section>`;
+}

@@ -174,6 +174,11 @@ La respuesta devuelve el nuevo `reminder_state`. La acción comprueba después
 el nombre, el horario, la condición y el estado del aviso. Un aviso con estado
 especial o incompleto no ofrece renombrado; revisa ese estado en la app oficial.
 
+La comparación de `expected` usa una lectura nueva antes de guardar. El proveedor
+no ofrece aquí una condición de versión atómica verificada: un cambio externo
+entre esa lectura y el guardado sigue siendo un límite. La lectura posterior
+comprueba el resultado.
+
 Al cambiar los avisos globales con `set_routine_notifications`, puedes incluir
 el último `notify_only_failures` observado como `expected`. Si ha cambiado,
 la acción termina sin guardar y debes consultar el valor actual. Esa preferencia
@@ -183,6 +188,26 @@ El seguimiento de pilas y las instrucciones son consultas. El procedimiento
 físico, desde abrir el detector hasta validar la sustitución, se completa en
 la app oficial. Cambiar los avisos globales deja intactos los horarios y el
 estado de las rutinas.
+
+La rama de desarrollo añade **Rutinas y avisos** al panel de My Verisure y un
+botón de consulta por familia autorizada en la ficha de la instalación. El enlace
+de la ficha abre ese mismo panel. Cada consulta conserva su propia fecha y caduca
+a los cinco minutos; la lista vacía, el estado desconocido y «Desactivado» se
+muestran de forma distinta. Los horarios pertenecen a Verisure: la zona horaria
+y la próxima ejecución todavía no se han verificado.
+
+Tras consultar las rutinas del panel, el interruptor de configuración y los
+botones del panel permiten cambiar la preferencia de avisos si su valor está
+confirmado. En los avisos ordinarios de Conéctame, el formulario ofrece cambiar
+solo el nombre con confirmación explícita. Si falta consentimiento o la definición
+es especial o incompleta, revisa el aviso en la app oficial. Un cambio de nombre
+verificado deja la lista anterior como historial: consulta de nuevo antes de otra
+edición. Un resultado sin confirmar no se repite automáticamente. Si Verisure
+exige una verificación para estas operaciones, continúa en la app oficial.
+
+Estas superficies están comprobadas con HA y respuestas sintéticas; todavía no
+constituyen un despliegue doméstico. La [validación de rutinas](../validation/2026-12-02-routine-surfaces.md)
+separa la evidencia oficial, las pruebas y la aceptación real pendiente.
 
 En una ficha, cambiar el nombre local en HA sólo modifica su personalización.
 Para editar el nombre en Verisure, selecciona el dispositivo en la acción

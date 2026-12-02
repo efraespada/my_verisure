@@ -263,6 +263,9 @@
       },
       "device_chime": {
         "name": "Contact chime"
+      },
+      "routine_notifications": {
+        "name": "Notify only routine failures"
       }
     },
     "button": {
@@ -271,6 +274,18 @@
       },
       "panel_read_delays": {
         "name": "Read panel times"
+      },
+      "routine_read_smart": {
+        "name": "Read Smart Routines"
+      },
+      "routine_read_legacy": {
+        "name": "Read panel routines"
+      },
+      "routine_read_protect_me": {
+        "name": "Read Conéctame reminders"
+      },
+      "routine_read_door_lock": {
+        "name": "Read lock schedules"
       }
     },
     "select": {
@@ -341,6 +356,9 @@
     },
     "management_intervention_required": {
       "message": "Verisure requires SMS verification. Complete the change through Reconfigure."
+    },
+    "routine_intervention_required": {
+      "message": "Verisure requires personal verification. Complete this operation in the official app."
     }
   },
   "selector": {

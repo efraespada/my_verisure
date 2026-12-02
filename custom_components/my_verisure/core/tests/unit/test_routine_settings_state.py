@@ -1,0 +1,231 @@
+"""Session-bound routine observations use only synthetic provider projections.
+
+Generated with ha-integration@aurora-smart-home v1.1.0
+https://github.com/tonylofgren/aurora-smart-home
+"""
+
+from dataclasses import replace
+
+import pytest
+
+from custom_components.my_verisure.core.application.management import ManagementAction as A, ManagementContext, ManagementError
+from custom_components.my_verisure.core.application.routine_settings_state import RoutineSettingsState
+
+
+def context(**changes):
+    return replace(ManagementContext("synthetic", "SDVFAST", "permissions", {"60": {}, "62": {}, "519": {}, "524": {}}), **changes)
+
+
+def reminder(**changes):
+    return {"description": "Synthetic reminder", "active": False, "action": "PARCIAL", "repeat": True,
+        "prenotification": False, "startDate": "2028-02-29", "endDate": None, "days": "1000010", "time": "20:30",
+        "onFly": False, "cancel": False, "postpone": False, "postponeTime": None,
+        "reminder_ref": "a" * 64, "reminder_state": "b" * 64, **changes}
+
+
+def view(state, ctx=None, now=0, session="PRIVATE_SESSION"):
+    return state.view(ctx or context(), session, now=now)
+
+
+def read(state, source="legacy", result=None, now=0):
+    token = state.begin(context(), "PRIVATE_SESSION", A.LIST_ROUTINES, {"variant": source}, now=now)
+    result = result if result is not None else {"items": [], "legal": True, "notify_only_failures": False}
+    assert state.confirm(token, result, now=now, observed_at=1000 + now)
+    return view(state, now=now)
+
+
+def test_families_have_independent_receipts_and_expiry_without_query_or_private_ids():
+    state = RoutineSettingsState()
+    first = read(state)
+    assert first["sources"]["legacy"]["value"] == {"items": [], "legal": True}
+    assert first["notification_preference"]["value"] is False
+    assert first["notification_preference"]["receipt"] == first["sources"]["legacy"]["receipt"] == 2
+    read(state, "protect_me", {"items": [reminder(idSch="PRIVATE_ID", token="PRIVATE_TOKEN")], "legal": True}, now=100)
+    snapshot = view(state, now=100)
+    assert snapshot["sources"]["legacy"]["observed_at"] == 1000
+    assert snapshot["sources"]["protect_me"]["observed_at"] == 1100
+    assert snapshot["sources"]["protect_me"]["receipt"] > snapshot["sources"]["legacy"]["receipt"]
+    assert all(value not in repr(vars(state)) + repr(snapshot) for value in ("PRIVATE_SESSION", "PRIVATE_ID", "PRIVATE_TOKEN"))
+    assert state.next_expiry() == 300
+    expired = view(state, now=300)
+    assert expired["sources"]["legacy"]["state"] == "stale"
+    assert expired["sources"]["legacy"]["value"] is None
+    assert expired["sources"]["legacy"]["last_confirmed"]["observed_at"] == 1000
+    assert expired["sources"]["protect_me"]["state"] == "confirmed"
+    snapshot["sources"]["protect_me"]["value"]["items"][0]["description"] = "Changed locally"
+    assert view(state, now=300)["sources"]["protect_me"]["value"]["items"][0]["description"] == "Synthetic reminder"
+
+
+def test_preference_change_never_re_dates_the_collection_and_requires_exact_confirmation():
+    state = RoutineSettingsState(); read(state)
+    token = state.begin(context(), "PRIVATE_SESSION", A.SET_ROUTINE_NOTIFICATIONS, {"only_failures": True, "expected": False}, now=20)
+    pending = view(state, now=20)
+    assert pending["notification_preference"]["state"] == "pending" and pending["notification_preference"]["value"] is None
+    assert pending["sources"]["legacy"]["state"] == "confirmed"
+    assert state.confirm(token, {"notify_only_failures": True, "changed": True}, now=21, observed_at=1021)
+    assert view(state, now=21)["notification_preference"]["observed_at"] == 1021
+    assert view(state, now=21)["sources"]["legacy"]["observed_at"] == 1000
+    assert view(state, now=21)["notification_preference"]["receipt"] > view(state, now=21)["sources"]["legacy"]["receipt"]
+    token = state.begin(context(), "PRIVATE_SESSION", A.SET_ROUTINE_NOTIFICATIONS, {"only_failures": False}, now=22)
+    assert not state.confirm(token, {"notify_only_failures": 0, "changed": True}, now=23, observed_at=1023)
+    assert view(state, now=23)["notification_preference"]["state"] == "unconfirmed"
+    assert not state.fail(token)
+
+
+def test_rename_publishes_only_its_verified_receipt_and_requires_another_explicit_list():
+    state = RoutineSettingsState(); read(state, "protect_me", {"items": [reminder()], "legal": True})
+    values = {"reminder_ref": "a" * 64, "name": "New synthetic name", "expected": "b" * 64}
+    token = state.begin(context(), "PRIVATE_SESSION", A.RENAME_REMINDER, values, now=10)
+    values["name"] = "Changed locally"
+    assert state.confirm(token, {"name": "New synthetic name", "changed": True, "reminder_state": "c" * 64}, now=11, observed_at=1011)
+    result = view(state, now=11)
+    assert result["sources"]["protect_me"]["state"] == "stale"
+    assert result["sources"]["protect_me"]["last_confirmed"]["observed_at"] == 1000
+    assert result["reminder_change"]["value"] == {"reminder_ref": "a" * 64, "name": "New synthetic name", "changed": True, "reminder_state": "c" * 64}
+    assert not state.confirm(token, {}, now=11, observed_at=1011)
+
+
+@pytest.mark.parametrize("change", [{"installation_id": "other"}, {"panel": "SDVECU"}, {"services": {"60": {}}}])
+def test_scope_and_permission_changes_discard_history_and_late_results(change):
+    state = RoutineSettingsState(); read(state)
+    token = state.begin(context(), "PRIVATE_SESSION", A.LIST_ROUTINES, {}, now=1)
+    snapshot = view(state, context(**change), now=2)
+    assert all(item["last_confirmed"] is None for item in snapshot["sources"].values())
+    assert not state.confirm(token, {"items": []}, now=2, observed_at=1002)
+    state.clear(); state.clear()
+
+
+def test_duplicate_pending_failure_expiry_and_recovery_are_single_use():
+    state = RoutineSettingsState(); read(state)
+    token = state.begin(context(), "PRIVATE_SESSION", A.LIST_ROUTINES, {}, now=10)
+    with pytest.raises(ManagementError):
+        state.begin(context(), "PRIVATE_SESSION", A.LIST_ROUTINES, {}, now=11)
+    assert state.next_expiry() == 310
+    state.expire(now=310)
+    assert view(state, now=310)["sources"]["legacy"]["state"] == "unconfirmed"
+    assert not state.confirm(token, {"items": []}, now=310, observed_at=1310)
+    assert read(state, now=311)["sources"]["legacy"]["state"] == "confirmed"
+
+
+@pytest.mark.parametrize("session", [None, "", " ", 1, "x" * 16385])
+def test_invalid_session_has_no_observations_or_authority(session):
+    state = RoutineSettingsState(); read(state)
+    assert state.view(context(), session, now=0)["sources"] == {}
+    with pytest.raises(ManagementError):
+        state.begin(context(), session, A.LIST_ROUTINES, {}, now=0)
+
+
+@pytest.mark.parametrize("changes", [{"panel": "unknown"}, {"panel": []}, {"installation_id": None},
+    {"installation_id": " "}, {"installation_id": "x" * 129}, {"installation_id": "bad\0"},
+    {"capabilities": None}, {"capabilities": " "}, {"services": None}, {"services": {}}])
+def test_unknown_or_malformed_context_cannot_keep_observations(changes):
+    state = RoutineSettingsState(); read(state)
+    assert not state.synchronize(context(**changes), "PRIVATE_SESSION")
+    assert state.view(None, None, now=0)["sources"] == {}
+    assert state.next_expiry() is None
+    assert not state.fail(None)
+
+
+@pytest.mark.parametrize("action,values", [
+    ("list_routines", {}), (A.GET_COMFORT, {}), (A.LIST_ROUTINES, None),
+    (A.LIST_ROUTINES, {"variant": []}), (A.LIST_ROUTINES, {"variant": "unknown"}),
+    (A.LIST_ROUTINES, {"password": "PRIVATE"}),
+    (A.SET_ROUTINE_NOTIFICATIONS, {}), (A.SET_ROUTINE_NOTIFICATIONS, {"only_failures": 1}),
+    (A.SET_ROUTINE_NOTIFICATIONS, {"only_failures": True, "expected": None}),
+    (A.SET_ROUTINE_NOTIFICATIONS, {"only_failures": True, "extra": "PRIVATE"}),
+    (A.RENAME_REMINDER, {"reminder_ref": "bad", "name": "Synthetic"}),
+    (A.RENAME_REMINDER, {"reminder_ref": "a" * 64, "name": "Synthetic", "expected": None}),
+    (A.RENAME_REMINDER, {"reminder_ref": "a" * 64, "name": "Synthetic", "extra": "PRIVATE"}),
+    (A.RENAME_REMINDER, {"reminder_ref": "a" * 64, "name": ""}),
+])
+def test_invalid_intents_are_fixed_and_never_publish_their_inputs(action, values):
+    state = RoutineSettingsState()
+    with pytest.raises(ManagementError) as error:
+        state.begin(context(), "PRIVATE_SESSION", action, values, now=0)
+    assert "PRIVATE" not in str(error.value) + repr(view(state))
+
+
+def test_each_source_and_write_needs_its_own_current_entitlement():
+    state = RoutineSettingsState(); ctx = context(services={"60": {}})
+    with pytest.raises(ManagementError):
+        state.begin(ctx, "PRIVATE_SESSION", A.LIST_ROUTINES, {"variant": "protect_me"}, now=0)
+    with pytest.raises(ManagementError):
+        state.begin(ctx, "PRIVATE_SESSION", A.RENAME_REMINDER, {"reminder_ref": "a" * 64, "name": "Synthetic"}, now=0)
+    token = state.begin(ctx, "PRIVATE_SESSION", A.SET_ROUTINE_NOTIFICATIONS, {"only_failures": False}, now=0)
+    assert state.confirm(token, {"notify_only_failures": False, "changed": False}, now=0, observed_at=1000)
+
+
+@pytest.mark.parametrize("result", [None, [], {}, {"items": None}, {"items": [None]},
+    {"items": [{}] * 257}, {"items": [], "secret": "PRIVATE"}])
+def test_unshaped_lists_never_publish_private_or_ambiguous_values(result):
+    state = RoutineSettingsState(); read(state)
+    token = state.begin(context(), "PRIVATE_SESSION", A.LIST_ROUTINES, {}, now=5)
+    assert not state.confirm(token, result, now=5, observed_at=1005)
+    assert view(state, now=5)["sources"]["legacy"]["state"] == "unconfirmed"
+    assert "PRIVATE" not in repr(view(state, now=5))
+
+
+def test_smart_details_are_bounded_nullable_and_do_not_create_actions_or_provider_ids():
+    state = RoutineSettingsState()
+    result = {"items": [{"smartRoutineType": "DAY", "schedulerType": "SCHEDULER", "active": 0,
+        "smartRoutineId": "PRIVATE_ID", "schedulerInfo": {"description": "<literal>", "active": True,
+            "repeat": "unknown", "days": [0, False, None, float("nan"), {}, "Mon", 10**1000],
+            "postponeTime": 0, "time": 123, "startDate": "x" * 129, "token": "PRIVATE_TOKEN"},
+        "reminderInfo": None}, {"schedulerInfo": {"days": [0] * 8, "postponeTime": float("inf")}}]}
+    data = read(state, "smart", result)["sources"]["smart"]["value"]["items"]
+    assert data[0] == {"smartRoutineType": "DAY", "schedulerType": "SCHEDULER", "active": None,
+        "schedulerInfo": {"description": "<literal>", "active": True, "repeat": None,
+            "days": [0, False, None, None, None, "Mon", None], "postponeTime": 0, "time": None, "startDate": None}, "reminderInfo": None}
+    assert data[1] == {"schedulerInfo": {"days": None, "postponeTime": None}}
+    assert "PRIVATE_" not in repr(data)
+    token = state.begin(context(), "PRIVATE_SESSION", A.LIST_ROUTINES, {"variant": "door_lock"}, now=1)
+    assert state.confirm(token, {"items": [{"days": "1000001", "active": False}]}, now=1, observed_at=1001)
+    assert view(state, now=1)["sources"]["door_lock"]["value"] == {"items": [{"days": "1000001", "active": False}]}
+
+
+@pytest.mark.parametrize("legal,rows", [(False, [reminder()]), (None, [reminder()]),
+    ("true", [reminder()]), (True, [reminder(reminder_state="bad")]), (True, [reminder(reminder_ref="bad")]),
+    (True, [reminder(postpone=True)]), (True, [reminder(), reminder()])])
+def test_unconsented_ambiguous_or_unrepresentable_rows_have_no_edit_handles(legal, rows):
+    state = RoutineSettingsState()
+    result = read(state, "protect_me", {"items": rows, "legal": legal})
+    data = result["sources"]["protect_me"]["value"]
+    assert data["legal"] is (legal if type(legal) is bool else None)
+    assert all("reminder_ref" not in row and "reminder_state" not in row for row in data["items"])
+
+
+def test_absent_preference_is_unknown_and_preserves_a_separately_dated_history():
+    state = RoutineSettingsState(); read(state)
+    current = read(state, result={"items": [], "notify_only_failures": 0}, now=1)["notification_preference"]
+    assert current["state"] == "unknown" and current["value"] is None
+    assert current["observed_at"] == 1001 and current["last_confirmed"] == {"value": False, "observed_at": 1000}
+
+
+@pytest.mark.parametrize("result", [{}, {"name": "Wrong", "changed": True, "reminder_state": "c" * 64},
+    {"name": "New", "changed": 1, "reminder_state": "c" * 64},
+    {"name": "New", "changed": False, "reminder_state": "bad"}])
+def test_rename_rejects_mismatched_results_and_can_recover_after_failure(result):
+    state = RoutineSettingsState()
+    token = state.begin(context(), "PRIVATE_SESSION", A.RENAME_REMINDER, {"reminder_ref": "a" * 64, "name": "New"}, now=0)
+    assert not state.confirm(token, result, now=1, observed_at=1001)
+    assert view(state, now=1)["reminder_change"]["state"] == "unconfirmed"
+    assert view(state, now=1)["sources"]["protect_me"]["state"] == "unconfirmed"
+    assert read(state, "protect_me", {"items": [], "legal": True}, now=2)["sources"]["protect_me"]["state"] == "confirmed"
+
+
+@pytest.mark.parametrize("clock", [None, True, -1, float("nan"), float("inf"), 10**1000])
+def test_invalid_clocks_never_authorize_an_intent_or_late_result(clock):
+    state = RoutineSettingsState()
+    with pytest.raises(ManagementError):
+        state.begin(context(), "PRIVATE_SESSION", A.LIST_ROUTINES, {}, now=clock)
+    token = state.begin(context(), "PRIVATE_SESSION", A.LIST_ROUTINES, {}, now=0)
+    assert not state.confirm(token, {"items": []}, now=clock, observed_at=1000)
+    token = state.begin(context(), "PRIVATE_SESSION", A.LIST_ROUTINES, {}, now=0)
+    assert not state.confirm(token, {"items": []}, now=0, observed_at=clock)
+
+
+@pytest.mark.parametrize("finished", [-1, 300])
+def test_result_outside_its_original_operation_window_is_unconfirmed(finished):
+    state = RoutineSettingsState()
+    token = state.begin(context(), "PRIVATE_SESSION", A.LIST_ROUTINES, {}, now=0)
+    assert not state.confirm(token, {"items": []}, now=finished, observed_at=1000)

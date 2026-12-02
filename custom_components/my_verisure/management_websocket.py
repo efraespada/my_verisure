@@ -63,7 +63,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
         if device is not None and not device.disabled:
             devices.append({**row, "device_id": device.id, "settings": coordinator.management_device_settings(row["reference"])})
     return {"entries": entries, "selected": {**view, "entry_id": entry.entry_id, "devices": devices,
-                                             "panel_delays": coordinator.management_panel_settings()}}
+                                             "panel_delays": coordinator.management_panel_settings(), "routines": coordinator.management_routines()}}
 
 
 @websocket_api.websocket_command(probatio.All(probatio.Schema({

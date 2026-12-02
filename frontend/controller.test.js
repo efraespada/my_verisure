@@ -2,6 +2,107 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PanelController } from "./controller.js";
 
+const routineRow = { description: "Synthetic reminder", active: false, action: "PARCIAL", repeat: true, prenotification: false,
+  startDate: "2028-02-29", endDate: null, days: "1000010", time: "20:30", onFly: false, cancel: false, postpone: false,
+  postponeTime: null, reminder_ref: "a".repeat(64), reminder_state: "b".repeat(64) };
+async function routineFixture() {
+  const calls = [], payload = { instance_id: "a".repeat(32), sources: {}, notification_preference: {}, reminder_change: {} };
+  let sequence = 0;
+  const observe = value => ({ state: "confirmed", value, observed_at: 1000, receipt: ++sequence, last_confirmed: null });
+  const selected = id => ({ entries: [{ entry_id: "one", title: "One", ready: true }], selected: id ? {
+    entry_id: id, reason: null, devices: [], actions: ["list_routines", "set_routine_notifications", "rename_reminder"],
+    routine_sources: ["smart", "legacy", "protect_me", "door_lock"], routines: structuredClone(payload),
+  } : null });
+  const send = async message => {
+    calls.push(message);
+    if (message.type === "my_verisure/management/catalog") return selected(message.config_entry_id);
+    const values = message.service_data;
+    if (message.service === "list_routines") {
+      const source = values.variant, response = { items: source === "protect_me" ? [structuredClone(routineRow)] : [], ...(["legacy", "protect_me"].includes(source) ? { legal: true } : {}) };
+      payload.sources[source] = observe(response);
+      if (source === "legacy") { payload.notification_preference = observe(false); response.notify_only_failures = false; }
+      return { response };
+    }
+    if (message.service === "set_routine_notifications") {
+      payload.notification_preference = observe(values.only_failures);
+      return { response: { notify_only_failures: values.only_failures, changed: true } };
+    }
+    payload.sources.protect_me.state = "stale";
+    const response = { name: values.name, changed: true, reminder_state: "c".repeat(64) };
+    payload.reminder_change = observe({ reminder_ref: values.reminder_ref, ...response });
+    return { response };
+  };
+  const controller = new PanelController(send, () => {}, () => 0, () => 1000);
+  await controller.select("one");
+  return { controller, calls, payload, send, selected };
+}
+
+test("routine reads are explicit and edits use current shared receipts without extra provider reads", async () => {
+  const { controller, calls, payload } = await routineFixture();
+  assert.equal(controller.routines().sources.length, 4);
+  assert.equal(calls.length, 1);
+  for (const source of ["smart", "legacy", "protect_me", "door_lock"]) await controller.manageRoutine("read", { source });
+  assert.equal(controller.state.notice, "routine_read_received");
+  const before = structuredClone(payload.sources.legacy);
+  await controller.manageRoutine("notify", { desired: true, expected: false, receipt: payload.notification_preference.receipt });
+  assert.deepEqual(payload.sources.legacy, before);
+  assert.equal(controller.state.notice, "routine_saved");
+  await controller.manageRoutine("rename", { reference: routineRow.reminder_ref, name: "New name", expected: routineRow.reminder_state,
+    receipt: payload.sources.protect_me.receipt, confirm: true });
+  assert.equal(controller.state.notice, "routine_saved");
+  assert.equal(payload.reminder_change.value.name, "New name");
+  assert.equal(calls.filter(message => message.type === "call_service").length, 6);
+  assert.equal(calls.filter(message => message.service === "list_routines").length, 4);
+});
+
+test("invalid, duplicate, unavailable and disposed routine work never dispatches", async () => {
+  const { controller, calls } = await routineFixture();
+  await controller.manageRoutine("rename", { name: "PRIVATE\n" });
+  assert.equal(controller.state.error, "routine_refresh_required");
+  controller.state.loading = true; await controller.manageRoutine("read", { source: "legacy" });
+  controller.state.loading = false; controller.state.busy = true;
+  await controller.manageRoutine("read", { source: "legacy" });
+  controller.state.busy = false; controller.dispose();
+  await controller.manageRoutine("read", { source: "legacy" });
+  assert.equal(calls.length, 1);
+  assert(!JSON.stringify(controller.state).includes("PRIVATE"));
+});
+
+for (const outcome of ["failure", "malformed", "revoked", "challenge"]) test(`routine ${outcome} ends without retry or optimistic data`, async () => {
+  const { controller, calls, selected } = await routineFixture();
+  controller.send = async message => {
+    calls.push(message);
+    if (message.type === "my_verisure/management/catalog") {
+      const result = selected("one"); if (outcome === "revoked") result.selected.reason = "management_disabled";
+      return result;
+    }
+    if (outcome === "failure") throw Error("PRIVATE");
+    return { response: outcome === "challenge" ? { outcome: "intervention_required" } : { items: [] } };
+  };
+  await controller.manageRoutine("read", { source: "legacy" });
+  assert.equal(controller.state.notice, outcome === "challenge" ? "routine_intervention_required" : "");
+  assert.equal(controller.state.error, outcome === "challenge" ? "" : "routine_unconfirmed");
+  assert.equal(calls.filter(message => message.type === "call_service").length, 1);
+  assert(!JSON.stringify(controller.state).includes("PRIVATE"));
+});
+
+for (const phase of ["command", "refresh"]) test(`disposal during routine ${phase} discards a late result`, async () => {
+  const { controller, calls, selected } = await routineFixture();
+  const pending = deferred(); let entered;
+  const arrived = new Promise(resolve => entered = resolve);
+  controller.send = async message => {
+    calls.push(message);
+    if ((phase === "command") === (message.type === "call_service")) { entered(); return pending.promise; }
+    return { response: { items: [] } };
+  };
+  const task = controller.manageRoutine("read", { source: "legacy" });
+  await arrived;
+  await controller.manageRoutine("read", { source: "legacy" });
+  controller.dispose(); pending.resolve(phase === "command" ? { response: { items: [] } } : selected("one"));
+  await task;
+  assert.equal(controller.state.selected, null);
+});
+
 const device = {
   reference: "physical_demo",
   device_id: "ha-device",

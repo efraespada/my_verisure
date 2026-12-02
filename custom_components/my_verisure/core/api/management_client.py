@@ -134,8 +134,11 @@ def _fields(row: Mapping[str, Any], names: tuple[str, ...]) -> dict[str, Any]:
 
 def _schedule(row: Mapping[str, Any]) -> dict[str, Any]:
     result = _fields(row, (
-        "description", "startDate", "endDate", "time", "repeat", "active", "alarmType", "action",
+        "description", "startDate", "endDate", "time", "alarmType", "action", "postponeTime", "days",
     ))
+    for flag in ("repeat", "active", "prenotification", "onFly", "cancel", "postpone"):
+        if flag in row:
+            result[flag] = row[flag] if type(row[flag]) is bool else None
     days = row.get("days")
     if isinstance(days, list) and len(days) <= 7 and all(_scalar(day) for day in days):
         result["days"] = days
@@ -443,6 +446,8 @@ class ManagementClient(BaseClient):
                         item["reminder_state"] = state
             items.append(item)
         result: dict[str, Any] = {"items": items}
+        if kind in (RoutineKind.LEGACY, RoutineKind.REMINDERS):
+            result["legal"] = payload.get("legal") if type(payload.get("legal")) is bool else None
         if kind is RoutineKind.LEGACY and type(payload.get("notifOnlyKo")) is bool:
             result["notify_only_failures"] = payload["notifOnlyKo"]
         return result

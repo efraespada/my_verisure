@@ -1,0 +1,168 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { routineModel, routineIntent, routineConfirmed, weekdays, calendarDate } from "./routines.js";
+
+const instance = "a".repeat(32), reference = "b".repeat(64), digest = "c".repeat(64);
+const row = () => ({ description: "Synthetic [reminder]", active: false, action: "PARCIAL", repeat: true,
+  prenotification: false, startDate: "2028-02-29", endDate: null, days: "1000010", time: "20:30",
+  onFly: false, cancel: false, postpone: false, postponeTime: null, reminder_ref: reference, reminder_state: digest });
+const observed = (value, receipt = 2) => ({ state: "confirmed", value, observed_at: 1000, receipt, last_confirmed: null });
+export function selected() {
+  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder"],
+    routine_sources: ["smart", "legacy", "protect_me", "door_lock"], routines: { instance_id: instance,
+      sources: { legacy: observed({ items: [], legal: true }), protect_me: observed({ items: [row()], legal: true }) },
+      notification_preference: observed(false), reminder_change: {} } };
+}
+
+test("each source preserves false, empty, dates and separately dated history", () => {
+  const view = selected();
+  const model = routineModel(view, 1000);
+  assert.equal(model.sources.length, 4);
+  assert.equal(model.preference.current.value, false);
+  assert.deepEqual(model.sources.find(x => x.source === "legacy").observation.current.value, { items: [], legal: true });
+  const reminder = model.sources.find(x => x.source === "protect_me").observation.current.value.items[0];
+  assert.equal(reminder.active, false);
+  assert.deepEqual(weekdays(reminder.days), [0, 5]);
+  assert.equal(calendarDate("2028-02-29T00:00:00.000Z"), "2028-02-29");
+  assert.equal(calendarDate("2027-02-29"), null);
+  assert.equal(calendarDate("0000-01-01"), null);
+  assert.equal(weekdays([]), null);
+  assert.deepEqual(weekdays("0000000"), []);
+  view.routines.sources.legacy.last_confirmed = { value: { items: [], legal: false }, observed_at: 900 };
+  const expired = routineModel(view, 1300).sources.find(x => x.source === "legacy").observation;
+  assert.equal(expired.state, "stale"); assert.equal(expired.current, null);
+  assert.equal(expired.history.observed_at, 900);
+});
+
+test("explicit edits bind a current receipt, resource and expected state", () => {
+  const view = selected();
+  const read = routineIntent(view, "read", { source: "legacy" }, 1000);
+  assert.deepEqual(read.values, { variant: "legacy" });
+  const preference = routineIntent(view, "notify", { desired: true, expected: false, receipt: 2 }, 1000);
+  assert.deepEqual(preference.values, { only_failures: true, expected: false });
+  const rename = routineIntent(view, "rename", { reference, name: "New synthetic name", expected: digest, receipt: 2, confirm: true }, 1000);
+  assert.deepEqual(rename.values, { reminder_ref: reference, name: "New synthetic name", expected: digest });
+  const renamed = structuredClone(view);
+  renamed.routines.reminder_change = observed({ reminder_ref: reference, name: "New synthetic name", changed: true, reminder_state: "d".repeat(64) }, 4);
+  assert(routineConfirmed(renamed, rename, { name: "New synthetic name", changed: true, reminder_state: "d".repeat(64) }, 1000));
+  assert(!routineConfirmed(view, preference, { notify_only_failures: true, changed: true }, 1000));
+  view.routines.notification_preference = observed(true, 4);
+  assert(routineConfirmed(view, preference, { notify_only_failures: true, changed: true }, 1000));
+  assert(!routineConfirmed(view, read, { items: [] }, 1000));
+  view.routines.sources.legacy = observed({ items: [], legal: true }, 5);
+  assert(routineConfirmed(view, read, { items: [] }, 1000));
+});
+
+test("permission, consent, expiry and queued old forms cannot authorize edits", () => {
+  const rename = { reference, name: "New", expected: digest, receipt: 2, confirm: true };
+  for (const change of [v => v.reason = "management_disabled", v => v.actions = [], v => v.routine_sources = [],
+    v => v.routines.sources.protect_me.value.legal = false,
+    v => v.routines.sources.protect_me.value.items[0].reminder_state = "d".repeat(64),
+    v => v.routines.sources.protect_me.receipt = 3]) {
+    const view = selected(); change(view);
+    assert.throws(() => routineIntent(view, "rename", rename, 1000));
+  }
+  assert.throws(() => routineIntent(selected(), "rename", { ...rename, confirm: false }, 1000));
+  assert.throws(() => routineIntent(selected(), "rename", { ...rename, name: "PRIVATE\n" }, 1000));
+  assert.throws(() => routineIntent(selected(), "rename", rename, 1300));
+  assert.throws(() => routineIntent(selected(), "notify", { desired: true, expected: false, receipt: 1 }, 1000));
+  assert.throws(() => routineIntent(selected(), "read", { source: "unknown" }, 1000));
+});
+
+test("malformed catalogs, scopes and clocks never create current authority", () => {
+  for (const offered of [null, "legacy", ["unknown"], ["legacy", "legacy"], ["legacy", "smart", "protect_me", "door_lock", "extra"]]) {
+    const view = selected(); view.routine_sources = offered;
+    assert.deepEqual(routineModel(view, 1000).sources, []);
+  }
+  for (const view of [null, {}, { reason: null, actions: null }]) assert.deepEqual(routineModel(view, 1000).sources, []);
+  for (const payload of [null, {}, { instance_id: "PRIVATE" }]) {
+    const view = selected(); view.routines = payload;
+    assert.equal(routineModel(view, 1000).preference.current, null);
+    assert.equal(routineIntent(view, "read", { source: "legacy" }, 1000).receipt, 0);
+  }
+  for (const clock of [NaN, -1, true]) {
+    assert.equal(routineModel(selected(), clock).preference.current, null);
+    assert.throws(() => routineIntent(selected(), "read", { source: "legacy" }, clock));
+  }
+  for (const entry of [null, "", "bad entry", "x".repeat(129)]) {
+    const view = selected(); view.entry_id = entry;
+    assert.throws(() => routineIntent(view, "read", { source: "legacy" }, 1000));
+  }
+  assert.throws(() => routineIntent(selected(), "unsupported", {}, 1000));
+  assert.throws(() => routineIntent(selected(), "read", null, 1000));
+  assert.throws(() => routineIntent(selected(), "notify", { desired: 1 }, 1000));
+});
+
+test("collection schemas keep unknown values bounded without reflecting private fields", () => {
+  for (const data of [null, {}, { items: null }, { items: [null] }, { items: Array(257).fill({}) }]) {
+    const view = selected(); view.routines.sources.legacy = observed(data);
+    assert.equal(routineModel(view, 1000).sources.find(x => x.source === "legacy").observation.state, "unknown");
+  }
+  const view = selected();
+  view.routines.sources.smart = observed({ items: [{ smartRoutineType: "DAY", active: 0, token: "PRIVATE",
+    schedulerInfo: { description: "<literal>", repeat: "bad", days: [0, false, null, {}, Infinity, "MON"], postponeTime: 0,
+      time: "PRIVATE\n", schedulerInfo: { token: "PRIVATE" } }, reminderInfo: null }, { days: Array(8).fill(0) }] });
+  const rows = routineModel(view, 1000).sources.find(x => x.source === "smart").observation.current.value.items;
+  assert.deepEqual(rows[0], { smartRoutineType: "DAY", active: null,
+    schedulerInfo: { description: "<literal>", repeat: null, days: [0, false, null, null, null, "MON"], postponeTime: 0, time: null }, reminderInfo: null });
+  assert.deepEqual(rows[1], { days: null });
+  assert(!JSON.stringify(rows).includes("PRIVATE"));
+  for (const current of [observed(0), observed(false, 0), { ...observed(false), state: "garbage" }, { ...observed(false), observed_at: 1061 }]) {
+    view.routines.notification_preference = current;
+    assert.equal(routineModel(view, 1000).preference.current, null);
+  }
+  view.routines.notification_preference = { ...observed(false), state: "unconfirmed", last_confirmed: { value: false, observed_at: 900 } };
+  assert.equal(routineModel(view, 1000).preference.history.value, false);
+  view.routines.notification_preference.last_confirmed.observed_at = NaN;
+  assert.equal(routineModel(view, 1000).preference.history, null);
+  for (const date of [null, "", "2028-00-01", "2028-13-01", "2028-01-00", "2028-04-31", "2100-02-29"]) assert.equal(calendarDate(date), null);
+  assert.equal(calendarDate("2000-02-29"), "2000-02-29");
+  assert.equal(calendarDate("1900-02-28"), "1900-02-28");
+});
+
+test("unsupported definitions, absent consent and duplicate references stay read-only", () => {
+  for (const change of [{ active: 0 }, { action: "UNKNOWN" }, { description: "" }, { description: "x".repeat(129) },
+    { repeat: false }, { prenotification: true }, { postpone: true }, { postponeTime: 0 }, { time: "25:00" },
+    { days: "0000000" }, { days: null }, { startDate: "bad" }, { endDate: "2028-02-28" }, { reminder_ref: "bad" }, { reminder_state: null }]) {
+    const view = selected(); Object.assign(view.routines.sources.protect_me.value.items[0], change);
+    const item = routineModel(view, 1000).sources.find(x => x.source === "protect_me").observation.current.value.items[0];
+    assert(!Object.hasOwn(item, "reminder_ref"));
+  }
+  for (const legal of [false, null, "true"]) {
+    const view = selected(); view.routines.sources.protect_me.value.legal = legal;
+    assert(!Object.hasOwn(routineModel(view, 1000).sources.find(x => x.source === "protect_me").observation.current.value.items[0], "reminder_ref"));
+  }
+  const view = selected(); view.routines.sources.protect_me.value.items.push(row());
+  assert(routineModel(view, 1000).sources.find(x => x.source === "protect_me").observation.current.value.items.every(row => !row.reminder_ref));
+  const other = selected(); other.routines.sources.protect_me.value.items[0].endDate = "2028-03-01";
+  assert(routineModel(other, 1000).sources.find(x => x.source === "protect_me").observation.current.value.items[0].reminder_ref);
+});
+
+test("late or malformed results cannot borrow a different publication or runtime", () => {
+  const view = selected(), intent = routineIntent(view, "notify", { desired: true, expected: false, receipt: 2 }, 1000);
+  for (const result of [null, [], {}, { notify_only_failures: true, changed: 1 }, { notify_only_failures: true, changed: true, private: "PRIVATE" }])
+    assert(!routineConfirmed(view, intent, result, 1000));
+  const updated = selected(); updated.routines.notification_preference = observed(true, 4);
+  assert(!routineConfirmed(updated, intent, { notify_only_failures: true, changed: 1 }, 1000));
+  assert(!routineConfirmed(updated, intent, { notify_only_failures: true, changed: true, extra: 1 }, 1000));
+  updated.entry_id = "other";
+  assert(!routineConfirmed(updated, intent, {}, 1000));
+  assert(!routineConfirmed(view, null, {}, 1000));
+  updated.entry_id = "one"; updated.routines.instance_id = "b".repeat(32);
+  assert(!routineConfirmed(updated, intent, { notify_only_failures: true, changed: true }, 1000));
+  const read = routineIntent(view, "read", { source: "legacy" }, 1000);
+  updated.routines.sources.legacy = observed({ items: [] }, 1);
+  assert(routineConfirmed(updated, read, { items: [] }, 1000));
+  assert(!routineConfirmed(updated, read, { items: [], secret: "PRIVATE" }, 1000));
+  updated.routines.instance_id = "bad";
+  assert(!routineConfirmed(updated, read, { items: [] }, 1000));
+  view.actions.push("unsupported");
+  assert(!routineConfirmed(view, { ...intent, action: "unsupported" }, {}, 1000));
+  const rename = routineIntent(view, "rename", { reference, name: "New", expected: digest, receipt: 2, confirm: true }, 1000);
+  assert(!routineConfirmed(view, rename, {}, 1000));
+  view.routines.reminder_change = observed({ reminder_ref: reference, name: "New", changed: false, reminder_state: digest }, 4);
+  assert(routineConfirmed(view, rename, { name: "New", changed: false, reminder_state: digest }, 1000));
+  assert(!routineConfirmed(view, rename, { name: "Other", changed: false, reminder_state: digest }, 1000));
+  view.routines.reminder_change.value.extra = "PRIVATE";
+  assert.equal(routineModel(view, 1000).change.current, null);
+});

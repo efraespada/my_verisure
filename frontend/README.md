@@ -74,3 +74,16 @@ sensor measurement time. Current values expire after five monotonic minutes;
 failed/expired observations retain separately dated history. Missing, empty and
 zero differ. No location, opaque provider reference or raw air-quality code is
 rendered, and no automatic provider query is introduced.
+
+Routine cards read Smart Routines, panel routines, Conéctame reminders and lock
+schedules independently, using cached positive family entitlements. Their dates,
+consent and unknown/empty/false states remain separate. Provider times are not
+converted into a time zone or next occurrence. The preference edit sends its
+exact displayed boolean; the confirmed reminder-name form sends the current
+resource, definition digest and receipt. The shared result must advance before
+success is shown. Renaming leaves the old collection as dated history and
+requires another explicit read before a new row edit. A local expiry timer,
+selection or disconnect discards eligibility/drafts without a provider query.
+An unverified routine challenge directs the owner to the official app. The demo
+adds independent routine reads, consent/conflict/failure/expiry and command
+counters; all data is invented. See the [acceptance report](../docs/validation/2026-12-02-routine-surfaces.md).

@@ -9,6 +9,17 @@ let wifiReads = 0, wifiWrites = 0;
 const networks = { "synthetic-one": "Synthetic [network]", "synthetic-two": "Other synthetic network" };
 const observations = {};
 const panelObservations = {};
+const routineObservations = {}, routineSequences = {};
+let routineConflict = false, routineLegal = true, routineReads = 0, routineWrites = 0;
+const routineSources = id => id === "synthetic-one" ? ["smart", "legacy", "protect_me", "door_lock"] : ["smart", "door_lock"];
+const syntheticReminder = () => ({ description: "Aviso sintético <literal>", active: false, action: "PARCIAL", repeat: true,
+  prenotification: false, startDate: "2028-02-29", endDate: null, days: "1000010", time: "20:30", onFly: false,
+  cancel: false, postpone: false, postponeTime: null, reminder_ref: "a".repeat(64), reminder_state: "b".repeat(64) });
+const remoteRoutines = Object.fromEntries(entriesForRoutines().map(id => [id, { preference: false, reminder: syntheticReminder() }]));
+function entriesForRoutines() { return ["synthetic-one", "synthetic-two"]; }
+const routineRuntime = id => (routineObservations[id] ??= { instance_id: (id === "synthetic-one" ? "1" : "2").repeat(32), sources: {}, notification_preference: {}, reminder_change: {} });
+const routineObserved = (id, value) => ({ state: "confirmed", value: structuredClone(value), observed_at: Date.now() / 1000,
+  receipt: routineSequences[id] = (routineSequences[id] ?? 0) + 1, last_confirmed: { value: structuredClone(value), observed_at: Date.now() / 1000 } });
 const legacyProgram = { entry_time_total: 30, exit_time_total: 60, entry_time_partial: 45, exit_time_partial: 90 };
 const partitionPrograms = [{ entry_time: 30, exit_time: 60 }, { entry_time: 60, exit_time: 90 }];
 const delayChoices = id => id === "synthetic-one" ? { entry: [30, 45, 60], exit: [60, 75, 90, 120] } : { entry: [30, 60, 90, 120], exit: [30, 60, 90, 120] };
@@ -32,7 +43,7 @@ const names = {
 };
 const receipt = () =>
   (document.querySelector("#receipt").textContent =
-    `${requests} requests · ${commands} service commands · ${wifiReads} private Wi-Fi reads · ${wifiWrites} private Wi-Fi writes · ${sms} synthetic SMS`);
+    `${requests} requests · ${commands} service commands · ${wifiReads} private Wi-Fi reads · ${wifiWrites} private Wi-Fi writes · ${routineReads} routine reads · ${routineWrites} routine writes · ${sms} synthetic SMS`);
 const flows = new Map();
 let comfortVariant = 0;
 let flowSequence = 0;
@@ -63,7 +74,9 @@ element.hass = {
               reason: enabled ? null : "management_disabled",
               management_enabled: enabled,
               panel: id === "synthetic-one" ? "SDVFAST" : "SDVECU",
-              actions: enabled ? ["rename_key", "get_comfort", "get_wifi_configuration", "get_entry_exit_delays", id === "synthetic-one" ? "set_entry_exit_delays" : "set_partition_delays"] : [],
+              actions: enabled ? ["get_comfort", "get_wifi_configuration", "get_entry_exit_delays", "list_routines", ...(id === "synthetic-one" ? ["rename_key", "set_routine_notifications", "rename_reminder"] : []), id === "synthetic-one" ? "set_entry_exit_delays" : "set_partition_delays"] : [],
+              routine_sources: enabled ? routineSources(id) : [],
+              routines: structuredClone(routineObservations[id] ?? {}),
               private_actions: enabled ? ["set_wifi_configuration"] : [],
               delay_write_options: enabled ? delayChoices(id) : null,
               panel_delays: structuredClone(panelObservations[id] ?? {}),
@@ -88,6 +101,44 @@ element.hass = {
       throw Error("Unsupported synthetic command");
     commands++;
     receipt();
+    if (["list_routines", "set_routine_notifications", "rename_reminder"].includes(message.service)) {
+      const { config_entry_id: id, ...values } = message.service_data, model = routineRuntime(id), remote = remoteRoutines[id];
+      if (!enabled) throw Error("Synthetic management revoked");
+      const source = message.service === "list_routines" ? values.variant : message.service === "rename_reminder" ? "protect_me" : "legacy";
+      if (!routineSources(id).includes(source)) throw Error("Synthetic source unavailable");
+      if (message.service === "list_routines") routineReads++;
+      if (fail || routineConflict && message.service !== "list_routines") {
+        fail = false; routineConflict = false;
+        if (message.service === "set_routine_notifications") model.notification_preference = { ...model.notification_preference, state: "unconfirmed", value: null, receipt: null };
+        else model.sources[source] = { ...model.sources[source], state: "unconfirmed", value: null, receipt: null };
+        throw Error("Synthetic routine result unconfirmed");
+      }
+      if (message.service === "list_routines") {
+        const info = { description: "Rutina sintética <literal>", active: false, action: "ARMNIGHT", startDate: "2028-02-29", endDate: null, days: "1111100", time: "07:30", repeat: true };
+        const response = { items: source === "legacy" ? [info] : source === "protect_me" ? [{ ...remote.reminder }] : source === "door_lock" ? [] : [
+          { smartRoutineType: "DAY", schedulerType: "SCHEDULER", active: true, schedulerInfo: { ...info, active: true } },
+          { schedulerType: "REMINDER", active: false, reminderInfo: { description: "Aviso sin horario confirmado", active: null, days: null, time: null, action: "TOTAL" } },
+        ], ...(["legacy", "protect_me"].includes(source) ? { legal: routineLegal } : {}) };
+        if (!routineLegal && source === "protect_me") for (const row of response.items) { delete row.reminder_ref; delete row.reminder_state; }
+        model.sources[source] = routineObserved(id, response);
+        if (source === "legacy") { model.notification_preference = routineObserved(id, remote.preference); response.notify_only_failures = remote.preference; }
+        receipt(); return { response };
+      }
+      if (message.service === "set_routine_notifications") {
+        if (values.expected !== remote.preference) throw Error("Synthetic preference changed");
+        const changed = remote.preference !== values.only_failures;
+        remote.preference = values.only_failures;
+        routineWrites += Number(changed); model.notification_preference = routineObserved(id, remote.preference); receipt();
+        return { response: { notify_only_failures: remote.preference, changed } };
+      }
+      if (!routineLegal || values.expected !== remote.reminder.reminder_state || values.reminder_ref !== remote.reminder.reminder_ref) throw Error("Synthetic reminder changed");
+      const changed = remote.reminder.description !== values.name;
+      remote.reminder.description = values.name; remote.reminder.reminder_state = remote.reminder.reminder_state === "b".repeat(64) ? "c".repeat(64) : "b".repeat(64);
+      model.sources.protect_me = { ...model.sources.protect_me, state: "stale", value: null, receipt: null };
+      const response = { name: values.name, changed, reminder_state: remote.reminder.reminder_state };
+      model.reminder_change = routineObserved(id, { reminder_ref: values.reminder_ref, ...response });
+      routineWrites += Number(changed); receipt(); return { response };
+    }
     await new Promise((resolve) => setTimeout(resolve, 300));
     if (["get_entry_exit_delays", "set_entry_exit_delays", "set_partition_delays"].includes(message.service)) {
       const { config_entry_id: id, expected, ...values } = message.service_data;
@@ -243,6 +294,14 @@ document.querySelector("#failure").onclick = () => {
 };
 document.querySelector("#gate").onclick = () => {
   enabled = !enabled;
+  for (const id of Object.keys(routineObservations)) delete routineObservations[id];
+};
+document.querySelector("#routineConflict").onclick = () => { routineConflict = true; };
+document.querySelector("#routineConsent").onclick = () => { routineLegal = !routineLegal; };
+document.querySelector("#expireRoutines").onclick = () => {
+  for (const model of Object.values(routineObservations)) for (const row of [...Object.values(model.sources), model.notification_preference, model.reminder_change])
+    if (row.observed_at) { row.state = "stale"; row.value = null; row.receipt = null; }
+  element._controller.refresh();
 };
 let comfortClockOffset = 0;
 document.querySelector("#expireComfort").onclick = () => {

@@ -1,0 +1,139 @@
+"""Real HA dispatch shares routine observations without discovery requests.
+
+Generated with ha-integration@aurora-smart-home v1.1.0
+https://github.com/tonylofgren/aurora-smart-home
+"""
+
+# Imported shared pytest fixtures are intentionally shadowed by test arguments.
+# flake8: noqa: F811
+
+import asyncio
+from copy import deepcopy
+from unittest.mock import Mock
+
+import pytest
+from homeassistant.exceptions import HomeAssistantError
+
+from custom_components.my_verisure.coordinator import MyVerisureDataUpdateCoordinator
+from custom_components.my_verisure.core.application.key_rename import KeyRenameVerificationRequired
+from custom_components.my_verisure.core.application.management import ManagementAction as A, ManagementError
+from custom_components.my_verisure.core.const import CONF_AUTOMATION_ACTIONS, CONF_MANAGEMENT_ENABLED
+from custom_components.my_verisure.management_websocket import management_catalog
+from custom_components.my_verisure.tests.test_management_services import installation, admin, _call  # noqa: F401
+
+
+def grant(coordinator):
+    coordinator.data["detailed_installation"]["installation"]["services"].extend([
+        {"id_service": code, "active": True, "visible": True} for code in ("60", "62")
+    ])
+
+
+async def test_catalog_is_local_then_explicit_reads_share_bounded_independent_results(hass, installation, admin):
+    entry, _, coordinator, client = installation; grant(coordinator)
+    before = deepcopy(dict(entry.data)), deepcopy(dict(entry.options)), deepcopy(coordinator.data)
+    assert coordinator.management_routines() == {}
+    selected = management_catalog(hass, entry.entry_id)["selected"]
+    assert selected["routine_sources"] == ["smart", "legacy", "protect_me"]
+    assert selected["routines"] == {}
+    client.execute.assert_not_awaited()
+    client.execute.return_value = {"items": [], "legal": True, "notify_only_failures": False}
+    await _call(hass, A.LIST_ROUTINES, {"config_entry_id": entry.entry_id}, admin, response=True)
+    first = management_catalog(hass, entry.entry_id)["selected"]["routines"]
+    assert first["notification_preference"]["value"] is False
+    assert first["sources"]["legacy"]["value"] == {"items": [], "legal": True}
+    client.execute.return_value = {"items": [{"description": "Synthetic", "token": "PRIVATE"}], "legal": False}
+    await _call(hass, A.LIST_ROUTINES, {"config_entry_id": entry.entry_id, "variant": "protect_me"}, admin, response=True)
+    second = management_catalog(hass, entry.entry_id)["selected"]["routines"]
+    assert second["sources"]["legacy"] == first["sources"]["legacy"]
+    assert second["sources"]["protect_me"]["value"] == {"items": [{"description": "Synthetic"}], "legal": False}
+    assert client.execute.await_count == 2 and "PRIVATE" not in repr(second)
+    assert (entry.data, entry.options, coordinator.data) == before
+
+
+@pytest.mark.parametrize("failure", ["session", "role", "permission", "stale", "closing"])
+async def test_a_result_losing_current_authority_is_not_published(hass, installation, admin, failure):
+    entry, _, coordinator, client = installation; grant(coordinator)
+
+    async def execute(*args):
+        if failure == "session": coordinator.get_session_hash.return_value = "other"
+        elif failure == "role": coordinator.data["detailed_installation"]["installation"]["role"] = "GUEST"
+        elif failure == "permission": coordinator.data["detailed_installation"]["installation"]["services"] = []
+        elif failure == "stale": coordinator.last_update_success = False
+        else: coordinator._closing = True
+        return {"items": [{"description": "PRIVATE_LATE"}], "legal": True}
+
+    client.execute.side_effect = execute
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.LIST_ROUTINES, {"config_entry_id": entry.entry_id}, admin, response=True)
+    assert "PRIVATE_LATE" not in repr(coordinator.management_routines())
+    client.execute.assert_awaited_once()
+
+
+@pytest.mark.parametrize("failure", ["disabled", "stale", "foreign_runtime", "foreign_installation", "missing_capabilities", "unknown_panel"])
+async def test_unavailable_cached_scope_denies_before_provider_access(hass, installation, admin, failure):
+    entry, _, coordinator, client = installation; grant(coordinator)
+    if failure == "disabled": hass.config_entries.async_update_entry(entry, options={CONF_MANAGEMENT_ENABLED: False})
+    elif failure == "stale": coordinator.last_update_success = False
+    elif failure == "foreign_runtime": coordinator.config_entry = Mock()
+    elif failure == "foreign_installation": coordinator.installation_id = "other"
+    elif failure == "missing_capabilities": coordinator.data["detailed_installation"]["installation"]["capabilities"] = ""
+    else: coordinator.data["detailed_installation"]["installation"]["panel"] = "unknown"
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.LIST_ROUTINES, {"config_entry_id": entry.entry_id}, admin, response=True)
+    client.execute.assert_not_awaited()
+
+
+async def test_pending_duplicate_cancellation_and_expiry_do_not_replay_a_provider_call(hass, installation):
+    _, _, coordinator, client = installation; grant(coordinator)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def execute(*args):
+        entered.set(); await release.wait()
+        return {"items": [], "legal": True}
+
+    client.execute.side_effect = execute
+    task = asyncio.create_task(coordinator.async_manage_installation(A.LIST_ROUTINES, frozenset(), {}))
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        assert coordinator.management_routines()["sources"]["legacy"]["state"] == "pending"
+        with pytest.raises(ManagementError):
+            await coordinator.async_manage_installation(A.LIST_ROUTINES, frozenset(), {})
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        assert coordinator.management_routines()["sources"]["legacy"]["state"] == "unconfirmed"
+        client.execute.assert_awaited_once()
+    finally:
+        release.set(); task.cancel(); await asyncio.gather(task, return_exceptions=True)
+    client.execute.side_effect = None
+    client.execute.return_value = {"items": [], "notify_only_failures": False}
+    await coordinator.async_manage_installation(A.LIST_ROUTINES, frozenset(), {})
+    runtime = coordinator._routine_settings_results
+    runtime._state.expire(now=hass.loop.time() + 301)
+    assert coordinator.management_routines()["notification_preference"]["state"] == "stale"
+    assert runtime._timer is None and client.execute.await_count == 2
+
+
+async def test_automation_opt_in_and_intervention_end_the_pending_result_without_sms(hass, installation):
+    entry, _, coordinator, client = installation; grant(coordinator)
+    values = {"config_entry_id": entry.entry_id, "only_failures": True, "expected": False}
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.SET_ROUTINE_NOTIFICATIONS, values, response=True)
+    client.execute.assert_not_awaited()
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [A.SET_ROUTINE_NOTIFICATIONS.value]})
+    client.execute.side_effect = KeyRenameVerificationRequired(Mock())
+    response = await _call(hass, A.SET_ROUTINE_NOTIFICATIONS, values, response=True)
+    assert response["outcome"] == "intervention_required"
+    assert coordinator.management_routines()["notification_preference"]["state"] == "unconfirmed"
+    client.execute.assert_awaited_once()
+
+
+async def test_real_coordinator_cleanup_closes_the_owned_routine_runtime(hass, installation, admin):
+    entry, _, coordinator, client = installation; grant(coordinator)
+    client.execute.return_value = {"items": [], "legal": True}
+    await _call(hass, A.LIST_ROUTINES, {"config_entry_id": entry.entry_id}, admin, response=True)
+    runtime = coordinator._routine_settings_results
+    timer = runtime._timer
+    assert timer is not None
+    await MyVerisureDataUpdateCoordinator.async_cleanup(coordinator)
+    assert timer.cancelled() and runtime._timer is None
+    assert runtime.view()["sources"] == {}

@@ -14,7 +14,7 @@ from typing import Any
 from .device_inventory import physical_inventory, physical_reference
 from .management import (
     DEVICE_ACTIONS, LEGACY_PANELS, PARTITION_PANELS, PRIVATE_ACTIONS,
-    ManagementAction, ManagementContext, ManagementError,
+    ManagementAction, ManagementContext, ManagementError, RoutineKind,
 )
 
 
@@ -82,6 +82,7 @@ def management_view(
         "reason": reason,
         "panel": known_panel,
         "actions": installation_actions,
+        "routine_sources": [kind.value for kind in RoutineKind if context.supports_routines(kind)] if reason is None and context is not None else [],
         "private_actions": ["set_wifi_configuration"] if reason is None and context is not None
         and context.supports(ManagementAction.SET_WIFI_CONFIGURATION, None) else [],
         "delay_write_options": context.delay_options() if context is not None and (

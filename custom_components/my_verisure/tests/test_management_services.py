@@ -82,6 +82,9 @@ async def installation(hass):
     panel_results = getattr(coordinator, "_panel_settings_results", None)
     if panel_results is not None:
         panel_results.close()
+    routine_results = getattr(coordinator, "_routine_settings_results", None)
+    if routine_results is not None:
+        routine_results.close()
     async_unload_management_services(hass)
 
 
@@ -755,8 +758,8 @@ async def test_installation_action_resolves_only_loaded_selected_entry(hass, ins
     [
         (ManagementAction.RENAME_KEY, {"key_ref": "a" * 64, "alias": "Example"}, {"changed": True}),
         (ManagementAction.GET_BATTERY_DELIVERY, {"case_ref": "b" * 64}, {"courierCompany": "Example"}),
-        (ManagementAction.SET_ROUTINE_NOTIFICATIONS, {"only_failures": False}, {"notify_only_failures": False}),
-        (ManagementAction.RENAME_REMINDER, {"reminder_ref": "c" * 64, "name": "Example"}, {"changed": False}),
+        (ManagementAction.SET_ROUTINE_NOTIFICATIONS, {"only_failures": False}, {"notify_only_failures": False, "changed": False}),
+        (ManagementAction.RENAME_REMINDER, {"reminder_ref": "c" * 64, "name": "Example"}, {"name": "Example", "changed": False, "reminder_state": "d" * 64}),
         (ManagementAction.LIST_INSTALLATION_USERS, {}, {"items": [{"role": "OWNER"}]}),
         (ManagementAction.GET_BATTERY_DELIVERY_HISTORY, {"case_ref": "b" * 64}, {"events": []}),
     ],
@@ -764,7 +767,11 @@ async def test_installation_action_resolves_only_loaded_selected_entry(hass, ins
 async def test_followup_actions_forward_typed_parameters_for_selected_installation(
     hass, installation, admin, action, values, returned,
 ):
-    entry, _, _, client = installation
+    entry, _, coordinator, client = installation
+    if action in (ManagementAction.SET_ROUTINE_NOTIFICATIONS, ManagementAction.RENAME_REMINDER):
+        coordinator.data["detailed_installation"]["installation"]["services"].extend([
+            {"id_service": code, "active": True, "visible": True} for code in ("60", "62")
+        ])
     client.execute.return_value = returned
     assert await _call(
         hass, action, {"config_entry_id": entry.entry_id, **values}, admin, response=True,

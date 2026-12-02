@@ -9,6 +9,7 @@ import { KeyAliasFlow } from "./protected-flow.js";
 import { delayBaseline, delayAllowed } from "./delays.js";
 import { WifiFlow } from "./wifi-flow.js";
 import { entryRoute } from "./entry-route.js";
+import { routinesView } from "./routines-view.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
 if (!customElements.get("my-verisure-card-v1"))
@@ -137,6 +138,11 @@ const messages = {
     wifi_unconfirmed: "The Wi-Fi result could not be confirmed. Check the current network before starting again. No automatic retry was made.",
     wifi_expired: "This private Wi-Fi form is no longer current. Open a new form to review and confirm the change.",
     wifi_paused: "Verisure paused requests. Wait before checking the network or starting again.",
+    routine_refresh_required: "Read the current routines before reviewing a change.",
+    routine_unconfirmed: "The routine result could not be confirmed. Read it again before another change. No automatic retry was made.",
+    routine_read_received: "Routines received from Verisure.",
+    routine_saved: "Verisure verified the change with a new read.",
+    routine_intervention_required: "Verisure requires personal verification. Complete this operation in the official app.",
   },
   es: {
     installation: "Instalación",
@@ -260,6 +266,11 @@ const messages = {
     wifi_unconfirmed: "No se pudo confirmar el resultado de Wi-Fi. Consulta la red actual antes de empezar otra vez. No se ha reintentado automáticamente.",
     wifi_expired: "Este formulario privado de Wi-Fi ya no está vigente. Abre otro para revisar y confirmar el cambio.",
     wifi_paused: "Verisure ha pausado las peticiones. Espera antes de consultar la red o empezar otra vez.",
+    routine_refresh_required: "Consulta las rutinas actuales antes de revisar un cambio.",
+    routine_unconfirmed: "No se pudo confirmar el resultado de rutinas. Consulta de nuevo antes de otro cambio. No se ha reintentado automáticamente.",
+    routine_read_received: "Rutinas recibidas de Verisure.",
+    routine_saved: "Verisure ha verificado el cambio con una lectura nueva.",
+    routine_intervention_required: "Verisure requiere verificación personal. Completa esta operación en la app oficial.",
   },
 };
 
@@ -364,6 +375,11 @@ class MyVerisurePanel extends LitElement {
       width: 100%;
       max-width: 480px;
     }
+    .routine-edit { display: block; width: 100%; max-width: 480px; }
+    .routine-edit label { width: 100%; margin: 12px 0; }
+    .routine-name, .routine-details dd { overflow-wrap: anywhere; }
+    .routine-details { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(0, 2fr); gap: 8px 16px; }
+    .routine-details dd { margin: 0; }
     .readings {
       display: flex;
       flex-wrap: wrap;
@@ -471,6 +487,8 @@ class MyVerisurePanel extends LitElement {
     this._protected = null;
     this._wifi = null;
     this._privateOpen = false;
+    this._routineEpoch = 0;
+    this._routineTimer = null;
     this._expiryTimer = null;
     this._timer = null;
     this._visibility = () => {
@@ -488,6 +506,9 @@ class MyVerisurePanel extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this._clearPrivateInputs();
+    this.renderRoot?.querySelectorAll(".routine-edit").forEach(form => form.reset());
+    this._routineEpoch++;
+    clearTimeout(this._routineTimer); this._routineTimer = null;
     document.removeEventListener("visibilitychange", this._visibility);
     window.removeEventListener("location-changed", this._routeChanged);
     window.removeEventListener("popstate", this._routeChanged);
@@ -506,9 +527,11 @@ class MyVerisurePanel extends LitElement {
   updated(changes) {
     if (changes.has("hass")) this._connect();
     if (changes.has("route")) this._routeChanged();
+    this._scheduleRoutineExpiry();
   }
   _connect() {
     if (!this.isConnected || !this.hass || this._controller) return;
+    this._routineEpoch++;
     this._controller = new PanelController(
       (msg) => this.hass.callWS(msg),
       () => {
@@ -549,6 +572,20 @@ class MyVerisurePanel extends LitElement {
     );
   }
   _privateActive() { return !!this._protected?.state.entryId || !!this._wifi?.state.entryId; }
+  _scheduleRoutineExpiry() {
+    clearTimeout(this._routineTimer); this._routineTimer = null;
+    if (!this.isConnected || !this._controller) return;
+    const model = this._controller.routines(), now = this._controller.wall();
+    const current = [...model.sources.map(row => row.observation.current), model.preference.current, model.change.current].filter(Boolean);
+    if (current.length) this._routineTimer = setTimeout(() => { this._routineTimer = null; this._revision++; }, Math.max(1, (Math.min(...current.map(row => row.observed_at + 300)) - now) * 1000 + 1));
+  }
+  _routineView(busy) {
+    if (!this._controller) return html``;
+    const epoch = this._routineEpoch;
+    return routinesView({ selected: this._controller.state.selected, model: this._controller.routines(), language: this.hass?.language,
+      formatTime: value => this._time(value), button: (...args) => this._button(...args), busy, scopeKey: epoch,
+      onAction: (operation, input) => { if (this.isConnected && this._routineEpoch === epoch && !this._privateActive()) this._controller?.manageRoutine(operation, input); } });
+  }
   _clearPrivateInputs() { this.renderRoot?.querySelectorAll(".private form").forEach(form => form.reset()); }
   _executeDevice(reference, action, values) {
     if (!this._privateActive()) this._controller.execute(reference, action, values);
@@ -919,6 +956,7 @@ class MyVerisurePanel extends LitElement {
           : ""}
         ${this._comfortView(busy)}
         ${this._delayView(busy)}
+        ${this._routineView(busy)}
         ${state.selected
           ? html`<h2>${this._t("devices")}</h2>
               ${!state.selected.devices.length
