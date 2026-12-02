@@ -22,6 +22,8 @@ Inspect and explicitly manage access resources for one installation. Treat a phy
 
 `list_installation_users` uses `xSUsers` on supported partitioned panels and returns alias, role, app access, PIN presence and mode permissions when available. That read has synthetic coverage. The household follow-up still returned the legacy delay contract; a compatible partitioned Verisure target has not been identified. [Management guide](../docs/user-guide/installation-management.md) · [Hardware readiness](../docs/validation/2026-12-02-connected-hardware-readiness.md)
 
+The branch panel now embeds the existing private key-alias reconfiguration flow through HA REST. Synthetic acceptance covers explicit installation/key/alias confirmation, masked-phone selection, acknowledged SMS before the private code field, cancellation, expiry, concurrency and no automatic replay. The real HA REST harness verifies serialized forms, send failure, flow deletion and non-administrator denial. This UI increment is not a new household alias cycle or deployment. [Inline flow evidence](../docs/validation/2026-12-02-inline-key-alias.md)
+
 ## 3. Actors, surfaces and terminology
 
 Distinguish physical slot, hardware identity, installation user, digital user, owner, restricted role, arm-mode permission and tracking. HA administrators must hold the required Verisure entitlement. Local references are opaque.

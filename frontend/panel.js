@@ -5,6 +5,7 @@ import { HaButton } from "@vypdev/ha-ui/button";
 import { cardState } from "@vypdev/ha-ui/card-contracts";
 import { buttonState } from "@vypdev/ha-ui/button-contracts";
 import { PanelController } from "./controller.js";
+import { KeyAliasFlow } from "./protected-flow.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
 if (!customElements.get("my-verisure-card-v1"))
@@ -63,6 +64,25 @@ const messages = {
     title: "Device settings",
     menu: "Open sidebar",
     error: "Action unavailable",
+    keys: "Rename a key or remote",
+    key: "Key or remote",
+    key_alias: "New alias",
+    key_confirm: "Save this alias in Verisure",
+    key_continue: "Continue with this change",
+    phone: "Verification phone",
+    choose_private: "Choose an option",
+    send_sms: "Send SMS",
+    code: "Six-digit SMS code",
+    verify: "Verify and save alias",
+    cancel: "Close private form",
+    protected_note: "Choose the key and confirm its new alias. This private form expires after five minutes. Closing it cannot undo a change already submitted.",
+    protected_sms_sent: "Verisure confirmed sending the SMS. Enter the code to finish this alias change.",
+    protected_confirmed: "Verisure confirmed the alias with a new read.",
+    protected_input_invalid: "Check the selected option, required confirmation and field format.",
+    protected_unconfirmed: "The operation could not be confirmed. Check the current alias before starting again. No automatic retry was made.",
+    protected_unavailable: "Key management is unavailable for this installation.",
+    protected_expired: "This private form expired. Start a new change after checking the current alias.",
+    protected_paused: "Verisure paused requests. Wait before checking the alias or starting again.",
   },
   es: {
     installation: "Instalación",
@@ -116,6 +136,25 @@ const messages = {
     title: "Ajustes de dispositivos",
     menu: "Abrir barra lateral",
     error: "Acción no disponible",
+    keys: "Renombrar una llave o mando",
+    key: "Llave o mando",
+    key_alias: "Nuevo alias",
+    key_confirm: "Guardar este alias en Verisure",
+    key_continue: "Continuar con este cambio",
+    phone: "Teléfono de verificación",
+    choose_private: "Elige una opción",
+    send_sms: "Enviar SMS",
+    code: "Código SMS de seis dígitos",
+    verify: "Verificar y guardar alias",
+    cancel: "Cerrar formulario privado",
+    protected_note: "Elige la llave y confirma su nuevo alias. Este formulario privado caduca a los cinco minutos. Cerrarlo no deshace un cambio ya enviado.",
+    protected_sms_sent: "Verisure ha confirmado el envío del SMS. Introduce el código para terminar este cambio de alias.",
+    protected_confirmed: "Verisure ha confirmado el alias con una lectura nueva.",
+    protected_input_invalid: "Revisa la opción elegida, la confirmación y el formato de los campos.",
+    protected_unconfirmed: "No se pudo confirmar la operación. Consulta el alias actual antes de empezar otra vez. No se ha reintentado automáticamente.",
+    protected_unavailable: "La gestión de llaves no está disponible en esta instalación.",
+    protected_expired: "Este formulario privado ha caducado. Consulta el alias actual antes de iniciar otro cambio.",
+    protected_paused: "Verisure ha pausado las peticiones. Espera antes de consultar el alias o empezar otra vez.",
   },
 };
 
@@ -205,6 +244,20 @@ class MyVerisurePanel extends LitElement {
       color: inherit;
       font: inherit;
     }
+    input[type="checkbox"] {
+      display: inline-block;
+      width: 22px;
+      min-height: 22px;
+      margin: 0 8px 0 0;
+      vertical-align: middle;
+    }
+    .private {
+      margin: 24px 0;
+    }
+    .private label {
+      width: 100%;
+      max-width: 480px;
+    }
     input:focus-visible,
     select:focus-visible,
     button:focus-visible,
@@ -282,7 +335,15 @@ class MyVerisurePanel extends LitElement {
     super();
     this._revision = 0;
     this._controller = null;
+    this._protected = null;
+    this._privateOpen = false;
+    this._expiryTimer = null;
     this._timer = null;
+    clearInterval(this._expiryTimer);
+    this._expiryTimer = null;
+    this._protected?.dispose();
+    this._protected = null;
+    this._privateOpen = false;
     this._visibility = () => {
       if (!document.hidden) this._refresh();
     };
@@ -311,14 +372,26 @@ class MyVerisurePanel extends LitElement {
         this._revision++;
       },
     );
+    this._protected = new KeyAliasFlow(
+      (...args) => this.hass.callApi(...args),
+      () => {
+        const wasOpen = this._privateOpen;
+        this._privateOpen = !!this._protected?.state.entryId;
+        this._revision++;
+        if (wasOpen && !this._privateOpen) this._refresh();
+      },
+    );
     this._controller.refresh();
+    this._expiryTimer = setInterval(() => this._protected.tick(), 1000);
     this._timer = setInterval(() => {
       if (!document.hidden) this._refresh();
     }, 15000);
   }
   _refresh() {
     if (
+      this.isConnected &&
       this._controller &&
+      !this._protected?.state.entryId &&
       !this._controller.state.busy &&
       !this._controller.state.loading
     )
@@ -465,6 +538,46 @@ class MyVerisurePanel extends LitElement {
       ${!row.actions.length ? html`<p>${this._t("restricted")}</p>` : ""}
     </my-verisure-card-v1>`;
   }
+  _startKeyRename() {
+    const state = this._controller.state;
+    if (!state.busy && !state.loading && !state.selected?.reason && state.selected?.actions.includes("rename_key"))
+      this._protected.start(state.selected.entry_id);
+  }
+  _privateSelect(name, label, options, busy) {
+    return html`<label>${label}<select name=${name} required ?disabled=${busy}>
+      <option value="">${this._t("choose_private")}</option>
+      ${options.map(([id, label]) => html`<option value=${id}>${label}</option>`)}
+    </select></label>`;
+  }
+  _privateForm() {
+    const state = this._protected?.state;
+    if (!state) return "";
+    return html`
+      ${state.error ? html`<p class="status error" role="alert">${this._t(state.error)}</p>` : ""}
+      ${state.notice ? html`<p class="status" role="status">${this._t(state.notice)}</p>` : ""}
+      ${state.entryId ? html`<section class="private" aria-label=${this._t("keys")}>
+        <h2>${this._t("keys")}</h2><p>${this._t("protected_note")}</p>
+        ${state.step ? html`<form autocomplete="off" @submit=${(event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const values = Object.fromEntries(new FormData(form));
+          if (state.step === "key_rename") values.key_confirm = values.key_confirm === "on";
+          form.reset();
+          this._protected.submit(values);
+        }}>
+          ${state.step === "key_rename" ? html`
+            ${this._privateSelect("key_ref", this._t("key"), state.options, state.busy)}
+            <label>${this._t("key_alias")}<input name="key_alias" maxlength="25" required ?disabled=${state.busy} /></label>
+            <label><input name="key_confirm" type="checkbox" required ?disabled=${state.busy} />${this._t("key_confirm")}</label>
+          ` : state.step === "key_rename_phone" ? this._privateSelect("phone_id", this._t("phone"), state.options, state.busy) : html`
+            <label>${this._t("code")}<input name="otp_code" type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required ?disabled=${state.busy} /></label>
+          `}
+          <my-verisure-button-v1 type="submit" .disabled=${state.busy} .state=${buttonState({ label: this._t(state.step === "key_rename" ? "key_continue" : state.step === "key_rename_phone" ? "send_sms" : "verify"), variant: "primary" })}></my-verisure-button-v1>
+        </form>` : html`<p role="status">${this._t("pending")}</p>`}
+        ${this._button(this._t("cancel"), () => this._protected.cancel(), state.busy)}
+      </section>` : ""}
+    `;
+  }
   render() {
     const state = this._controller?.state ?? {
       entries: [],
@@ -474,7 +587,8 @@ class MyVerisurePanel extends LitElement {
       error: "",
       notice: "",
     };
-    const busy = state.busy || state.loading;
+    const privateOpen = !!this._protected?.state.entryId;
+    const busy = state.busy || state.loading || privateOpen;
     return html`<header>
         ${this.narrow
           ? html`<button
@@ -500,7 +614,7 @@ class MyVerisurePanel extends LitElement {
             >${this._t("installation")}<select
               aria-label=${this._t("installation")}
               .value=${this._controller?.selection ?? ""}
-              ?disabled=${state.busy}
+              ?disabled=${state.busy || privateOpen}
               @change=${(event) => this._controller.select(event.target.value)}
             >
               <option value="">${this._t("choose")}</option>
@@ -519,6 +633,10 @@ class MyVerisurePanel extends LitElement {
         <a href="/config/integrations/integration/my_verisure"
           >${this._t("settings")}</a
         >
+        ${state.selected?.actions.includes("rename_key") ? html`<div class="actions">
+          ${this._button(this._t("keys"), () => this._startKeyRename(), busy)}
+        </div>` : ""}
+        ${this._privateForm()}
         ${state.error
           ? html`<p class="status error" role="alert">
               ${this._t(state.error)}

@@ -2,8 +2,9 @@
 
 This is the product panel source. Its controller uses the existing administrator
 catalog and HA management services. Provider permissions, admission, readback and
-shared observations remain in Python. No secrets are accepted by this WebSocket
-consumer. HA's protected reconfiguration surface remains the current SMS/Wi-Fi UI.
+shared observations remain in Python. Public device controls use WebSocket;
+the embedded key-alias forms use only HA's private REST reconfiguration API.
+Wi-Fi remains in HA's native Reconfigure surface.
 
 Reproduce the checked-in bundle using Node 24 and pnpm 10.34.0:
 
@@ -29,6 +30,16 @@ installations and an explicit fake command counter, theme, failure and permissio
 toggles. It cannot reach HA or Verisure. This proves rendering and interaction,
 not household/provider acceptance.
 
-The first panel slice covers physical-device aliases, partial-mode participation,
-chime and an explicit program read. Remaining installation families, embedded
-protected flows and eligible household hardware acceptance remain in APP-9.
+The panel covers physical-device aliases, partial-mode participation, chime,
+an explicit program read and the existing protected key-alias flow. The private
+controller binds an explicit installation, accepts only the known key forms,
+requires a masked-phone choice and exposes a password-type code input only after
+the backend acknowledges SMS delivery. Submitted values are never retained in
+controller state, WebSocket messages, URLs or browser storage. Cancellation,
+disconnect and a conservative five-minute local deadline discard the form and
+attempt to remove only its owned flow. A late start reply is cleaned up without
+reopening the form; no mutation or SMS is replayed automatically.
+
+Remaining installation families, other protected flows and eligible household
+hardware acceptance remain in APP-9. The deployed household build is recorded
+separately from source and synthetic UI acceptance.

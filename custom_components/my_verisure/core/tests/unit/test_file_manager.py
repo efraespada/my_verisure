@@ -380,7 +380,8 @@ class TestFileManager:
             file_manager = FileManager(Path(self.temp_dir))
             result = file_manager.get_file_path("test.txt")
             
-            assert result == Path(self.temp_dir) / "data" / "test.txt"
+            # Safe paths resolve symlinks, including macOS /var -> /private/var.
+            assert result == (Path(self.temp_dir) / "data" / "test.txt").resolve()
 
     def test_get_file_size(self):
         """Test getting file size."""

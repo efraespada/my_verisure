@@ -6,12 +6,14 @@ import logging
 from unittest.mock import AsyncMock, Mock
 
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
+from homeassistant.components.config import config_entries as config_entry_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context
 from homeassistant.exceptions import HomeAssistantError, Unauthorized, UnknownUser
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 import probatio
 import pytest
@@ -666,6 +668,88 @@ async def _open_key_rename(hass, coordinator, client, entry, items):
     assert menu["menu_options"] == ["alarm_wifi", "key_rename"]
     client.execute.assert_not_awaited()
     return await hass.config_entries.flow.async_configure(menu["flow_id"], {"next_step_id": "key_rename"})
+
+
+@pytest.mark.parametrize("terminal", ["confirmed", "sms_failed", "cancelled"])
+async def test_inline_alias_private_rest_transport(
+    hass, hass_client, installation, enable_custom_integrations, terminal,
+):
+    """Exercise the panel's real HA REST contract using only synthetic provider data."""
+    from custom_components.my_verisure.core.application.exceptions import MyVerisureError
+
+    entry, _, coordinator, client = installation
+    coordinator.data["detailed_installation"]["installation"]["services"].append(
+        {"id_service": "40", "active": True, "visible": True},
+    )
+    assert await async_setup_component(hass, "http", {})
+    assert config_entry_api.async_setup(hass)
+    http = await hass_client()
+    root = "/api/config/config_entries/flow"
+    response = await http.post(root, json={"handler": DOMAIN, "entry_id": entry.entry_id})
+    assert response.status == 200
+    menu = await response.json()
+    assert menu["type"] == "menu" and menu["handler"] == DOMAIN
+    client.execute.assert_not_awaited()
+    resource = f"{root}/{menu['flow_id']}"
+    ref = "a" * 64
+    client.execute.return_value = {"items": [{"alias": "Synthetic key", "key_ref": ref}]}
+    response = await http.post(resource, json={"next_step_id": "key_rename"})
+    assert response.status == 200
+    form = await response.json()
+    assert form["flow_id"] == menu["flow_id"] and form["step_id"] == "key_rename"
+    assert form["data_schema"][0]["options"] == [[ref, "Synthetic key"]]
+    challenge = KeyRenameChallenge(
+        KeyRenameIntent("test", "SDVFAST", "digest", ref, "Synthetic alias", "original"),
+        "synthetic-challenge", ((72, "••••98"),),
+    )
+    client.execute.side_effect = KeyRenameVerificationRequired(challenge)
+    response = await http.post(resource, json={"key_ref": ref, "key_alias": "Synthetic alias", "key_confirm": True})
+    phone = await response.json()
+    assert phone["step_id"] == "key_rename_phone"
+    assert phone["data_schema"][0]["options"] == [["0", "••••98"]]
+    assert "synthetic-challenge" not in repr(phone)
+    if terminal == "cancelled":
+        response = await http.delete(resource)
+        assert response.status == 200
+        assert not hass.config_entries.flow.async_progress()
+        assert client.execute.await_count == 2
+        return
+    client.execute.side_effect = MyVerisureError("synthetic-private-body") if terminal == "sms_failed" else None
+    client.execute.return_value = {"sent": True}
+    response = await http.post(resource, json={"phone_id": "0"})
+    verify = await response.json()
+    if terminal == "sms_failed":
+        assert verify["type"] == "abort" and verify["reason"] == "key_rename_sms_unconfirmed"
+        assert "data_schema" not in verify
+        assert "synthetic-private-body" not in repr(verify)
+        return
+    assert verify["step_id"] == "key_rename_verify"
+    assert verify["data_schema"][0]["selector"]["text"]["type"] == "password"
+    client.execute.return_value = {"alias": "Synthetic alias", "changed": True}
+    response = await http.post(resource, json={"otp_code": "001234"})
+    finished = await response.json()
+    assert finished["type"] == "abort" and finished["reason"] == "key_rename_successful"
+    assert "001234" not in repr(finished)
+    assert not hass.config_entries.flow.async_progress()
+    assert dict(entry.data) == {"installation_id": "test"}
+    assert dict(entry.options) == {CONF_MANAGEMENT_ENABLED: True}
+
+
+async def test_inline_alias_rest_start_requires_an_administrator(
+    hass, hass_client, hass_read_only_access_token, installation,
+):
+    """A read-only HA account cannot open a protected installation flow."""
+    entry, _, _, client = installation
+    assert await async_setup_component(hass, "http", {})
+    assert await async_setup_component(hass, "api", {})
+    assert config_entry_api.async_setup(hass)
+    http = await hass_client(hass_read_only_access_token)
+    # Prove the account authenticates; HA maps require_admin's Unauthorized to 401.
+    assert (await http.get("/api/")).status == 200
+    response = await http.post("/api/config/config_entries/flow", json={"handler": DOMAIN, "entry_id": entry.entry_id})
+    assert response.status == 401
+    client.execute.assert_not_awaited()
+    assert not hass.config_entries.flow.async_progress()
 
 
 @pytest.mark.parametrize("terminal", ["confirmed", "sms_failed", "blocked", "cancelled", "expired", "expired_after_send"])

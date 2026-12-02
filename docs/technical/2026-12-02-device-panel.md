@@ -7,6 +7,10 @@ corrected household runtime is `8ddd3f0`;
 rollout, native options restoration and paired program reads are verified.
 `6ef06d0` remains the known-good rollback. Broader APP-9 acceptance remains open.
 
+A later branch increment embeds the existing protected key-alias REST forms
+with synthetic UI and real HA transport acceptance. It is not yet a household
+deployment. See the [inline alias report](../validation/2026-12-02-inline-key-alias.md).
+
 ## Shared actions and permissions
 
 | Operation | Panel | Native HA device page |

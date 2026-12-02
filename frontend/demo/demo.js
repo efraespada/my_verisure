@@ -2,6 +2,7 @@
 import "./panel.js";
 let requests = 0,
   commands = 0,
+  sms = 0,
   fail = false,
   enabled = true;
 const observations = {};
@@ -21,7 +22,18 @@ const names = {
 };
 const receipt = () =>
   (document.querySelector("#receipt").textContent =
-    `${requests} requests · ${commands} commands`);
+    `${requests} requests · ${commands} commands · ${sms} synthetic SMS`);
+const flows = new Map();
+let flowSequence = 0;
+const privateForm = (id, step) => ({
+  type: "form", handler: "my_verisure", flow_id: id, step_id: step,
+  errors: {},
+  data_schema: {
+    key_rename: [{ name: "key_ref", options: [["demo-key", "Llave sintética"]] }, { name: "key_alias" }, { name: "key_confirm" }],
+    key_rename_phone: [{ name: "phone_id", options: [["0", "••••08"], ["1", "••••19"]] }],
+    key_rename_verify: [{ name: "otp_code", selector: { text: { type: "password" } } }],
+  }[step],
+});
 const element = document.querySelector("my-verisure-panel");
 element.hass = {
   language: "es",
@@ -38,7 +50,7 @@ element.hass = {
               reason: enabled ? null : "management_disabled",
               management_enabled: enabled,
               panel: "SDVFAST",
-              actions: [],
+              actions: enabled ? ["rename_key"] : [],
               devices: [
                 {
                   reference: "physical_" + id,
@@ -122,6 +134,35 @@ element.hass = {
         last_confirmed: null,
       };
     return { response: result };
+  },
+  callApi: async (method, path, values) => {
+    requests++;
+    receipt();
+    if (method === "POST" && path === "config/config_entries/flow") {
+      const id = "demo-flow-" + ++flowSequence;
+      flows.set(id, "key_rename");
+      return privateForm(id, "key_rename");
+    }
+    const id = path.split("/").at(-1);
+    if (method === "DELETE") { flows.delete(id); return {}; }
+    const step = flows.get(id);
+    if (!step || method !== "POST") throw Error("Synthetic flow unavailable");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    if (step === "key_rename") {
+      if (!values.key_confirm || values.key_ref !== "demo-key") throw Error("Synthetic invalid selection");
+      flows.set(id, "key_rename_phone");
+      return privateForm(id, "key_rename_phone");
+    }
+    if (step === "key_rename_phone") {
+      if (!["0", "1"].includes(values.phone_id)) throw Error("Synthetic invalid phone");
+      sms++;
+      receipt();
+      if (fail) { fail = false; flows.delete(id); throw Error("Synthetic send not acknowledged"); }
+      flows.set(id, "key_rename_verify");
+      return privateForm(id, "key_rename_verify");
+    }
+    flows.delete(id);
+    return { type: "abort", handler: "my_verisure", flow_id: id, reason: "key_rename_successful" };
   },
 };
 document.querySelector("#theme").onclick = () =>

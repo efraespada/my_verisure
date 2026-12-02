@@ -30,9 +30,16 @@ entrada sin actualizar impiden enviar cambios. Los scripts siguen necesitando
 los permisos automáticos de cada acción. No se repiten cambios tras un error.
 
 **Integración y ajustes protegidos** lleva a la integración, donde puedes abrir
-**Reconfigurar** para el flujo privado de SMS o Wi-Fi existente. Esta primera
-entrega visual no incorpora aún esos formularios dentro del panel. La revisión
-`8ddd3f0` tiene validación doméstica de lectura. Los cambios de dispositivos
+**Reconfigurar** para el flujo privado de SMS o Wi-Fi existente. La rama de
+desarrollo también incorpora **Renombrar una llave o mando** dentro del panel,
+cuando los permisos de la instalación lo permiten. Elige la llave, confirma el
+alias y selecciona expresamente un teléfono enmascarado. El campo privado del
+código aparece después de que Verisure confirme el envío del SMS. Se bloquean
+los otros controles hasta cerrar el formulario, que caduca a los cinco minutos.
+Cerrar no deshace un cambio ya enviado; ante un resultado incierto, consulta el
+alias antes de comenzar otra vez. El formulario no reintenta ni reenvía SMS.
+Este formulario integrado tiene validación sintética y aún no está desplegado
+en casa. La revisión `8ddd3f0` tiene validación doméstica de lectura. Los cambios de dispositivos
 siguen dependiendo de permisos y de un recurso compatible verificado.
 
 En la ficha, pulsa **Leer participación**. Para consultar el resultado nativo,
@@ -63,7 +70,8 @@ del proveedor. Los scripts con un contexto hijo también usan esta selección,
 aunque hereden el usuario administrador que los inició. Las llamadas directas
 de un administrador conservan sus permisos interactivos.
 
-La conexión Wi-Fi y las fases privadas de SMS se completan en **Reconfigurar**.
+La conexión Wi-Fi se completa en **Reconfigurar**. Las fases privadas de SMS
+también están disponibles en el panel de la rama de desarrollo.
 Si una automatización recibe un desafío SMS, termina sin enviar el mensaje ni
 confirmar el cambio. Cuando se solicita una respuesta, devuelve:
 

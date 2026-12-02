@@ -260,7 +260,7 @@
       "id": "app-management-foundation",
       "title": "Shared foundation for installation management",
       "status": "draft",
-      "scope": "Management branch implements entry authorization, typed actions, ordering and per-action automation opt-in with challenge termination. Household reversible SMS aliases and deployment with empty automatic grants are verified. The catalog, shared observations, compiled physical-device panel and native controls have complete synthetic verification. Corrected household panel/native program reads and management restoration are verified at 8ddd3f0. Remaining panel families, embedded protected forms, writable-target eligibility, open-tab latest-timestamp acceptance and live opted-in automation acceptance remain open.",
+      "scope": "Management branch implements entry authorization, typed actions, ordering and per-action automation opt-in with challenge termination. Household reversible SMS aliases and deployment with empty automatic grants are verified. The catalog, shared observations, compiled physical-device panel and native controls have complete synthetic verification. Corrected household panel/native program reads and management restoration are verified at 8ddd3f0. Remaining panel families, other protected forms, writable-target eligibility, open-tab latest-timestamp acceptance and live opted-in automation acceptance remain open. Embedded key-alias private REST forms have synthetic UI and HA transport acceptance; household inline-form acceptance remains open.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-02",
       "specs": [
@@ -282,11 +282,13 @@
         "custom_components/my_verisure/text.py",
         "custom_components/my_verisure/switch.py",
         "frontend/panel.js",
-        "frontend/controller.js"
+        "frontend/controller.js",
+        "frontend/protected-flow.js"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
-        "custom_components/my_verisure/tests/test_management_services.py"
+        "custom_components/my_verisure/tests/test_management_services.py",
+        "frontend/protected-flow.test.js"
       ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
@@ -302,14 +304,15 @@
         "docs/technical/2026-12-02-management-automation-admission.md",
         "docs/validation/2026-12-02-management-automation-ha.md",
         "docs/technical/2026-12-02-device-panel.md",
-        "docs/validation/2026-12-02-device-panel-ha.md"
+        "docs/validation/2026-12-02-device-panel-ha.md",
+        "docs/validation/2026-12-02-inline-key-alias.md"
       ]
     },
     {
       "id": "access-control-and-users",
       "title": "Keys, remotes, users and access permissions",
       "status": "draft",
-      "scope": "Household FAST key inventory and reversible aliases with separate SMS challenges are verified. Eligible partitioned user reads have synthetic coverage. Additional panels and roles, activation, tracking, assignment and role changes remain open.",
+      "scope": "Household FAST key inventory and reversible aliases with separate SMS challenges are verified. Eligible partitioned user reads have synthetic coverage. Additional panels and roles, activation, tracking, assignment and role changes remain open. Embedded key-alias private REST forms have synthetic UI and HA transport acceptance; household inline-form acceptance remains open.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-02",
       "specs": [
@@ -324,11 +327,13 @@
         "custom_components/my_verisure/core/application/management.py",
         "custom_components/my_verisure/core/api/management_client.py",
         "custom_components/my_verisure/core/api/access_keys.py",
-        "custom_components/my_verisure/core/application/key_rename.py"
+        "custom_components/my_verisure/core/application/key_rename.py",
+        "frontend/protected-flow.js"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
-        "custom_components/my_verisure/tests/test_management_services.py"
+        "custom_components/my_verisure/tests/test_management_services.py",
+        "frontend/protected-flow.test.js"
       ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
@@ -341,7 +346,8 @@
         "docs/validation/2026-12-02-protected-key-alias-ha.md",
         "docs/validation/2026-12-02-connected-hardware-readiness.md",
         "docs/technical/2026-12-02-management-automation-admission.md",
-        "docs/validation/2026-12-02-management-automation-ha.md"
+        "docs/validation/2026-12-02-management-automation-ha.md",
+        "docs/validation/2026-12-02-inline-key-alias.md"
       ]
     },
     {
