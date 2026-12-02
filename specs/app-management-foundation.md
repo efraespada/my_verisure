@@ -4,7 +4,7 @@
 - Date: 2026-11-24
 - Catalog capability ID: app-management-foundation
 - Delivery: Partially implemented on the management branch
-- Last verified: 2026-12-02, local HA tests and household deployment at 64ec4f3 with reversible SMS alias validation
+- Last verified: 2026-12-02, corrected household UI deployment at 8ddd3f0, paired program reads and management restoration; earlier reversible SMS alias validation
 - Owners: My Verisure maintainers
 - Scope: Discovery, authorization, operation ordering, privacy and lifecycle for app capabilities
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -176,3 +176,5 @@ Establish the contract for the panel and role. Model and test the policy with fa
 Owner decisions on 2026-12-02 establish the My Verisure panel and relevant device controls, SMS when Verisure requires it for the action, automation limited to reads, notices and explicitly enabled non-SMS changes, and interactive sensitive account changes after validation of each official flow.
 
 The [physical-device panel increment](../docs/technical/2026-12-02-device-panel.md) supplies a bundled, pinned ha-ui consumer and native text/switch/button adapters. Both route through the existing services and result model. Complete synthetic verification does not close broader APP-9 or household acceptance.
+
+The [corrected household panel rollout](../docs/validation/2026-12-02-device-panel-ha.md) verifies native options, the scoped read-only panel, paired program reads and restored disabled management with empty automatic grants. Thirteen read buttons preserve the earlier 28 entity identities and bring the total to 41 entities on the same 22 devices. Live writable targets, embedded protected forms, remaining panel families and comparable official-app timing remain open. Latest-timestamp refresh between already-open tabs was not proven by this household sample.

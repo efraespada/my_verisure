@@ -32,7 +32,14 @@ los permisos automáticos de cada acción. No se repiten cambios tras un error.
 **Integración y ajustes protegidos** lleva a la integración, donde puedes abrir
 **Reconfigurar** para el flujo privado de SMS o Wi-Fi existente. Esta primera
 entrega visual no incorpora aún esos formularios dentro del panel. La revisión
-visual tiene validación sintética; su despliegue doméstico está pendiente.
+`8ddd3f0` tiene validación doméstica de lectura. Los cambios de dispositivos
+siguen dependiendo de permisos y de un recurso compatible verificado.
+
+En la ficha, pulsa **Leer participación**. Para consultar el resultado nativo,
+abre la entidad y sigue **Menú → Detalles → Atributos → Settings**.
+`partial_day`, `partial_night` y `total` describen su participación. Un valor
+actual caducado o sin confirmar se presenta como nulo; la última confirmación
+conserva su fecha por separado. Desactivar Gestión impide usar el botón.
 
 ## Automatizaciones y scripts
 
