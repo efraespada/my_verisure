@@ -85,7 +85,7 @@ For the intended panel and device controls, offer reads wherever the source and 
 
 The branch presentation catalog uses `core/application/management_view.py` and an administrator-only `my_verisure/management/catalog` WebSocket adapter. It projects current local snapshot permissions and maps opaque references to the selected entry's available HA devices, without provider calls. Disabled, stale or uncertain contexts offer no executable actions. The branch now includes the administrator panel and native controls for four physical-device operations. Embedded protected forms and the remaining installation families remain APP-9 work. [Catalog implementation](../docs/technical/2026-12-02-management-panel-catalog.md)
 
-The branch shared device result model binds pending intents to resource, session, action and desired fields. Confirmed aliases publish under the installation publication lock and reconcile from later accepted inventory reads. Program/chime observations expire locally after five minutes, preserving unknown and false values. The catalog exposes the same bounded observations intended for native controls. Timers perform no provider calls and are cleared on unload. [Shared results](../docs/technical/2026-12-02-shared-device-results.md)
+The branch shared device result model binds pending intents to resource, session, action and desired fields. Confirmed aliases publish under the installation publication lock and reconcile from later accepted inventory reads. Program/chime observations expire locally after five minutes, preserving unknown and false values. The catalog and native read button expose the same bounded observations. Timers perform no provider calls and are cleared on unload. [Shared results](../docs/technical/2026-12-02-shared-device-results.md)
 
 Compose dependencies through `core/dependency_injection/module.py`. Reuse `core/api/provider_request_gate.py`, existing HA polling and the entry-owned FCM receiver. Core policy stays independent of Home Assistant and the HTTP implementation. Verify with `scripts/architecture_guard.py` and multi-entry isolation tests.
 
@@ -154,7 +154,7 @@ Keep the [catalog](CATALOG.md), the action guide and the dated implementation re
 | APP-4–5 | Coordinator, provider request gate and management client | `test_provider_request_gate.py`, `test_notification_state_epochs.py` and management tests |
 | APP-6 | Key-rename policy and private reconfiguration. Additional protected flows remain in design | `test_management_client.py` and `test_management_services.py` |
 | APP-8 | Entry lifecycle and coordinator | `test_ha_lifecycle.py` and operation-specific cancellation or restart tests |
-| APP-9 | Administrator panel, native device adapters and shared catalog/results for aliases, participation and chime | Synthetic HA/native/controller and desktop/mobile acceptance; broader families, protected forms and household deployment pending |
+| APP-9 | Administrator panel, native device adapters and shared catalog/results for aliases, participation and chime | Synthetic HA/native/controller and desktop/mobile acceptance; corrected household read-only rollout verified; broader families, protected forms, writable-target eligibility and open-tab latest-timestamp acceptance pending |
 | APP-10 | `management_access.py`, coordinator, HA services and options form | `test_management_access.py`, `test_management_services.py`, `test_config_flow_options_reauth.py`; synthetic opt-in, scope, revocation, challenge, privacy and unload cases |
 
 ## 18. Implementation or maintenance sequence

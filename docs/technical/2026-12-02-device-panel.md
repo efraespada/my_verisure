@@ -2,7 +2,8 @@
 
 Date: 2026-12-02. Source follows `59f2d15` on the management feature branch.
 This increment supplies a compiled product panel and native HA controls for the
-four existing physical-device operations. Synthetic acceptance passed. The corrected household runtime is `8ddd3f0`;
+four existing physical-device operations. Synthetic acceptance passed. The
+corrected household runtime is `8ddd3f0`;
 rollout, native options restoration and paired program reads are verified.
 `6ef06d0` remains the known-good rollback. Broader APP-9 acceptance remains open.
 
@@ -112,7 +113,8 @@ The panel links to HA's existing protected reconfiguration surface; that link
 does not claim embedded SMS completion. PIN, keyword, password and terminal
 changes still require their own official contracts. Live writable targets,
 other roles/hardware, latest-timestamp refresh across already-open tabs and
-comparable official-app timing remain separate acceptance work. Interior-total arming remains owner-only.
+comparable official-app timing remain separate acceptance work. Interior-total
+arming remains owner-only.
 
 Continue toward the draft PR to `develop`, then the later `master` delivery;
 neither this report nor synthetic success closes the persistent parity goal.
@@ -142,7 +144,8 @@ on write permission. The native button exposes only the shared day/night/total
 observations; aliases and unrelated fields are excluded. Regression tests cover
 false values and the allowlist. A compiled synthetic read-only fixture confirms
 unknown, confirmed false/true, failure/history, zero write buttons and isolation
-from an installation with write permission. Corrected household rollout, native options, two explicit program reads and final
+from an installation with write permission. Corrected household rollout, native
+options, two explicit program reads and final
 management restoration are verified in the [household report](../validation/2026-12-02-device-panel-ha.md).
 The same 22 devices and earlier 28 entity identities/customizations were preserved;
 13 read buttons brought the total to 41 entities. The household offered no device

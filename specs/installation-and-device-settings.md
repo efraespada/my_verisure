@@ -4,7 +4,7 @@
 - Date: 2026-11-24
 - Catalog capability ID: installation-and-device-settings
 - Delivery: Supported aliases, sensor modes, chime, delays and manual WPA2 configuration implemented on the management branch
-- Last verified: 2026-12-02, household legacy delay read; earlier FAST settings reads and synthetic write confirmation
+- Last verified: 2026-12-02, paired household FAST program reads through the panel/native button, restored management and earlier delay/SSID reads; writes remain synthetic acceptance
 - Owners: My Verisure maintainers
 - Scope: Device, alarm panel and network configuration
 - Required review gates: behavior, architecture, testing, documentation, security/operations
