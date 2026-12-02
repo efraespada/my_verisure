@@ -13,6 +13,27 @@ una sesión de administrador de HA y que Verisure reconozca a la cuenta como
 propietaria. Cada consulta exige las capacidades de la instalación y ocurre
 bajo demanda. Los resultados privados se devuelven en la respuesta de la acción.
 
+## Panel y controles de dispositivo
+
+La rama añade **My Verisure** a la barra lateral para administradores. Elige la
+instalación antes de usar sus controles. **Actualizar vista** consulta el
+catálogo local de HA; **Leer participación** solicita una lectura a Verisure.
+Los dispositivos compatibles ofrecen nombre remoto, modo día, modo noche y
+timbre del contacto según sus permisos. Las mismas acciones aparecen en el
+apartado de configuración de cada ficha como texto, interruptores y botón de
+lectura. El timbre se activa o desactiva; no modifica el volumen.
+
+Los valores sin consultar, pendientes, caducados o sin confirmar no equivalen a
+«desactivado». El panel indica origen y fecha, y muestra la última confirmación
+por separado cuando existe. Gestión desactivada, permisos insuficientes o una
+entrada sin actualizar impiden enviar cambios. Los scripts siguen necesitando
+los permisos automáticos de cada acción. No se repiten cambios tras un error.
+
+**Integración y ajustes protegidos** lleva a la integración, donde puedes abrir
+**Reconfigurar** para el flujo privado de SMS o Wi-Fi existente. Esta primera
+entrega visual no incorpora aún esos formularios dentro del panel. La revisión
+visual tiene validación sintética; su despliegue doméstico está pendiente.
+
 ## Automatizaciones y scripts
 
 Con **Gestión de la instalación** habilitada, las automatizaciones pueden usar
@@ -59,7 +80,7 @@ conserva sus reglas de confirmación y recuperación.
 
 | Función | Acción | Disponibilidad |
 |---|---|---|
-| Nombre remoto | `my_verisure.rename_device` | Dispositivo activo en un panel FAST o FSW con servicio de gestión. El nombre admite de 1 a 11 letras ASCII, números o espacios. Se actualiza en la ficha cuando vuelve a llegar el inventario. |
+| Nombre remoto | `my_verisure.rename_device` | Dispositivo activo en un panel FAST o FSW con servicio de gestión. El nombre admite de 1 a 11 letras ASCII, números o espacios. Se publica tras la confirmación y se reconcilia con el inventario posterior. |
 | Modos del sensor | `my_verisure.get_sensor_modes`, `my_verisure.set_sensor_modes` | Contactos y fotodetectores admitidos. Parcial día y parcial noche son independientes. Total es fijo. Una lectura puede devolver `null` si la respuesta de Verisure deja el valor indeterminado. |
 | Timbre | `my_verisure.set_device_chime` | Contactos ShockSensor admitidos. El sonido depende también de la campana física del panel. |
 | Tiempos de entrada y salida | `my_verisure.get_entry_exit_delays`, `my_verisure.set_entry_exit_delays`, `my_verisure.set_partition_delays` | Lectura por modo o por partición. En FAST/FSW se editan los cuatro tiempos. En paneles particionados compatibles se elige el ID de la partición y del modo, y se indica el tiempo de entrada, salida o ambos. Consulta las opciones admitidas antes de elegir valores. |

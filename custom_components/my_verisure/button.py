@@ -11,6 +11,17 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .core.const import DOMAIN
 from .coordinator import MyVerisureDataUpdateCoordinator
 from .device import get_device_info
+from .core.application.management import ManagementAction
+from .management_entities import DeviceManagementEntity, async_discover_controls
+
+
+class DeviceProgramButton(DeviceManagementEntity, ButtonEntity):
+    """Read participation through the same scoped action used by the panel."""
+
+    controls = {"read_program": ManagementAction.GET_SENSOR_MODES}
+
+    async def async_press(self) -> None:
+        await self.execute({})
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -99,6 +110,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up Verisure button entities."""
     coordinator: MyVerisureDataUpdateCoordinator = config_entry.runtime_data
+    async_discover_controls(hass, config_entry, async_add_entities, DeviceProgramButton)
     
     # Wait for coordinator data to be available
     if not coordinator.data:

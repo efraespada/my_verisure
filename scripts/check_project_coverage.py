@@ -19,6 +19,10 @@ FLOORS = {
     "scripts": (77.0, 69.0),
 }
 COMPLETE_MODULES = (
+    "management_entities.py",
+    "management_panel.py",
+    "text.py",
+    "switch.py",
     "core/application/device_management_state.py",
     "management_results.py",
     "core/application/management_view.py",

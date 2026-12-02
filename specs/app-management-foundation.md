@@ -83,7 +83,7 @@ For the intended panel and device controls, offer reads wherever the source and 
 
 `core/application/management_access.py` owns origin, the explicit automation write catalog, fail-closed option parsing and the safe intervention result. The HA service adapter derives origin from server-created context: missing/empty user IDs and child contexts are automated. The existing HA wrapper validates supplied users as administrators. The coordinator checks current entry admission before authentication and again before repository dispatch; private configuration remains interactive. [Automation admission](../docs/technical/2026-12-02-management-automation-admission.md)
 
-The branch presentation catalog uses `core/application/management_view.py` and an administrator-only `my_verisure/management/catalog` WebSocket adapter. It projects current local snapshot permissions and maps opaque references to the selected entry's available HA devices, without provider calls. Disabled, stale or uncertain contexts offer no executable actions. The renderer and native device controls remain required APP-9 work. [Catalog implementation](../docs/technical/2026-12-02-management-panel-catalog.md)
+The branch presentation catalog uses `core/application/management_view.py` and an administrator-only `my_verisure/management/catalog` WebSocket adapter. It projects current local snapshot permissions and maps opaque references to the selected entry's available HA devices, without provider calls. Disabled, stale or uncertain contexts offer no executable actions. The branch now includes the administrator panel and native controls for four physical-device operations. Embedded protected forms and the remaining installation families remain APP-9 work. [Catalog implementation](../docs/technical/2026-12-02-management-panel-catalog.md)
 
 The branch shared device result model binds pending intents to resource, session, action and desired fields. Confirmed aliases publish under the installation publication lock and reconcile from later accepted inventory reads. Program/chime observations expire locally after five minutes, preserving unknown and false values. The catalog exposes the same bounded observations intended for native controls. Timers perform no provider calls and are cleared on unload. [Shared results](../docs/technical/2026-12-02-shared-device-results.md)
 
@@ -154,7 +154,7 @@ Keep the [catalog](CATALOG.md), the action guide and the dated implementation re
 | APP-4–5 | Coordinator, provider request gate and management client | `test_provider_request_gate.py`, `test_notification_state_epochs.py` and management tests |
 | APP-6 | Key-rename policy and private reconfiguration. Additional protected flows remain in design | `test_management_client.py` and `test_management_services.py` |
 | APP-8 | Entry lifecycle and coordinator | `test_ha_lifecycle.py` and operation-specific cancellation or restart tests |
-| APP-9 | Proposed HA panel and device presentation | Multi-installation, permission, mobile and shared-action acceptance |
+| APP-9 | Administrator panel, native device adapters and shared catalog/results for aliases, participation and chime | Synthetic HA/native/controller and desktop/mobile acceptance; broader families, protected forms and household deployment pending |
 | APP-10 | `management_access.py`, coordinator, HA services and options form | `test_management_access.py`, `test_management_services.py`, `test_config_flow_options_reauth.py`; synthetic opt-in, scope, revocation, challenge, privacy and unload cases |
 
 ## 18. Implementation or maintenance sequence
@@ -174,3 +174,5 @@ Establish the contract for the panel and role. Model and test the policy with fa
 [Dependency direction](../docs/adr/0001-core-and-adapter-dependencies.md) · [Specification standard](README.md) · [Initial management implementation](../docs/technical/2026-12-01-app-management-implementation.md)
 
 Owner decisions on 2026-12-02 establish the My Verisure panel and relevant device controls, SMS when Verisure requires it for the action, automation limited to reads, notices and explicitly enabled non-SMS changes, and interactive sensitive account changes after validation of each official flow.
+
+The [physical-device panel increment](../docs/technical/2026-12-02-device-panel.md) supplies a bundled, pinned ha-ui consumer and native text/switch/button adapters. Both route through the existing services and result model. Complete synthetic verification does not close broader APP-9 or household acceptance.

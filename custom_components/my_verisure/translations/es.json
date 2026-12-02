@@ -239,6 +239,27 @@
       "push_connected": {
         "name": "Conexión de notificaciones"
       }
+    },
+    "text": {
+      "device_alias": {
+        "name": "Nombre en Verisure"
+      }
+    },
+    "switch": {
+      "device_partial_day": {
+        "name": "Participación en modo día"
+      },
+      "device_partial_night": {
+        "name": "Participación en modo noche"
+      },
+      "device_chime": {
+        "name": "Timbre del contacto"
+      }
+    },
+    "button": {
+      "device_read_program": {
+        "name": "Leer participación"
+      }
     }
   },
   "notifications": {

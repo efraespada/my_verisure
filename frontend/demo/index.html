@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>My Verisure · Synthetic panel acceptance</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      --primary-color: #087cb8;
+      --primary-text-color: #202124;
+      --secondary-text-color: #52616e;
+      --primary-background-color: #f5f7f9;
+      --card-background-color: #fff;
+      --divider-color: #dbe1e6;
+      --ha-card-border-radius: 16px;
+      --ha-card-border-width: 1px;
+    }
+    aside {
+      padding: 10px 24px;
+      background: #fff2c6;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    aside button {
+      min-height: 44px;
+      font: inherit;
+    }
+    .dark {
+      --primary-color: #64c8ff;
+      --app-header-background-color: #18374a;
+      --primary-text-color: #edf2f7;
+      --secondary-text-color: #b3c2cf;
+      --primary-background-color: #121923;
+      --card-background-color: #1d2938;
+      --ha-card-background: #1d2938;
+      --divider-color: #3b4a5a;
+    }
+    #receipt {
+      margin: 0;
+    }
+  </style>
+  <aside>
+    <strong>SYNTHETIC HA TRANSPORT · NO PROVIDER ACCESS</strong
+    ><button id="theme">Cambiar tema</button
+    ><button id="failure">Simular fallo</button
+    ><button id="gate">Cambiar permiso</button
+    ><span id="receipt" role="status">0 requests · 0 commands</span>
+  </aside>
+  <my-verisure-panel></my-verisure-panel>
+  <script type="module" src="./demo.js"></script>
+</html>

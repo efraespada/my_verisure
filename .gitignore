@@ -193,3 +193,5 @@ my_verisure_device_*.json
 .ha-2026.8-venv/
 
 .ha-2026.11-venv/
+node_modules
+work/iteration-cleanup/current.json

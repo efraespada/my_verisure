@@ -17,6 +17,7 @@ from .device import async_setup_device
 from .device_inventory import async_track_physical_devices
 from .management_services import async_setup_management_services, async_unload_management_services
 from .management_websocket import async_setup_management_catalog
+from .management_panel import async_setup_management_panel
 from .services import async_setup_services, async_unload_services
 
 PLATFORMS: list[Platform] = [
@@ -26,6 +27,8 @@ PLATFORMS: list[Platform] = [
     Platform.CAMERA,
     Platform.BUTTON,
     Platform.EVENT,
+    Platform.TEXT,
+    Platform.SWITCH,
 ]
 
 
@@ -109,6 +112,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the My Verisure component."""
     hass.data.setdefault(DOMAIN, {})
     async_setup_management_catalog(hass)
+    await async_setup_management_panel(hass)
     return True
 
 

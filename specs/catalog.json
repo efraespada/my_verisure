@@ -260,7 +260,7 @@
       "id": "app-management-foundation",
       "title": "Shared foundation for installation management",
       "status": "draft",
-      "scope": "Management branch implements entry authorization, typed actions, ordering and per-action automation opt-in with challenge termination. Household reversible SMS aliases and deployment with empty automatic grants are verified. The panel capability catalog and shared device observations have complete synthetic verification. Panel rendering, native device controls, deployment and live opted-in automation acceptance remain open.",
+      "scope": "Management branch implements entry authorization, typed actions, ordering and per-action automation opt-in with challenge termination. Household reversible SMS aliases and deployment with empty automatic grants are verified. The catalog, shared observations, compiled physical-device panel and native controls have complete synthetic verification. Remaining panel families, embedded protected forms, household UI deployment and live opted-in automation acceptance remain open.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-02",
       "specs": [
@@ -276,7 +276,13 @@
         "custom_components/my_verisure/core/application/management.py",
         "custom_components/my_verisure/core/api/management_client.py",
         "custom_components/my_verisure/core/api/management_queries.py",
-        "custom_components/my_verisure/core/api/provider_request_gate.py"
+        "custom_components/my_verisure/core/api/provider_request_gate.py",
+        "custom_components/my_verisure/management_entities.py",
+        "custom_components/my_verisure/management_panel.py",
+        "custom_components/my_verisure/text.py",
+        "custom_components/my_verisure/switch.py",
+        "frontend/panel.js",
+        "frontend/controller.js"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -294,7 +300,8 @@
         "docs/technical/2026-12-02-shared-device-results.md",
         "docs/technical/2026-12-02-management-panel-catalog.md",
         "docs/technical/2026-12-02-management-automation-admission.md",
-        "docs/validation/2026-12-02-management-automation-ha.md"
+        "docs/validation/2026-12-02-management-automation-ha.md",
+        "docs/technical/2026-12-02-device-panel.md"
       ]
     },
     {
@@ -399,7 +406,8 @@
         "docs/technical/2026-12-01-app-management-implementation.md",
         "docs/user-guide/installation-management.md",
         "docs/validation/2026-12-01-installation-management-ha.md",
-        "docs/validation/2026-12-02-connected-hardware-readiness.md"
+        "docs/validation/2026-12-02-connected-hardware-readiness.md",
+        "docs/technical/2026-12-02-device-panel.md"
       ]
     },
     {

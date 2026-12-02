@@ -61,4 +61,4 @@ TMPDIR=/private/tmp COVERAGE_FILE=/private/tmp/my-verisure-device-results.covera
 
 The full suite needs permission for its synthetic loopback WebSocket server in this managed sandbox. It does not use household/provider access.
 
-- [ ] Record source and synthetic results separately from household deployment. Commit and update the draft PR toward `develop`, verify CI on its exact head, and continue the visual panel/native controls before household deployment and closing the panel delivery. Keep full app parity, protected flows and missing-hardware acceptance in scope.
+- [x] Record source and synthetic results separately from household deployment. Commit and update the draft PR toward `develop`, verify CI on its exact head, and continue the visual panel/native controls before household deployment and closing the panel delivery. Keep full app parity, protected flows and missing-hardware acceptance in scope.

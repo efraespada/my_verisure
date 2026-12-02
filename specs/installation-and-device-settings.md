@@ -139,3 +139,5 @@ Verify a compatible partitioned panel's effective range and authorized read-only
 ## 20. References and decisions
 
 [Official configuration guide](https://www.verisure.es/cliente/configuracion-sistema) · [Physical inventory](physical-device-inventory.md) · [Shared management foundation](app-management-foundation.md) · [Protected administration](protected-account-administration.md)
+
+The branch [device panel and native controls](../docs/technical/2026-12-02-device-panel.md) share the existing physical-device services, permission gates and confirmed observations. Aliases use a native configuration text entity; day/night participation and chime use nullable switches, with an explicit read button. Controls are unavailable when management or current permissions are absent. Synthetic coverage includes real HA platform dispatch and mobile/keyboard rendering. Household deployment of this UI increment and equivalent provider timing remain pending.

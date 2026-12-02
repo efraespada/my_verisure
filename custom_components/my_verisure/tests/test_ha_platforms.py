@@ -27,6 +27,8 @@ def _coordinator(data: dict) -> SimpleNamespace:
     return SimpleNamespace(
         data=data,
         last_update_success=True,
+        installation_id="123",
+        _panel_capabilities_from_stored_data=lambda: (None, None),
         async_add_listener=lambda callback: lambda: None,
         register_button=lambda entity: None,
     )

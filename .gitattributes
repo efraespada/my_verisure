@@ -1,0 +1,2 @@
+# esbuild preserves required whitespace inside Lit's generated template literals.
+custom_components/my_verisure/frontend/panel.js whitespace=-blank-at-eol
