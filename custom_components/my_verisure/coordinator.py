@@ -51,6 +51,8 @@ from .core.application.coordinator_session_policy import (
 )
 from .core.application.installation_snapshot_service import InstallationSnapshotService
 from .core.application.device_inventory import physical_inventory
+from .core.application.device_management_state import merge_confirmed_alias
+from .management_results import ManagementResults
 from .core.application.management import (
     DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementContext, ManagementError,
     ManagementRepository,
@@ -412,7 +414,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
 
     async def _publish_current_snapshot(
         self, snapshot: Dict[str, Any], generation: int, auth_hash: str | None,
-        *, create_dummy_images: bool,
+        *, create_dummy_images: bool, inventory_observed: bool = False,
     ) -> Dict[str, Any] | None:
         """Commit only a read from the still-current operation/session generation."""
         state = self._get_operation_state()
@@ -423,6 +425,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             ):
                 return None
             state.generation += 1
+            results = self.__dict__.get("_management_results")
+            if inventory_observed and results is not None:
+                results.reconcile(snapshot, self.config_entry.entry_id, self.installation_id)
             await self._apply_snapshot_while_locked(snapshot, create_dummy_images=create_dummy_images)
             runtime = getattr(self, "_notification_runtime", None)
             if runtime is not None:
@@ -549,7 +554,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
 
                 published = await self._publish_current_snapshot(
                     result, generation, snapshot_auth_hash,
-                    create_dummy_images=True,
+                    create_dummy_images=True, inventory_observed=True,
                 )
                 if published is None:
                     return self._snapshot_after_obsolete_read()
@@ -661,12 +666,58 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 await self._advance_state_generation()
             self._require_management_access(action, origin)
             repository = self.composition_root.get(cast(type[ManagementRepository], ManagementRepository))
+            results = None
+            intent = None
+            if device is not None:
+                if not context.supports(action, device):
+                    raise ManagementError("This management action is unavailable for the selected device or panel")
+                results = self._device_results()
+                reference = registry_identifier(self.config_entry.entry_id, self.installation_id, device)[1]
+                intent = results.begin(reference, action, values)
             try:
-                return await repository.execute(action, context, device, values)
+                response = await repository.execute(action, context, device, values)
+                if results is not None and intent is not None:
+                    async with state.publication_lock:
+                        if getattr(self, "_closing", False) or not results.confirm(intent, response):
+                            raise ManagementError("Device result requires reconciliation before another change")
+                        if action in WRITE_ACTIONS:
+                            state.generation += 1
+                        if action is ManagementAction.RENAME_DEVICE:
+                            assert device is not None
+                            updated = merge_confirmed_alias(self.data or {}, self.installation_id, device, response["alias"])
+                            if updated is None:
+                                raise ManagementError("Verisure confirmed the alias; refresh its inventory before another change")
+                            try:
+                                self.async_set_updated_data(updated)
+                            except Exception:
+                                raise ManagementError("Verisure confirmed the alias but HA could not publish it") from None
+                        results.notify()
+                return response
             except KeyRenameVerificationRequired:
+                if results is not None and intent is not None:
+                    results.fail(intent)
                 if origin is ManagementOrigin.AUTOMATION:
                     raise ManagementInterventionRequired(action) from None
                 raise
+            except BaseException:
+                if results is not None and intent is not None:
+                    results.fail(intent)
+                raise
+
+    @callback
+    def _device_results(self) -> ManagementResults:
+        """Lazily own result state and its expiry timer in this entry."""
+        results = self.__dict__.get("_management_results")
+        if results is None:
+            results = ManagementResults(self.hass, self.get_session_hash, self.async_update_listeners, lambda: getattr(self, "_closing", False))
+            self._management_results = results
+        return results
+
+    @callback
+    def management_device_settings(self, reference: str) -> dict[str, Any]:
+        """Read shared observations without starting polling or a new runtime."""
+        results = self.__dict__.get("_management_results")
+        return results.view(reference) if results is not None else {}
 
     @callback
     def _require_management_access(self, action: ManagementAction, origin: ManagementOrigin) -> None:
@@ -916,6 +967,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 await self.async_shutdown()
                 for publication in tuple(self.__dict__.get("_publication_tasks", ())):
                     await self._await_owned_publication(publication)
+                results = self.__dict__.get("_management_results")
+                if results is not None:
+                    results.close()
                 self._alarm_control_panel = None
                 self._button = None
                 LOGGER.debug("Coordinator cleanup completed")

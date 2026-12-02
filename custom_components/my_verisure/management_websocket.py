@@ -61,7 +61,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
     for row in view["devices"]:
         device = registry.async_get_device_by_identifier((DOMAIN, row["reference"]), entry.entry_id)
         if device is not None and not device.disabled:
-            devices.append({**row, "device_id": device.id})
+            devices.append({**row, "device_id": device.id, "settings": coordinator.management_device_settings(row["reference"])})
     return {"entries": entries, "selected": {**view, "entry_id": entry.entry_id, "devices": devices}}
 
 

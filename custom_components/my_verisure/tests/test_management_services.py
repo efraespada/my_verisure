@@ -1,6 +1,7 @@
 """Exercise installation actions through Home Assistant's service registry."""
 
 import asyncio
+from copy import deepcopy
 import logging
 from unittest.mock import AsyncMock, Mock
 
@@ -9,6 +10,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context
 from homeassistant.exceptions import HomeAssistantError, Unauthorized, UnknownUser
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from pytest_homeassistant.common import MockConfigEntry
 import probatio
@@ -44,24 +46,25 @@ async def installation(hass):
     entry.add_to_hass(hass)
     await async_setup_device(hass, entry)
     coordinator = object.__new__(MyVerisureDataUpdateCoordinator)
+    DataUpdateCoordinator.__init__(coordinator, hass, logging.getLogger(__name__), name="management test", config_entry=entry)
     coordinator.config_entry = entry
     coordinator.installation_id = "test"
     coordinator.async_login = AsyncMock(return_value=True)
+    coordinator.get_session_hash = Mock(return_value="session")
     coordinator._async_ensure_installation_context = AsyncMock(return_value=("SDVFAST", "permissions"))
     coordinator.async_cleanup = AsyncMock()
     coordinator.composition_root = Mock()
     coordinator.data = {"detailed_installation": {"installation": {
-        "numinst": "test", "role": "OWNER", "services": [
-            {"id_service": "508", "active": True, "visible": True},
+        "numinst": "test", "role": "OWNER", "panel": "SDVFAST", "capabilities": "permissions", "services": [
+            {"id_service": "508", "active": True, "visible": True,
+             "generic_config": {"attributes": [{"key": "DevicesPanelConfg", "value": "1"}]}},
         ], "devices": [
             {"type": "MG", "id": "public-id", "id_service": "1", "code": "06", "is_active": True},
         ],
     }}}
     entry.runtime_data = coordinator
     registry = dr.async_get(hass)
-    inventory = DataUpdateCoordinator(hass, logging.getLogger(__name__), name="inventory test")
-    inventory.async_set_updated_data(coordinator.data)
-    async_track_physical_devices(hass, entry, inventory)
+    async_track_physical_devices(hass, entry, coordinator)
     device_id = next(
         device.id for device in dr.async_entries_for_config_entry(registry, entry.entry_id)
         if device.model == "ShockSensor"
@@ -71,6 +74,9 @@ async def installation(hass):
     coordinator.composition_root.get.return_value = client
     async_setup_management_services(hass)
     yield entry, device_id, coordinator, client
+    results = getattr(coordinator, "_management_results", None)
+    if results is not None:
+        results.close()
     async_unload_management_services(hass)
 
 
@@ -78,6 +84,187 @@ async def _call(hass, action, values, context=None, *, response=False):
     return await hass.services.async_call(
         DOMAIN, action.value, values, context=context, blocking=True, return_response=response,
     )
+
+
+def _reference(hass, device_id):
+    return next(value for domain, value in dr.async_get(hass).async_get(device_id).identifiers if domain == DOMAIN)
+
+
+async def test_confirmed_alias_updates_shared_inventory_and_keeps_local_customizations(hass, installation, admin):
+    _, device_id, coordinator, client = installation
+    before = deepcopy(coordinator.data)
+    registry = dr.async_get(hass)
+    area = ar.async_get(hass).async_create("Synthetic area")
+    registry.async_update_device(device_id, name_by_user="Local name", area_id=area.id)
+    await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"}, admin)
+    assert coordinator.data["detailed_installation"]["installation"]["devices"][0]["name"] == "Example"
+    assert "name" not in before["detailed_installation"]["installation"]["devices"][0]
+    assert registry.async_get(device_id).name_by_user == "Local name"
+    assert registry.async_get(device_id).area_id == area.id
+    assert coordinator.management_device_settings(_reference(hass, device_id))["alias"]["value"] == "Example"
+    client.execute.assert_awaited_once()
+
+
+@pytest.mark.parametrize("finish", ["confirm", "fail", "session"])
+async def test_shared_results_expose_pending_without_desired_values(hass, installation, admin, finish):
+    from custom_components.my_verisure.management_websocket import management_catalog
+    entry, device_id, coordinator, client = installation
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def execute(*args):
+        entered.set()
+        await release.wait()
+        if finish == "fail":
+            raise ManagementError("Unconfirmed result")
+        if finish == "session":
+            coordinator.get_session_hash.return_value = "other"
+        return {"alias": "Example"}
+
+    client.execute.side_effect = execute
+    task = asyncio.create_task(_call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"}, admin))
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        pending = management_catalog(hass, entry.entry_id)["selected"]["devices"][0]["settings"]["alias"]
+        assert pending["state"] == "pending" and pending["value"] is None
+        release.set()
+        if finish == "confirm":
+            await task
+            assert management_catalog(hass, entry.entry_id)["selected"]["devices"][0]["settings"]["alias"]["value"] == "Example"
+        else:
+            with pytest.raises(HomeAssistantError):
+                await task
+            view = coordinator.management_device_settings(_reference(hass, device_id))
+            assert not view or view["alias"]["state"] == "unconfirmed"
+            assert "name" not in coordinator.data["detailed_installation"]["installation"]["devices"][0]
+    finally:
+        release.set()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_generation_guards_inventory_reconciliation_and_alarm_only_age(hass, installation, admin):
+    _, device_id, coordinator, _ = installation
+    state = coordinator._get_operation_state()
+    before_generation = state.generation
+    old = deepcopy(coordinator.data)
+    await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"}, admin)
+    coordinator.refresh_effects = Mock()
+
+    async def publish(snapshot, *args, **kwargs):
+        coordinator.async_set_updated_data(snapshot)
+
+    coordinator.refresh_effects.apply = AsyncMock(side_effect=publish)
+    assert await coordinator._publish_current_snapshot(old, before_generation, "session", create_dummy_images=False, inventory_observed=True) is None
+    ref = _reference(hass, device_id)
+    confirmed = coordinator.management_device_settings(ref)["alias"]
+    current = deepcopy(coordinator.data)
+    await coordinator._publish_current_snapshot(current, state.generation, "session", create_dummy_images=False)
+    assert coordinator.management_device_settings(ref)["alias"] == confirmed
+    current["detailed_installation"]["installation"]["devices"][0]["name"] = "From app"
+    await coordinator._publish_current_snapshot(current, state.generation, "session", create_dummy_images=True, inventory_observed=True)
+    observed = coordinator.management_device_settings(ref)["alias"]
+    assert observed["value"] == "From app" and observed["source"] == "inventory"
+
+
+async def test_modes_have_a_single_local_expiry_timer_and_unknown_values(hass, installation, admin):
+    _, device_id, coordinator, client = installation
+    client.execute.return_value = {"partial_day": None, "partial_night": False, "total": True}
+    await _call(hass, ManagementAction.GET_SENSOR_MODES, {"device_id": device_id}, admin, response=True)
+    ref = _reference(hass, device_id)
+    assert coordinator.management_device_settings(ref)["partial_day"]["state"] == "unknown"
+    runtime = coordinator._management_results
+    timer = runtime._timer
+    assert timer is not None
+    coordinator.management_device_settings(ref)
+    assert runtime._timer is timer
+    runtime._state.expire(now=hass.loop.time() + 301)
+    assert coordinator.management_device_settings(ref)["partial_night"]["state"] == "stale"
+    assert runtime._timer is None and timer.cancelled()
+    client.execute.assert_awaited_once()
+
+
+async def test_publication_failure_reports_remote_confirmation_without_secret_values(hass, installation, admin):
+    _, device_id, coordinator, _ = installation
+    coordinator.async_set_updated_data = Mock(side_effect=RuntimeError("PRIVATE"))
+    with pytest.raises(HomeAssistantError, match="confirmed.*publish") as caught:
+        await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"}, admin)
+    assert "PRIVATE" not in str(caught.value)
+    assert coordinator.management_device_settings(_reference(hass, device_id))["alias"]["value"] == "Example"
+
+
+@pytest.mark.parametrize("action,desired,response,field", [
+    (ManagementAction.SET_DEVICE_CHIME, {"enabled": False}, {"enabled": False}, "chime"),
+    (ManagementAction.SET_SENSOR_MODES, {"partial_day": False}, {"partial_day": False, "partial_night": True, "total": True}, "partial_day"),
+])
+async def test_device_controls_share_exact_confirmed_boolean_results(hass, installation, admin, action, desired, response, field):
+    from custom_components.my_verisure.management_websocket import management_catalog
+    entry, device_id, coordinator, client = installation
+    client.execute.return_value = response
+    await _call(hass, action, {"device_id": device_id, **desired}, admin)
+    result = coordinator.management_device_settings(_reference(hass, device_id))
+    assert result[field]["value"] is False
+    assert management_catalog(hass, entry.entry_id)["selected"]["devices"][0]["settings"] == result
+    client.execute.assert_awaited_once()
+
+
+async def test_successive_device_controls_preserve_independent_confirmed_fields(hass, installation, admin):
+    _, device_id, coordinator, client = installation
+    await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"}, admin)
+    runtime = coordinator._management_results
+    client.execute.return_value = {"enabled": False}
+    await _call(hass, ManagementAction.SET_DEVICE_CHIME, {"device_id": device_id, "enabled": False}, admin)
+    fields = coordinator.management_device_settings(_reference(hass, device_id))
+    assert fields["alias"]["value"] == "Example" and fields["chime"]["value"] is False
+    assert coordinator._management_results is runtime
+    assert client.execute.await_count == 2
+
+
+@pytest.mark.parametrize("failure", ["malformed", "vanished"])
+async def test_unreconciled_device_results_are_never_redirected_or_replayed(hass, installation, admin, failure):
+    from custom_components.my_verisure.management_websocket import management_catalog
+    entry, device_id, coordinator, client = installation
+
+    async def execute(*args):
+        if failure == "vanished":
+            coordinator.data["detailed_installation"]["installation"]["devices"] = []
+            return {"alias": "Example"}
+        return {"alias": "Different", "secret": "PRIVATE"}
+
+    client.execute.side_effect = execute
+    with pytest.raises(HomeAssistantError) as caught:
+        await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"}, admin)
+    assert "PRIVATE" not in str(caught.value)
+    if failure == "vanished":
+        assert "confirmed" in str(caught.value)
+        assert management_catalog(hass, entry.entry_id)["selected"]["devices"] == []
+    else:
+        assert coordinator.management_device_settings(_reference(hass, device_id))["alias"]["state"] == "unconfirmed"
+    client.execute.assert_awaited_once()
+
+
+async def test_device_permission_denial_does_not_create_pending_state(hass, installation, admin):
+    _, device_id, coordinator, client = installation
+    coordinator.data["detailed_installation"]["installation"]["services"][0]["active"] = False
+    with pytest.raises(HomeAssistantError, match="unavailable"):
+        await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"}, admin)
+    assert "_management_results" not in coordinator.__dict__
+    client.execute.assert_not_awaited()
+
+
+async def test_surprise_device_challenge_stops_automation_and_clears_pending_state(hass, installation):
+    entry, device_id, coordinator, client = installation
+    hass.config_entries.async_update_entry(entry, options={CONF_MANAGEMENT_ENABLED: True, "automation_actions": ["rename_device"]})
+    challenge = KeyRenameChallenge(
+        KeyRenameIntent("test", "SDVFAST", "session", "a" * 64, "PRIVATE_ALIAS", "original"),
+        "PRIVATE_CHALLENGE", ((72, "••••98"),),
+    )
+    client.execute.side_effect = KeyRenameVerificationRequired(challenge)
+    result = await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"}, response=True)
+    assert result == {"outcome": "intervention_required", "reason": "sms_verification_required", "action": "rename_device"}
+    view = coordinator.management_device_settings(_reference(hass, device_id))
+    assert view["alias"]["state"] == "unconfirmed" and view["alias"]["value"] is None
+    assert "PRIVATE" not in repr(result) + repr(view)
+    client.execute.assert_awaited_once()
 
 
 async def test_device_action_resolves_opaque_target_and_waits_for_confirmation(hass, installation, admin):
@@ -626,6 +813,7 @@ async def test_management_provider_errors_never_expose_payloads(hass, installati
 
 async def test_sensor_mode_write_accepts_explicit_false(hass, installation, admin):
     _, device_id, _, client = installation
+    client.execute.return_value = {"partial_day": True, "partial_night": False, "total": True}
     await _call(
         hass, ManagementAction.SET_SENSOR_MODES,
         {"device_id": device_id, "partial_night": False}, admin,

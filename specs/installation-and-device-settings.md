@@ -76,6 +76,8 @@ Management is disabled by default. Keep secret Wi-Fi input in **Reconfigure**. F
 
 `management.py` holds action, mode, Wi-Fi and delay policies. `management_client.py` and `management_queries.py` hold provider mapping, status phases and readback. The HA service layer and config flow project those contracts. Reuse shared admission, session ownership and registry references.
 
+The branch `device_management_state.py` and HA `management_results.py` share timestamped device observations between the catalog and intended native controls. Exact intents/results, session changes, expiry and failed publication have synthetic coverage. Confirmed aliases publish under the existing generation/operation locks; only a subsequent accepted inventory read reconciles their metadata. Alarm-only refreshes do not re-date device settings. [Shared result implementation](../docs/technical/2026-12-02-shared-device-results.md)
+
 ## 9. UI/UX and content contract
 
 Identify the device, mode or partition affected. Show unknown sound effectiveness when the physical bell state is unavailable. Describe network interruption before submitting Wi-Fi changes and expose readback or an unconfirmed outcome afterwards. Use accessible labels and accepted values in both desktop and mobile layouts.

@@ -17,6 +17,8 @@ REQUIRED = {
     "core/application/management_access.py",
     "core/application/management_view.py",
     "management_websocket.py",
+    "management_results.py",
+    "core/application/device_management_state.py",
     "integration.py",
     "strings.json",
     "event.py",

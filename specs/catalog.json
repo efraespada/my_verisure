@@ -260,7 +260,7 @@
       "id": "app-management-foundation",
       "title": "Shared foundation for installation management",
       "status": "draft",
-      "scope": "Management branch implements entry authorization, typed actions, ordering and per-action automation opt-in with challenge termination. Household reversible SMS aliases and deployment with empty automatic grants are verified. The panel capability catalog has complete synthetic verification; panel rendering, native device controls, catalog deployment and live opted-in automation acceptance remain open.",
+      "scope": "Management branch implements entry authorization, typed actions, ordering and per-action automation opt-in with challenge termination. Household reversible SMS aliases and deployment with empty automatic grants are verified. The panel capability catalog and shared device observations have complete synthetic verification. Panel rendering, native device controls, deployment and live opted-in automation acceptance remain open.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-02",
       "specs": [
@@ -291,6 +291,7 @@
         "docs/user-guide/installation-management.md",
         "docs/validation/2026-12-01-installation-management-ha.md",
         "docs/validation/2026-12-02-protected-key-alias-ha.md",
+        "docs/technical/2026-12-02-shared-device-results.md",
         "docs/technical/2026-12-02-management-panel-catalog.md",
         "docs/technical/2026-12-02-management-automation-admission.md",
         "docs/validation/2026-12-02-management-automation-ha.md"

@@ -85,6 +85,8 @@ For the intended panel and device controls, offer reads wherever the source and 
 
 The branch presentation catalog uses `core/application/management_view.py` and an administrator-only `my_verisure/management/catalog` WebSocket adapter. It projects current local snapshot permissions and maps opaque references to the selected entry's available HA devices, without provider calls. Disabled, stale or uncertain contexts offer no executable actions. The renderer and native device controls remain required APP-9 work. [Catalog implementation](../docs/technical/2026-12-02-management-panel-catalog.md)
 
+The branch shared device result model binds pending intents to resource, session, action and desired fields. Confirmed aliases publish under the installation publication lock and reconcile from later accepted inventory reads. Program/chime observations expire locally after five minutes, preserving unknown and false values. The catalog exposes the same bounded observations intended for native controls. Timers perform no provider calls and are cleared on unload. [Shared results](../docs/technical/2026-12-02-shared-device-results.md)
+
 Compose dependencies through `core/dependency_injection/module.py`. Reuse `core/api/provider_request_gate.py`, existing HA polling and the entry-owned FCM receiver. Core policy stays independent of Home Assistant and the HTTP implementation. Verify with `scripts/architecture_guard.py` and multi-entry isolation tests.
 
 ## 9. UI/UX and content contract
