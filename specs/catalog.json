@@ -326,7 +326,8 @@
         "docs/technical/2026-12-01-app-management-implementation.md",
         "docs/user-guide/installation-management.md",
         "docs/validation/2026-12-01-installation-management-ha.md",
-        "docs/validation/2026-12-02-protected-key-alias-ha.md"
+        "docs/validation/2026-12-02-protected-key-alias-ha.md",
+        "docs/validation/2026-12-02-connected-hardware-readiness.md"
       ]
     },
     {
@@ -335,7 +336,7 @@
       "status": "draft",
       "scope": "Physical registry implemented and verified in the household. Device configuration presentation, telemetry and reassociation of existing entities remain open.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-12-01",
+      "lastVerified": "2026-12-02",
       "specs": [
         "specs/physical-device-inventory.md"
       ],
@@ -357,7 +358,8 @@
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/technical/2026-12-01-app-management-implementation.md",
         "docs/user-guide/installation-management.md",
-        "docs/validation/2026-12-01-installation-management-ha.md"
+        "docs/validation/2026-12-01-installation-management-ha.md",
+        "docs/validation/2026-12-02-connected-hardware-readiness.md"
       ]
     },
     {
@@ -366,7 +368,7 @@
       "status": "draft",
       "scope": "Management branch implements supported aliases, sensor modes, chime, delays and WPA2. Household FAST reads are verified. Writes and partitioned-panel validation remain open.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-12-01",
+      "lastVerified": "2026-12-02",
       "specs": [
         "specs/installation-and-device-settings.md"
       ],
@@ -390,7 +392,8 @@
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/technical/2026-12-01-app-management-implementation.md",
         "docs/user-guide/installation-management.md",
-        "docs/validation/2026-12-01-installation-management-ha.md"
+        "docs/validation/2026-12-01-installation-management-ha.md",
+        "docs/validation/2026-12-02-connected-hardware-readiness.md"
       ]
     },
     {
@@ -459,9 +462,9 @@
       "id": "connected-camera-media",
       "title": "Connected cameras, live video and media settings",
       "status": "draft",
-      "scope": "Released static photo baseline. Supported transport, codec, streaming, gallery, SD and settings remain in research. Owner reports an available video-capable camera.",
+      "scope": "Released static photo baseline. Reported household cameras are Reolink devices under other HA integrations. Eligible Verisure/Arlo hardware and authenticated streaming, gallery, SD and settings remain unverified.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-11-24",
+      "lastVerified": "2026-12-02",
       "specs": [
         "specs/connected-camera-media.md"
       ],
@@ -473,16 +476,17 @@
         "docs/technical/2026-11-24-app-capability-audit.md",
         "docs/validation/2026-11-24-app-capabilities.json",
         "specs/README.md",
-        "docs/adr/0001-core-and-adapter-dependencies.md"
+        "docs/adr/0001-core-and-adapter-dependencies.md",
+        "docs/validation/2026-12-02-connected-hardware-readiness.md"
       ]
     },
     {
       "id": "smart-lock-management",
       "title": "Smart lock status, actions and settings",
       "status": "draft",
-      "scope": "Management branch lists eligible lock programs. A lock entity and actuation remain in research. Owner reports lock hardware available for scoped validation.",
+      "scope": "Management branch lists eligible lock programs. Reported household lock is Nuki Smart Lock Ultra under Matter. A compatible Verisure resource, lock entity and actuation remain unverified.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-11-24",
+      "lastVerified": "2026-12-02",
       "specs": [
         "specs/smart-lock-management.md"
       ],
@@ -494,16 +498,17 @@
         "docs/technical/2026-11-24-app-capability-audit.md",
         "docs/validation/2026-11-24-app-capabilities.json",
         "specs/README.md",
-        "docs/adr/0001-core-and-adapter-dependencies.md"
+        "docs/adr/0001-core-and-adapter-dependencies.md",
+        "docs/validation/2026-12-02-connected-hardware-readiness.md"
       ]
     },
     {
       "id": "system-health-and-maintenance",
       "title": "System health, Comfort, maintenance and battery replacement",
       "status": "draft",
-      "scope": "Management branch implements Comfort, appointment and battery management slices. Comfort device, non-empty cases and the guided replacement lifecycle need further verification.",
+      "scope": "Management branch implements Comfort, appointment and battery management slices. HA/native forecast-only reads and the native welcome-screen weather card are verified. Eligible indoor devices, non-empty cases and guided replacement need further verification.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-12-01",
+      "lastVerified": "2026-12-02",
       "specs": [
         "specs/system-health-and-maintenance.md"
       ],
@@ -528,7 +533,8 @@
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/technical/2026-12-01-app-management-implementation.md",
         "docs/user-guide/installation-management.md",
-        "docs/validation/2026-12-01-installation-management-ha.md"
+        "docs/validation/2026-12-01-installation-management-ha.md",
+        "docs/validation/2026-12-02-connected-hardware-readiness.md"
       ]
     },
     {

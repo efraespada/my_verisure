@@ -20,7 +20,7 @@ Inspect and explicitly manage access resources for one installation. Treat a phy
 
 `8e7ad5f` adds **Reconfigure → Rename a key or remote**. It requests an SMS for an explicit challenge and verifies the alias and preserved settings after submission. The household build at `64ec4f3` completed a temporary alias and restoration on one active FAST key. Both saves required a separate SMS and were confirmed by the adapter and independent fresh inventories. Management was restored to disabled. [HA SMS validation](../docs/validation/2026-12-02-protected-key-alias-ha.md)
 
-`list_installation_users` uses `xSUsers` on supported partitioned panels and returns alias, role, app access, PIN presence and mode permissions when available. That read has synthetic coverage. The owner reports a partitioned panel available for a future authorized check. [Management guide](../docs/user-guide/installation-management.md)
+`list_installation_users` uses `xSUsers` on supported partitioned panels and returns alias, role, app access, PIN presence and mode permissions when available. That read has synthetic coverage. The household follow-up still returned the legacy delay contract; a compatible partitioned Verisure target has not been identified. [Management guide](../docs/user-guide/installation-management.md) · [Hardware readiness](../docs/validation/2026-12-02-connected-hardware-readiness.md)
 
 ## 3. Actors, surfaces and terminology
 

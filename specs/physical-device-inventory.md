@@ -4,7 +4,7 @@
 - Date: 2026-11-24
 - Catalog capability ID: physical-device-inventory
 - Delivery: Physical device registration implemented on the management branch and verified in the household
-- Last verified: 2026-12-01, 22 devices and 28 entities on the household deployment
+- Last verified: 2026-12-02, 22 devices and 28 entities preserved after the protected-alias build deployment
 - Owners: My Verisure maintainers
 - Scope: Physical device families, identity, names, HA registry, diagnostics and migration
 - Required review gates: behavior, architecture, testing, documentation, security/operations

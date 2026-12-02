@@ -1,0 +1,58 @@
+{
+  "evidenceType": "official-client-capture-metadata-and-owner-ui-observation",
+  "date": "2026-12-02",
+  "endpoint": "https://customers.verisure.es/owa-api/graphql",
+  "operation": "Comfort",
+  "captureTime": "2026-12-02T11:53:18.660Z",
+  "httpStatus": 200,
+  "providerResult": "OK",
+  "responseShape": {
+    "res": "str",
+    "devices": {
+      "count": 0,
+      "sample_shape": null
+    },
+    "forecast": {
+      "city": "str",
+      "currentHum": "int",
+      "currentTemp": "int",
+      "forecastCode": "int",
+      "forecastedDays": {
+        "count": 5,
+        "sample_shape": {
+          "date": "str",
+          "forecastCode": "int",
+          "maxTemp": "int",
+          "minTemp": "int",
+          "__typename": "str"
+        }
+      },
+      "__typename": "str"
+    },
+    "__typename": "str"
+  },
+  "ownerReportedLocalityMatchesForecastCity": true,
+  "localityValue": "redacted",
+  "ownerUiObservation": {
+    "screen": "native welcome screen, lower Comfort and climate card",
+    "temperatureUnit": "°C",
+    "humidityUnit": "%"
+  },
+  "officialAsset": {
+    "url": "https://customers.verisure.es/3.9.0/static/js/4097.55ff46ce.chunk.js",
+    "sha256": "e0f82d774e17249bb6ac5040744142010cd9b3610c45b8fa026f589fcee9cd6e",
+    "bytes": 20264
+  },
+  "haObservation": {
+    "build": "64ec4f3",
+    "core": "2026.11.3",
+    "deviceCount": 0,
+    "forecastPresent": true
+  },
+  "limits": [
+    "No indoor resource identified in this response",
+    "Other sensor sources require independent evidence",
+    "Provider locality selection unverified",
+    "Request timing is not a comparable full-operation benchmark"
+  ]
+}

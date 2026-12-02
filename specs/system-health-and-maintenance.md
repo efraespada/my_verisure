@@ -4,7 +4,7 @@
 - Date: 2026-11-24
 - Catalog capability ID: system-health-and-maintenance
 - Delivery: Comfort reads and thresholds, appointment management and battery task/shipment reads implemented on the management branch
-- Last verified: 2026-12-01, household forecast and empty appointment/battery lists, plus synthetic management tests
+- Last verified: 2026-12-02, matching HA/native empty Comfort device reads; earlier household appointment/battery lists and synthetic tests
 - Owners: My Verisure maintainers
 - Scope: Device health, environment, support visits and battery replacement
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -18,7 +18,9 @@ Expose health and maintenance observations with source and age. Keep low-battery
 
 The branch implements Comfort and forecast reads, Comfort threshold settings, visit listing, history, slots, booking, rescheduling and cancellation, and battery tasks, shipment and delivery history. Household tests found forecast data and empty Comfort sensor, appointment and battery task lists. The account lacked the maintenance-history entitlement during the recorded test. Non-empty appointment and shipment cases remain unverified. [Household validation](../docs/validation/2026-12-01-installation-management-ha.md)
 
-The owner subsequently reported a Comfort device available for future validation. Appointment and battery replacement cases are still unavailable. This changes test availability. Support, service entitlement and measurement contracts must still be confirmed on the relevant installation.
+Fresh HA and official native Comfort reads on 2026-12-02 both returned an empty environmental-device list; HA returned a forecast. An eligible Verisure environmental resource has not been identified. Appointment and battery replacement cases are still unavailable. Support, entitlement and measurement contracts remain acceptance gates. [Hardware readiness](../docs/validation/2026-12-02-connected-hardware-readiness.md)
+
+The owner's native welcome-screen crop shows the outdoor-weather card. Its locality matches `forecast.city`; the captured response also contains current temperature/humidity and five forecast days. The inspected public client builds this separately from indoor device cards. Preserve provider locality provenance and keep it separate from HA areas. Additional sensor sources remain open to evidence; an empty `xSComfort.devices` list is not proof of their absence elsewhere.
 
 The inspected app showed system health, Comfort and climate, device information, maintenance and guided battery replacement. The health detail did not finish loading. The official battery flow can temporarily alter protection while the physical detector is serviced. [Screen audit](../docs/technical/2026-11-24-configuration-screen-audit.md)
 
@@ -98,7 +100,7 @@ Validate Comfort types and supported panels independently. Ship read-only observ
 
 ## 14. Testing strategy and numeric budget
 
-Current tests include thresholds, slot validation, appointment confirmation and shipment reference validation. The planned 28-case matrix covers seven risk families and includes missing or stale units, forecast-only, alerts without levels, unsupported or suspended visits, time-zone slots, privacy, ambiguous writes and DIY restart/protection restoration. The owner-reported Comfort device permits a future live read. Use synthetic cases for battery replacement and appointments until eligible records exist.
+Current tests include thresholds, slot validation, appointment confirmation and shipment reference validation. The planned 28-case matrix covers seven risk families and includes missing or stale units, forecast-only, alerts without levels, unsupported or suspended visits, time-zone slots, privacy, ambiguous writes and DIY restart/protection restoration. The household currently verifies forecast-only Comfort responses. Use synthetic environmental, battery-replacement and appointment cases until eligible resources exist.
 
 ## 15. Documentation and discoverability
 
@@ -125,7 +127,7 @@ Document supported Comfort sources, visit permissions, valid shipment states and
 
 ## 18. Implementation or maintenance sequence
 
-Verify the available Comfort device with read-only observation and then an authorized reversible setting. Confirm DSR and diagnostic fields. Exercise non-empty visit and shipment workflows when eligible cases exist. Establish DIY protection restoration before implementation of its interactive steps.
+Verify an eligible Comfort device with read-only observation when available, followed by an authorized reversible setting. Confirm DSR and diagnostic fields independently. Exercise non-empty visit and shipment workflows when eligible cases exist. Establish DIY protection restoration before implementation of its interactive steps.
 
 ## 19. Definition of Done
 

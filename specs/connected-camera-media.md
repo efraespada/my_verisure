@@ -4,7 +4,7 @@
 - Date: 2026-11-24
 - Catalog capability ID: connected-camera-media
 - Delivery: Published photo snapshots and FCM baseline. Connected-camera video, gallery and settings remain in research
-- Last verified: 2026-11-24, inspected GraphQL and native bridge contracts
+- Last verified: 2026-12-02, household hardware provenance; provider contracts remain based on the 2026-11-24 audit
 - Owners: My Verisure maintainers
 - Scope: Connected Verisure and Arlo cameras, clips, streams, SD playback and settings
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -18,7 +18,7 @@ Add multimedia per camera family and verified entitlement. Preserve the existing
 
 The published integration serves YP/YR photo-detector snapshots and has validated FCM and polling completion for a selected camera. The official client declares connected camera lists, video tokens, linked Arlo authorization, privacy blacklists and detection metadata. Native `xsCameras` calls cover streaming, events, SD playback and settings. The backing transport and hardware behavior still need verification per family. [Photo baseline](installation-cameras-and-entity-identity.md) · [App audit](../docs/technical/2026-11-24-app-capability-audit.md)
 
-The owner reports a camera with live video available. Confirm its model and account entitlement and observe official live playback before committing to an HA transport or feature set.
+The household hardware check identified Reolink Elite WiFi W740 cameras exposed through Reolink and Frigate. The owner confirmed these are the previously reported video cameras and belong to other HA integrations. They provide no target for validating the Verisure/Arlo contracts. An eligible connected Verisure camera, entitlement and supported transport remain unverified. [Hardware readiness](../docs/validation/2026-12-02-connected-hardware-readiness.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -89,7 +89,7 @@ Validate one available connected-camera family at a time. Preserve original phot
 
 ## 14. Testing strategy and numeric budget
 
-Plan at least 28 cases over seven risk families. Include unsupported capability or codec, expiry, revoked access, truncated bytes, disconnect, unload, duplicate requests and camera/entry isolation. Use synthetic media and a deterministic clock in CI. Validate the owner-reported camera first in read-only mode.
+Plan at least 28 cases over seven risk families. Include unsupported capability or codec, expiry, revoked access, truncated bytes, disconnect, unload, duplicate requests and camera/entry isolation. Use synthetic media and a deterministic clock in CI. Household Verisure video acceptance needs eligible hardware; the identified Reolink cameras cannot establish that contract.
 
 ## 15. Documentation and discoverability
 

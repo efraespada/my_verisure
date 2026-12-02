@@ -4,7 +4,7 @@
 - Date: 2026-11-24
 - Catalog capability ID: installation-and-device-settings
 - Delivery: Supported aliases, sensor modes, chime, delays and manual WPA2 configuration implemented on the management branch
-- Last verified: 2026-12-01, household FAST reads and synthetic write confirmation
+- Last verified: 2026-12-02, household legacy delay read; earlier FAST settings reads and synthetic write confirmation
 - Owners: My Verisure maintainers
 - Scope: Device, alarm panel and network configuration
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -16,7 +16,7 @@ Expose settings supported by the exact panel and device. Keep configuration sepa
 
 ## 2. Problem, current behavior and evidence
 
-The branch implements remote device rename, sensor-mode read/write, ShockSensor chime, legacy and partitioned delays, SSID read and manual WPA2 configuration. The household FAST panel confirmed contact participation in both partial modes, all four legacy delay reads and the current SSID. It displayed the private Wi-Fi form. No equivalent write was verified there. The owner now reports access to a partitioned panel for future validation. [Management guide](../docs/user-guide/installation-management.md) · [Deployment evidence](../docs/validation/2026-12-01-installation-management-ha.md)
+The branch implements remote device rename, sensor-mode read/write, ShockSensor chime, legacy and partitioned delays, SSID read and manual WPA2 configuration. The household FAST panel confirmed contact participation in both partial modes, all four legacy delay reads and the current SSID. It displayed the private Wi-Fi form. No equivalent write was verified there. A fresh 2026-12-02 HA read again returned the legacy four-field delay contract; a compatible partitioned Verisure target remains unverified. [Management guide](../docs/user-guide/installation-management.md) · [Earlier deployment evidence](../docs/validation/2026-12-01-installation-management-ha.md) · [Hardware readiness](../docs/validation/2026-12-02-connected-hardware-readiness.md)
 
 The native app and supplied screenshots showed two independent partial-mode checkboxes, fixed Total, the per-contact and general chime screens, the physical bell dependency and both entry points to delay settings. The Wi-Fi list requested phone location and still allowed manual network entry with permission denied. [Screen audit](../docs/technical/2026-11-24-configuration-screen-audit.md)
 
@@ -125,7 +125,7 @@ Document supported panel and action matrices, the private Wi-Fi workflow, chime 
 
 ## 18. Implementation or maintenance sequence
 
-Verify the available partitioned panel's effective range and authorized read-only behavior. Confirm reversible legacy settings before publishing wider support. Validate Wi-Fi against a suitable reversible setup. Resolve hardware-specific sound, diagnostics, alias and suspension contracts before adding new controls.
+Verify a compatible partitioned panel's effective range and authorized read-only behavior when available. Confirm reversible legacy settings before publishing wider support. Validate Wi-Fi against a suitable reversible setup. Resolve hardware-specific sound, diagnostics, alias and suspension contracts before adding new controls.
 
 ## 19. Definition of Done
 

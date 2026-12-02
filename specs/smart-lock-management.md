@@ -4,7 +4,7 @@
 - Date: 2026-11-24
 - Catalog capability ID: smart-lock-management
 - Delivery: Research only for physical lock operations. The management branch can list eligible lock schedules
-- Last verified: 2026-11-24, inspected Smartlock and Danalock contracts
+- Last verified: 2026-12-02, household hardware provenance; Smartlock/Danalock contracts remain based on the 2026-11-24 audit
 - Owners: My Verisure maintainers
 - Scope: Door lock state, explicit actuation, settings, auto-lock, calibration and schedules
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -18,7 +18,7 @@ Expose a lock entity only for identified, entitled hardware with confirmed seman
 
 The official client declares Smartlock and Danalock discovery, state, mode changes, configuration, auto-lock and calibration. The app describes remote opening and closing and lock-specific permissions. The audit established static contracts. It did not verify physical actions. The branch lists eligible door lock programs through the routines adapter. It has no HA lock entity or lock actuation implementation. [App capability audit](../docs/technical/2026-11-24-app-capability-audit.md) · [Provider routines](provider-routines-and-schedules.md)
 
-The owner reports a lock available for future validation. Identify the model and authorized state read first. Physical actuation needs its own authorized test and restoration conditions.
+The household hardware check identified a Nuki Smart Lock Ultra, model 161, exposed through Matter. The owner confirmed this is the previously reported lock and belongs to another HA integration. It provides no target for validating Verisure Smartlock/Danalock. An eligible provider resource, permissions and authoritative state read remain unverified. Physical actuation needs its own authorized test and restoration conditions. [Hardware readiness](../docs/validation/2026-12-02-connected-hardware-readiness.md)
 
 ## 3. Actors, surfaces and terminology
 
