@@ -38,8 +38,9 @@ código aparece después de que Verisure confirme el envío del SMS. Se bloquean
 los otros controles hasta cerrar el formulario, que caduca a los cinco minutos.
 Cerrar no deshace un cambio ya enviado; ante un resultado incierto, consulta el
 alias antes de comenzar otra vez. El formulario no reintenta ni reenvía SMS.
-Este formulario integrado tiene validación sintética y aún no está desplegado
-en casa. La revisión `8ddd3f0` tiene validación doméstica de lectura. Los cambios de dispositivos
+El formulario integrado está desplegado en `d0a9d00`; su apertura privada de
+lectura sigue pendiente de autorización temporal de Gestión. La revisión
+`8ddd3f0` conserva la validación doméstica anterior de lectura. Los cambios de dispositivos
 siguen dependiendo de permisos y de un recurso compatible verificado.
 
 En la ficha, pulsa **Leer participación**. Para consultar el resultado nativo,
@@ -153,3 +154,14 @@ Tiempos por partición, umbrales y las nuevas acciones de usuarios, renombrado d
 recordatorios e historial de envíos se han comprobado con respuestas simuladas. El soporte real
 puede variar por panel, cuenta y servicio habilitado. Consulta los [SDDs de gestión](../../specs/CATALOG.md)
 para ver los flujos que todavía están en investigación.
+
+## Confort y previsión en el panel de desarrollo
+
+La rama incorpora **Consultar Confort y clima** cuando la instalación tiene
+permiso. La consulta es explícita. Los sensores y el clima exterior se muestran
+por separado, con temperatura en °C y humedad en %. «Sin datos» no equivale a
+cero y una lista de sensores vacía no se confunde con un inventario no informado.
+La hora corresponde a la recepción de la consulta; no acredita la hora de
+medición del sensor. A los cinco minutos, o si falla una nueva lectura, los
+datos anteriores quedan en una última consulta fechada, sin reintento automático.
+Estas tarjetas tienen validación sintética y todavía no están instaladas en casa.

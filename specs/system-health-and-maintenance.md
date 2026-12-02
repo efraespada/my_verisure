@@ -8,7 +8,7 @@
 - Owners: My Verisure maintainers
 - Scope: Device health, environment, support visits and battery replacement
 - Required review gates: behavior, architecture, testing, documentation, security/operations
-- Open decisions blocking readiness: Device telemetry sources and units, DSR semantics, live Comfort validation, eligible appointment and battery cases, protection restoration through DIY
+- Open decisions blocking readiness: Additional telemetry sources and measurement timestamps, DSR semantics, live Comfort validation, eligible appointment and battery cases, protection restoration through DIY
 
 ## 1. Executive summary
 
@@ -21,6 +21,8 @@ The branch implements Comfort and forecast reads, Comfort threshold settings, vi
 Fresh HA and official native Comfort reads on 2026-12-02 both returned an empty environmental-device list; HA returned a forecast. An eligible Verisure environmental resource has not been identified. Appointment and battery replacement cases are still unavailable. Support, entitlement and measurement contracts remain acceptance gates. [Hardware readiness](../docs/validation/2026-12-02-connected-hardware-readiness.md)
 
 The owner's native welcome-screen crop shows the outdoor-weather card. Its locality matches `forecast.city`; the captured response also contains current temperature/humidity and five forecast days. The inspected public client builds this separately from indoor device cards. Preserve provider locality provenance and keep it separate from HA areas. Additional sensor sources remain open to evidence; an empty `xSComfort.devices` list is not proof of their absence elsewhere.
+
+The branch panel now exposes this existing read on demand, with separate indoor and outdoor cards, bounded values, explicit unknown/empty states and five-minute current-observation expiry with dated history. The inspected official module formats the implemented temperature and humidity fields as °C and %. The UI reports query receipt time, not an unverified sensor measurement time. Synthetic transport, scope, revocation, failure, desktop/mobile and keyboard acceptance are recorded in the [Comfort panel report](../docs/validation/2026-12-02-comfort-panel.md). Household deployment/read, non-empty hardware and native device mapping remain open.
 
 The inspected app showed system health, Comfort and climate, device information, maintenance and guided battery replacement. The health detail did not finish loading. The official battery flow can temporarily alter protection while the physical detector is serviced. [Screen audit](../docs/technical/2026-11-24-configuration-screen-audit.md)
 

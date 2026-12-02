@@ -1,8 +1,13 @@
 // Presentation state only. HA services and core policies remain authoritative.
+import { normalizeComfort } from "./comfort.js";
+
 export class PanelController {
-  constructor(send, changed) {
+  constructor(send, changed, now = () => performance.now(), wall = () => Date.now() / 1000) {
     this.send = send;
     this.changed = changed;
+    this.now = now;
+    this.wall = wall;
+    this._clearComfort();
     this.active = true;
     this.selection = null;
     this.generation = 0;
@@ -19,10 +24,12 @@ export class PanelController {
     this.active = false;
     this.generation++;
     this.state.selected = null;
+    this._clearComfort();
   }
   async select(id) {
     if (!this.active || this.state.busy) return;
     this.selection = id || null;
+    this._clearComfort();
     this.state.selected = null;
     this.state.error = "";
     this.state.notice = "";
@@ -49,9 +56,11 @@ export class PanelController {
         throw Error("catalog_scope");
       this.state.entries = result.entries;
       this.state.selected = result.selected;
+      if (!this._comfortAllowed()) this._clearComfort();
     } catch {
       if (this.active && generation === this.generation) {
         this.state.selected = null;
+        this._clearComfort();
         this.state.error = "catalog_unavailable";
       }
     } finally {
@@ -59,6 +68,63 @@ export class PanelController {
         this.state.loading = false;
         this.changed();
       }
+    }
+  }
+  _clearComfort() {
+    this._comfortState = "unknown";
+    this._comfortCurrent = null;
+    this._comfortHistory = null;
+  }
+  _comfortAllowed() {
+    const selected = this.state.selected;
+    return !!selected && !selected.reason && selected.actions?.includes("get_comfort");
+  }
+  comfortObservation() {
+    const state = this._comfortState === "confirmed" && this.now() >= this._comfortCurrent.expires
+      ? "stale" : this._comfortState;
+    return { state, current: state === "confirmed" ? this._comfortCurrent : null,
+      last_confirmed: state === "confirmed" ? null : this._comfortHistory };
+  }
+  async readComfort() {
+    if (!this.active || this.state.busy || this.state.loading) return;
+    if (!this._comfortAllowed()) {
+      this._clearComfort();
+      this.state.error = "control_unavailable";
+      this.changed();
+      return;
+    }
+    const selection = this.selection;
+    this.state.busy = true;
+    this.state.error = "";
+    this.state.notice = "pending";
+    this._comfortState = "pending";
+    this._comfortCurrent = null;
+    this.changed();
+    try {
+      const result = await this.send({ type: "call_service", domain: "my_verisure", service: "get_comfort",
+        service_data: { config_entry_id: selection }, return_response: true });
+      const data = normalizeComfort(result?.response);
+      await this.refresh();
+      if (!this.active) return;
+      if (this.selection !== selection || this.state.selected?.entry_id !== selection || !this._comfortAllowed()) {
+        this._clearComfort();
+        this.state.error = "control_unavailable";
+        this.state.notice = "";
+        return;
+      }
+      this._comfortCurrent = { data, observed_at: this.wall(), expires: this.now() + 300000 };
+      this._comfortHistory = this._comfortCurrent;
+      this._comfortState = "confirmed";
+      this.state.notice = "comfort_confirmed";
+    } catch {
+      if (this.active) {
+        this._comfortState = "unconfirmed";
+        this.state.error = "comfort_unavailable";
+        this.state.notice = "";
+        await this.refresh();
+      }
+    } finally {
+      if (this.active) { this.state.busy = false; this.changed(); }
     }
   }
   async execute(reference, action, values) {

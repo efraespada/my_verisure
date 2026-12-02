@@ -31,7 +31,7 @@ toggles. It cannot reach HA or Verisure. This proves rendering and interaction,
 not household/provider acceptance.
 
 The panel covers physical-device aliases, partial-mode participation, chime,
-an explicit program read and the existing protected key-alias flow. The private
+an explicit program read, Comfort/weather reads and the existing protected key-alias flow. The private
 controller binds an explicit installation, accepts only the known key forms,
 requires a masked-phone choice and exposes a password-type code input only after
 the backend acknowledges SMS delivery. Submitted values are never retained in
@@ -43,3 +43,11 @@ reopening the form; no mutation or SMS is replayed automatically.
 Remaining installation families, other protected flows and eligible household
 hardware acceptance remain in APP-9. The deployed household build is recorded
 separately from source and synthetic UI acceptance.
+
+Comfort uses one explicit installation-scoped service read and a local catalog
+reconciliation. Indoor observations and outdoor forecast are separate, with °C/%
+units verified against the official client. Query receipt time does not imply a
+sensor measurement time. Current values expire after five monotonic minutes;
+failed/expired observations retain separately dated history. Missing, empty and
+zero differ. No location, opaque provider reference or raw air-quality code is
+rendered, and no automatic provider query is introduced.

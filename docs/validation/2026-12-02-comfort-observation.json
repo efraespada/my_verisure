@@ -41,7 +41,13 @@
   "officialAsset": {
     "url": "https://customers.verisure.es/3.9.0/static/js/4097.55ff46ce.chunk.js",
     "sha256": "e0f82d774e17249bb6ac5040744142010cd9b3610c45b8fa026f589fcee9cd6e",
-    "bytes": 20264
+    "bytes": 20264,
+    "verifiedDisplayUnits": {
+      "temperature": "°C",
+      "humidity": "%",
+      "appliesTo": "separate device-status and forecast builders",
+      "measurementTimestamp": "not established by the current response"
+    }
   },
   "haObservation": {
     "build": "64ec4f3",

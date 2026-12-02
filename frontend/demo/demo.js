@@ -24,6 +24,7 @@ const receipt = () =>
   (document.querySelector("#receipt").textContent =
     `${requests} requests · ${commands} commands · ${sms} synthetic SMS`);
 const flows = new Map();
+let comfortVariant = 0;
 let flowSequence = 0;
 const privateForm = (id, step) => ({
   type: "form", handler: "my_verisure", flow_id: id, step_id: step,
@@ -50,7 +51,7 @@ element.hass = {
               reason: enabled ? null : "management_disabled",
               management_enabled: enabled,
               panel: "SDVFAST",
-              actions: enabled ? ["rename_key"] : [],
+              actions: enabled ? ["rename_key", "get_comfort"] : [],
               devices: [
                 {
                   reference: "physical_" + id,
@@ -73,6 +74,15 @@ element.hass = {
     commands++;
     receipt();
     await new Promise((resolve) => setTimeout(resolve, 300));
+    if (message.service === "get_comfort") {
+      if (fail) { fail = false; throw Error("Synthetic Comfort unavailable"); }
+      const indoors = message.service_data.config_entry_id === "synthetic-two";
+      return { response: {
+        devices: comfortVariant === 1 ? null : indoors ? [{ alias: "Sensor interior sintético", temperature: 0, humidity: 0 }, { alias: "Sensor sin lectura", temperature: -9999, humidity: null }] : [],
+        forecast: comfortVariant === 2 ? null : { currentTemp: comfortVariant === 1 ? null : 6, currentHum: comfortVariant === 1 ? null : 100, city: "PRIVATE_NOT_FOR_DISPLAY", forecastCode: 3,
+          days: [{ date: "02/12", minTemp: -2, maxTemp: 7 }, { date: "03/12", minTemp: 0, maxTemp: 8 }] },
+      } };
+    }
     const values = message.service_data;
     const id = values.device_id;
     let result = {};
@@ -173,3 +183,10 @@ document.querySelector("#failure").onclick = () => {
 document.querySelector("#gate").onclick = () => {
   enabled = !enabled;
 };
+let comfortClockOffset = 0;
+document.querySelector("#expireComfort").onclick = () => {
+  comfortClockOffset += 300001;
+  element._controller.now = () => performance.now() + comfortClockOffset;
+  element._controller.changed();
+};
+document.querySelector("#comfortVariant").onclick = () => { comfortVariant = (comfortVariant + 1) % 3; };

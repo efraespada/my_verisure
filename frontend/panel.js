@@ -61,7 +61,27 @@ const messages = {
     unconfirmed_state: "Unconfirmed",
     pending_state: "Pending",
     confirmed_state: "Confirmed",
-    title: "Device settings",
+    title: "Installation management",
+    comfort: "Comfort and weather",
+    read_comfort: "Read Comfort and weather",
+    comfort_confirmed: "Comfort query received",
+    comfort_unavailable: "Comfort could not be read. Try again explicitly when requests are available.",
+    indoor: "Comfort sensors",
+    outdoor: "Outdoor weather from Verisure",
+    indoor_empty: "Verisure returned no Comfort sensors in this query.",
+    indoor_unknown: "Verisure did not report the Comfort inventory.",
+    weather_unknown: "No outdoor forecast was reported.",
+    temperature: "Temperature",
+    humidity: "Humidity",
+    reading_unknown: "No data",
+    comfort_sensor: "Comfort sensor",
+    query_received: "Query received",
+    sample_time_unknown: "Sensor measurement time was not reported.",
+    comfort_history: "Last successful query",
+    forecast_days: "Daily forecast",
+    forecast_day: "Day",
+    minimum: "Minimum",
+    maximum: "Maximum",
     menu: "Open sidebar",
     error: "Action unavailable",
     keys: "Rename a key or remote",
@@ -133,7 +153,27 @@ const messages = {
     unconfirmed_state: "Sin confirmar",
     pending_state: "Pendiente",
     confirmed_state: "Confirmado",
-    title: "Ajustes de dispositivos",
+    title: "Gestión de la instalación",
+    comfort: "Confort y clima",
+    read_comfort: "Consultar Confort y clima",
+    comfort_confirmed: "Consulta de Confort recibida",
+    comfort_unavailable: "No se pudo consultar Confort. Reintenta expresamente cuando las peticiones estén disponibles.",
+    indoor: "Sensores Confort",
+    outdoor: "Clima exterior de Verisure",
+    indoor_empty: "Verisure no ha devuelto sensores Confort en esta consulta.",
+    indoor_unknown: "Verisure no ha informado del inventario de Confort.",
+    weather_unknown: "No se ha recibido una previsión exterior.",
+    temperature: "Temperatura",
+    humidity: "Humedad",
+    reading_unknown: "Sin datos",
+    comfort_sensor: "Sensor Confort",
+    query_received: "Consulta recibida",
+    sample_time_unknown: "Hora de medición del sensor no informada.",
+    comfort_history: "Última consulta correcta",
+    forecast_days: "Previsión por día",
+    forecast_day: "Día",
+    minimum: "Mínima",
+    maximum: "Máxima",
     menu: "Abrir barra lateral",
     error: "Acción no disponible",
     keys: "Renombrar una llave o mando",
@@ -257,6 +297,33 @@ class MyVerisurePanel extends LitElement {
     .private label {
       width: 100%;
       max-width: 480px;
+    }
+    .readings {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px 32px;
+    }
+    dt {
+      color: var(--secondary-text-color, #666);
+    }
+    dd {
+      margin: 4px 0 0;
+      font-size: 20px;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      margin-top: 20px;
+    }
+    caption {
+      text-align: start;
+      font-weight: 500;
+      margin-bottom: 8px;
+    }
+    td, th {
+      padding: 8px 4px;
+      text-align: start;
+      border-bottom: 1px solid var(--divider-color, #ddd);
     }
     input:focus-visible,
     select:focus-visible,
@@ -578,6 +645,46 @@ class MyVerisurePanel extends LitElement {
       </section>` : ""}
     `;
   }
+  _reading(label, value, unit) {
+    return html`<div><dt>${label}</dt><dd>${typeof value === "number" ? value + unit : this._t("reading_unknown")}</dd></div>`;
+  }
+  _comfortView(busy) {
+    if (!this._controller?.state.selected?.actions.includes("get_comfort")) return "";
+    const observation = this._controller.comfortObservation();
+    const record = observation.current ?? observation.last_confirmed;
+    const data = record?.data;
+    return html`<section aria-label=${this._t("comfort")}>
+      <h2>${this._t("comfort")}</h2>
+      ${this._button(this._t("read_comfort"), () => {
+        if (!this._protected.state.entryId) this._controller.readComfort();
+      }, busy)}
+      ${data ? html`<div data-comfort-state=${observation.state}>
+        ${observation.state !== "confirmed" ? html`<h3>${this._t("comfort_history")} · ${this._t(observation.state + "_state")}</h3>` : ""}
+        <p><small>${this._t("query_received")}${this._time(record.observed_at)}</small></p>
+        <div class="grid">
+          <my-verisure-card-v1 .state=${cardState({ title: this._t("indoor"), headingLevel: 3 })}>
+            ${data.devices === null ? html`<p>${this._t("indoor_unknown")}</p>` : !data.devices.length ? html`<p>${this._t("indoor_empty")}</p>` : html`
+              <p><small>${this._t("sample_time_unknown")}</small></p>
+              ${data.devices.map((device, index) => html`<section class="setting" aria-label=${device.alias || this._t("comfort_sensor") + " " + (index + 1)}>
+                <h4>${device.alias || this._t("comfort_sensor") + " " + (index + 1)}</h4>
+                <dl class="readings">${this._reading(this._t("temperature"), device.temperature, " °C")}${this._reading(this._t("humidity"), device.humidity, " %")}</dl>
+              </section>`)}
+            `}
+          </my-verisure-card-v1>
+          <my-verisure-card-v1 .state=${cardState({ title: this._t("outdoor"), headingLevel: 3 })}>
+            ${data.forecast === null ? html`<p>${this._t("weather_unknown")}</p>` : html`
+              <dl class="readings">${this._reading(this._t("temperature"), data.forecast.temperature, " °C")}${this._reading(this._t("humidity"), data.forecast.humidity, " %")}</dl>
+              ${data.forecast.days.length ? html`<table>
+                <caption>${this._t("forecast_days")}</caption>
+                <thead><tr><th scope="col">${this._t("forecast_day")}</th><th scope="col">${this._t("minimum")}</th><th scope="col">${this._t("maximum")}</th></tr></thead>
+                <tbody>${data.forecast.days.map(day => html`<tr><th scope="row">${day.date}</th><td>${day.minimum === null ? this._t("reading_unknown") : day.minimum + " °C"}</td><td>${day.maximum === null ? this._t("reading_unknown") : day.maximum + " °C"}</td></tr>`)}</tbody>
+              </table>` : ""}
+            `}
+          </my-verisure-card-v1>
+        </div>
+      </div>` : ""}
+    </section>`;
+  }
   render() {
     const state = this._controller?.state ?? {
       entries: [],
@@ -650,6 +757,7 @@ class MyVerisurePanel extends LitElement {
               ${this._t(state.selected.reason)}
             </p>`
           : ""}
+        ${this._comfortView(busy)}
         ${state.selected
           ? html`<h2>${this._t("devices")}</h2>
               ${!state.selected.devices.length

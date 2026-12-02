@@ -27,5 +27,7 @@ Files: modify `frontend/panel.js`, `frontend/demo/demo.js`, `frontend/README.md`
 Files: update English catalog/SDDs, user guide and a dated synthetic validation report; preserve separate household evidence.
 
 - [x] Run frozen frontend build/check/tests, full pinned HA coverage, type/lint/architecture/documentation/dependency/distribution gates. Confirm no Python/provider policy changed and existing critical coverage remains complete.
-- [ ] Commit and push to the draft PR toward `develop`, verify checks on its exact head, and record that the inline UI has synthetic acceptance while the earlier native reconfiguration alias cycle remains the household evidence. Do not claim a new deployment or close APP-9.
-- [ ] Apply iteration cleanup to task-owned temporary assets while retaining source, concise evidence, the deployed archive and rollback.
+- [x] Commit and push to the draft PR toward `develop`, verify checks on its exact head, and record that the inline UI has synthetic acceptance while the earlier native reconfiguration alias cycle remains the household evidence. Do not claim a new deployment or close APP-9.
+- [x] Apply iteration cleanup to task-owned temporary assets while retaining source, concise evidence, the deployed archive and rollback.
+
+Follow-up: `d0a9d00` is now installed with all 188 runtime files verified and no Core restart. Management remains disabled. Its private key-list/cancel acceptance awaits the separately requested temporary enablement approval; no new alias/SMS cycle was performed.

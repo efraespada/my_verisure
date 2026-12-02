@@ -6,8 +6,10 @@ Date: 2026-12-02. Branch: `feature/app-capability-implementation`.
 
 The product panel now embeds the existing HA private reconfiguration flow for
 renaming a key or remote. No provider contract, critical Python policy or
-mutation builder changed. The household remains on `8ddd3f0`, with management
-disabled and empty automation grants. This increment made no household read,
+mutation builder changed. During this synthetic campaign the household remained on `8ddd3f0`, with
+management disabled and empty automation grants. The subsequent verified
+`d0a9d00` frontend-only update is recorded separately in the
+[household rollout](2026-12-02-inline-key-alias-ha.md). This increment made no household read,
 write, SMS, alarm, camera or lock operation. The earlier
 [native reconfiguration alias cycle](2026-12-02-protected-key-alias-ha.md)
 remains the live SMS/write evidence. The supplied welcome-screen weather crop
@@ -83,7 +85,9 @@ This changes only the test; no filesystem policy was relaxed.
 
 ## Remaining acceptance
 
-This embedded UI has not been installed or exercised in household HA. Wi-Fi
+The embedded UI is now installed in household HA. Loading its private key list
+and cancelling still await temporary-management approval; no new alias/SMS cycle
+has been performed. Wi-Fi
 continues through native Reconfigure. PIN, codeword, password and terminal flows
 require their own official contracts. Broader APP-9, writable-device eligibility,
 open-tab latest-timestamp acceptance and comparable official-app timing remain
