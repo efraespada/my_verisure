@@ -44,6 +44,17 @@ Remaining installation families, other protected flows and eligible household
 hardware acceptance remain in APP-9. The deployed household build is recorded
 separately from source and synthetic UI acceptance.
 
+The panel also exposes explicit panel-delay reads and confirmed allowed-seconds
+editors for legacy settings and observed partition/mode resources. The catalog
+and native installation-device selectors consume the same Python observations.
+Every UI edit sends the complete displayed baseline as `expected`; the adapter
+checks a new baseline before mutation and confirms the result by readback. The
+frontend additionally rejects expired receipt times, changed choices/baselines
+and late scope/disconnect responses. A failed operation performs one local
+catalog reconciliation and no provider retry. The private form locks these
+controls too. The synthetic demo provides both contract families, expiry and
+failure fixtures; it never reaches HA or Verisure.
+
 Comfort uses one explicit installation-scoped service read and a local catalog
 reconciliation. Indoor observations and outdoor forecast are separate, with °C/%
 units verified against the official client. Query receipt time does not imply a

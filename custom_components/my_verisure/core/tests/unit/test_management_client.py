@@ -180,7 +180,6 @@ async def test_get_and_set_legacy_delays(transport, context):
         {"res": "WAIT", "referenceId": "r"}, {"res": "OK", "alarmModes": {
             "entryTimeF": 30, "exitTimeF": 60, "entryTimeP": None, "exitTimeP": 90,
         }},
-        {"res": "WAIT", "referenceId": "r2"}, {"res": "OK"},
     ])
     current = await client.execute(ManagementAction.GET_ENTRY_EXIT_DELAYS, context, None, {})
     assert current == {
@@ -190,12 +189,56 @@ async def test_get_and_set_legacy_delays(transport, context):
     assert calls[0][2]["user"] == calls[1][2]["user"] == "owner"
     values = {**current, "entry_time_partial": 45}
     values.pop("write_options")
+    _queue_legacy_read(replies, {**values, "entry_time_partial": 30})
+    replies.extend([{"res": "WAIT", "referenceId": "write"}, {"res": "OK"}])
+    _queue_legacy_read(replies, values)
     result = await client.execute(ManagementAction.SET_ENTRY_EXIT_DELAYS, context, None, values)
     assert result == values
-    assert calls[2] == ("mutation", "xSUpdatePanelConfig", {
+    assert calls[4] == ("mutation", "xSUpdatePanelConfig", {
         "numinst": "installation", "panel": "SDVFAST",
         "delayEnter": 30, "delayExit": 60, "delayEnterPartial": 45, "delayExitPartial": 90,
     })
+
+
+_LEGACY_TIMES = {"entry_time_total": 30, "exit_time_total": 60, "entry_time_partial": 45, "exit_time_partial": 90}
+
+
+def _queue_legacy_read(replies, values):
+    fields = dict(zip(_LEGACY_TIMES, ("entryTimeF", "exitTimeF", "entryTimeP", "exitTimeP"), strict=True))
+    replies.extend([{"res": "WAIT", "referenceId": "read"}, {"res": "OK", "alarmModes": {wire: values[field] for field, wire in fields.items()}}])
+
+
+@pytest.mark.parametrize("outcome", ["confirmed", "expected_confirmed", "mismatch", "readback_failed", "blocked", "unknown_baseline", "conflict", "same_value"])
+async def test_legacy_delay_status_needs_fresh_setting_evidence(transport, context, outcome):
+    client, calls, replies, _ = transport
+    current = dict(_LEGACY_TIMES)
+    desired = {**current, "entry_time_total": 60}
+    if outcome == "same_value":
+        desired = dict(current)
+    if outcome == "unknown_baseline":
+        current["entry_time_partial"] = None
+    if outcome == "conflict":
+        desired["expected"] = dict(current)
+        current["exit_time_partial"] = 120
+    if outcome == "expected_confirmed":
+        desired["expected"] = dict(current)
+    _queue_legacy_read(replies, current)
+    if outcome not in {"unknown_baseline", "conflict", "same_value"}:
+        replies.extend([{"res": "WAIT", "referenceId": "write"}, {"res": "OK"}])
+        if outcome == "readback_failed":
+            replies.append(MyVerisureError("synthetic-private-body"))
+        elif outcome == "blocked":
+            replies.append(MyVerisureServiceBlockedError("synthetic-private-body"))
+        else:
+            _queue_legacy_read(replies, current if outcome == "mismatch" else desired)
+    if outcome in {"confirmed", "expected_confirmed", "same_value"}:
+        assert await client.execute(ManagementAction.SET_ENTRY_EXIT_DELAYS, context, None, desired) == {field: desired[field] for field in _LEGACY_TIMES}
+    else:
+        with pytest.raises(MyVerisureError):
+            await client.execute(ManagementAction.SET_ENTRY_EXIT_DELAYS, context, None, desired)
+    mutations = [call for call in calls if call[1] == "xSUpdatePanelConfig"]
+    assert len(mutations) == (0 if outcome in {"unknown_baseline", "conflict", "same_value"} else 1)
+    assert not replies
 
 
 @pytest.mark.parametrize("entitled", [True, False])
@@ -664,6 +707,26 @@ async def test_partition_confirmation_mismatch_never_replays_mutation(transport)
             "partition_id": "MAIN", "mode_id": "ARM_PARTIAL", "entry_time": 60,
         })
     assert sum(kind == "mutation" for kind, _, _ in calls) == 1
+
+
+@pytest.mark.parametrize("conflict", [True, False])
+async def test_partition_expected_baseline_is_checked_before_mutation(transport, conflict):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVECU", "permissions", {"511": {}})
+    replies.append(_partition_payload(entry_time=60 if conflict else 30))
+    if not conflict:
+        replies.extend([{"res": "WAIT", "referenceId": "write"}, {"res": "OK"}, _partition_payload(entry_time=90)])
+    values = {"partition_id": "MAIN", "mode_id": "ARM_PARTIAL", "entry_time": 90,
+              "expected": {"entry_time": 30, "exit_time": 90}}
+    if conflict:
+        with pytest.raises(MyVerisureError, match="changed"):
+            await client.execute(ManagementAction.SET_PARTITION_DELAYS, context, None, values)
+    else:
+        assert await client.execute(ManagementAction.SET_PARTITION_DELAYS, context, None, values) == {
+            "partition_id": "MAIN", "mode_id": "ARM_PARTIAL", "entry_time": 90, "exit_time": 90,
+        }
+    assert sum(kind == "mutation" for kind, _, _ in calls) == (0 if conflict else 1)
+    assert not replies
 
 
 def _comfort_config(zone: str = "SYNTH-01", temp_min: int = 5, temp_max: int = 30) -> dict:

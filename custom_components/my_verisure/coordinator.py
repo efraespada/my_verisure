@@ -53,6 +53,8 @@ from .core.application.installation_snapshot_service import InstallationSnapshot
 from .core.application.device_inventory import physical_inventory
 from .core.application.device_management_state import merge_confirmed_alias
 from .management_results import ManagementResults
+from .panel_settings_results import PanelSettingsResults
+from .core.application.panel_settings_state import DELAY_ACTIONS
 from .core.application.management import (
     DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementContext, ManagementError,
     ManagementRepository,
@@ -668,14 +670,28 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             repository = self.composition_root.get(cast(type[ManagementRepository], ManagementRepository))
             results = None
             intent = None
+            panel_results = None
+            panel_intent = None
             if device is not None:
                 if not context.supports(action, device):
                     raise ManagementError("This management action is unavailable for the selected device or panel")
                 results = self._device_results()
                 reference = registry_identifier(self.config_entry.entry_id, self.installation_id, device)[1]
                 intent = results.begin(reference, action, values)
+            if action in DELAY_ACTIONS:
+                if not context.supports(action, None):
+                    raise ManagementError("This panel settings action is unavailable")
+                panel_results = self._panel_results()
+                panel_intent = panel_results.begin(context, action, values)
             try:
                 response = await repository.execute(action, context, device, values)
+                if panel_results is not None and panel_intent is not None:
+                    async with state.publication_lock:
+                        if getattr(self, "_closing", False) or not panel_results.confirm(panel_intent, response):
+                            raise ManagementError("Panel result requires reconciliation before another change")
+                        if action in WRITE_ACTIONS:
+                            state.generation += 1
+                        panel_results.notify()
                 if results is not None and intent is not None:
                     async with state.publication_lock:
                         if getattr(self, "_closing", False) or not results.confirm(intent, response):
@@ -696,13 +712,46 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             except KeyRenameVerificationRequired:
                 if results is not None and intent is not None:
                     results.fail(intent)
+                if panel_results is not None and panel_intent is not None:
+                    panel_results.fail(panel_intent)
                 if origin is ManagementOrigin.AUTOMATION:
                     raise ManagementInterventionRequired(action) from None
                 raise
             except BaseException:
                 if results is not None and intent is not None:
                     results.fail(intent)
+                if panel_results is not None and panel_intent is not None:
+                    panel_results.fail(panel_intent)
                 raise
+
+    @callback
+    def _panel_settings_scope(self) -> tuple[object, object, object]:
+        """Revoke current settings when owner capabilities or session disappear."""
+        panel, caps = self._panel_capabilities_from_stored_data()
+        if not panel or not caps:
+            return None, None, None
+        try:
+            context = ManagementContext.from_snapshot(self.data or {}, self.installation_id, panel, caps)
+        except ManagementError:
+            return None, None, None
+        if not context.supports(ManagementAction.GET_ENTRY_EXIT_DELAYS, None):
+            return None, None, None
+        return self.installation_id, panel, self.get_session_hash()
+
+    @callback
+    def _panel_results(self) -> PanelSettingsResults:
+        """Own the panel result lifecycle separately from device identities."""
+        results = self.__dict__.get("_panel_settings_results")
+        if results is None:
+            results = PanelSettingsResults(self.hass, self._panel_settings_scope, self.async_update_listeners, lambda: getattr(self, "_closing", False))
+            self._panel_settings_results = results
+        return results
+
+    @callback
+    def management_panel_settings(self) -> dict[str, Any]:
+        """Read shared settings without creating a runtime or provider request."""
+        results = self.__dict__.get("_panel_settings_results")
+        return results.view() if results is not None else {}
 
     @callback
     def _device_results(self) -> ManagementResults:
@@ -970,6 +1019,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 results = self.__dict__.get("_management_results")
                 if results is not None:
                     results.close()
+                panel_results = self.__dict__.get("_panel_settings_results")
+                if panel_results is not None:
+                    panel_results.close()
                 self._alarm_control_panel = None
                 self._button = None
                 LOGGER.debug("Coordinator cleanup completed")

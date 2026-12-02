@@ -1,5 +1,6 @@
 // Presentation state only. HA services and core policies remain authoritative.
 import { normalizeComfort } from "./comfort.js";
+import { panelDelays, delayAllowed, delayChange, delayConfirmed } from "./delays.js";
 
 export class PanelController {
   constructor(send, changed, now = () => performance.now(), wall = () => Date.now() / 1000) {
@@ -173,6 +174,53 @@ export class PanelController {
         this.changed();
       }
     }
+  }
+  panelDelays() {
+    return panelDelays(this.state.selected, this.wall());
+  }
+  async readPanelDelays() {
+    if (!this.active || this.state.busy || this.state.loading) return;
+    if (!delayAllowed(this.state.selected, "get_entry_exit_delays")) {
+      this.state.error = "control_unavailable";
+      this.changed();
+      return;
+    }
+    await this._executePanelDelay("get_entry_exit_delays", {});
+  }
+  async editPanelDelay(reference, field, option, expected) {
+    if (!this.active || this.state.busy || this.state.loading) return;
+    let change;
+    try { change = delayChange(this.state.selected, reference, field, option, expected, this.wall()); }
+    catch {
+      this.state.error = "delay_refresh_required";
+      this.changed();
+      return;
+    }
+    await this._executePanelDelay(change.action, change.values);
+  }
+  async _executePanelDelay(action, values) {
+    const selection = this.selection;
+    this.state.busy = true;
+    this.state.error = "";
+    this.state.notice = "pending";
+    this.changed();
+    let response, failed = false;
+    try {
+      const result = await this.send({ type: "call_service", domain: "my_verisure", service: action,
+        service_data: { config_entry_id: selection, ...values }, return_response: true });
+      response = result?.response;
+    } catch { failed = true; }
+    if (!this.active) return;
+    await this.refresh();
+    if (!this.active) return;
+    if (this.selection === selection && this.state.selected?.entry_id === selection && delayAllowed(this.state.selected, action)
+        && !failed && response?.outcome === "intervention_required") this.state.notice = "intervention_required";
+    else if (!failed && this.selection === selection && this.state.selected?.entry_id === selection
+        && delayConfirmed(this.state.selected, action, values, response, this.wall()))
+      this.state.notice = action === "get_entry_exit_delays" ? "read_confirmed" : "confirmed";
+    else { this.state.error = "unconfirmed"; this.state.notice = ""; }
+    this.state.busy = false;
+    this.changed();
   }
 }
 

@@ -388,7 +388,7 @@
       "id": "installation-and-device-settings",
       "title": "Installation, panel, sensor and network settings",
       "status": "draft",
-      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and WPA2. Household FAST reads are verified. Writes and partitioned-panel validation remain open.",
+      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and WPA2. Shared panel/native delay controls, current-baseline conflicts and fresh legacy readback have synthetic acceptance. Household FAST reads are verified; writes and partitioned-panel validation remain open.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-02",
       "specs": [
@@ -396,15 +396,26 @@
       ],
       "workflows": [],
       "entrypoints": [
-        "custom_components/my_verisure/management_services.py"
+        "custom_components/my_verisure/management_services.py",
+        "custom_components/my_verisure/select.py",
+        "frontend/panel.js"
       ],
       "code": [
         "custom_components/my_verisure/core/application/management.py",
-        "custom_components/my_verisure/core/api/management_client.py"
+        "custom_components/my_verisure/core/api/management_client.py",
+        "custom_components/my_verisure/core/application/panel_delay_change.py",
+        "custom_components/my_verisure/core/application/panel_settings_state.py",
+        "custom_components/my_verisure/panel_settings_results.py",
+        "custom_components/my_verisure/panel_management_entities.py"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
-        "custom_components/my_verisure/tests/test_management_services.py"
+        "custom_components/my_verisure/tests/test_management_services.py",
+        "custom_components/my_verisure/core/tests/unit/test_panel_delay_change.py",
+        "custom_components/my_verisure/core/tests/unit/test_panel_settings_state.py",
+        "custom_components/my_verisure/tests/test_panel_settings_results.py",
+        "custom_components/my_verisure/tests/test_panel_management_entities.py",
+        "frontend/delays.test.js"
       ],
       "documentation": [
         "docs/technical/2026-11-24-configuration-screen-audit.md",
@@ -417,7 +428,8 @@
         "docs/validation/2026-12-01-installation-management-ha.md",
         "docs/validation/2026-12-02-connected-hardware-readiness.md",
         "docs/technical/2026-12-02-device-panel.md",
-        "docs/validation/2026-12-02-device-panel-ha.md"
+        "docs/validation/2026-12-02-device-panel-ha.md",
+        "docs/validation/2026-12-02-panel-delay-controls.md"
       ]
     },
     {

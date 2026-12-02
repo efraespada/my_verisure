@@ -49,6 +49,24 @@ abre la entidad y sigue **Menú → Detalles → Atributos → Settings**.
 actual caducado o sin confirmar se presenta como nulo; la última confirmación
 conserva su fecha por separado. Desactivar Gestión impide usar el botón.
 
+## Tiempos del panel
+
+La rama añade **Tiempos de entrada y salida** al panel y **Consultar tiempos del
+panel** a la ficha del dispositivo de la instalación. La consulta es explícita;
+abrir una ficha o actualizar la vista no consulta estos ajustes a Verisure.
+Los cuatro selectores de FAST/FSW y los dos de cada modo de un panel particionado
+compatible utilizan segundos y las opciones permitidas. Los modos particionados
+aparecen después de identificarlos mediante una lectura.
+
+Antes de editar hace falta una lectura vigente con todos los tiempos del recurso
+conocidos. El cambio comprueba de nuevo los valores actuales, se detiene si han
+cambiado y verifica el guardado con otra lectura. No se repite automáticamente
+tras un error. A los cinco minutos caduca la observación actual; el historial
+conserva su fecha. Cambiar un modo no actualiza la fecha de otros modos.
+Los permisos de Gestión y de automatización siguen siendo los mismos en ambas
+superficies. Esta ampliación todavía no está desplegada ni validada en escritura
+en la instalación doméstica; el panel particionado sigue pendiente de hardware.
+
 ## Automatizaciones y scripts
 
 Con **Gestión de la instalación** habilitada, las automatizaciones pueden usar

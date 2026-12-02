@@ -6,6 +6,14 @@ let requests = 0,
   fail = false,
   enabled = true;
 const observations = {};
+const panelObservations = {};
+const legacyProgram = { entry_time_total: 30, exit_time_total: 60, entry_time_partial: 45, exit_time_partial: 90 };
+const partitionPrograms = [{ entry_time: 30, exit_time: 60 }, { entry_time: 60, exit_time: 90 }];
+const delayChoices = id => id === "synthetic-one" ? { entry: [30, 45, 60], exit: [60, 75, 90, 120] } : { entry: [30, 60, 90, 120], exit: [30, 60, 90, 120] };
+const panelObserved = (value, id) => ({ state: value === null ? "unknown" : "confirmed", value, source: id === "synthetic-one" ? "panel_configuration" : "alarm_partitions", observed_at: Date.now() / 1000, last_confirmed: { value, observed_at: Date.now() / 1000 } });
+const delayRow = (id, index, values) => ({ reference: "panel_" + (id === "synthetic-one" ? "a" : index === 0 ? "b" : "c").repeat(64),
+  kind: id === "synthetic-one" ? "legacy" : "partitioned", partition_id: id === "synthetic-one" ? null : "P1", mode_id: id === "synthetic-one" ? null : "M" + (index + 1),
+  partition_name: "Partición sintética", mode_label: "Modo " + (index + 1), settings: Object.fromEntries(Object.entries(values).map(([field, value]) => [field, panelObserved(value, id)])) });
 const actions = [
   "rename_device",
   "get_sensor_modes",
@@ -50,8 +58,10 @@ element.hass = {
               entry_id: id,
               reason: enabled ? null : "management_disabled",
               management_enabled: enabled,
-              panel: "SDVFAST",
-              actions: enabled ? ["rename_key", "get_comfort"] : [],
+              panel: id === "synthetic-one" ? "SDVFAST" : "SDVECU",
+              actions: enabled ? ["rename_key", "get_comfort", "get_entry_exit_delays", id === "synthetic-one" ? "set_entry_exit_delays" : "set_partition_delays"] : [],
+              delay_write_options: enabled ? delayChoices(id) : null,
+              panel_delays: structuredClone(panelObservations[id] ?? {}),
               devices: [
                 {
                   reference: "physical_" + id,
@@ -74,6 +84,33 @@ element.hass = {
     commands++;
     receipt();
     await new Promise((resolve) => setTimeout(resolve, 300));
+    if (["get_entry_exit_delays", "set_entry_exit_delays", "set_partition_delays"].includes(message.service)) {
+      const { config_entry_id: id, expected, ...values } = message.service_data;
+      const legacy = id === "synthetic-one";
+      if (fail) {
+        fail = false;
+        const existing = panelObservations[id];
+        if (existing) for (const observation of [existing.read, ...existing.resources.flatMap(row => Object.values(row.settings))]) {
+          observation.state = "unconfirmed"; observation.value = null;
+        }
+        throw Error("Synthetic delay unavailable");
+      }
+      if (message.service !== "get_entry_exit_delays") {
+        const target = legacy ? legacyProgram : partitionPrograms[Number(values.mode_id.slice(1)) - 1];
+        if (Object.entries(expected).some(([field, value]) => target[field] !== value)) throw Error("Synthetic delay conflict");
+        for (const field of Object.keys(target)) if (field in values) target[field] = values[field];
+      }
+      const rows = legacy ? [delayRow(id, 0, legacyProgram)] : partitionPrograms.map((values, index) => delayRow(id, index, values));
+      if (message.service === "set_partition_delays") {
+        const target = rows.find(row => row.mode_id === values.mode_id);
+        const prior = panelObservations[id];
+        prior.resources = prior.resources.map(row => row.reference === target.reference ? target : row);
+      } else panelObservations[id] = { kind: legacy ? "legacy" : "partitioned", read: panelObserved(rows.length, id), write_options: delayChoices(id), resources: rows };
+      const response = legacy ? { ...legacyProgram, ...(message.service === "get_entry_exit_delays" ? { write_options: delayChoices(id) } : {}) }
+        : message.service === "get_entry_exit_delays" ? { partitions: [{ id: "P1", modes: [] }], write_options: delayChoices(id) }
+        : { partition_id: "P1", mode_id: values.mode_id, ...partitionPrograms[Number(values.mode_id.slice(1)) - 1] };
+      return { response };
+    }
     if (message.service === "get_comfort") {
       if (fail) { fail = false; throw Error("Synthetic Comfort unavailable"); }
       const indoors = message.service_data.config_entry_id === "synthetic-two";
@@ -190,3 +227,7 @@ document.querySelector("#expireComfort").onclick = () => {
   element._controller.changed();
 };
 document.querySelector("#comfortVariant").onclick = () => { comfortVariant = (comfortVariant + 1) % 3; };
+document.querySelector("#expireDelays").onclick = () => {
+  for (const model of Object.values(panelObservations)) for (const item of [model.read, ...model.resources.flatMap(row => Object.values(row.settings))]) item.observed_at -= 301;
+  element._controller.refresh();
+};

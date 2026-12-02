@@ -24,10 +24,11 @@ from ..application.maintenance import (
 from ..application.management import (
     APPOINTMENT_ACTIONS, DEVICE_ACTIONS, KEY_RENAME_ACTIONS, LEGACY_PANELS, ManagementAction, ManagementContext,
     ManagementError, RoutineKind,
-    ComfortThresholds, PartitionDelayChange, SensorModes, validate_alias, validate_delays, valid_partition_id,
+    ComfortThresholds, PartitionDelayChange, SensorModes, validate_alias, valid_partition_id,
     WifiNetwork, management_reference, validate_key_alias,
 )
 from ..application.otp_code_policy import is_valid_otp_code
+from ..application.panel_delay_change import LegacyDelayChange, PartitionDelayEdit
 from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference
 from . import management_queries as q
 from .access_keys import key_alias_input, key_alias_limit, key_inventory_references, key_reference
@@ -206,8 +207,8 @@ class ManagementClient(BaseClient):
         if action in (ManagementAction.GET_ENTRY_EXIT_DELAYS, ManagementAction.SET_ENTRY_EXIT_DELAYS):
             return await self._delays(request, context, action, values, user)
         if action is ManagementAction.SET_PARTITION_DELAYS:
-            change = PartitionDelayChange.parse(context, values)
-            return await self._set_partition_delays(request, change, user)
+            edit = PartitionDelayEdit.parse(context, values)
+            return await self._set_partition_delays(request, edit, user)
         if action is ManagementAction.GET_WIFI_CONFIGURATION:
             ssid = await self._wifi_ssid(request, context)
             return {"ssid": ssid.strip().rstrip("+")}
@@ -605,10 +606,16 @@ class ManagementClient(BaseClient):
         action: ManagementAction, values: Mapping[str, Any], user: str,
     ) -> dict[str, Any]:
         if action is ManagementAction.SET_ENTRY_EXIT_DELAYS:
-            validate_delays(context, values)
-            variables = dict(zip(_DELAY_VARIABLES, (values[field] for field in _DELAY_FIELDS), strict=True))
-            await request.complete(q.SET_LEGACY_DELAYS, q.SET_LEGACY_DELAYS_STATUS, **variables)
-            return {field: values[field] for field in _DELAY_FIELDS}
+            change = LegacyDelayChange.parse(context, values)
+            current = await self._legacy_delays(request, user)
+            desired = change.resolve(current)
+            if desired != current:
+                variables: dict[str, Any] = dict(zip(_DELAY_VARIABLES, (desired[field] for field in _DELAY_FIELDS), strict=True))
+                await request.complete(q.SET_LEGACY_DELAYS, q.SET_LEGACY_DELAYS_STATUS, **variables)
+                observed = await self._legacy_delays(request, user)
+                if observed != desired:
+                    raise ManagementError(_UNCONFIRMED)
+            return desired
         if context.panel not in LEGACY_PANELS:
             result = await request.read(q.PARTITION_DELAYS, user=user)
             contents = []
@@ -623,6 +630,13 @@ class ManagementClient(BaseClient):
             if context.supports(ManagementAction.SET_PARTITION_DELAYS, None):
                 response["write_options"] = context.delay_options()
             return response
+        return {
+            **await self._legacy_delays(request, user),
+            "write_options": context.delay_options() if "511" in context.services else None,
+        }
+
+    async def _legacy_delays(self, request: _ManagementRequest, user: str) -> dict[str, Any]:
+        """Read the four actual settings independently from a mutation status."""
         result = await request.complete(q.LEGACY_DELAYS, q.LEGACY_DELAYS_STATUS, user=user)
         modes = result.get("alarmModes")
         if not isinstance(modes, dict) or any(
@@ -630,20 +644,16 @@ class ManagementClient(BaseClient):
             for key in _DELAY_FIELDS.values()
         ):
             raise ManagementError("Verisure returned invalid panel times")
-        return {
-            **{name: modes[key] for name, key in _DELAY_FIELDS.items()},
-            "write_options": context.delay_options() if "511" in context.services else None,
-        }
+        return {name: modes[key] for name, key in _DELAY_FIELDS.items()}
 
     async def _set_partition_delays(
-        self, request: _ManagementRequest, change: PartitionDelayChange, user: str,
+        self, request: _ManagementRequest, edit: PartitionDelayEdit, user: str,
     ) -> dict[str, Any]:
+        change = edit.change
         current = await request.read(q.PARTITION_DELAYS, user=user)
         partitions, mode = _partition_settings(current, change)
-        times = {
-            "entryTime": change.entry_time if change.entry_time is not None else mode["entryTime"],
-            "exitTime": change.exit_time if change.exit_time is not None else mode["exitTime"],
-        }
+        resolved = edit.resolve(mode)
+        times = {"entryTime": resolved["entry_time"], "exitTime": resolved["exit_time"]}
         if any(mode[field] != value for field, value in times.items()):
             mode.update(times)
             await request.complete(

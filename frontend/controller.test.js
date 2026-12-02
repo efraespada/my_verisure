@@ -24,6 +24,131 @@ const catalog = (id) => ({
     : null,
 });
 
+const delayRef = "panel_" + "a".repeat(64);
+const delayProgram = { entry_time_total: 30, exit_time_total: 60, entry_time_partial: 45, exit_time_partial: 90 };
+async function delayFixture(kind = "legacy") {
+  const calls = [];
+  const current = kind === "legacy" ? { ...delayProgram } : { entry_time: 30, exit_time: 60 };
+  const observe = value => ({ state: "confirmed", value, source: "panel_configuration", observed_at: 1000, last_confirmed: null });
+  let observed = false;
+  const row = () => ({ reference: delayRef, kind, partition_id: "P1", mode_id: "M1", partition_name: "Synthetic partition", mode_label: "Synthetic mode",
+    settings: Object.fromEntries(Object.entries(current).map(([field, value]) => [field, observe(value)])) });
+  const controller = new PanelController(async msg => {
+    calls.push(msg);
+    if (msg.type !== "call_service") {
+      const result = catalog(msg.config_entry_id);
+      result.selected.actions.push("get_entry_exit_delays", "set_entry_exit_delays", "set_partition_delays");
+      result.selected.delay_write_options = { entry: [30, 45, 60], exit: [60, 90, 120] };
+      result.selected.panel_delays = { kind, read: observed ? observe(1) : {}, resources: observed ? [row()] : [] };
+      return result;
+    }
+    observed = true;
+    if (msg.service !== "get_entry_exit_delays") for (const field of Object.keys(current)) current[field] = msg.service_data[field] ?? current[field];
+    return { response: kind === "legacy" ? { ...current, ...(msg.service === "get_entry_exit_delays" ? { write_options: {} } : {}) }
+      : msg.service === "get_entry_exit_delays" ? { partitions: [] } : { partition_id: "P1", mode_id: "M1", ...current } };
+  }, () => {}, () => 0, () => 1000);
+  await controller.select("one");
+  return { controller, calls, current };
+}
+
+test("panel times use one explicit scoped read and one local reconciliation, then exact baseline edits", async () => {
+  for (const kind of ["legacy", "partitioned"]) {
+    const { controller, calls } = await delayFixture(kind);
+    assert.equal(controller.panelDelays().resources.length, 0);
+    await controller.readPanelDelays();
+    assert.equal(controller.state.notice, "read_confirmed");
+    assert.equal(calls.length, 3);
+    assert.deepEqual(calls[1].service_data, { config_entry_id: "one" });
+    const expected = kind === "legacy" ? delayProgram : { entry_time: 30, exit_time: 60 };
+    await controller.editPanelDelay(delayRef, kind === "legacy" ? "entry_time_total" : "entry_time", "60", expected);
+    assert.equal(controller.state.notice, "confirmed");
+    assert.equal(calls.length, 5);
+    assert.deepEqual(calls[3].service_data.expected, expected);
+    assert.equal(calls[3].service_data.config_entry_id, "one");
+    assert.equal(controller.panelDelays().resources[0].settings[kind === "legacy" ? "entry_time_total" : "entry_time"].value, 60);
+  }
+});
+
+test("panel time guards reject denied, stale and incomplete changes without dispatch", async () => {
+  const { controller, calls } = fixture();
+  await controller.readPanelDelays();
+  await controller.editPanelDelay(delayRef, "entry_time_total", "60", delayProgram);
+  await controller.select("one");
+  await controller.readPanelDelays();
+  await controller.editPanelDelay(delayRef, "entry_time_total", "60", delayProgram);
+  assert.equal(calls.length, 1);
+  controller.state.loading = true;
+  await controller.readPanelDelays();
+  await controller.editPanelDelay(delayRef, "entry_time_total", "60", delayProgram);
+  controller.state.loading = false;
+  controller.dispose();
+  await controller.readPanelDelays();
+  await controller.editPanelDelay(delayRef, "entry_time_total", "60", delayProgram);
+  assert.equal(calls.length, 1);
+});
+
+test("panel times share the public lock with edits, other reads and installation selection", async () => {
+  const { controller, calls } = await delayFixture();
+  const pending = deferred(), send = controller.send;
+  controller.send = msg => msg.type === "call_service" ? (calls.push(msg), pending.promise) : send(msg);
+  const task = controller.readPanelDelays();
+  await controller.readPanelDelays();
+  await controller.editPanelDelay(delayRef, "entry_time_total", "60", delayProgram);
+  await controller.readComfort();
+  await controller.select("two");
+  assert.equal(controller.state.busy, true);
+  pending.resolve({ response: {} });
+  await task;
+  assert.equal(calls.filter(msg => msg.type === "call_service").length, 1);
+  assert.equal(controller.selection, "one");
+  assert.equal(controller.state.error, "unconfirmed");
+});
+
+test("failed, malformed and challenged delay operations never replay or send SMS", async () => {
+  for (const finish of ["failure", "malformed", "missing", "challenge", "scope", "denied"]) {
+    const { controller, calls } = await delayFixture();
+    const send = controller.send;
+    controller.send = async msg => {
+      if (msg.type !== "call_service") {
+        const result = await send(msg);
+        if (finish === "scope") result.selected.entry_id = "other";
+        if (finish === "denied") result.selected.actions = [];
+        return result;
+      }
+      calls.push(msg);
+      if (finish === "failure") throw Error("PRIVATE");
+      return finish === "missing" ? undefined : { response: finish === "challenge" ? { outcome: "intervention_required" } : {} };
+    };
+    await controller.readPanelDelays();
+    assert.equal(calls.filter(msg => msg.type === "call_service").length, 1);
+    assert.equal(calls.length, 3);
+    assert.equal(controller.state.busy, false);
+    assert.equal(controller.state.notice, finish === "challenge" ? "intervention_required" : "");
+    assert.equal(controller.state.error, finish === "challenge" ? "" : "unconfirmed");
+    assert(!JSON.stringify(controller.state).includes("PRIVATE"));
+  }
+});
+
+test("late delay responses cannot publish after disposal or installation replacement", async () => {
+  for (const when of ["service", "catalog", "selection"]) {
+    const { controller, calls } = await delayFixture();
+    const send = controller.send, pending = deferred(), entered = deferred();
+    controller.send = msg => {
+      if (msg.type === (when === "catalog" ? "my_verisure/management/catalog" : "call_service")) {
+        calls.push(msg); entered.resolve(); return pending.promise;
+      }
+      return send(msg);
+    };
+    const task = controller.readPanelDelays();
+    await entered.promise;
+    if (when === "selection") controller.selection = "two";
+    else controller.dispose();
+    pending.resolve(when === "catalog" ? catalog("one") : { response: {} });
+    await task;
+    assert.notEqual(controller.state.notice, "read_confirmed");
+  }
+});
+
 const weather = { devices: [], forecast: { currentTemp: 0, currentHum: 100 } };
 async function comfortFixture() {
   const f = fixture();

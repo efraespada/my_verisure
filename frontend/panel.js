@@ -6,6 +6,7 @@ import { cardState } from "@vypdev/ha-ui/card-contracts";
 import { buttonState } from "@vypdev/ha-ui/button-contracts";
 import { PanelController } from "./controller.js";
 import { KeyAliasFlow } from "./protected-flow.js";
+import { delayBaseline, delayAllowed } from "./delays.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
 if (!customElements.get("my-verisure-card-v1"))
@@ -64,6 +65,20 @@ const messages = {
     title: "Installation management",
     comfort: "Comfort and weather",
     read_comfort: "Read Comfort and weather",
+    delays: "Entry and exit times",
+    read_delays: "Read panel times",
+    delay_empty: "No panel time resources have been observed. Read panel times to check.",
+    delay_refresh_required: "Read the current panel times before editing. The previous observation or its allowed choices changed.",
+    delay_save: "Save time",
+    delay_note: "Times are in seconds. Each change uses the confirmed baseline and a new read to verify the result.",
+    entry_time_total: "Total entry delay",
+    exit_time_total: "Total exit delay",
+    entry_time_partial: "Partial entry delay",
+    exit_time_partial: "Partial exit delay",
+    entry_time: "Entry delay",
+    exit_time: "Exit delay",
+    panel_configuration: "Panel configuration",
+    alarm_partitions: "Partition configuration",
     comfort_confirmed: "Comfort query received",
     comfort_unavailable: "Comfort could not be read. Try again explicitly when requests are available.",
     indoor: "Comfort sensors",
@@ -156,6 +171,20 @@ const messages = {
     title: "Gestión de la instalación",
     comfort: "Confort y clima",
     read_comfort: "Consultar Confort y clima",
+    delays: "Tiempos de entrada y salida",
+    read_delays: "Consultar tiempos del panel",
+    delay_empty: "No hay recursos de tiempos observados. Consulta los tiempos del panel para comprobarlos.",
+    delay_refresh_required: "Consulta los tiempos actuales antes de editar. La observación anterior o las opciones permitidas han cambiado.",
+    delay_save: "Guardar tiempo",
+    delay_note: "Los tiempos están en segundos. Cada cambio usa los valores confirmados y una lectura nueva para verificar el resultado.",
+    entry_time_total: "Tiempo de entrada total",
+    exit_time_total: "Tiempo de salida total",
+    entry_time_partial: "Tiempo de entrada parcial",
+    exit_time_partial: "Tiempo de salida parcial",
+    entry_time: "Tiempo de entrada",
+    exit_time: "Tiempo de salida",
+    panel_configuration: "Configuración del panel",
+    alarm_partitions: "Configuración de particiones",
     comfort_confirmed: "Consulta de Confort recibida",
     comfort_unavailable: "No se pudo consultar Confort. Reintenta expresamente cuando las peticiones estén disponibles.",
     indoor: "Sensores Confort",
@@ -406,11 +435,6 @@ class MyVerisurePanel extends LitElement {
     this._privateOpen = false;
     this._expiryTimer = null;
     this._timer = null;
-    clearInterval(this._expiryTimer);
-    this._expiryTimer = null;
-    this._protected?.dispose();
-    this._protected = null;
-    this._privateOpen = false;
     this._visibility = () => {
       if (!document.hidden) this._refresh();
     };
@@ -425,6 +449,11 @@ class MyVerisurePanel extends LitElement {
     document.removeEventListener("visibilitychange", this._visibility);
     clearInterval(this._timer);
     this._timer = null;
+    clearInterval(this._expiryTimer);
+    this._expiryTimer = null;
+    this._protected?.dispose();
+    this._protected = null;
+    this._privateOpen = false;
     this._controller?.dispose();
     this._controller = null;
   }
@@ -484,6 +513,7 @@ class MyVerisurePanel extends LitElement {
         ? this._t(value ? "yes" : "no")
         : typeof value === "string"
           ? value
+          : typeof value === "number" ? value + " s"
           : this._t("unknown");
     return html`<span>${current}</span>${item
         ? html`<small
@@ -685,6 +715,39 @@ class MyVerisurePanel extends LitElement {
       </div>` : ""}
     </section>`;
   }
+  _delayView(busy) {
+    const selected = this._controller?.state.selected;
+    if (!delayAllowed(selected, "get_entry_exit_delays")) return "";
+    const model = this._controller.panelDelays();
+    return html`<section aria-label=${this._t("delays")}>
+      <h2>${this._t("delays")}</h2><p>${this._t("delay_note")}</p>
+      ${this._button(this._t("read_delays"), () => {
+        if (!this._protected.state.entryId) this._controller.readPanelDelays();
+      }, busy)}
+      <p><small>${this._t("state")}: ${this._t(model.read.state + "_state")}${this._time(model.read.observed_at)}</small></p>
+      ${!model.resources.length ? html`<p>${this._t("delay_empty")}</p>` : ""}
+      <div class="grid">${repeat(model.resources, row => selected.entry_id + row.reference, row => {
+        const baseline = delayBaseline(row, model.choices);
+        const title = row.kind === "legacy" ? this._t("delays") : row.partition_name + " · " + row.mode_label;
+        const canWrite = delayAllowed(selected, row.kind === "legacy" ? "set_entry_exit_delays" : "set_partition_delays");
+        return html`<my-verisure-card-v1 .state=${cardState({ title, headingLevel: 3 })}>
+          ${Object.keys(row.settings).map(field => html`<section class="setting" aria-label=${this._t(field)}>
+            <h4>${this._t(field)}</h4>${this._observation(row, field)}
+            ${canWrite ? html`<form @submit=${event => {
+              event.preventDefault();
+              if (!this._protected.state.entryId) this._controller.editPanelDelay(row.reference, field, event.currentTarget.elements.namedItem("seconds").value, baseline);
+            }}>
+              <label>${this._t(field)} · s<select name="seconds" aria-label=${title + " · " + this._t(field) + " · s"} required ?disabled=${busy || baseline === null}>
+                <option value="">${this._t("choose_private")}</option>
+                ${model.choices[field.startsWith("entry") ? "entry" : "exit"].map(value => html`<option value=${String(value)}>${value} s</option>`)}
+              </select></label>
+              <my-verisure-button-v1 type="submit" .disabled=${busy || baseline === null} .state=${buttonState({ label: this._t("delay_save"), variant: "primary" })}></my-verisure-button-v1>
+            </form>` : ""}
+          </section>`)}
+        </my-verisure-card-v1>`;
+      })}</div>
+    </section>`;
+  }
   render() {
     const state = this._controller?.state ?? {
       entries: [],
@@ -758,6 +821,7 @@ class MyVerisurePanel extends LitElement {
             </p>`
           : ""}
         ${this._comfortView(busy)}
+        ${this._delayView(busy)}
         ${state.selected
           ? html`<h2>${this._t("devices")}</h2>
               ${!state.selected.devices.length

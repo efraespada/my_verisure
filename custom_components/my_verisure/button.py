@@ -14,6 +14,20 @@ from .coordinator import MyVerisureDataUpdateCoordinator
 from .device import get_device_info
 from .core.application.management import ManagementAction
 from .management_entities import DeviceManagementEntity, async_discover_controls
+from .panel_management_entities import PanelManagementEntity, async_discover_panel_controls
+
+
+class PanelDelayReadButton(PanelManagementEntity, ButtonEntity):
+    """Explicitly read panel times through the shared administrator action."""
+
+    read_control = True
+
+    async def async_press(self) -> None:
+        await self.execute({})
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"observation": self.coordinator.management_panel_settings().get("read", {})}
 
 
 class DeviceProgramButton(DeviceManagementEntity, ButtonEntity):
@@ -118,6 +132,7 @@ async def async_setup_entry(
     """Set up Verisure button entities."""
     coordinator: MyVerisureDataUpdateCoordinator = config_entry.runtime_data
     async_discover_controls(hass, config_entry, async_add_entities, DeviceProgramButton)
+    async_discover_panel_controls(hass, config_entry, async_add_entities, PanelDelayReadButton)
     
     # Wait for coordinator data to be available
     if not coordinator.data:

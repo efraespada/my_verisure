@@ -64,14 +64,24 @@ _FIELDS: dict[ManagementAction, dict[Any, Any]] = {
         ),
     },
     ManagementAction.SET_ENTRY_EXIT_DELAYS: {
-        probatio.Required(field): probatio.All(int, probatio.Range(min=0, max=9999))
-        for field in ("entry_time_total", "exit_time_total", "entry_time_partial", "exit_time_partial")
+        **{
+            probatio.Required(field): probatio.All(int, probatio.Range(min=0, max=9999))
+            for field in ("entry_time_total", "exit_time_total", "entry_time_partial", "exit_time_partial")
+        },
+        probatio.Optional("expected"): probatio.Schema({
+            probatio.Required(field): probatio.All(int, probatio.Range(min=0, max=9999))
+            for field in ("entry_time_total", "exit_time_total", "entry_time_partial", "exit_time_partial")
+        }),
     },
     ManagementAction.SET_PARTITION_DELAYS: {
         probatio.Required("partition_id"): str,
         probatio.Required("mode_id"): str,
         probatio.Optional("entry_time"): probatio.All(int, probatio.Range(min=0, max=9999)),
         probatio.Optional("exit_time"): probatio.All(int, probatio.Range(min=0, max=9999)),
+        probatio.Optional("expected"): probatio.Schema({
+            probatio.Required(field): probatio.All(int, probatio.Range(min=0, max=9999))
+            for field in ("entry_time", "exit_time")
+        }),
     },
     ManagementAction.GET_COMFORT_THRESHOLDS: {probatio.Required("device_ref"): str},
     ManagementAction.LIST_MAINTENANCE_SLOTS: {

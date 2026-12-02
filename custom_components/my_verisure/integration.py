@@ -29,6 +29,7 @@ PLATFORMS: list[Platform] = [
     Platform.EVENT,
     Platform.TEXT,
     Platform.SWITCH,
+    Platform.SELECT,
 ]
 
 

@@ -87,6 +87,8 @@ The branch presentation catalog uses `core/application/management_view.py` and a
 
 The branch shared device result model binds pending intents to resource, session, action and desired fields. Confirmed aliases publish under the installation publication lock and reconcile from later accepted inventory reads. Program/chime observations expire locally after five minutes, preserving unknown and false values. The catalog and native read button expose the same bounded observations. Timers perform no provider calls and are cleared on unload. [Shared results](../docs/technical/2026-12-02-shared-device-results.md)
 
+The branch also provides legacy and partition delay controls in the panel and on the existing installation-device page. Their shared session-scoped observations, exact current-baseline edits, permission gates and fresh provider readback are covered by synthetic HA/native and compiled-UI acceptance. Household writes and compatible partition hardware remain open. [Delay controls](../docs/validation/2026-12-02-panel-delay-controls.md)
+
 Compose dependencies through `core/dependency_injection/module.py`. Reuse `core/api/provider_request_gate.py`, existing HA polling and the entry-owned FCM receiver. Core policy stays independent of Home Assistant and the HTTP implementation. Verify with `scripts/architecture_guard.py` and multi-entry isolation tests.
 
 ## 9. UI/UX and content contract

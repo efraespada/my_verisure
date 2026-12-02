@@ -79,6 +79,9 @@ async def installation(hass):
     results = getattr(coordinator, "_management_results", None)
     if results is not None:
         results.close()
+    panel_results = getattr(coordinator, "_panel_settings_results", None)
+    if panel_results is not None:
+        panel_results.close()
     async_unload_management_services(hass)
 
 
@@ -86,6 +89,133 @@ async def _call(hass, action, values, context=None, *, response=False):
     return await hass.services.async_call(
         DOMAIN, action.value, values, context=context, blocking=True, return_response=response,
     )
+
+
+async def test_legacy_delay_action_forwards_optional_complete_expected_values(hass, installation, admin):
+    entry, _, coordinator, client = installation
+    coordinator.data["detailed_installation"]["installation"]["services"].append({"id_service": "511", "active": True, "visible": True})
+    current = {"entry_time_total": 30, "exit_time_total": 60, "entry_time_partial": 45, "exit_time_partial": 90}
+    desired = {**current, "entry_time_total": 60}
+    client.execute.return_value = desired
+    response = await _call(hass, ManagementAction.SET_ENTRY_EXIT_DELAYS, {
+        "config_entry_id": entry.entry_id, **desired, "expected": current,
+    }, admin, response=True)
+    assert response == desired
+    assert client.execute.await_args.args[-1] == {**desired, "expected": current}
+
+
+def _panel_fixture(coordinator, client, panel="SDVFAST"):
+    installation = coordinator.data["detailed_installation"]["installation"]
+    installation["services"].append({"id_service": "511", "active": True, "visible": True})
+    installation["panel"] = panel
+    coordinator._async_ensure_installation_context.return_value = (panel, "permissions")
+    legacy = {"entry_time_total": 30, "exit_time_total": 60, "entry_time_partial": 45, "exit_time_partial": 90}
+    result = {**legacy, "write_options": {"entry": [30, 45, 60], "exit": [60, 90, 120]}} if panel == "SDVFAST" else {
+        "partitions": [{"id": "P1", "name": "Synthetic partition", "modes": [
+            {"id": "M1", "label": "Synthetic mode", "entryTime": 30, "exitTime": 60},
+            {"id": "M2", "entryTime": 30, "exitTime": 60}]}],
+        "write_options": {"entry": [30, 60, 90, 120], "exit": [30, 60, 90, 120]},
+    }
+    client.execute.return_value = result
+    return legacy, result
+
+
+@pytest.mark.parametrize("panel", ["SDVFAST", "SDVECU"])
+async def test_panel_reads_and_edits_publish_one_scoped_catalog_without_polling(hass, installation, admin, panel):
+    from custom_components.my_verisure.management_websocket import management_catalog
+    entry, _, coordinator, client = installation
+    legacy, read_response = _panel_fixture(coordinator, client, panel)
+    assert coordinator.management_panel_settings() == {} and "_panel_settings_results" not in coordinator.__dict__
+    response = await _call(hass, ManagementAction.GET_ENTRY_EXIT_DELAYS, {"config_entry_id": entry.entry_id}, admin, response=True)
+    assert response == read_response
+    first = coordinator.management_panel_settings()
+    assert first["resources"][0]["settings"]["entry_time_total" if panel == "SDVFAST" else "entry_time"]["value"] == 30
+    assert management_catalog(hass, entry.entry_id)["selected"]["panel_delays"] == first
+    if panel == "SDVFAST":
+        action, values = ManagementAction.SET_ENTRY_EXIT_DELAYS, {**legacy, "entry_time_total": 60, "expected": legacy}
+        client.execute.return_value = {**legacy, "entry_time_total": 60}
+    else:
+        action, values = ManagementAction.SET_PARTITION_DELAYS, {"partition_id": "P1", "mode_id": "M1", "entry_time": 60, "expected": {"entry_time": 30, "exit_time": 60}}
+        client.execute.return_value = {"partition_id": "P1", "mode_id": "M1", "entry_time": 60, "exit_time": 60}
+    generation = coordinator._get_operation_state().generation
+    await _call(hass, action, {"config_entry_id": entry.entry_id, **values}, admin, response=True)
+    final = coordinator.management_panel_settings()
+    assert final["resources"][0]["settings"]["entry_time_total" if panel == "SDVFAST" else "entry_time"]["value"] == 60
+    if panel == "SDVECU":
+        assert final["resources"][1] == first["resources"][1]
+        assert final["read"] == first["read"]
+    assert coordinator._get_operation_state().generation == generation + 2
+    assert client.execute.await_count == 2
+    assert management_catalog(hass, entry.entry_id)["selected"]["panel_delays"] == final
+
+
+@pytest.mark.parametrize("finish", ["confirm", "malformed", "failure", "cancel", "session", "permissions", "closing", "challenge"])
+async def test_panel_pending_concurrency_expiry_failure_and_scope_recovery(hass, installation, admin, finish):
+    from custom_components.my_verisure.management_websocket import management_catalog
+    entry, _, coordinator, client = installation
+    legacy, _ = _panel_fixture(coordinator, client)
+    await _call(hass, ManagementAction.GET_ENTRY_EXIT_DELAYS, {"config_entry_id": entry.entry_id}, admin, response=True)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def execute(*args):
+        entered.set()
+        await release.wait()
+        if finish == "failure":
+            raise ManagementError("Unconfirmed result")
+        if finish == "malformed":
+            return {"entry_time_total": 60, "private": "PRIVATE"}
+        if finish == "session":
+            coordinator.get_session_hash.return_value = "other"
+        if finish == "permissions":
+            coordinator.data["detailed_installation"]["installation"]["role"] = "MEMBER"
+        if finish == "closing":
+            coordinator._closing = True
+        if finish == "challenge":
+            raise KeyRenameVerificationRequired(KeyRenameChallenge(
+                KeyRenameIntent("test", "SDVFAST", "session", "a" * 64, "PRIVATE", "original"), "PRIVATE", ((72, "••••98"),)))
+        return {**legacy, "entry_time_total": 60}
+
+    client.execute.side_effect = execute
+    task = asyncio.create_task(_call(hass, ManagementAction.SET_ENTRY_EXIT_DELAYS, {
+        "config_entry_id": entry.entry_id, **legacy, "entry_time_total": 60, "expected": legacy,
+    }, admin, response=True))
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        pending = management_catalog(hass, entry.entry_id)["selected"]["panel_delays"]
+        assert all(field["state"] == "pending" and field["value"] is None for field in pending["resources"][0]["settings"].values())
+        with pytest.raises(HomeAssistantError, match="progress"):
+            await _call(hass, ManagementAction.GET_ENTRY_EXIT_DELAYS, {"config_entry_id": entry.entry_id}, admin, response=True)
+        if finish == "cancel":
+            task.cancel()
+        release.set()
+        if finish == "confirm":
+            await task
+            assert coordinator.management_panel_settings()["resources"][0]["settings"]["entry_time_total"]["value"] == 60
+        elif finish == "cancel":
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        else:
+            with pytest.raises(HomeAssistantError) as caught:
+                await task
+            assert "PRIVATE" not in str(caught.value)
+        final = coordinator.management_panel_settings()
+        if finish in {"session", "permissions", "closing"}:
+            assert final["resources"] == []
+        elif finish != "confirm":
+            assert final["resources"][0]["settings"]["entry_time_total"]["state"] == "unconfirmed"
+        assert client.execute.await_count == 2
+    finally:
+        release.set()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_panel_permission_denial_does_not_create_pending_state(hass, installation, admin):
+    entry, _, coordinator, client = installation
+    with pytest.raises(HomeAssistantError, match="unavailable"):
+        await _call(hass, ManagementAction.GET_ENTRY_EXIT_DELAYS, {"config_entry_id": entry.entry_id}, admin, response=True)
+    assert "_panel_settings_results" not in coordinator.__dict__
+    client.execute.assert_not_awaited()
 
 
 def _reference(hass, device_id):

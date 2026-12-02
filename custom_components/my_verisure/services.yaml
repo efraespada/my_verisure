@@ -213,6 +213,17 @@ set_entry_exit_delays:
           mode: box
           unit_of_measurement: s
 
+    expected:
+      name: "Expected current times"
+      description: "Optional complete four-field snapshot from the read action. A conflicting value stops the change before mutation."
+      example:
+        entry_time_total: 30
+        exit_time_total: 60
+        entry_time_partial: 45
+        exit_time_partial: 90
+      selector:
+        object:
+
 get_wifi_configuration:
   name: "Read configured Wi-Fi"
   description: "Read the current network name in the action response."
@@ -458,6 +469,15 @@ set_partition_delays:
           max: 9999
           mode: box
           unit_of_measurement: s
+
+    expected:
+      name: "Expected current mode times"
+      description: "Optional entry_time and exit_time snapshot. A conflicting value stops the change before mutation."
+      example:
+        entry_time: 30
+        exit_time: 60
+      selector:
+        object:
 
 get_comfort_thresholds:
   name: "Read comfort alert thresholds"

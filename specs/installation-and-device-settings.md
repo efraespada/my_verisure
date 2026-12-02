@@ -46,7 +46,7 @@ flowchart LR
     D --> E[Read back setting]
 ```
 
-Most present controls use administrator actions. In-device controls and a coherent settings view are design work. Both delay entry points should resolve the same capability and state.
+The branch panel and native configuration entities share supported device controls. Entry/exit times also use one entry-owned result model: the installation panel and the existing installation-device page offer an explicit read and permitted selectors. No discovery query is made. Partition selectors appear only for observed stable partition/mode resources. These delay surfaces have synthetic acceptance; household delay writes and partitioned hardware remain unverified. [Delay controls](../docs/validation/2026-12-02-panel-delay-controls.md)
 
 ## 6. Functional behavior and state model
 
@@ -64,19 +64,23 @@ Most present controls use administrator actions. In-device controls and a cohere
 
 Inspected FAST defaults included entry [30, 45, 60] and exit [60, 75, 90, 120] seconds. Another branch showed [30, 60, 90, 120]. Validate effective options and overrides from the selected panel. Unknown and stale fields stay distinct from confirmed values.
 
+Interactive delay edits require a complete, current baseline for the concrete resource. Legacy edits send all four fields; partition edits preserve the other field and every unrelated mode. Both accept an optional complete `expected` baseline in the existing action API; the panel and native selectors always supply it. The adapter reads the current program before mutation, rejects conflicts, skips same-value writes and requires a fresh matching read after a mutation. Mutation status alone never confirms legacy settings. Current observations expire after five minutes, while successful history retains its original time. A partition write does not re-date other modes or the full-inventory receipt.
+
 Partial day and night have four combinations. Fixed Total and fixed exterior stay read-only. Confirm the whole sensor program before and after a targeted write. Keep `chime_enabled`, the `doorbellButton` capability and physical panel bell state distinct. If the panel bell cannot be read, chime effectiveness stays unknown. A single-device chime action targets one device.
 
 Manual WPA2 is the current supported HA form. Official open-network or QR options need individual review. Phone scanning may depend on location and hardware. Manual entry remains independent of mobile location, camera and the HA host's radio.
 
 ## 7. User-facing configuration
 
-Management is disabled by default. Keep secret Wi-Fi input in **Reconfigure**. Future entity candidates include a remote-name `text` control, two partial-mode switches, a chime action or switch when state is known, and allowed-values selectors for delays.
+Management is disabled by default. Keep secret Wi-Fi input in **Reconfigure**. Supported devices use remote-name text, partial-mode/chime switches and an explicit program-read button. The existing installation device offers **Read panel times** and allowed-seconds selectors when eligible. Selectors remain unavailable until their complete baseline is current and all required values are allowed. Unknown, expired, pending, disabled or revoked settings do not become editable defaults.
 
 ## 8. Clean Architecture design
 
 `management.py` holds action, mode, Wi-Fi and delay policies. `management_client.py` and `management_queries.py` hold provider mapping, status phases and readback. The HA service layer and config flow project those contracts. Reuse shared admission, session ownership and registry references.
 
 The branch `device_management_state.py` and HA `management_results.py` share timestamped device observations between the catalog and intended native controls. Exact intents/results, session changes, expiry and failed publication have synthetic coverage. Confirmed aliases publish under the existing generation/operation locks; only a subsequent accepted inventory read reconciles their metadata. Alarm-only refreshes do not re-date device settings. [Shared result implementation](../docs/technical/2026-12-02-shared-device-results.md)
+
+`panel_delay_change.py` owns immutable legacy/partition edit validation and expected-state comparison. `panel_settings_state.py` owns bounded per-resource observations and single-use session-scoped intents. `panel_settings_results.py` owns only HA notification/expiry handles; the coordinator publishes under its existing operation/publication locks. The local catalog, `panel_management_entities.py`, native `select.py` and frontend consume the same observations and management actions. They introduce no provider polling or durable setting cache. The new critical modules join the executable line/branch complete-coverage gate.
 
 ## 9. UI/UX and content contract
 

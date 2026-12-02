@@ -154,6 +154,8 @@ async def test_service_descriptions_only_advertise_supported_fields():
             if selector == "select":
                 option = config["options"][0]
                 values[field] = option["value"] if isinstance(option, dict) else option
+            elif selector == "object":
+                values[field] = definition["example"]
             else:
                 values[field] = selectors[selector]
         assert schema(values) == values

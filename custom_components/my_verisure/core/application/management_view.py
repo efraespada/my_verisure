@@ -82,5 +82,8 @@ def management_view(
         "reason": reason,
         "panel": known_panel,
         "actions": installation_actions,
+        "delay_write_options": context.delay_options() if context is not None and (
+            "set_entry_exit_delays" in installation_actions or "set_partition_delays" in installation_actions
+        ) else None,
         "devices": devices,
     }

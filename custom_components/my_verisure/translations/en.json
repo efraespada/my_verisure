@@ -259,6 +259,29 @@
     "button": {
       "device_read_program": {
         "name": "Read participation"
+      },
+      "panel_read_delays": {
+        "name": "Read panel times"
+      }
+    },
+    "select": {
+      "panel_entry_time_total": {
+        "name": "Total entry delay"
+      },
+      "panel_exit_time_total": {
+        "name": "Total exit delay"
+      },
+      "panel_entry_time_partial": {
+        "name": "Partial entry delay"
+      },
+      "panel_exit_time_partial": {
+        "name": "Partial exit delay"
+      },
+      "panel_entry_time": {
+        "name": "{partition} · {mode} entry delay"
+      },
+      "panel_exit_time": {
+        "name": "{partition} · {mode} exit delay"
       }
     }
   },
