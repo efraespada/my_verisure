@@ -168,8 +168,16 @@ ejecutar `list_keys` después de un cambio para obtener la referencia actualizad
 
 Para cambiar el nombre de un aviso de Conéctame, ejecuta `list_routines` con
 la fuente `protect_me`. Si el aviso devuelve `reminder_ref`, úsala en
-`rename_reminder` con el nombre deseado. La acción comprueba después el
-nombre, el horario, la condición y el estado del aviso.
+`rename_reminder` con el nombre deseado. Incluye también su `reminder_state`
+como `expected` para rechazar cambios hechos desde otra app desde esa lectura.
+La respuesta devuelve el nuevo `reminder_state`. La acción comprueba después
+el nombre, el horario, la condición y el estado del aviso. Un aviso con estado
+especial o incompleto no ofrece renombrado; revisa ese estado en la app oficial.
+
+Al cambiar los avisos globales con `set_routine_notifications`, puedes incluir
+el último `notify_only_failures` observado como `expected`. Si ha cambiado,
+la acción termina sin guardar y debes consultar el valor actual. Esa preferencia
+regula los avisos del proveedor y conserva la activación y los horarios.
 
 El seguimiento de pilas y las instrucciones son consultas. El procedimiento
 físico, desde abrir el detector hasta validar la sustitución, se completa en

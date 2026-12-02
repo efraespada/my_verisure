@@ -30,6 +30,7 @@ COMPLETE_MODULES = (
     "management_websocket.py",
     "core/application/management_access.py",
     "core/application/key_rename.py",
+    "core/application/reminders.py",
     "core/application/panel_delay_change.py",
     "core/application/wifi_form.py",
     "wifi_config_flow.py",

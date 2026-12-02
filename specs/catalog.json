@@ -449,9 +449,9 @@
       "id": "provider-routines-and-schedules",
       "title": "Provider routines, reminders and schedules",
       "status": "draft",
-      "scope": "Management branch lists supported schedules and implements a legacy notices preference and eligible reminder renames. Routine editing, calendars and other schedule types remain open.",
+      "scope": "Four-source reads, legacy notices and eligible reminder renames. Synthetic guards reject changed displayed baselines, ambiguous identities and unsupported reminder overrides. Shared panel/native observations, live changed writes, calendars and other scheduling operations remain open.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-12-01",
+      "lastVerified": "2026-12-02",
       "specs": [
         "specs/provider-routines-and-schedules.md"
       ],
@@ -466,7 +466,8 @@
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
-        "custom_components/my_verisure/tests/test_management_services.py"
+        "custom_components/my_verisure/tests/test_management_services.py",
+        "custom_components/my_verisure/core/tests/unit/test_reminder_policy.py"
       ],
       "documentation": [
         "docs/technical/2026-11-24-configuration-screen-audit.md",
@@ -476,7 +477,9 @@
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/technical/2026-12-01-app-management-implementation.md",
         "docs/user-guide/installation-management.md",
-        "docs/validation/2026-12-01-installation-management-ha.md"
+        "docs/validation/2026-12-01-installation-management-ha.md",
+        "docs/validation/2026-12-02-routine-contract-guards.md",
+        "docs/superpowers/plans/2026-12-02-routine-management-surfaces.md"
       ]
     },
     {

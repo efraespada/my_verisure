@@ -26,7 +26,9 @@ def test_whole_setting_intent_preserves_exact_values_and_copies_inputs(context):
     desired["expected"]["exit_time_total"] = 120
     desired["entry_time_total"] = 45
     assert change.resolve(CURRENT) == {**CURRENT, "entry_time_total": 60}
-    assert "30" not in repr(change)
+    # A default object address can itself contain the digits of a setting.
+    # Compare the representation contract instead of accidental hex digits.
+    assert repr(change) == object.__repr__(change)
     assert before["expected"] == CURRENT
 
 

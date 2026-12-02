@@ -381,6 +381,11 @@ set_routine_notifications:
       required: true
       selector:
         boolean:
+    expected:
+      name: "Observed preference"
+      description: "Optional last-read value. Reject the change if Verisure now reports a different value."
+      selector:
+        boolean:
 
 rename_reminder:
   name: "Rename Conéctame reminder"
@@ -396,6 +401,11 @@ rename_reminder:
       name: "Reminder reference"
       description: "Copy reminder_ref from List routines with the Conéctame source selected."
       required: true
+      selector:
+        text:
+    expected:
+      name: "Observed reminder state"
+      description: "Optional reminder_state from the latest Conéctame read. Reject changes to a different definition."
       selector:
         text:
     name:

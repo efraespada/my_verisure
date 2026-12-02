@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: provider-routines-and-schedules
-- Delivery: Routine listings, legacy notification preference and supported reminder renames implemented on the management branch
-- Last verified: 2026-12-01, household legacy preference read and same-value no-op
+- Delivery: Routine listings, legacy notification preference and supported reminder renames implemented; displayed-state conflict and ordinary-reminder policy hardening in the next source checkpoint
+- Last verified: 2026-12-02, synthetic provider-contract regressions; household legacy preference read and same-value no-op remain dated 2026-12-01
 - Owners: My Verisure maintainers
 - Scope: Provider routines, reminders, calendar, vacation periods and hardware schedules
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -19,6 +19,8 @@ Expose provider-owned schedules and explicit changes in HA. Keep reminders and p
 The branch lists Smart Routines, legacy routines, `protect_me` reminders and lock schedules by explicit source. `set_routine_notifications` reads legacy `notifOnlyKo`, writes the requested boolean as `notify` through `xSNotifyScheduler` and verifies it by reading again. In the household, the read returned false and applying that value returned `changed: false`. A changed-value write still needs live validation. [Household validation](../docs/validation/2026-12-01-installation-management-ha.md)
 
 On supported FAST/FSW panels, `rename_reminder` accepts `reminder_ref` for a Conéctame reminder. It requires positive legal status, service 62 and a complete current definition. Preserve its condition, enabled state, interval, time, weekdays and recurrence. Refuse ambiguous dates or a pre-alert or value the mutation cannot round-trip. This write has synthetic coverage. Creation, schedule changes and deletion remain open. [Management guide](../docs/user-guide/installation-management.md)
+
+The official `ProtectMe` query also reports `onFly`, `cancel`, `postpone` and `postponeTime`; its name-edit mutation does not carry those fields. Eligible name edits now require all three flags explicitly false and a reported null postponement time. Missing/active override state is readable but not editable through this bounded form; preservation of those variants remains unverified. Duplicate provider identities have no edit reference. An eligible list row includes `reminder_state`, a digest of its complete supported definition scoped to the installation. Supplying it as `expected` compares against a new read before either mutation or a same-name no-op. A successful response includes the resulting digest. The notification setter likewise accepts an optional exact boolean `expected` before mutation or no-op. Existing explicit callers without a baseline remain supported. [Contract regression evidence](../docs/validation/2026-12-02-routine-contract-guards.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -68,7 +70,7 @@ Expose read-only schedules through on-demand actions; a calendar is a future opt
 
 ## 8. Clean Architecture design
 
-`management.py` and `management_client.py` own current eligibility and fixed provider access. `reminders.py` handles supported intent and provider variables. Future recurrence, time-zone and reconciliation policies belong to the application layer. Wrap provider scheduling in semantic ports and keep HA presentation independent of recurrence policy.
+`management.py` and `management_client.py` own current eligibility and fixed provider access. `reminders.py` handles supported intent, canonical displayed-state digests and provider variables; it is a complete executable line/branch coverage gate. Future recurrence, time-zone and reconciliation policies belong to the application layer. Wrap provider scheduling in semantic ports and keep HA presentation independent of recurrence policy.
 
 ## 9. UI/UX and content contract
 

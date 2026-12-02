@@ -91,6 +91,23 @@ async def _call(hass, action, values, context=None, *, response=False):
     )
 
 
+@pytest.mark.parametrize("action,values", [
+    (ManagementAction.SET_ROUTINE_NOTIFICATIONS, {"only_failures": True, "expected": False}),
+    (ManagementAction.RENAME_REMINDER, {"reminder_ref": "a" * 64, "name": "Synthetic", "expected": "b" * 64}),
+])
+async def test_routine_displayed_baselines_reach_the_shared_service_port(hass, installation, admin, action, values):
+    entry, _, coordinator, client = installation
+    coordinator.data["detailed_installation"]["installation"]["services"].extend([
+        {"id_service": code, "active": True, "visible": True} for code in ("60", "62")
+    ])
+    client.execute.return_value = {"notify_only_failures": True, "changed": True} if action is ManagementAction.SET_ROUTINE_NOTIFICATIONS else {
+        "name": "Synthetic", "changed": True, "reminder_state": "c" * 64,
+    }
+    result = await _call(hass, action, {"config_entry_id": entry.entry_id, **values}, admin, response=True)
+    assert result == client.execute.return_value
+    assert client.execute.await_args.args[-1] == values
+
+
 async def test_legacy_delay_action_forwards_optional_complete_expected_values(hass, installation, admin):
     entry, _, coordinator, client = installation
     coordinator.data["detailed_installation"]["installation"]["services"].append({"id_service": "511", "active": True, "visible": True})

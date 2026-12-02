@@ -172,7 +172,7 @@ SET_ROUTINE_NOTIFICATIONS = Query(
 REMINDERS = Query("xSProtectMe", fields=_SCHEDULE_FIELDS)
 REMINDER_DETAILS = Query(
     "xSProtectMe", fields="legal scheduleList { idSch description action startDate endDate time "
-    "repeat prenotification days active }",
+    "repeat prenotification days active onFly cancel postpone postponeTime }",
 )
 RENAME_REMINDER = Query(
     "xSUpdateProtectMe",

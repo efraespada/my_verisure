@@ -1398,7 +1398,8 @@ async def test_key_rename_stops_on_stale_input_or_uncertain_result(transport, co
 
 
 @pytest.mark.parametrize("current,desired", [(True, True), (False, True), (True, False)])
-async def test_routine_notification_preference_only_writes_the_requested_flag(transport, context, current, desired):
+@pytest.mark.parametrize("with_expected", [False, True])
+async def test_routine_notification_preference_only_writes_the_requested_flag(transport, context, current, desired, with_expected):
     client, calls, replies, _ = transport
     replies.extend([{"scheduleList": [], "notifOnlyKo": current}, {"notifOnlyKo": current}])
     assert await client.execute(ManagementAction.LIST_ROUTINES, context, None, {}) == {
@@ -1408,7 +1409,8 @@ async def test_routine_notification_preference_only_writes_the_requested_flag(tr
     if changed:
         replies.extend([{"res": "OK"}, {"notifOnlyKo": desired}])
     assert await client.execute(
-        ManagementAction.SET_ROUTINE_NOTIFICATIONS, context, None, {"only_failures": desired},
+        ManagementAction.SET_ROUTINE_NOTIFICATIONS, context, None,
+        {"only_failures": desired, **({"expected": current} if with_expected else {})},
     ) == {"notify_only_failures": desired, "changed": changed}
     assert [(root, data) for kind, root, data in calls if kind == "mutation"] == (
         [("xSNotifyScheduler", {"numinst": "installation", "notify": desired})] if changed else []
@@ -1430,6 +1432,26 @@ async def test_routine_notification_preference_rejects_non_boolean_intent_before
     with pytest.raises(MyVerisureError, match="Choose whether"):
         await client.execute(ManagementAction.SET_ROUTINE_NOTIFICATIONS, context, None, {"only_failures": value})
     assert calls == []
+
+
+@pytest.mark.parametrize("expected", [None, 1, "true", False])
+async def test_notification_change_rejects_an_invalid_or_changed_displayed_baseline(transport, context, expected):
+    client, calls, replies, _ = transport
+    replies.extend([{"notifOnlyKo": True}, {"res": "OK"}, {"notifOnlyKo": False}])
+    with pytest.raises(MyVerisureError):
+        await client.execute(ManagementAction.SET_ROUTINE_NOTIFICATIONS, context, None,
+                             {"only_failures": False, "expected": expected})
+    assert not any(kind == "mutation" for kind, _, _ in calls)
+    assert len(calls) == (type(expected) is bool)
+
+
+async def test_changed_preference_is_rejected_even_when_the_requested_value_now_matches(transport, context):
+    client, calls, replies, _ = transport
+    replies.append({"notifOnlyKo": True})
+    with pytest.raises(MyVerisureError, match="changed"):
+        await client.execute(ManagementAction.SET_ROUTINE_NOTIFICATIONS, context, None,
+                             {"only_failures": True, "expected": False})
+    assert len(calls) == 1 and calls[0][0] == "query"
 
 
 @pytest.mark.parametrize("state", [1, 2, 3])
@@ -1496,12 +1518,57 @@ def _reminder(**changes):
     return {
         "idSch": "provider-reminder", "description": "Original reminder", "action": "PERIMETRAL",
         "startDate": "2027-02-01T00:00:00Z", "endDate": None, "days": "1000010", "time": "20:30",
-        "active": False, "repeat": True, "prenotification": False, **changes,
+        "active": False, "repeat": True, "prenotification": False,
+        "onFly": False, "cancel": False, "postpone": False, "postponeTime": None, **changes,
     }
 
 
+@pytest.mark.parametrize("override", [
+    {"onFly": True}, {"cancel": True}, {"postpone": True}, {"postponeTime": "20:35"},
+    {"onFly": None}, {"cancel": 0}, {"postpone": "false"}, {"missing": "onFly"},
+    {"missing": "cancel"}, {"missing": "postpone"}, {"missing": "postponeTime"},
+])
+async def test_reminder_override_or_unknown_state_is_not_offered_for_rename(transport, override):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    row = _reminder(onFly=False, cancel=False, postpone=False, postponeTime=None)
+    if "missing" in override:
+        row.pop(override["missing"])
+    else:
+        row.update(override)
+    replies.append({"legal": True, "scheduleList": [row]})
+    result = await client.execute(ManagementAction.LIST_ROUTINES, context, None, {"variant": "protect_me"})
+    assert "reminder_ref" not in result["items"][0]
+    assert not any(kind == "mutation" for kind, _, _ in calls)
+
+
+@pytest.mark.parametrize("expected", [None, 1, "not-a-digest", "0" * 64])
+async def test_reminder_rename_rejects_an_invalid_or_changed_displayed_definition(transport, expected):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    row = _reminder(onFly=False, cancel=False, postpone=False, postponeTime=None)
+    ref = management_client.reminder_reference("installation", row["idSch"])
+    replies.extend([{"legal": True, "scheduleList": [row]}, {"res": "OK"},
+                    {"legal": True, "scheduleList": [{**row, "description": "New"}]}])
+    with pytest.raises(MyVerisureError):
+        await client.execute(ManagementAction.RENAME_REMINDER, context, None,
+                             {"reminder_ref": ref, "name": "New", "expected": expected})
+    assert not any(kind == "mutation" for kind, _, _ in calls)
+
+
+async def test_duplicate_reminders_do_not_offer_an_ambiguous_edit_reference(transport):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    replies.append({"legal": True, "scheduleList": [_reminder(), _reminder()]})
+    result = await client.execute(ManagementAction.LIST_ROUTINES, context, None, {"variant": "protect_me"})
+    assert len(result["items"]) == 2
+    assert all("reminder_ref" not in row and "reminder_state" not in row for row in result["items"])
+    assert not any(kind == "mutation" for kind, _, _ in calls)
+
+
 @pytest.mark.parametrize("end_date", [None, "2027-03-01"])
-async def test_rename_reminder_preserves_schedule_condition_and_state(transport, end_date):
+@pytest.mark.parametrize("with_expected", [False, True])
+async def test_rename_reminder_preserves_schedule_condition_and_state(transport, end_date, with_expected):
     client, calls, replies, _ = transport
     context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
     row = _reminder(endDate=end_date)
@@ -1513,8 +1580,10 @@ async def test_rename_reminder_preserves_schedule_condition_and_state(transport,
     ref = reminders["items"][0]["reminder_ref"]
     assert "idSch" not in reminders["items"][0]
     assert await client.execute(
-        ManagementAction.RENAME_REMINDER, context, None, {"reminder_ref": ref, "name": "New reminder"},
-    ) == {"name": "New reminder", "changed": True}
+        ManagementAction.RENAME_REMINDER, context, None, {"reminder_ref": ref, "name": "New reminder",
+            **({"expected": reminders["items"][0]["reminder_state"]} if with_expected else {})},
+    ) == {"name": "New reminder", "changed": True,
+          "reminder_state": management_client.reminder_state("installation", {**row, "description": "New reminder"})}
     variables = {
         "numinst": "installation", "idSch": "provider-reminder", "actionSch": "PERIMETRAL",
         "startDate": "01-02-2027", "timeSch": "20:30", "daysSch": "1000010",
@@ -1524,6 +1593,37 @@ async def test_rename_reminder_preserves_schedule_condition_and_state(transport,
         variables["endDate"] = "01-03-2027"
     assert calls[2] == ("mutation", "xSUpdateProtectMe", variables)
     assert calls[3][1] == "xSProtectMe"
+
+
+@pytest.mark.parametrize("change", [{"description": "Changed externally"}, {"time": "20:31"},
+                                    {"action": "TOTAL"}, {"active": True}])
+async def test_displayed_reminder_definition_is_checked_before_a_name_noop(transport, change):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    row = _reminder()
+    changed = {**row, **change}
+    replies.append({"legal": True, "scheduleList": [changed]})
+    with pytest.raises(MyVerisureError, match="changed"):
+        await client.execute(ManagementAction.RENAME_REMINDER, context, None, {
+            "reminder_ref": management_client.reminder_reference("installation", row["idSch"]),
+            "name": changed["description"], "expected": management_client.reminder_state("installation", row),
+        })
+    assert len(calls) == 1 and calls[0][0] == "query"
+
+
+@pytest.mark.parametrize("changed", [{"postpone": True}, {"onFly": True}, {"cancel": True}, {"postponeTime": "20:35"}])
+async def test_a_post_write_override_cannot_be_reported_as_confirmed(transport, changed):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    row = _reminder()
+    replies.extend([{"legal": True, "scheduleList": [row]}, {"res": "OK"},
+                    {"legal": True, "scheduleList": [{**row, "description": "New", **changed}]}])
+    with pytest.raises(MyVerisureError):
+        await client.execute(ManagementAction.RENAME_REMINDER, context, None, {
+            "reminder_ref": management_client.reminder_reference("installation", row["idSch"]),
+            "name": "New", "expected": management_client.reminder_state("installation", row),
+        })
+    assert sum(kind == "mutation" for kind, _, _ in calls) == 1
 
 
 @pytest.mark.parametrize("invalid", [
@@ -1562,7 +1662,7 @@ async def test_reminder_mutation_is_bounded_by_fresh_record_and_readback(transpo
     values = {"reminder_ref": ref, "name": name}
     if failure == "same":
         assert await client.execute(ManagementAction.RENAME_REMINDER, context, None, values) == {
-            "name": name, "changed": False,
+            "name": name, "changed": False, "reminder_state": management_client.reminder_state("installation", row),
         }
     else:
         with pytest.raises(MyVerisureError):

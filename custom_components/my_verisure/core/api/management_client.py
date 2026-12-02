@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime
 from hashlib import sha256
@@ -29,7 +30,7 @@ from ..application.management import (
 )
 from ..application.otp_code_policy import is_valid_otp_code
 from ..application.panel_delay_change import LegacyDelayChange, PartitionDelayEdit
-from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference
+from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference, reminder_state
 from . import management_queries as q
 from .access_keys import key_alias_input, key_alias_limit, key_inventory_references, key_reference
 from .base_client import BaseClient
@@ -228,7 +229,7 @@ class ManagementClient(BaseClient):
         if action is ManagementAction.LIST_ROUTINES:
             return await self._routines(request, context, RoutineKind(values.get("variant", "legacy")))
         if action is ManagementAction.SET_ROUTINE_NOTIFICATIONS:
-            return await self._set_routine_notifications(request, values.get("only_failures"))
+            return await self._set_routine_notifications(request, values)
         if action is ManagementAction.RENAME_REMINDER:
             return await self._rename_reminder(request, context.installation_id, values)
         if action is ManagementAction.LIST_KEYS:
@@ -426,17 +427,20 @@ class ManagementClient(BaseClient):
             query = q.REMINDER_DETAILS
         payload = await request.read(query, expect_result=False)
         items = []
-        for row in _records(payload.get("scheduleList")):
+        rows = _records(payload.get("scheduleList"))
+        identities = Counter(row["idSch"] for row in rows if isinstance(row.get("idSch"), str))
+        for row in rows:
             item = _schedule(row)
             if query is q.REMINDER_DETAILS and payload.get("legal") is True:
                 reference = reminder_reference(context.installation_id, row.get("idSch"))
-                if reference is not None:
+                if reference is not None and identities[row["idSch"]] == 1:
                     try:
-                        reminder_edit_variables(row, reminder_name(row.get("description")))
+                        state = reminder_state(context.installation_id, row)
                     except ManagementError:
                         pass
                     else:
                         item["reminder_ref"] = reference
+                        item["reminder_state"] = state
             items.append(item)
         result: dict[str, Any] = {"items": items}
         if kind is RoutineKind.LEGACY and type(payload.get("notifOnlyKo")) is bool:
@@ -448,22 +452,32 @@ class ManagementClient(BaseClient):
     ) -> dict[str, Any]:
         reference = management_reference(values.get("reminder_ref"), "List routines (Conéctame)")
         name = reminder_name(values.get("name"))
+        if "expected" in values and (not isinstance(values["expected"], str) or re.fullmatch(r"[a-f0-9]{64}", values["expected"]) is None):
+            raise ManagementError("Read the current Conéctame reminder before changing its name")
         current = await _find_reminder(request, installation_id, reference)
+        current_state = reminder_state(installation_id, current)
+        if "expected" in values and values["expected"] != current_state:
+            raise ManagementError("The Conéctame reminder changed; read it again before editing")
         desired = reminder_edit_variables(current, name)
         if current.get("description") == name:
-            return {"name": name, "changed": False}
+            return {"name": name, "changed": False, "reminder_state": current_state}
         await request.read(q.RENAME_REMINDER, **desired)
         observed = await _find_reminder(request, installation_id, reference)
         if reminder_edit_variables(observed, reminder_name(observed.get("description"))) != desired:
             raise ManagementError(_UNCONFIRMED)
-        return {"name": name, "changed": True}
+        return {"name": name, "changed": True, "reminder_state": reminder_state(installation_id, observed)}
 
-    async def _set_routine_notifications(self, request: _ManagementRequest, only_failures: object) -> dict[str, Any]:
+    async def _set_routine_notifications(self, request: _ManagementRequest, values: Mapping[str, Any]) -> dict[str, Any]:
+        only_failures = values.get("only_failures")
         if type(only_failures) is not bool:
             raise ManagementError("Choose whether to notify only about routine failures")
+        if "expected" in values and type(values["expected"]) is not bool:
+            raise ManagementError("Read the current routine notification preference before changing it")
         current = await request.read(q.ROUTINE_NOTIFICATIONS, expect_result=False)
         if type(current.get("notifOnlyKo")) is not bool:
             raise ManagementError("The routine notification preference is unavailable")
+        if "expected" in values and current["notifOnlyKo"] is not values["expected"]:
+            raise ManagementError("The routine notification preference changed; read it again before editing")
         if current["notifOnlyKo"] is only_failures:
             return {"notify_only_failures": only_failures, "changed": False}
         await request.read(q.SET_ROUTINE_NOTIFICATIONS, notify=only_failures)
