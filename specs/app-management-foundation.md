@@ -75,11 +75,13 @@ Track each resource's generation, source, observation time and scope. Older obse
 
 Developed management is opt-in per entry using `management_enabled`. Most controls are administrator actions. Wi-Fi and protected key verification use private reconfiguration forms with transient secret fields.
 
-For the intended panel and device controls, offer reads wherever the source and user permissions allow. The future automation allowlist defaults to empty for changes and is scoped to the entry and action. The existing event and polling baselines remain useful without management.
+For the intended panel and device controls, offer reads wherever the source and user permissions allow. The branch option `automation_actions` defaults to an empty list and grants reviewed automatic writes per entry and action. Management remains the global gate. Invalid stored selections grant nothing. Existing event and polling baselines remain useful without management.
 
 ## 8. Clean Architecture design
 
 `core/application/management.py` owns management actions, the repository protocol and eligibility rules. `core/api/management_client.py` and `management_queries.py` own provider documents and confirmation. `coordinator.py` resolves the current session, serializes installation operations and passes typed requests through the composition root. `management_services.py` and `config_flow.py` adapt those requests to HA.
+
+`core/application/management_access.py` owns origin, the explicit automation write catalog, fail-closed option parsing and the safe intervention result. The HA service adapter derives origin from server-created context: missing/empty user IDs and child contexts are automated. The existing HA wrapper validates supplied users as administrators. The coordinator checks current entry admission before authentication and again before repository dispatch; private configuration remains interactive. [Automation admission](../docs/technical/2026-12-02-management-automation-admission.md)
 
 Compose dependencies through `core/dependency_injection/module.py`. Reuse `core/api/provider_request_gate.py`, existing HA polling and the entry-owned FCM receiver. Core policy stays independent of Home Assistant and the HTTP implementation. Verify with `scripts/architecture_guard.py` and multi-entry isolation tests.
 
@@ -97,7 +99,7 @@ On unload, cancel queued work and pollers and drain owned writers before releasi
 
 ## 11. Security, permissions and privacy
 
-Resolve provider permissions for the active session and installation. Require an authenticated and authorized HA administrator for interactive management. An automation write requires explicit enablement for its exact non-SMS action and installation and still checks provider permission. If the provider unexpectedly challenges an automated write, terminate it with a safe action-required result. SMS delivery and verification belong to the separate interactive flow. Resolve resources through local opaque references and provider-scoped snapshots.
+Resolve provider permissions for the active session and installation. Require an authenticated and authorized HA administrator for interactive management. An automation write requires explicit enablement for its exact non-SMS action and installation and still checks provider permission. The branch implements this for the current public management catalog. A key-alias challenge during automation terminates as `intervention_required`; without an explicit response request the service raises a localized error. SMS delivery and verification belong to the separate interactive flow. Resolve resources through local opaque references and provider-scoped snapshots.
 
 A protected challenge has an intent, resource, session, expiry and single-use rules. Treat passwords, PINs, keywords, OTPs, tokens, contact details, serials and location as private. Store any required durable secret with restrictive permissions. Discard codes and temporary authorization material when a flow ends.
 
@@ -149,7 +151,7 @@ Keep the [catalog](CATALOG.md), the action guide and the dated implementation re
 | APP-6 | Key-rename policy and private reconfiguration. Additional protected flows remain in design | `test_management_client.py` and `test_management_services.py` |
 | APP-8 | Entry lifecycle and coordinator | `test_ha_lifecycle.py` and operation-specific cancellation or restart tests |
 | APP-9 | Proposed HA panel and device presentation | Multi-installation, permission, mobile and shared-action acceptance |
-| APP-10 | Proposed application policy and HA automation adapter | Positive allowlist, negative scope, challenge and redaction cases |
+| APP-10 | `management_access.py`, coordinator, HA services and options form | `test_management_access.py`, `test_management_services.py`, `test_config_flow_options_reauth.py`; synthetic opt-in, scope, revocation, challenge, privacy and unload cases |
 
 ## 18. Implementation or maintenance sequence
 

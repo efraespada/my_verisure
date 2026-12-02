@@ -19,6 +19,9 @@ FLOORS = {
     "scripts": (77.0, 69.0),
 }
 COMPLETE_MODULES = (
+    "core/application/management_access.py",
+    "core/application/key_rename.py",
+    "core/api/management_client.py",
     "core/application/camera_placeholders.py",
     "core/application/polling.py",
     "core/camera_placeholder_store.py",

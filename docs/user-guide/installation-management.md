@@ -13,6 +13,50 @@ una sesión de administrador de HA y que Verisure reconozca a la cuenta como
 propietaria. Cada consulta exige las capacidades de la instalación y ocurre
 bajo demanda. Los resultados privados se devuelven en la respuesta de la acción.
 
+## Automatizaciones y scripts
+
+Con **Gestión de la instalación** habilitada, las automatizaciones pueden usar
+las consultas admitidas para esa instalación. Las consultas necesitan una
+variable de respuesta, por ejemplo:
+
+```yaml
+sequence:
+  - action: my_verisure.get_entry_exit_delays
+    data:
+      config_entry_id: YOUR_CONFIG_ENTRY_ID
+    response_variable: verisure_delays
+```
+
+Para permitir un cambio automático, selecciónalo expresamente en **Acciones
+permitidas para automatizaciones**, dentro de las opciones de la entrada. La
+selección empieza vacía y se guarda por instalación. Cada acción sigue
+comprobando el recurso, el rol del propietario, las capacidades y la confirmación
+del proveedor. Los scripts con un contexto hijo también usan esta selección,
+aunque hereden el usuario administrador que los inició. Las llamadas directas
+de un administrador conservan sus permisos interactivos.
+
+La conexión Wi-Fi y las fases privadas de SMS se completan en **Reconfigurar**.
+Si una automatización recibe un desafío SMS, termina sin enviar el mensaje ni
+confirmar el cambio. Cuando se solicita una respuesta, devuelve:
+
+```json
+{
+  "outcome": "intervention_required",
+  "reason": "sms_verification_required",
+  "action": "rename_key"
+}
+```
+
+Sin variable de respuesta, un desafío produce un error de intervención
+requerida y detiene esa acción del script. Abre un nuevo flujo privado en
+**Reconfigurar** para completar el cambio. Desmarcar una acción revoca su
+permiso automático; desactivar Gestión bloquea todas estas consultas y cambios.
+La admisión vuelve a comprobarse después de la autenticación y antes de enviar
+la operación al adaptador del proveedor. Una operación remota que ya se envió
+conserva sus reglas de confirmación y recuperación.
+
+## Acciones disponibles
+
 | Función | Acción | Disponibilidad |
 |---|---|---|
 | Nombre remoto | `my_verisure.rename_device` | Dispositivo activo en un panel FAST o FSW con servicio de gestión. El nombre admite de 1 a 11 letras ASCII, números o espacios. Se actualiza en la ficha cuando vuelve a llegar el inventario. |

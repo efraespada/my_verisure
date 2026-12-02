@@ -139,7 +139,8 @@
           "push_state_refresh": "Update alarm state after notifications",
           "external_photo_updates": "Import photos requested outside Home Assistant",
           "advanced_event_bus": "Advanced event bus export",
-          "management_enabled": "Installation management"
+          "management_enabled": "Installation management",
+          "automation_actions": "Allowed automation changes"
         },
         "data_description": {
           "push_enabled": "Receives notifications through an independent receiver. Device verification by SMS may be requested again.",
@@ -147,12 +148,14 @@
           "push_state_refresh": "Uses a bounded current-state check when Verisure reports an alarm change. Requires notification reception.",
           "external_photo_updates": "Imports existing photos from matching camera notifications, including requests made in the official app. Requires notification reception.",
           "advanced_event_bus": "Mirrors the same safe events on my_verisure_event. Choose one event source per automation. Requires notification observation.",
-          "management_enabled": "Enables on-demand administrative actions to read or change Verisure settings."
+          "management_enabled": "Enables on-demand administrative actions to read or change Verisure settings.",
+          "automation_actions": "With no selection, automations can only read. Requires Installation management. Selected changes still check provider permissions and confirmation; an SMS challenge stops with intervention required and sends no SMS."
         }
       }
     },
     "error": {
-      "invalid_options": "Enable notification reception before selecting alarm refresh or external photo updates. Enable notification observation before selecting advanced event bus export."
+      "invalid_options": "Enable notification reception before selecting alarm refresh or external photo updates. Enable notification observation before selecting advanced event bus export.",
+      "invalid_automation_actions": "Select only supported automation actions."
     }
   },
   "entity": {
@@ -282,6 +285,26 @@
     },
     "camera_authentication_required": {
       "message": "Authenticate with Verisure again before requesting a new photo."
+    },
+    "management_intervention_required": {
+      "message": "Verisure requires SMS verification. Complete the change through Reconfigure."
+    }
+  },
+  "selector": {
+    "automation_management_actions": {
+      "options": {
+        "rename_device": "Device name in Verisure",
+        "set_sensor_modes": "Partial-mode participation",
+        "set_device_chime": "Contact chime",
+        "set_entry_exit_delays": "Entry and exit times",
+        "set_partition_delays": "Partition entry and exit times",
+        "set_comfort_thresholds": "Comfort alert thresholds",
+        "rename_key": "Key or remote alias",
+        "set_routine_notifications": "Routine notifications",
+        "rename_reminder": "Conéctame reminder name",
+        "schedule_maintenance": "Book or change a maintenance visit",
+        "cancel_maintenance": "Cancel a maintenance visit"
+      }
     }
   }
 }

@@ -55,6 +55,10 @@ from .core.application.management import (
     DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementContext, ManagementError,
     ManagementRepository,
 )
+from .core.application.management_access import (
+    ManagementAccess, ManagementInterventionRequired, ManagementOrigin,
+)
+from .core.application.key_rename import KeyRenameVerificationRequired
 from .core.application.polling import normalize_scan_interval
 from .core.use_cases.interfaces.auth_use_case import AuthUseCase
 from .core.use_cases.interfaces.installation_use_case import InstallationUseCase
@@ -67,6 +71,7 @@ from .core.file_manager import FileManager
 from .core.const import (
     CONF_INSTALLATION_ID,
     CONF_MANAGEMENT_ENABLED,
+    CONF_AUTOMATION_ACTIONS,
     CONF_USER,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
@@ -627,11 +632,10 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     @_entry_operation
     async def async_manage_installation(
         self, action: ManagementAction, device_references: frozenset[tuple[str, str]],
-        values: dict[str, Any],
+        values: dict[str, Any], *, origin: ManagementOrigin = ManagementOrigin.INTERACTIVE,
     ) -> dict[str, Any]:
         """Run an explicit management action under the installation's operation lock."""
-        if self.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
-            raise ManagementError("Enable installation management in the integration options")
+        self._require_management_access(action, origin)
         state = self._get_operation_state()
         if state.lock.locked():
             raise ManagementError("Another panel operation is already in progress")
@@ -655,8 +659,22 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 device = matches[0]
             if action in WRITE_ACTIONS:
                 await self._advance_state_generation()
+            self._require_management_access(action, origin)
             repository = self.composition_root.get(cast(type[ManagementRepository], ManagementRepository))
-            return await repository.execute(action, context, device, values)
+            try:
+                return await repository.execute(action, context, device, values)
+            except KeyRenameVerificationRequired:
+                if origin is ManagementOrigin.AUTOMATION:
+                    raise ManagementInterventionRequired(action) from None
+                raise
+
+    @callback
+    def _require_management_access(self, action: ManagementAction, origin: ManagementOrigin) -> None:
+        """Use current entry settings at admission and again before dispatch."""
+        options = self.config_entry.options
+        ManagementAccess.from_settings(
+            options.get(CONF_MANAGEMENT_ENABLED), options.get(CONF_AUTOMATION_ACTIONS, []),
+        ).require(action, origin)
 
     @_entry_operation
     async def _async_execute_alarm_command(self, command_name: str) -> ArmResult | DisarmResult:

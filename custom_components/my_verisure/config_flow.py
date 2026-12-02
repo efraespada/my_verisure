@@ -18,7 +18,10 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import callback
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from homeassistant.helpers.selector import (
+    SelectSelector, SelectSelectorConfig, SelectSelectorMode,
+    TextSelector, TextSelectorConfig, TextSelectorType,
+)
 
 from .core.application.exceptions import (
     MyVerisureAuthenticationError,
@@ -51,6 +54,9 @@ from .core.application.polling import (
 from .core.application.auth_flow_transactions import AuthFlowTransactionService
 from .core.application.key_rename import KeyRenameChallenge, KeyRenameVerificationRequired
 from .core.application.management import ManagementAction, ManagementError, WifiNetwork, validate_key_alias
+from .core.application.management_access import (
+    AUTOMATION_WRITE_ACTIONS, ManagementAccess, parse_automation_actions,
+)
 from .core.application.models.camera_refresh import CameraRefresh
 from .coordinator import MyVerisureDataUpdateCoordinator
 from .core.const import (
@@ -71,6 +77,7 @@ from .core.const import (
     CONF_EXTERNAL_PHOTO_UPDATES,
     CONF_ADVANCED_EVENT_BUS,
     CONF_MANAGEMENT_ENABLED,
+    CONF_AUTOMATION_ACTIONS,
 )
 
 
@@ -1056,7 +1063,13 @@ class MyVerisureOptionsFlowHandler(OptionsFlow):
             if invalid_push or invalid_bus or not is_valid_scan_interval(interval):
                 errors["base"] = "invalid_options"
             else:
-                return self.async_create_entry(title="", data=options)
+                try:
+                    selected = parse_automation_actions(options.get(CONF_AUTOMATION_ACTIONS, []))
+                except ManagementError:
+                    errors["base"] = "invalid_automation_actions"
+                else:
+                    options[CONF_AUTOMATION_ACTIONS] = sorted(action.value for action in selected)
+                    return self.async_create_entry(title="", data=options)
 
         return self.async_show_form(
             step_id="init",
@@ -1104,6 +1117,16 @@ class MyVerisureOptionsFlowHandler(OptionsFlow):
                         CONF_MANAGEMENT_ENABLED,
                         default=options.get(CONF_MANAGEMENT_ENABLED, False),
                     ): bool,
+                    probatio.Optional(
+                        CONF_AUTOMATION_ACTIONS,
+                        default=sorted(action.value for action in ManagementAccess.from_settings(
+                            True, options.get(CONF_AUTOMATION_ACTIONS, []),
+                        ).automation_actions),
+                    ): SelectSelector(SelectSelectorConfig(
+                        options=sorted(action.value for action in AUTOMATION_WRITE_ACTIONS),
+                        multiple=True, mode=SelectSelectorMode.DROPDOWN,
+                        translation_key="automation_management_actions",
+                    )),
                     probatio.Optional(
                         CONF_DEV_MODE,
                         default=options.get(CONF_DEV_MODE, False),

@@ -7,7 +7,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
-from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.service import async_register_admin_service
 import probatio
@@ -20,6 +20,7 @@ from .core.application.management import (
     DEVICE_ACTIONS, PRIVATE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementError, RoutineKind, validate_alias,
 )
 from .core.application.maintenance import CANCELLATION_REASONS
+from .core.application.management_access import ManagementInterventionRequired, ManagementOrigin
 from .core.const import DOMAIN
 
 
@@ -110,8 +111,11 @@ def management_service_schema(action: ManagementAction) -> probatio.Schema:
 async def _handle(
     hass: HomeAssistant, action: ManagementAction, call: ServiceCall,
 ) -> dict[str, Any] | None:
-    if call.context.user_id is None:
-        raise Unauthorized(context=call.context)
+    origin = (
+        ManagementOrigin.AUTOMATION
+        if not call.context.user_id or call.context.parent_id is not None
+        else ManagementOrigin.INTERACTIVE
+    )
     values = dict(call.data)
     references: frozenset[tuple[str, str]] = frozenset()
     if action in DEVICE_ACTIONS:
@@ -132,7 +136,14 @@ async def _handle(
     ):
         raise HomeAssistantError("Selected Verisure installation is unavailable")
     try:
-        response = await coordinator.async_manage_installation(action, references, values)
+        response = await coordinator.async_manage_installation(action, references, values, origin=origin)
+    except ManagementInterventionRequired as error:
+        if call.return_response:
+            return error.response()
+        raise HomeAssistantError(
+            str(error), translation_domain=DOMAIN,
+            translation_key="management_intervention_required",
+        ) from None
     except MyVerisureServiceBlockedError:
         raise HomeAssistantError("Verisure temporarily blocked requests. Wait before retrying.") from None
     except MyVerisureAuthenticationError:
@@ -146,7 +157,7 @@ async def _handle(
 
 @callback
 def async_setup_management_services(hass: HomeAssistant) -> None:
-    """Register schemas, require admin access, and use only semantic actions."""
+    """Validate supplied users as admins and enforce entry-scoped admission."""
     for action in _SERVICE_ACTIONS:
         schema = management_service_schema(action)
         handler = partial(_handle, hass, action)

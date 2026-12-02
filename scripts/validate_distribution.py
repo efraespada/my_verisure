@@ -14,6 +14,7 @@ REQUIRED = {
     "__init__.py",
     "manifest.json",
     "config_flow.py",
+    "core/application/management_access.py",
     "integration.py",
     "strings.json",
     "event.py",

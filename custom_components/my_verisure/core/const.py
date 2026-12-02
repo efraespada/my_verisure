@@ -21,6 +21,7 @@ CONF_PUSH_STATE_REFRESH = "push_state_refresh"
 CONF_EXTERNAL_PHOTO_UPDATES = "external_photo_updates"
 CONF_ADVANCED_EVENT_BUS = "advanced_event_bus"
 CONF_MANAGEMENT_ENABLED = "management_enabled"
+CONF_AUTOMATION_ACTIONS = "automation_actions"
 
 # Default values
 DEFAULT_SCAN_INTERVAL = 10  # minutes

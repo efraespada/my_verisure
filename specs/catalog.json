@@ -260,7 +260,7 @@
       "id": "app-management-foundation",
       "title": "Shared foundation for installation management",
       "status": "draft",
-      "scope": "Management branch implements entry authorization, typed actions and ordering. The household build at 64ec4f3 verified reversible key aliases with SMS. The My Verisure panel, device controls and opt-in non-SMS writes for automations remain in design.",
+      "scope": "Management branch implements entry authorization, typed actions, ordering and per-action automation opt-in with challenge termination. Household reversible SMS aliases are verified. The My Verisure panel and device controls remain in design; the automation increment has passed synthetic verification and awaits deployment.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-02",
       "specs": [
@@ -290,7 +290,8 @@
         "docs/technical/2026-12-01-app-management-implementation.md",
         "docs/user-guide/installation-management.md",
         "docs/validation/2026-12-01-installation-management-ha.md",
-        "docs/validation/2026-12-02-protected-key-alias-ha.md"
+        "docs/validation/2026-12-02-protected-key-alias-ha.md",
+        "docs/technical/2026-12-02-management-automation-admission.md"
       ]
     },
     {
@@ -327,7 +328,8 @@
         "docs/user-guide/installation-management.md",
         "docs/validation/2026-12-01-installation-management-ha.md",
         "docs/validation/2026-12-02-protected-key-alias-ha.md",
-        "docs/validation/2026-12-02-connected-hardware-readiness.md"
+        "docs/validation/2026-12-02-connected-hardware-readiness.md",
+        "docs/technical/2026-12-02-management-automation-admission.md"
       ]
     },
     {
@@ -564,7 +566,8 @@
         "docs/validation/2026-11-24-app-capabilities.json",
         "specs/README.md",
         "docs/adr/0001-core-and-adapter-dependencies.md",
-        "docs/validation/2026-12-02-protected-key-alias-ha.md"
+        "docs/validation/2026-12-02-protected-key-alias-ha.md",
+        "docs/technical/2026-12-02-management-automation-admission.md"
       ]
     },
     {

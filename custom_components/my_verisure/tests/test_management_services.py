@@ -1,12 +1,13 @@
 """Exercise installation actions through Home Assistant's service registry."""
 
+import asyncio
 import logging
 from unittest.mock import AsyncMock, Mock
 
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context
-from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.exceptions import HomeAssistantError, Unauthorized, UnknownUser
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from pytest_homeassistant.common import MockConfigEntry
@@ -18,7 +19,8 @@ from custom_components.my_verisure.core.api.management_client import ManagementC
 from custom_components.my_verisure.core.application.key_rename import (
     KeyRenameChallenge, KeyRenameIntent, KeyRenameVerificationRequired,
 )
-from custom_components.my_verisure.core.application.management import ManagementAction
+from custom_components.my_verisure.core.application.management import ManagementAction, ManagementError
+from custom_components.my_verisure.core.application.management_access import ManagementOrigin
 from custom_components.my_verisure.core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
 from custom_components.my_verisure.device import async_setup_device
 from custom_components.my_verisure.device_inventory import async_track_physical_devices
@@ -91,11 +93,12 @@ async def test_device_action_resolves_opaque_target_and_waits_for_confirmation(h
     )
 
 
-@pytest.mark.parametrize("with_user", [True, False])
-async def test_actions_require_an_authenticated_administrator(hass, installation, admin, with_user):
+@pytest.mark.parametrize("parent_id", [None, "script-parent"])
+async def test_actions_require_an_administrator_when_a_user_is_supplied(hass, installation, admin, parent_id):
     _, device_id, coordinator, client = installation
     user = await hass.auth.async_create_user("Member", group_ids=[GROUP_ID_USER])
-    context = Context(user_id=user.id) if with_user else Context()
+    assert not user.is_admin
+    context = Context(user_id=user.id, parent_id=parent_id)
     with pytest.raises(Unauthorized):
         await _call(
             hass, ManagementAction.RENAME_DEVICE,
@@ -103,6 +106,260 @@ async def test_actions_require_an_authenticated_administrator(hass, installation
         )
     coordinator.async_login.assert_not_awaited()
     client.execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize("origin", ["system", "child", "empty_user"])
+async def test_automation_can_read_an_enabled_owned_installation(hass, installation, origin):
+    entry, _, _, client = installation
+    context = {
+        "system": Context(), "child": Context(parent_id="automation-parent"),
+        "empty_user": Context(user_id=""),
+    }[origin]
+    client.execute.return_value = {"items": []}
+    assert await _call(
+        hass, ManagementAction.LIST_KEYS, {"config_entry_id": entry.entry_id}, context, response=True,
+    ) == {"items": []}
+    client.execute.assert_awaited_once()
+
+
+@pytest.mark.parametrize("origin", ["system", "admin_child", "empty_user"])
+async def test_automation_write_requires_per_action_opt_in(hass, installation, admin, origin):
+    _, device_id, coordinator, client = installation
+    context = {
+        "system": Context(), "admin_child": Context(user_id=admin.user_id, parent_id="script-parent"),
+        "empty_user": Context(user_id=""),
+    }[origin]
+    with pytest.raises(HomeAssistantError, match="not enabled for automation"):
+        await _call(
+            hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"}, context,
+        )
+    coordinator.async_login.assert_not_awaited()
+    client.execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize("origin", ["system", "admin_child", "empty_user"])
+async def test_enabled_automatic_write_keeps_the_same_owner_and_target_checks(hass, installation, admin, origin):
+    entry, device_id, _, client = installation
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_MANAGEMENT_ENABLED: True, "automation_actions": ["rename_device"]},
+    )
+    context = {
+        "system": Context(), "admin_child": Context(user_id=admin.user_id, parent_id="script-parent"),
+        "empty_user": Context(user_id=""),
+    }[origin]
+    assert await _call(
+        hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"}, context, response=True,
+    ) == {"alias": "Example"}
+    client.execute.assert_awaited_once()
+    assert client.execute.await_args.args[1].installation_id == "test"
+    assert client.execute.await_args.args[2].code == "06"
+
+
+async def test_another_action_grant_does_not_authorize_a_write(hass, installation):
+    entry, device_id, coordinator, client = installation
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_MANAGEMENT_ENABLED: True, "automation_actions": ["rename_key"]},
+    )
+    with pytest.raises(HomeAssistantError, match="not enabled for automation"):
+        await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"})
+    coordinator.async_login.assert_not_awaited()
+    client.execute.assert_not_awaited()
+
+
+async def test_automation_write_grant_does_not_cross_entry_boundaries(hass, installation):
+    entry, _, _, client = installation
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_MANAGEMENT_ENABLED: True, "automation_actions": ["rename_key"]},
+    )
+    other = MockConfigEntry(
+        domain=DOMAIN, state=ConfigEntryState.LOADED, data={"installation_id": "other"},
+        options={CONF_MANAGEMENT_ENABLED: True},
+    )
+    other.add_to_hass(hass)
+    coordinator = object.__new__(MyVerisureDataUpdateCoordinator)
+    coordinator.config_entry = other
+    coordinator.installation_id = "other"
+    coordinator.async_login = AsyncMock(return_value=True)
+    other.runtime_data = coordinator
+    values = {"config_entry_id": other.entry_id, "key_ref": "a" * 64, "alias": "Example"}
+    with pytest.raises(HomeAssistantError, match="not enabled for automation"):
+        await _call(hass, ManagementAction.RENAME_KEY, values)
+    coordinator.async_login.assert_not_awaited()
+    client.execute.assert_not_awaited()
+    await _call(hass, ManagementAction.RENAME_KEY, {**values, "config_entry_id": entry.entry_id})
+    client.execute.assert_awaited_once()
+    assert client.execute.await_args.args[1].installation_id == "test"
+
+
+@pytest.mark.parametrize("revoke_management", [True, False])
+async def test_permission_revoked_during_authentication_stops_before_dispatch(hass, installation, revoke_management):
+    entry, device_id, coordinator, client = installation
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_MANAGEMENT_ENABLED: True, "automation_actions": ["rename_device"]},
+    )
+
+    async def login_then_revoke():
+        hass.config_entries.async_update_entry(entry, options={
+            CONF_MANAGEMENT_ENABLED: not revoke_management,
+            "automation_actions": ["rename_device"] if revoke_management else [],
+        })
+        return True
+
+    coordinator.async_login.side_effect = login_then_revoke
+    with pytest.raises(HomeAssistantError, match="Enable installation management|not enabled for automation"):
+        await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"})
+    coordinator.async_login.assert_awaited_once()
+    client.execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize("response", [True, False])
+async def test_automated_sms_challenge_requires_intervention_without_sending_sms(hass, installation, response):
+    entry, _, _, client = installation
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_MANAGEMENT_ENABLED: True, "automation_actions": ["rename_key"]},
+    )
+    challenge = KeyRenameChallenge(
+        KeyRenameIntent("test", "SDVFAST", "session", "a" * 64, "PRIVATE_ALIAS", "original"),
+        "PRIVATE_CHALLENGE", ((72, "••••98"),),
+    )
+    client.execute.side_effect = KeyRenameVerificationRequired(challenge)
+    values = {"config_entry_id": entry.entry_id, "key_ref": "a" * 64, "alias": "PRIVATE_ALIAS"}
+    if response:
+        result = await _call(hass, ManagementAction.RENAME_KEY, values, response=True)
+        assert result == {
+            "outcome": "intervention_required", "reason": "sms_verification_required", "action": "rename_key",
+        }
+        public = repr(result)
+    else:
+        with pytest.raises(HomeAssistantError, match="SMS verification") as caught:
+            await _call(hass, ManagementAction.RENAME_KEY, values)
+        public = str(caught.value)
+    assert "PRIVATE_ALIAS" not in public
+    assert "PRIVATE_CHALLENGE" not in public
+    assert "••••98" not in public
+    assert [call.args[0] for call in client.execute.await_args_list] == [ManagementAction.RENAME_KEY]
+
+
+@pytest.mark.parametrize("state", ["disabled", "busy", "unloading", "role"])
+async def test_automatic_read_keeps_management_lifecycle_and_role_guards(hass, installation, state):
+    entry, _, coordinator, client = installation
+    if state == "disabled":
+        hass.config_entries.async_update_entry(entry, options={})
+    elif state == "busy":
+        await coordinator._get_operation_state().lock.acquire()
+    elif state == "unloading":
+        coordinator._closing = True
+    else:
+        coordinator.data["detailed_installation"]["installation"]["role"] = "GUEST"
+    try:
+        with pytest.raises(HomeAssistantError):
+            await _call(hass, ManagementAction.LIST_KEYS, {"config_entry_id": entry.entry_id}, response=True)
+    finally:
+        if state == "busy":
+            coordinator._get_operation_state().lock.release()
+    client.execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize("field", ["origin", "automatic"])
+async def test_service_payload_cannot_choose_its_own_admission_origin(hass, installation, field):
+    _, device_id, coordinator, client = installation
+    with pytest.raises(probatio.Invalid):
+        await _call(
+            hass, ManagementAction.RENAME_DEVICE,
+            {"device_id": device_id, "alias": "Example", field: "interactive"},
+        )
+    coordinator.async_login.assert_not_awaited()
+    client.execute.assert_not_awaited()
+
+
+async def test_unknown_user_is_rejected_before_provider_admission(hass, installation):
+    _, device_id, coordinator, client = installation
+    with pytest.raises(UnknownUser):
+        await _call(
+            hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"},
+            Context(user_id="unknown-user"),
+        )
+    coordinator.async_login.assert_not_awaited()
+    client.execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize("action", [
+    ManagementAction.SET_WIFI_CONFIGURATION, ManagementAction.SEND_KEY_RENAME_SMS,
+    ManagementAction.CONFIRM_KEY_RENAME,
+])
+async def test_private_automation_phase_is_denied_even_at_coordinator_boundary(installation, action):
+    _, _, coordinator, client = installation
+    with pytest.raises(ManagementError, match="interactive administrator"):
+        await coordinator.async_manage_installation(action, frozenset(), {}, origin=ManagementOrigin.AUTOMATION)
+    coordinator.async_login.assert_not_awaited()
+    client.execute.assert_not_awaited()
+
+
+async def test_permission_revoked_during_generation_stops_before_dispatch(hass, installation):
+    entry, device_id, coordinator, client = installation
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_MANAGEMENT_ENABLED: True, "automation_actions": ["rename_device"]},
+    )
+
+    async def generation_then_revoke():
+        hass.config_entries.async_update_entry(entry, options={CONF_MANAGEMENT_ENABLED: True})
+
+    coordinator._advance_state_generation = AsyncMock(side_effect=generation_then_revoke)
+    with pytest.raises(HomeAssistantError, match="not enabled for automation"):
+        await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"})
+    coordinator._advance_state_generation.assert_awaited_once()
+    client.execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize("permission", [["rename_device", "unknown"], "rename_device", ["send_key_rename_sms"]])
+async def test_malformed_stored_grants_cannot_enable_automatic_writes(hass, installation, permission):
+    entry, device_id, coordinator, client = installation
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_MANAGEMENT_ENABLED: True, "automation_actions": permission},
+    )
+    with pytest.raises(HomeAssistantError, match="not enabled for automation"):
+        await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"})
+    coordinator.async_login.assert_not_awaited()
+    client.execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize("finish", ["complete", "unload"])
+async def test_automatic_work_serializes_and_unload_drains_the_active_operation(hass, installation, finish):
+    entry, device_id, coordinator, client = installation
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_MANAGEMENT_ENABLED: True, "automation_actions": ["rename_device"]},
+    )
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def wait_for_provider(*args):
+        entered.set()
+        await release.wait()
+        return {"alias": "Example"}
+
+    client.execute.side_effect = wait_for_provider
+    values = {"device_id": device_id, "alias": "Example"}
+    first = asyncio.create_task(_call(hass, ManagementAction.RENAME_DEVICE, values))
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        with pytest.raises(HomeAssistantError, match="already in progress"):
+            await _call(hass, ManagementAction.RENAME_DEVICE, values)
+        assert client.execute.await_count == 1
+        if finish == "complete":
+            release.set()
+            await first
+        else:
+            coordinator.async_shutdown = AsyncMock()
+            await MyVerisureDataUpdateCoordinator.async_cleanup(coordinator)
+            with pytest.raises(asyncio.CancelledError):
+                await first
+            coordinator.async_shutdown.assert_awaited_once()
+        assert coordinator._operation_tasks == {}
+        assert not coordinator._get_operation_state().lock.locked()
+        assert client.execute.await_count == 1
+    finally:
+        release.set()
+        first.cancel()
+        await asyncio.gather(first, return_exceptions=True)
 
 
 @pytest.mark.parametrize("data", [{"alias": "_invalid"}, {"alias": "    "}, {"alias": "Nice", "other": "unexpected"}])

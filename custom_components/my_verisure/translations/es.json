@@ -139,7 +139,8 @@
           "push_state_refresh": "Actualizar el estado de alarma tras un aviso",
           "external_photo_updates": "Importar fotos solicitadas fuera de Home Assistant",
           "advanced_event_bus": "Exportar al bus de eventos avanzado",
-          "management_enabled": "Gestión de la instalación"
+          "management_enabled": "Gestión de la instalación",
+          "automation_actions": "Acciones permitidas para automatizaciones"
         },
         "data_description": {
           "push_enabled": "Recibe avisos mediante un receptor independiente. Puede requerir verificar de nuevo el dispositivo por SMS.",
@@ -147,12 +148,14 @@
           "push_state_refresh": "Consulta el estado actual de forma limitada cuando Verisure notifica un cambio de alarma. Requiere recibir notificaciones.",
           "external_photo_updates": "Importa fotos existentes de avisos de cámaras verificadas, incluidas las solicitadas desde la app oficial. Requiere recibir notificaciones.",
           "advanced_event_bus": "Refleja los mismos eventos seguros en my_verisure_event. Elige una fuente de eventos por automatización. Requiere mostrar avisos y resultados.",
-          "management_enabled": "Habilita acciones administrativas bajo demanda para consultar o cambiar la configuración de Verisure."
+          "management_enabled": "Habilita acciones administrativas bajo demanda para consultar o cambiar la configuración de Verisure.",
+          "automation_actions": "Sin selección, las automatizaciones solo pueden consultar. Requiere Gestión de la instalación. Cada acción seleccionada sigue comprobando permisos y confirmación; si Verisure pide SMS, termina con intervención requerida y no lo envía."
         }
       }
     },
     "error": {
-      "invalid_options": "Activa la recepción de notificaciones para actualizar alarmas o importar fotos externas. Activa la observación de avisos para exportar al bus avanzado."
+      "invalid_options": "Activa la recepción de notificaciones para actualizar alarmas o importar fotos externas. Activa la observación de avisos para exportar al bus avanzado.",
+      "invalid_automation_actions": "Selecciona únicamente acciones admitidas para automatizaciones."
     }
   },
   "entity": {
@@ -282,6 +285,26 @@
     },
     "camera_authentication_required": {
       "message": "Vuelve a autenticarte en Verisure antes de solicitar una foto nueva."
+    },
+    "management_intervention_required": {
+      "message": "Verisure exige verificación por SMS. Completa el cambio en Reconfigurar."
+    }
+  },
+  "selector": {
+    "automation_management_actions": {
+      "options": {
+        "rename_device": "Nombre del dispositivo en Verisure",
+        "set_sensor_modes": "Participación en modos parciales",
+        "set_device_chime": "Timbre de un contacto",
+        "set_entry_exit_delays": "Tiempos de entrada y salida",
+        "set_partition_delays": "Tiempos de una partición",
+        "set_comfort_thresholds": "Umbrales de alertas de Confort",
+        "rename_key": "Alias de una llave o mando",
+        "set_routine_notifications": "Avisos de rutinas",
+        "rename_reminder": "Nombre de un aviso de Conéctame",
+        "schedule_maintenance": "Reservar o cambiar una visita técnica",
+        "cancel_maintenance": "Cancelar una visita técnica"
+      }
     }
   }
 }

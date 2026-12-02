@@ -51,7 +51,7 @@ flowchart LR
 
 The key-alias flow demonstrates the private challenge sequence. Extend it to each verified protected operation using its own provider contract. A provider challenge requiring a trusted terminal or a different method follows the appropriate authorized journey.
 
-The owner selected interactive HA support for PIN, codewords, password and trusted devices after validating each official flow. Show those operations from the My Verisure panel as their contracts become available. Start SMS verification only for a provider-required challenge on the selected action. Automated writes stop on a challenge and do not request an SMS.
+The owner selected interactive HA support for PIN, codewords, password and trusted devices after validating each official flow. Show those operations from the My Verisure panel as their contracts become available. Start SMS verification only for a provider-required challenge on the selected action. The branch automation policy now stops an opted-in key-alias change with `intervention_required` on an SMS challenge, without sending SMS or continuing its verification. Other protected operations still need their own validated contracts. [Automation admission](../docs/technical/2026-12-02-management-automation-admission.md)
 
 ## 6. Functional behavior and state model
 
