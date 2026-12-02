@@ -260,7 +260,7 @@
       "id": "app-management-foundation",
       "title": "Shared foundation for installation management",
       "status": "draft",
-      "scope": "Management branch implements entry authorization, typed actions, ordering and per-action automation opt-in with challenge termination. Household reversible SMS aliases are verified. The My Verisure panel and device controls remain in design; the automation increment has passed synthetic verification and awaits deployment.",
+      "scope": "Management branch implements entry authorization, typed actions, ordering and per-action automation opt-in with challenge termination. Household reversible SMS aliases and deployment with empty automatic grants are verified. The My Verisure panel and device controls remain in design; live opted-in automation acceptance remains open.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-02",
       "specs": [
@@ -291,7 +291,8 @@
         "docs/user-guide/installation-management.md",
         "docs/validation/2026-12-01-installation-management-ha.md",
         "docs/validation/2026-12-02-protected-key-alias-ha.md",
-        "docs/technical/2026-12-02-management-automation-admission.md"
+        "docs/technical/2026-12-02-management-automation-admission.md",
+        "docs/validation/2026-12-02-management-automation-ha.md"
       ]
     },
     {
@@ -329,7 +330,8 @@
         "docs/validation/2026-12-01-installation-management-ha.md",
         "docs/validation/2026-12-02-protected-key-alias-ha.md",
         "docs/validation/2026-12-02-connected-hardware-readiness.md",
-        "docs/technical/2026-12-02-management-automation-admission.md"
+        "docs/technical/2026-12-02-management-automation-admission.md",
+        "docs/validation/2026-12-02-management-automation-ha.md"
       ]
     },
     {
@@ -567,14 +569,15 @@
         "specs/README.md",
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/validation/2026-12-02-protected-key-alias-ha.md",
-        "docs/technical/2026-12-02-management-automation-admission.md"
+        "docs/technical/2026-12-02-management-automation-admission.md",
+        "docs/validation/2026-12-02-management-automation-ha.md"
       ]
     },
     {
       "id": "personal-protection-and-native-services",
       "title": "Personal protection and native device services",
       "status": "draft",
-      "scope": "Management branch supports Conéctame reminder list and rename. Native geofence and personal service observation depend on verified transport, scope and consent.",
+      "scope": "Management branch supports Con\u00e9ctame reminder list and rename. Native geofence and personal service observation depend on verified transport, scope and consent.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-11-24",
       "specs": [

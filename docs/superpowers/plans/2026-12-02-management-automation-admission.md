@@ -203,5 +203,5 @@ TMPDIR=/private/tmp HA_PYTHON=/private/tmp/my-verisure-protected-venv/bin/python
 ```
 
 - [x] Update the management guide, English foundation/protected-access SDDs and catalog. Mark synthetic admission verification separately from household deployment; record defaults, option migration, context classification, revocation, intervention output and rollback to no automation writes.
-- [ ] Review the final diff and tests, commit, update the draft PR toward `develop`, and verify CI on the exact head. Do not treat this policy slice as completion of the panel/device surface or other capability SDDs.
-- [ ] A later household deployment must preserve existing options, use no enabled automation writes by default and retain the current runtime rollback. No alarm or provider-setting write is needed to verify default admission.
+- [x] Review the final diff and tests, commit, update the draft PR toward `develop`, and verify CI on the exact head. Do not treat this policy slice as completion of the panel/device surface or other capability SDDs.
+- [x] A later household deployment must preserve existing options, use no enabled automation writes by default and retain the current runtime rollback. No alarm or provider-setting write is needed to verify default admission.

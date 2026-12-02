@@ -1,9 +1,9 @@
 # Entry-scoped management automation admission
 
 Date: 2026-12-02. Implementation follows `1ae229f` on
-`feature/app-capability-implementation`. Synthetic verification is complete;
-household deployment is pending. The household runtime is still the previously
-verified `64ec4f3`.
+`feature/app-capability-implementation`. Synthetic verification is complete.
+Source `6ef06d0` is deployed in household HA with management disabled and no
+automatic write grants. See the [household validation](../validation/2026-12-02-management-automation-ha.md).
 
 ## Behavior
 
@@ -80,9 +80,9 @@ Existing unrelated options survive edits. There is no entry data migration.
 The complete coverage gate now enforces the new policy and the existing key
 challenge policy and management client, in addition to prior critical modules.
 A packaging regression rejects an archive that omits an admission policy present
-on disk but absent from the tracked file list. Household deployment results will
-be recorded separately. These synthetic assertions do not authorize or claim a
-household automated write.
+on disk but absent from the tracked file list. Household deployment verified all
+168 runtime files, the empty selector and the retained 22 devices / 28 entities.
+These synthetic assertions do not authorize or claim a household automated write.
 
 ## Delivery limits
 
