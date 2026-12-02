@@ -77,7 +77,7 @@ export class PanelController {
   }
   _comfortAllowed() {
     const selected = this.state.selected;
-    return !!selected && !selected.reason && selected.actions?.includes("get_comfort");
+    return !!selected && selected.reason === null && Array.isArray(selected.actions) && selected.actions.includes("get_comfort");
   }
   comfortObservation() {
     const state = this._comfortState === "confirmed" && this.now() >= this._comfortCurrent.expires

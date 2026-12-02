@@ -101,6 +101,15 @@ test("Comfort permission, loading and disconnected guards issue no provider call
   await controller.readComfort();
   assert.equal(controller.comfortObservation().state, "unknown");
 });
+test("malformed Comfort capability projections cannot authorize a query", async () => {
+  for (const change of [{ actions: "get_comfort" }, { actions: null }, { actions: {} }, { reason: undefined }, { reason: false }]) {
+    const { controller, calls } = await comfortFixture();
+    Object.assign(controller.state.selected, change);
+    await controller.readComfort();
+    assert.equal(calls.filter(c=>c.type === "call_service").length, 0);
+    assert.equal(controller.comfortObservation().current, null);
+  }
+});
 test("Comfort responses cannot publish after permission, selection or entry revocation", async () => {
   for (const mode of ["permission", "selection", "catalog_error"]) {
     const { controller } = await comfortFixture();

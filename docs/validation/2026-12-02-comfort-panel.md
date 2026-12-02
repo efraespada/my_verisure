@@ -38,7 +38,7 @@ There is no automatic retry or provider refresh.
 
 ## Synthetic visual observations
 
-The exact compiled ha-ui consumer was exercised in an isolated Chrome demo:
+The compiled ha-ui consumer at `0636a97` was exercised in an isolated Chrome demo:
 
 - Opening/selecting an installation made zero provider-service commands. The first
   explicit query returned no indoor devices and a separate 6 °C / 100 % forecast
@@ -57,15 +57,17 @@ The exact compiled ha-ui consumer was exercised in an isolated Chrome demo:
   forecast rows without horizontal overflow. The console sample had zero errors
   or warnings. The viewport was reset, the demo tab closed and its server stopped.
 
-The three JavaScript projection/controllers have 43 passing cases and 100%
+The three JavaScript projection/controllers have 44 passing cases and 100%
 measured executable line, branch and function coverage. Full verification and
 exact-head CI are recorded in the associated delivery/PR.
 
-Local verification: 2,279 pinned HA cases passed in 43.78 seconds. Notification
+Local verification: 2,279 pinned HA cases passed in 54.87 seconds. Notification
 complete-coverage and project critical-module/baseline gates passed. Complete
 type, critical lint, architecture, documentation, dependency, distribution and
 frozen frontend bundle/license checks passed. No Python runtime policy or
-mutation builder changed in this increment.
+mutation builder changed in this increment. A final controller-only hardening
+rejects malformed capability grants before transport; its regression was verified
+red/green, including string/object action lists and missing/false reason values.
 
 ## Remaining acceptance
 
