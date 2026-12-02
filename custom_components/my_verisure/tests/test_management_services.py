@@ -15,6 +15,9 @@ import pytest
 
 from custom_components.my_verisure.coordinator import MyVerisureDataUpdateCoordinator
 from custom_components.my_verisure.core.api.management_client import ManagementClient
+from custom_components.my_verisure.core.application.key_rename import (
+    KeyRenameChallenge, KeyRenameIntent, KeyRenameVerificationRequired,
+)
 from custom_components.my_verisure.core.application.management import ManagementAction
 from custom_components.my_verisure.core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
 from custom_components.my_verisure.device import async_setup_device
@@ -205,6 +208,135 @@ async def test_wifi_configuration_uses_private_flow_and_discards_passphrase(
         client.execute.assert_not_awaited()
     assert dict(entry.data) == old_data
     assert dict(entry.options) == old_options
+
+
+async def _open_key_rename(hass, coordinator, client, entry, items):
+    detail = coordinator.data["detailed_installation"]["installation"]
+    detail.update({"panel": "SDVFAST", "capabilities": "permissions"})
+    detail["services"].append({"id_service": "40", "active": True, "visible": True})
+    client.execute.return_value = {"items": items}
+    menu = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id},
+    )
+    assert menu["type"] == "menu"
+    assert menu["menu_options"] == ["alarm_wifi", "key_rename"]
+    client.execute.assert_not_awaited()
+    return await hass.config_entries.flow.async_configure(menu["flow_id"], {"next_step_id": "key_rename"})
+
+
+@pytest.mark.parametrize("terminal", ["confirmed", "sms_failed", "blocked", "cancelled", "expired", "expired_after_send"])
+async def test_key_rename_sms_uses_private_flow(
+    hass, installation, enable_custom_integrations, terminal,
+):
+    from custom_components.my_verisure.core.application.exceptions import (
+        MyVerisureError, MyVerisureServiceBlockedError,
+    )
+
+    entry, _, coordinator, client = installation
+    old_data, old_options = dict(entry.data), dict(entry.options)
+    ref = "a" * 64
+    rename = await _open_key_rename(hass, coordinator, client, entry, [
+        {"alias": "Example", "key_ref": ref},
+        {"alias": "Example", "key_ref": "b" * 64},
+        {"alias": "Uneditable"},
+    ])
+    assert rename["step_id"] == "key_rename"
+    assert client.execute.await_args.args[0] is ManagementAction.LIST_KEYS
+    flow_id = rename["flow_id"]
+    rename_inputs = {"key_ref": ref, "key_alias": "New example", "key_confirm": True}
+    result = await hass.config_entries.flow.async_configure(flow_id, {**rename_inputs, "key_confirm": False})
+    assert result["errors"] == {"key_confirm": "key_confirm_required"}
+    result = await hass.config_entries.flow.async_configure(flow_id, {**rename_inputs, "key_alias": " "})
+    assert result["errors"] == {"key_alias": "key_alias_invalid"}
+    assert client.execute.await_count == 1
+
+    challenge = KeyRenameChallenge(
+        KeyRenameIntent("test", "SDVFAST", "digest", ref, "New example", "original"),
+        "private-challenge", ((72, "••••98"),),
+    )
+    client.execute.side_effect = KeyRenameVerificationRequired(challenge)
+    phone = await hass.config_entries.flow.async_configure(flow_id, rename_inputs)
+    assert phone["step_id"] == "key_rename_phone"
+    assert "private-challenge" not in repr(phone)
+    assert "••••98" in repr(phone["data_schema"])
+    assert client.execute.await_args.args[0] is ManagementAction.RENAME_KEY
+    assert client.execute.await_args.args[3] == {"key_ref": ref, "alias": "New example"}
+    assert not hass.services.has_service(DOMAIN, ManagementAction.SEND_KEY_RENAME_SMS.value)
+    assert not hass.services.has_service(DOMAIN, ManagementAction.CONFIRM_KEY_RENAME.value)
+    if terminal == "cancelled":
+        hass.config_entries.flow.async_abort(flow_id)
+        assert client.execute.await_count == 2
+        return
+    if terminal == "expired":
+        challenge.expires_at = 0
+        result = await hass.config_entries.flow.async_configure(flow_id, {"phone_id": "0"})
+        assert result["reason"] == "key_rename_expired"
+        assert client.execute.await_count == 2
+        return
+
+    client.execute.side_effect = MyVerisureError("private response") if terminal == "sms_failed" else None
+    client.execute.return_value = {"sent": True}
+    verify = await hass.config_entries.flow.async_configure(flow_id, {"phone_id": "0"})
+    assert client.execute.await_args.args[0] is ManagementAction.SEND_KEY_RENAME_SMS
+    assert client.execute.await_args.args[3] == {"challenge": challenge, "phone": "0"}
+    if terminal == "sms_failed":
+        assert verify["reason"] == "key_rename_sms_unconfirmed"
+        assert "private response" not in repr(verify)
+        return
+    assert verify["step_id"] == "key_rename_verify"
+    code = next(key for key in verify["data_schema"].schema if key.schema == "otp_code")
+    assert verify["data_schema"].schema[code].config["type"] == "password"
+    invalid = await hass.config_entries.flow.async_configure(flow_id, {"otp_code": "12345"})
+    assert invalid["errors"] == {"otp_code": "otp_invalid"}
+    assert client.execute.await_count == 3
+    if terminal == "expired_after_send":
+        challenge.expires_at = 0
+        result = await hass.config_entries.flow.async_configure(flow_id, {"otp_code": "001234"})
+        assert result["reason"] == "key_rename_expired"
+        assert client.execute.await_count == 3
+        return
+    client.execute.side_effect = MyVerisureServiceBlockedError("private response") if terminal == "blocked" else None
+    client.execute.return_value = {"alias": "New example", "changed": True}
+    finished = await hass.config_entries.flow.async_configure(flow_id, {"otp_code": "001234"})
+    assert finished["reason"] == ("key_rename_provider_blocked" if terminal == "blocked" else "key_rename_successful")
+    assert client.execute.await_args.args[0] is ManagementAction.CONFIRM_KEY_RENAME
+    assert client.execute.await_args.args[3] == {"challenge": challenge, "code": "001234"}
+    assert "001234" not in repr(finished)
+    assert "private response" not in repr(finished)
+    assert dict(entry.data) == old_data
+    assert dict(entry.options) == old_options
+
+
+async def test_key_rename_with_no_editable_keys_aborts_without_write(hass, installation, enable_custom_integrations):
+    entry, _, coordinator, client = installation
+    result = await _open_key_rename(hass, coordinator, client, entry, [{"alias": "Unavailable"}])
+    assert result["reason"] == "key_rename_unavailable"
+    assert client.execute.await_args.args[0] is ManagementAction.LIST_KEYS
+    assert client.execute.await_count == 1
+
+
+@pytest.mark.parametrize("outcome", ["allowed", "blocked", "denied"])
+async def test_key_rename_without_otp_returns_final_result(hass, installation, enable_custom_integrations, outcome):
+    from custom_components.my_verisure.core.application.exceptions import (
+        MyVerisureError, MyVerisureServiceBlockedError,
+    )
+
+    entry, _, coordinator, client = installation
+    ref = "a" * 64
+    rename = await _open_key_rename(hass, coordinator, client, entry, [{"alias": "Example", "key_ref": ref}])
+    client.execute.return_value = {"alias": "New example", "changed": True}
+    client.execute.side_effect = {
+        "blocked": MyVerisureServiceBlockedError("private"),
+        "denied": MyVerisureError("private"),
+    }.get(outcome)
+    result = await hass.config_entries.flow.async_configure(rename["flow_id"], {
+        "key_ref": ref, "key_alias": "New example", "key_confirm": True,
+    })
+    assert result["reason"] == {
+        "allowed": "key_rename_successful", "blocked": "key_rename_provider_blocked", "denied": "key_rename_unconfirmed",
+    }[outcome]
+    assert client.execute.await_count == 2
+    assert "private" not in repr(result)
 
 
 async def test_management_port_is_available_in_the_real_composition_root(tmp_path):

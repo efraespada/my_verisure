@@ -1,6 +1,8 @@
 """Contract tests for installation management with synthetic provider responses."""
 
 from copy import deepcopy
+from dataclasses import replace
+import json
 import re
 from unittest.mock import AsyncMock, Mock
 
@@ -12,6 +14,7 @@ from custom_components.my_verisure.core.application.device_inventory import Inve
 from custom_components.my_verisure.core.application.exceptions import (
     MyVerisureAuthenticationError, MyVerisureError, MyVerisureServiceBlockedError,
 )
+from custom_components.my_verisure.core.application.key_rename import KeyRenameVerificationRequired
 from custom_components.my_verisure.core.application.management import ManagementAction, ManagementContext
 
 
@@ -43,6 +46,8 @@ def transport(monkeypatch):
         reply = replies.pop(0)
         if isinstance(reply, BaseException):
             raise reply
+        if isinstance(reply, dict) and "errors" in reply and "data" in reply:
+            return reply
         return {"data": {root: reply}} if reply is not None else {"errors": [{"message": "secret"}]}
 
     monkeypatch.setattr(management_client, "_POLL_SECONDS", 0)
@@ -1065,6 +1070,198 @@ async def test_key_rename_reports_provider_denial_without_status_requests(transp
     assert [(kind, root) for kind, root, _ in calls] == [
         ("query", "xSKeys"), ("query", "xSKeys"), ("mutation", "xSUpdateKey"),
     ]
+
+
+def _key_rename_otp_denial(**metadata):
+    return {
+        "data": {"xSUpdateKey": None},
+        "errors": [{
+            "message": "Unauthorized", "path": ["xSUpdateKey"],
+            "data": {
+                "auth-otp-hash": "synthetic-challenge",
+                "auth-phones": [{"id": 72, "phone": "+000000098"}],
+                **metadata,
+            },
+        }],
+    }
+
+
+async def _start_protected_key_rename(transport, context, denial=None):
+    client, _, replies, _ = transport
+    row = _legacy_key_row()
+    snapshot = {"keysList": [row]}
+    replies.extend([snapshot, snapshot, _key_rename_otp_denial() if denial is None else denial])
+    ref = (await client.execute(ManagementAction.LIST_KEYS, context, None, {}))["items"][0]["key_ref"]
+    await client.execute(ManagementAction.RENAME_KEY, context, None, {"alias": "Example QA", "key_ref": ref})
+
+
+@pytest.mark.parametrize("with_status", [False, True])
+async def test_protected_rename_scopes_code_to_one_mutation_and_verifies_readback(
+    transport, context, monkeypatch, with_status,
+):
+    client, calls, replies, _ = transport
+    send = client._execute_query_direct
+    headers_by_call = []
+
+    async def record_headers(query, variables, headers):
+        headers_by_call.append(headers.get("Security"))
+        return await send(query, variables, headers)
+
+    monkeypatch.setattr(client, "_execute_query_direct", record_headers)
+    with pytest.raises(KeyRenameVerificationRequired) as required:
+        await _start_protected_key_rename(transport, context)
+    challenge = required.value.challenge
+    assert challenge.phone_options == {"0": "••••98"}
+    assert "synthetic-challenge" not in repr(challenge)
+    assert "+000000098" not in repr(challenge)
+    assert len(calls) == 3
+    replies.append({"res": "OK"})
+    assert await client.execute(ManagementAction.SEND_KEY_RENAME_SMS, context, None, {
+        "challenge": challenge, "phone": "0",
+    }) == {"sent": True}
+    assert calls[-1] == ("mutation", "xSSendOtp", {"recordId": 72, "otpHash": "synthetic-challenge"})
+    replies.append({"keysList": [_legacy_key_row()]})
+    if with_status:
+        replies.extend([{"res": "WAIT", "referenceId": "r"}, {"res": "OK"}])
+    else:
+        replies.append({"res": "OK", "referenceId": None})
+    replies.append({"keysList": [_legacy_key_row(alias="Example QA")]})
+    assert await client.execute(ManagementAction.CONFIRM_KEY_RENAME, context, None, {
+        "challenge": challenge, "code": "001234",
+        "alias": "Unbound alias", "key_ref": "Unbound reference",
+    }) == {"alias": "Example QA", "changed": True}
+    assert calls[5] == calls[2]
+    assert [root for _, root, _ in calls[4:]] == (
+        ["xSKeys", "xSUpdateKey", "xSKeyupdStatus", "xSKeys"] if with_status else [
+            "xSKeys", "xSUpdateKey", "xSKeys",
+        ]
+    )
+    assert json.loads(headers_by_call[5]) == {"type": "OTP", "token": "001234", "otpHash": "synthetic-challenge"}
+    assert sum(header is not None for header in headers_by_call) == 1
+    with pytest.raises(MyVerisureError, match="already used"):
+        await client.execute(ManagementAction.CONFIRM_KEY_RENAME, context, None, {
+            "challenge": challenge, "code": "001234",
+        })
+
+
+@pytest.mark.parametrize("response", [{"res": "OK"}, {"res": "OK", "referenceId": None}])
+@pytest.mark.parametrize("changed", [True, False])
+async def test_immediate_rename_requires_matching_inventory(transport, context, response, changed):
+    client, calls, replies, _ = transport
+    row = _key_row()
+    snapshot = {"keysList": [row]}
+    replies.extend([
+        snapshot, snapshot, response,
+        {"keysList": [{**row, "alias": "Changed" if changed else "Unexpected"}]},
+    ])
+    ref = (await client.execute(ManagementAction.LIST_KEYS, context, None, {}))["items"][0]["key_ref"]
+    values = {"key_ref": ref, "alias": "Changed"}
+    if changed:
+        assert await client.execute(ManagementAction.RENAME_KEY, context, None, values) == {
+            "alias": "Changed", "changed": True,
+        }
+    else:
+        with pytest.raises(MyVerisureError, match="has not confirmed"):
+            await client.execute(ManagementAction.RENAME_KEY, context, None, values)
+    assert [root for _, root, _ in calls] == ["xSKeys", "xSKeys", "xSUpdateKey", "xSKeys"]
+
+
+@pytest.mark.parametrize("metadata", [
+    {"auth-otp-hash": ""},
+    {"auth-otp-hash": "x" * 1025},
+    {"auth-phones": [{"id": 72, "phone": "bad"}]},
+    {"auth-phones": [{"id": 2**31, "phone": "0098"}]},
+    {"auth-phones": [{"id": 72, "phone": "0098"}, {"id": 72, "phone": "0099"}]},
+    {"auth-phones": []},
+])
+async def test_protected_rename_requires_well_formed_challenge(transport, context, metadata):
+    with pytest.raises(MyVerisureError, match="denied permission") as denial:
+        await _start_protected_key_rename(transport, context, _key_rename_otp_denial(**metadata))
+    assert not isinstance(denial.value, KeyRenameVerificationRequired)
+
+
+@pytest.mark.parametrize("condition", ["session", "panel", "unsent", "missing", "expiry", "format", "phone"])
+async def test_protected_rename_rejects_out_of_order_or_unbound_requests(transport, context, condition):
+    client, calls, _, manager = transport
+    with pytest.raises(KeyRenameVerificationRequired) as required:
+        await _start_protected_key_rename(transport, context)
+    challenge = required.value.challenge
+    action = ManagementAction.SEND_KEY_RENAME_SMS
+    values = {"challenge": challenge, "phone": "0"}
+    message = "does not match"
+    if condition == "session":
+        manager.hash_token = "new-session"
+    elif condition == "panel":
+        context = replace(context, panel="SDVFSW")
+    elif condition == "missing":
+        values.pop("challenge")
+    elif condition == "expiry":
+        challenge.expires_at = 0
+        message = "expired"
+    elif condition == "phone":
+        values["phone"] = "72"
+        message = "available phone"
+    elif condition in {"unsent", "format"}:
+        action = ManagementAction.CONFIRM_KEY_RENAME
+        values["code"] = "001234" if condition == "unsent" else "not a code"
+        message = "already used" if condition == "unsent" else "six-digit"
+    with pytest.raises(MyVerisureError, match=message):
+        await client.execute(action, context, None, values)
+    assert len(calls) == 3
+
+
+@pytest.mark.parametrize("condition", ["sms_denied", "changed_flags", "confirmation_denied", "wait_without_reference"])
+async def test_protected_rename_never_retries_uncertain_operations(transport, context, condition):
+    client, calls, replies, _ = transport
+    with pytest.raises(KeyRenameVerificationRequired) as required:
+        await _start_protected_key_rename(transport, context)
+    challenge = required.value.challenge
+    send_values = {"challenge": challenge, "phone": "0"}
+    confirm_values = {"challenge": challenge, "code": "001234"}
+    replies.append({"res": "ERROR" if condition == "sms_denied" else "OK"})
+    if condition == "sms_denied":
+        with pytest.raises(MyVerisureError, match="has not confirmed"):
+            await client.execute(ManagementAction.SEND_KEY_RENAME_SMS, context, None, send_values)
+    else:
+        await client.execute(ManagementAction.SEND_KEY_RENAME_SMS, context, None, send_values)
+    with pytest.raises(MyVerisureError, match="already used"):
+        await client.execute(ManagementAction.SEND_KEY_RENAME_SMS, context, None, send_values)
+    if condition != "sms_denied":
+        replies.append({"keysList": [_legacy_key_row(controlled=condition == "changed_flags")]})
+        if condition != "changed_flags":
+            replies.append(_key_rename_otp_denial() if condition == "confirmation_denied" else {"res": "WAIT"})
+    with pytest.raises(MyVerisureError) as denied:
+        await client.execute(ManagementAction.CONFIRM_KEY_RENAME, context, None, confirm_values)
+    assert not isinstance(denied.value, KeyRenameVerificationRequired)
+    assert not replies
+    assert [root for _, root, _ in calls].count("xSSendOtp") == 1
+    assert all(root != "xSKeyupdStatus" for _, root, _ in calls)
+    assert [root for _, root, _ in calls].count("xSUpdateKey") == (
+        1 if condition in {"sms_denied", "changed_flags"} else 2
+    )
+
+
+async def test_key_rename_expiry_during_read_prevents_the_protected_mutation(transport, context, monkeypatch):
+    client, calls, replies, _ = transport
+    with pytest.raises(KeyRenameVerificationRequired) as required:
+        await _start_protected_key_rename(transport, context)
+    challenge = required.value.challenge
+    replies.append({"res": "OK"})
+    await client.execute(ManagementAction.SEND_KEY_RENAME_SMS, context, None, {"challenge": challenge, "phone": "0"})
+    replies.append({"keysList": [_legacy_key_row()]})
+    original = client._execute_query_direct
+
+    async def expire_during_read(query, variables, headers):
+        challenge.expires_at = 0
+        return await original(query, variables, headers)
+
+    monkeypatch.setattr(client, "_execute_query_direct", expire_during_read)
+    with pytest.raises(MyVerisureError, match="verification has expired"):
+        await client.execute(ManagementAction.CONFIRM_KEY_RENAME, context, None, {
+            "challenge": challenge, "code": "001234",
+        })
+    assert ["xSSendOtp", "xSKeys"] == [root for _, root, _ in calls[-2:]]
+    assert [root for _, root, _ in calls].count("xSUpdateKey") == 1
 
 
 async def test_key_inventory_returns_only_alias_metadata_and_scoped_reference(transport, context):

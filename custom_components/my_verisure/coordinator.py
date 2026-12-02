@@ -13,7 +13,7 @@ from pathlib import Path
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.storage import STORAGE_DIR
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -611,6 +611,18 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         self.data = {**(self.data or {}), "detailed_installation": detailed.dict()}
         self._installation_auth_hash = current_hash
         return panel, caps
+
+    @callback
+    def management_action_available(self, action: ManagementAction) -> bool:
+        """Check the last known owner capabilities without requesting panel data."""
+        panel, caps = self._panel_capabilities_from_stored_data()
+        if not panel or not caps:
+            return False
+        try:
+            context = ManagementContext.from_snapshot(self.data or {}, self.installation_id, panel, caps)
+        except ManagementError:
+            return False
+        return context.supports(action, None)
 
     @_entry_operation
     async def async_manage_installation(

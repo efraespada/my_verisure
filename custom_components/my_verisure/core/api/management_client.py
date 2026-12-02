@@ -6,28 +6,33 @@ import asyncio
 from collections.abc import Mapping
 from datetime import datetime
 from hashlib import sha256
+import json
 import math
 import re
+from time import monotonic
 from typing import Any
 
 from ..application.device_inventory import InventoryDevice
 from ..application.exceptions import (
     MyVerisureAuthenticationError, MyVerisureServiceBlockedError,
 )
+from ..application.key_rename import KeyRenameChallenge, KeyRenameIntent, KeyRenameVerificationRequired
 from ..application.maintenance import (
     AppointmentIntent, appointment_date, appointment_reference,
     appointment_slot, battery_reference, maintenance_id, slot_clock,
 )
 from ..application.management import (
-    APPOINTMENT_ACTIONS, DEVICE_ACTIONS, LEGACY_PANELS, ManagementAction, ManagementContext,
+    APPOINTMENT_ACTIONS, DEVICE_ACTIONS, KEY_RENAME_ACTIONS, LEGACY_PANELS, ManagementAction, ManagementContext,
     ManagementError, RoutineKind,
     ComfortThresholds, PartitionDelayChange, SensorModes, validate_alias, validate_delays, valid_partition_id,
     WifiNetwork, management_reference, validate_key_alias,
 )
+from ..application.otp_code_policy import is_valid_otp_code
 from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference
 from . import management_queries as q
 from .access_keys import key_alias_input, key_alias_limit, key_inventory_references, key_reference
 from .base_client import BaseClient
+from .otp_authorization import OTPAuthorizationPolicy, PreparedOTPData
 
 
 _POLL_SECONDS = 5
@@ -50,6 +55,55 @@ _DELIVERY_EVENTS = frozenset({
 })
 _DELIVERY_INCIDENTS = ("ABSENT", "WRONG_ADDRESS", "REJECTED")
 _UNCONFIRMED = "Verisure has not confirmed the operation. Check the current setting before repeating it."
+_KEY_FLAGS = ("activate", "controlled")
+
+
+class _KeyRenameDenied(ManagementError):
+    """Keep the one recognized provider error private to the rename adapter."""
+
+    def __init__(self, authorization: PreparedOTPData | None) -> None:
+        super().__init__("Verisure denied permission to rename this key")
+        self.authorization = authorization
+
+
+def _key_rename_denial(payload: Mapping[str, Any], root: str) -> _KeyRenameDenied | None:
+    errors = payload.get("errors")
+    if not isinstance(errors, list):
+        return None
+    for error in errors:
+        if not isinstance(error, dict) or error.get("message") != "Unauthorized" or error.get("path") != [root]:
+            continue
+        data = payload.get("data")
+        metadata = error.get("data")
+        authorization = None
+        if len(errors) == 1 and data == {root: None} and isinstance(metadata, dict):
+            authorization = OTPAuthorizationPolicy().prepare(metadata)
+        return _KeyRenameDenied(authorization)
+    return None
+
+
+def _key_rename_destinations(authorization: PreparedOTPData) -> tuple[tuple[int, str], ...]:
+    records = {phone.record_id for phone in authorization.phones}
+    if (
+        len(authorization.otp_hash) > 1024 or not 1 <= len(records) <= 16
+        or len(records) != len(authorization.phones)
+        or any(type(record) is not int or not 0 <= record <= 2**31 - 1 for record in records)
+    ):
+        return ()
+    destinations = []
+    for phone in authorization.phones:
+        assert phone.record_id is not None
+        digits = re.findall(r"[0-9]", phone.phone[-4:])
+        if len(digits) < 2:
+            return ()
+        destinations.append((phone.record_id, "••••" + "".join(digits[-2:])))
+    return tuple(destinations)
+
+
+def _key_state_digest(current: Mapping[str, Any]) -> str:
+    original = key_alias_input(current, current["alias"])
+    flags = {name: current[name] for name in _KEY_FLAGS}
+    return sha256(json.dumps([original, flags], sort_keys=True).encode()).hexdigest()
 
 
 def _records(value: object) -> list[dict[str, Any]]:
@@ -178,8 +232,8 @@ class ManagementClient(BaseClient):
             return await self._rename_reminder(request, context.installation_id, values)
         if action is ManagementAction.LIST_KEYS:
             return await self._list_keys(request, context)
-        if action is ManagementAction.RENAME_KEY:
-            return await self._rename_key(request, context.installation_id, values)
+        if action in KEY_RENAME_ACTIONS:
+            return await self._manage_key_rename(request, action, values)
         if action is ManagementAction.LIST_INSTALLATION_USERS:
             return {"items": [_installation_user(row) for row in await request.read_collection(q.INSTALLATION_USERS)]}
         if action is ManagementAction.LIST_BATTERY_REPLACEMENTS:
@@ -219,26 +273,72 @@ class ManagementClient(BaseClient):
             items.append(item)
         return {"items": items}
 
-    async def _rename_key(
-        self, request: _ManagementRequest, installation_id: str, values: Mapping[str, Any],
+    async def _manage_key_rename(
+        self, request: _ManagementRequest, action: ManagementAction, values: Mapping[str, Any],
     ) -> dict[str, Any]:
-        reference = management_reference(values.get("key_ref"), "List keys and remotes")
-        alias = validate_key_alias(values.get("alias"))
+        scope = request.key_rename_scope
+        installation_id = scope[0]
+        if action is ManagementAction.RENAME_KEY:
+            reference = management_reference(values.get("key_ref"), "List keys and remotes")
+            alias = validate_key_alias(values.get("alias"))
+            return await self._rename_key(request, installation_id, reference, alias)
+
+        challenge = values.get("challenge")
+        if not isinstance(challenge, KeyRenameChallenge) or scope != (
+            challenge.intent.installation_id, challenge.intent.panel, challenge.intent.session_digest,
+        ):
+            raise ManagementError("The key verification does not match the current installation or session")
+        if action is ManagementAction.SEND_KEY_RENAME_SMS:
+            record_id = challenge.start_send(values.get("phone"))
+            await request.read(
+                q.SEND_KEY_RENAME_SMS, deadline=challenge.expires_at,
+                recordId=record_id, otpHash=challenge.otp_hash,
+            )
+            challenge.mark_sent()
+            return {"sent": True}
+
+        code = values.get("code")
+        if not is_valid_otp_code(code):
+            raise ManagementError("Enter a six-digit key verification code")
+        challenge.start_confirmation()
+        intent = challenge.intent
+        return await self._rename_key(request, installation_id, intent.key_ref, intent.alias, challenge, code)
+
+    async def _rename_key(
+        self, request: _ManagementRequest, installation_id: str, reference: str, alias: str,
+        challenge: KeyRenameChallenge | None = None, code: str | None = None,
+    ) -> dict[str, Any]:
         current = await _find_key(request, installation_id, reference)
         desired = key_alias_input(current, validate_key_alias(alias, key_alias_limit(current)))
+        security = None
+        if challenge is not None:
+            if _key_state_digest(current) != challenge.intent.original_digest:
+                raise ManagementError("The key changed during verification. Read its current settings and start again")
+            security = json.dumps({"type": "OTP", "token": code, "otpHash": challenge.otp_hash})
         if current["alias"] == alias:
             return {"alias": alias, "changed": False}
         # A slot-only reference includes the observed alias to reject stale edits.
         updated_ref = key_reference(installation_id, {**current, "alias": alias}, unique_slot=True)
         assert updated_ref is not None
         status_input = {key: desired[key] for key in ("lixCu", "keyType", "serialNumber")}
-        await request.complete(
-            q.RENAME_KEY, q.RENAME_KEY_STATUS, input=desired, status_values={"input": {"activate": 1, **status_input}},
-        )
+        try:
+            await request.complete(
+                q.RENAME_KEY, q.RENAME_KEY_STATUS, accept_immediate=True, security=security,
+                deadline=challenge.expires_at if challenge is not None else None,
+                input=desired, status_values={"input": {"activate": 1, **status_input}},
+            )
+        except _KeyRenameDenied as denial:
+            if challenge is not None or denial.authorization is None:
+                raise ManagementError(str(denial)) from None
+            destinations = _key_rename_destinations(denial.authorization)
+            if not destinations:
+                raise ManagementError(str(denial)) from None
+            intent = KeyRenameIntent(*request.key_rename_scope, reference, alias, _key_state_digest(current))
+            verification = KeyRenameChallenge(intent, denial.authorization.otp_hash, destinations)
+            raise KeyRenameVerificationRequired(verification) from None
         observed = await _find_key(request, installation_id, updated_ref)
-        original_flags = ("activate", "controlled")
         if observed.get("alias") != alias or key_alias_input(observed, alias) != desired or any(
-            observed[field] is not current[field] for field in original_flags
+            observed[field] is not current[field] for field in _KEY_FLAGS
         ):
             raise ManagementError(_UNCONFIRMED)
         return {"alias": alias, "changed": True}
@@ -790,11 +890,22 @@ class _ManagementRequest:
         self._token = token
         self._context = context
 
-    async def _fetch(self, query: q.Query, values: Mapping[str, Any]) -> object:
+    @property
+    def key_rename_scope(self) -> tuple[str, str, str]:
+        """Bind challenges to one installation, panel and authenticated session."""
+        assert isinstance(self._token, str)
+        return self._context.installation_id, self._context.panel, sha256(self._token.encode()).hexdigest()
+
+    async def _fetch(
+        self, query: q.Query, values: Mapping[str, Any], *, security: str | None = None,
+        deadline: float | None = None,
+    ) -> object:
         loop = asyncio.get_running_loop()
         remaining = self._client._next_management_request - loop.time()
         if remaining > 0:
             await asyncio.sleep(remaining)
+        if deadline is not None and monotonic() >= deadline:
+            raise ManagementError("The key verification has expired")
         if self._client._get_current_credentials()[0] != self._token:
             raise MyVerisureAuthenticationError("Verisure session changed during management")
         variables = {"numinst": self._context.installation_id, "panel": self._context.panel, **values}
@@ -802,25 +913,22 @@ class _ManagementRequest:
         try:
             payload = await self._client._execute_query_direct(
                 query.document, {key: value for key, value in variables.items() if key in declared},
-                self._headers,
+                self._headers if security is None else {**self._headers, "Security": security},
             )
         finally:
             self._client._next_management_request = loop.time() + _POLL_SECONDS
         if self._client._get_current_credentials()[0] != self._token:
             raise MyVerisureAuthenticationError("Verisure session changed during management")
-        if query is q.RENAME_KEY and isinstance(payload, dict):
-            errors = payload.get("errors")
-            if isinstance(errors, list) and any(
-                isinstance(error, dict) and error.get("message") == "Unauthorized"
-                and error.get("path") == [query.root]
-                for error in errors
-            ):
-                raise ManagementError("Verisure denied permission to rename this key")
+        if query is q.RENAME_KEY and isinstance(payload, dict) and (denial := _key_rename_denial(payload, query.root)):
+            raise denial
         data = payload.get("data") if isinstance(payload, dict) and "errors" not in payload else None
         return data.get(query.root) if isinstance(data, dict) else None
 
-    async def _send(self, query: q.Query, values: Mapping[str, Any]) -> dict[str, Any]:
-        result = await self._fetch(query, values)
+    async def _send(
+        self, query: q.Query, values: Mapping[str, Any], *, security: str | None = None,
+        deadline: float | None = None,
+    ) -> dict[str, Any]:
+        result = await self._fetch(query, values, security=security, deadline=deadline)
         if not isinstance(result, dict):
             raise ManagementError(_UNCONFIRMED)
         return result
@@ -828,17 +936,22 @@ class _ManagementRequest:
     async def read_collection(self, query: q.Query) -> list[dict[str, Any]]:
         return _records(await self._fetch(query, {}))
 
-    async def read(self, query: q.Query, *, expect_result: bool = True, **values: Any) -> dict[str, Any]:
-        payload = await self._send(query, values)
+    async def read(
+        self, query: q.Query, *, expect_result: bool = True, deadline: float | None = None, **values: Any,
+    ) -> dict[str, Any]:
+        payload = await self._send(query, values, deadline=deadline)
         if expect_result and payload.get("res") != "OK":
             raise ManagementError(_UNCONFIRMED)
         return payload
 
     async def complete(
-        self, query: q.Query, status: q.Query, *, status_values: Mapping[str, Any] | None = None, **values: Any,
+        self, query: q.Query, status: q.Query, *, status_values: Mapping[str, Any] | None = None,
+        accept_immediate: bool = False, security: str | None = None, deadline: float | None = None, **values: Any,
     ) -> dict[str, Any]:
-        initial = await self._send(query, values)
+        initial = await self._send(query, values, security=security, deadline=deadline)
         reference = initial.get("referenceId")
+        if accept_immediate and initial.get("res") == "OK" and reference is None:
+            return initial
         if initial.get("res") not in ("OK", "WAIT") or not isinstance(reference, str) or not 0 < len(reference) <= 256:
             raise ManagementError(_UNCONFIRMED)
         for counter in range(1, _MAX_POLLS + 1):

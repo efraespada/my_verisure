@@ -17,15 +17,13 @@ from .core.application.exceptions import (
     MyVerisureAuthenticationError, MyVerisureError, MyVerisureServiceBlockedError,
 )
 from .core.application.management import (
-    DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementError, RoutineKind, validate_alias,
+    DEVICE_ACTIONS, PRIVATE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementError, RoutineKind, validate_alias,
 )
 from .core.application.maintenance import CANCELLATION_REASONS
 from .core.const import DOMAIN
 
 
-_SERVICE_ACTIONS = tuple(
-    action for action in ManagementAction if action is not ManagementAction.SET_WIFI_CONFIGURATION
-)
+_SERVICE_ACTIONS = tuple(action for action in ManagementAction if action not in PRIVATE_ACTIONS)
 
 
 def _alias(value: str) -> str:

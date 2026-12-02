@@ -17,7 +17,7 @@ Se aplica íntegramente la [base común de gestión](app-management-foundation.m
 
 ## 2. Problem, current behavior and evidence
 
-La rama añade el inventario privado de llaves y mandos mediante `list_keys`, con alias, tipo, activación y seguimiento cuando Verisure los devuelve. `rename_key` edita el alias de una llave o mando identificado en FAST/FSW. Usa la referencia de la lista, conserva los campos del registro actual y verifica la escritura con el estado por referencia y una lista nueva. Activación, reasignación y cambios de seguimiento permanecen en diseño. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
+La rama añade el inventario privado de llaves y mandos mediante `list_keys`, con alias, tipo, activación y seguimiento cuando Verisure los devuelve. El renombrado usa una referencia de la lista, conserva los campos del registro actual y confirma la escritura con una lectura nueva. Consulta el estado por referencia cuando Verisure devuelve una. La acción `rename_key` cubre FAST/FSW y deriva a **Reconfigurar** cuando el proveedor exige un SMS. Activación, reasignación y cambios de seguimiento permanecen en diseño. Consulta la [guía de gestión](../docs/user-guide/installation-management.md) y la [implementación y evidencia](../docs/technical/2026-12-01-app-management-implementation.md).
 
 Se abrieron la lista y el editor de una llave en Chrome y en el WebView nativo: nombre, habilitación, seguimiento y avisos por email/push coincidían. Se observaron lecturas de llaves y usuarios secundarios; ninguna escritura. El cliente contiene variantes por panel y feature flag para actualización y seguimiento.
 
@@ -35,8 +35,26 @@ Con el ajuste instalado, HA identificó las dos llaves activas. El proveedor
 rechazó la escritura en el propio cliente web mediante un error GraphQL
 `Unauthorized` en `xSUpdateKey`. El cliente de HA identifica esa denegación
 sin crear un seguimiento ni repetir la petición. El permiso efectivo de
-escritura queda pendiente de verificar con una sesión que Verisure autorice.
+escritura desde HA queda pendiente de verificar.
 [Validación en la instalación](../docs/validation/2026-12-01-installation-management-ha.md)
+
+La app nativa confirmó dos ediciones manuales sobre la misma llave tras
+solicitar y confirmar un SMS por cada operación. En esos casos, el error
+`Unauthorized` aportó el hash y los destinos de la verificación. `xSSendOtp`
+usó el hash y el identificador de uno de esos destinos. El guardado autorizado
+repitió la misma mutación con el encabezado `Security` y devolvió `OK` sin
+referencia. Después el cliente actualizó el seguimiento y releyó el alias.
+[Validación de los guardados](../docs/validation/2026-12-01-installation-management-ha.md#guardado-manual-de-una-llave-con-verificación-sms)
+
+En HA, **Reconfigurar → Renombrar una llave o mando** lista los elementos
+editables y solicita el SMS solo ante ese desafío explícito. La confirmación
+es de un solo uso, caduca a los cinco minutos y se vincula a la entrada, la
+sesión, la llave, el alias deseado y sus ajustes previos. Antes del envío de la
+escritura autorizada se relee el registro. Después se comprueban el alias y los
+ajustes preservados. La edición de alias mantiene separado el seguimiento.
+El envío del SMS y el campo de código existen exclusivamente dentro del flujo
+privado de administrador. Las pruebas reproducen las respuestas capturadas con
+datos sintéticos. La escritura protegida en HA real está pendiente de validación.
 
 `list_installation_users` usa `xSUsers` en la familia de paneles que el cliente
 dirige a la lista completa de usuarios. Presenta a administradores de HA con

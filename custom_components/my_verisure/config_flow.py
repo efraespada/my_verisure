@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 import probatio
@@ -47,7 +49,8 @@ from .core.application.polling import (
     normalize_scan_interval,
 )
 from .core.application.auth_flow_transactions import AuthFlowTransactionService
-from .core.application.management import ManagementAction, WifiNetwork
+from .core.application.key_rename import KeyRenameChallenge, KeyRenameVerificationRequired
+from .core.application.management import ManagementAction, ManagementError, WifiNetwork, validate_key_alias
 from .core.application.models.camera_refresh import CameraRefresh
 from .coordinator import MyVerisureDataUpdateCoordinator
 from .core.const import (
@@ -98,6 +101,9 @@ class MyVerisureConfigFlowHandler(
         self._reauth_session_bytes: bytes | None = None
         self._reauth_entry_data: dict[str, Any] | None = None
         self._auth_flow_transactions = AuthFlowTransactionService()
+        self._key_rename_options: dict[str, str] = {}
+        self._key_rename_challenge: KeyRenameChallenge | None = None
+        self._key_rename_expiry: asyncio.TimerHandle | None = None
 
     @staticmethod
     def _mask_phone(phone: str) -> str:
@@ -707,19 +713,48 @@ class MyVerisureConfigFlowHandler(
             )
         return await self._async_abort_with_cleanup(reason="reauth_successful")
 
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None,
-    ) -> ConfigFlowResult:
-        """Change the panel Wi-Fi network without persisting its password."""
+    def _management_coordinator(self) -> MyVerisureDataUpdateCoordinator | None:
         entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         if (
             entry is None or entry.state is not ConfigEntryState.LOADED
             or not isinstance(coordinator := entry.runtime_data, MyVerisureDataUpdateCoordinator)
         ):
-            return self.async_abort(reason="wifi_installation_unavailable")
-        if entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
-            return self.async_abort(reason="management_disabled")
+            return None
+        return coordinator
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Open the private installation configuration for an active entry."""
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="wifi_installation_unavailable")
+        if coordinator.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
+            return self.async_abort(reason="management_disabled")
+        if user_input is None and coordinator.management_action_available(ManagementAction.RENAME_KEY):
+            return await self.async_step_installation_management()
+        return await self._async_manage_wifi(coordinator, "reconfigure", user_input)
+
+    async def async_step_installation_management(self) -> ConfigFlowResult:
+        """Choose an available private configuration flow."""
+        return self.async_show_menu(
+            step_id="installation_management", menu_options=["alarm_wifi", "key_rename"],
+        )
+
+    async def async_step_alarm_wifi(
+        self, user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Change the panel Wi-Fi network without persisting its password."""
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="wifi_installation_unavailable")
+        return await self._async_manage_wifi(coordinator, "alarm_wifi", user_input)
+
+    async def _async_manage_wifi(
+        self, coordinator: MyVerisureDataUpdateCoordinator, step_id: str, user_input: dict[str, Any] | None,
+    ) -> ConfigFlowResult:
+        if coordinator.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
+            return self.async_abort(reason="management_disabled")
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
@@ -740,7 +775,7 @@ class MyVerisureConfigFlowHandler(
                         return self.async_abort(reason="wifi_change_unconfirmed")
                     return self.async_abort(reason="reconfigure_successful")
         return self.async_show_form(
-            step_id="reconfigure",
+            step_id=step_id,
             data_schema=probatio.Schema({
                 probatio.Required("wifi_ssid"): TextSelector(),
                 probatio.Required("wifi_passphrase"): TextSelector(
@@ -750,6 +785,125 @@ class MyVerisureConfigFlowHandler(
             }),
             errors=errors,
         )
+
+    async def async_step_key_rename(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Choose a supported key and submit a private alias edit."""
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="wifi_installation_unavailable")
+        if coordinator.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
+            return self.async_abort(reason="management_disabled")
+        errors: dict[str, str] = {}
+        try:
+            if not self._key_rename_options:
+                listing = await coordinator.async_manage_installation(ManagementAction.LIST_KEYS, frozenset(), {})
+                labels = {
+                    item["key_ref"]: item["alias"] for item in listing["items"] if "key_ref" in item
+                }
+                counts = Counter(labels.values())
+                self._key_rename_options = {
+                    ref: f"{label} ({ref[:8]})" if counts[label] > 1 else label for ref, label in labels.items()
+                }
+                if not self._key_rename_options:
+                    return self.async_abort(reason="key_rename_unavailable")
+            if user_input is not None:
+                try:
+                    alias = validate_key_alias(user_input["key_alias"])
+                except ManagementError:
+                    errors["key_alias"] = "key_alias_invalid"
+                else:
+                    if user_input["key_confirm"] is not True:
+                        errors["key_confirm"] = "key_confirm_required"
+                    else:
+                        await coordinator.async_manage_installation(ManagementAction.RENAME_KEY, frozenset(), {
+                            "key_ref": user_input["key_ref"], "alias": alias,
+                        })
+                        return self.async_abort(reason="key_rename_successful")
+        except KeyRenameVerificationRequired as required:
+            self._key_rename_challenge = required.challenge
+            remaining = max(0, required.challenge.expires_at - monotonic())
+            self._key_rename_expiry = self.hass.loop.call_later(remaining, self._clear_key_verification)
+            return await self.async_step_key_rename_phone()
+        except MyVerisureServiceBlockedError:
+            return self.async_abort(reason="key_rename_provider_blocked")
+        except MyVerisureError:
+            return self.async_abort(reason="key_rename_unconfirmed")
+        return self.async_show_form(
+            step_id="key_rename",
+            data_schema=probatio.Schema({
+                probatio.Required("key_ref"): probatio.In(self._key_rename_options),
+                probatio.Required("key_alias"): TextSelector(),
+                probatio.Required("key_confirm", default=False): bool,
+            }),
+            errors=errors,
+        )
+
+    async def async_step_key_rename_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Send a single SMS to a masked destination from this operation."""
+        challenge = self._key_rename_challenge
+        if challenge is None or challenge.expired:
+            return self.async_abort(reason="key_rename_expired")
+        if user_input is not None:
+            result = await self._async_finish_key_verification(
+                ManagementAction.SEND_KEY_RENAME_SMS, challenge, {"phone": user_input[CONF_PHONE_ID]},
+            )
+            if result is not None:
+                return result
+            return await self.async_step_key_rename_verify()
+        return self.async_show_form(
+            step_id="key_rename_phone",
+            data_schema=probatio.Schema({probatio.Required(CONF_PHONE_ID): probatio.In(challenge.phone_options)}),
+        )
+
+    async def async_step_key_rename_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Use the code only in the pending alias operation."""
+        challenge = self._key_rename_challenge
+        if challenge is None or challenge.expired:
+            return self.async_abort(reason="key_rename_expired")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            code = user_input[CONF_OTP_CODE]
+            if is_valid_otp_code(code):
+                result = await self._async_finish_key_verification(
+                    ManagementAction.CONFIRM_KEY_RENAME, challenge, {"code": code},
+                )
+                return result if result is not None else self.async_abort(reason="key_rename_successful")
+            errors[CONF_OTP_CODE] = "otp_invalid"
+        return self.async_show_form(
+            step_id="key_rename_verify",
+            data_schema=probatio.Schema({
+                probatio.Required(CONF_OTP_CODE): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            }),
+            errors=errors,
+        )
+
+    async def _async_finish_key_verification(
+        self, action: ManagementAction, challenge: KeyRenameChallenge, values: dict[str, Any],
+    ) -> ConfigFlowResult | None:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="wifi_installation_unavailable")
+        try:
+            await coordinator.async_manage_installation(action, frozenset(), {"challenge": challenge, **values})
+        except MyVerisureServiceBlockedError:
+            return self.async_abort(reason="key_rename_provider_blocked")
+        except MyVerisureError:
+            reason = "key_rename_sms_unconfirmed" if action is ManagementAction.SEND_KEY_RENAME_SMS else "key_rename_unconfirmed"
+            return self.async_abort(reason=reason)
+        return None
+
+    @callback
+    def _clear_key_verification(self) -> None:
+        self._key_rename_challenge = None
+        if self._key_rename_expiry is not None:
+            self._key_rename_expiry.cancel()
+            self._key_rename_expiry = None
+
+    @callback
+    def async_remove(self) -> None:
+        """Discard the private challenge when the flow closes."""
+        self._clear_key_verification()
+        super().async_remove()
 
     async def async_step_reauth(
         self, user_input: dict[str, Any] | None = None

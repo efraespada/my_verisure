@@ -47,6 +47,45 @@
           "wifi_passphrase": "WPA2 passphrase",
           "wifi_confirm": "Apply the change to my alarm"
         }
+      },
+      "alarm_wifi": {
+        "title": "Change alarm Wi-Fi",
+        "description": "Enter a compatible WPA2 network. The panel may lose connectivity while applying the change.",
+        "data": {
+          "wifi_ssid": "Network name (SSID)",
+          "wifi_passphrase": "WPA2 passphrase",
+          "wifi_confirm": "Apply the change to my alarm"
+        }
+      },
+      "installation_management": {
+        "title": "Installation management",
+        "menu_options": {
+          "alarm_wifi": "Alarm Wi-Fi",
+          "key_rename": "Rename a key or remote"
+        }
+      },
+      "key_rename": {
+        "title": "Change a key or remote alias",
+        "description": "Select the key and enter its new alias. Verisure may request SMS verification.",
+        "data": {
+          "key_ref": "Key or remote",
+          "key_alias": "New alias",
+          "key_confirm": "Save the alias"
+        }
+      },
+      "key_rename_phone": {
+        "title": "Send a verification code",
+        "description": "Choose one of the phone numbers Verisure offers for this change.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "key_rename_verify": {
+        "title": "Confirm the alias change",
+        "description": "Enter the six-digit code you received from Verisure.",
+        "data": {
+          "otp_code": "SMS code"
+        }
       }
     },
     "error": {
@@ -66,7 +105,9 @@
       "otp_reauth_required": "Two-factor authentication required again. Please reconfigure the integration to provide a new OTP code.",
       "session_expired": "Your session has expired. Please reconfigure the integration to authenticate again.",
       "wifi_invalid_network": "Check the network name and WPA2 passphrase.",
-      "wifi_confirm_required": "Confirm that you want to apply the change."
+      "wifi_confirm_required": "Confirm that you want to apply the change.",
+      "key_alias_invalid": "Enter a valid alias of 1 to 25 characters.",
+      "key_confirm_required": "Confirm that you want to save the alias."
     },
     "abort": {
       "already_configured": "Account is already configured",
@@ -75,7 +116,13 @@
       "wifi_installation_unavailable": "The installation is not loaded.",
       "wifi_provider_blocked": "Verisure paused requests. Check the current network before repeating.",
       "wifi_change_unconfirmed": "Verisure did not confirm the change. Check the current network before repeating.",
-      "reconfigure_successful": "Verisure confirmed the Wi-Fi network."
+      "reconfigure_successful": "Verisure confirmed the Wi-Fi network.",
+      "key_rename_expired": "Verification expired. Open Reconfigure to start again.",
+      "key_rename_unavailable": "There are no keys or remotes available to rename.",
+      "key_rename_provider_blocked": "Verisure paused requests. Wait and check the current alias before repeating.",
+      "key_rename_sms_unconfirmed": "Verisure did not confirm delivery. Wait before requesting another code.",
+      "key_rename_unconfirmed": "Verisure did not confirm the change. Check the current alias before repeating.",
+      "key_rename_successful": "Verisure confirmed the alias."
     }
   },
   "options": {

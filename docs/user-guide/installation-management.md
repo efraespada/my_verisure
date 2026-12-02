@@ -27,13 +27,18 @@ bajo demanda. Los resultados privados se devuelven en la respuesta de la acción
 | Sustitución de pilas | `my_verisure.list_battery_replacements`, `my_verisure.get_battery_delivery`, `my_verisure.get_battery_delivery_history` | Tareas, días restantes e instrucciones disponibles. Cuando un caso devuelve `case_ref`, puedes consultar el transportista, la fecha prevista y los estados de entrega publicados. |
 | Rutinas | `my_verisure.list_routines`, `my_verisure.set_routine_notifications`, `my_verisure.rename_reminder` | Selecciona Smart Routines, rutinas legacy, Conéctame o programas de cerradura. En rutinas legacy, `only_failures` ajusta los avisos globales y el listado devuelve `notify_only_failures` si Verisure publica su valor. |
 
-Para renombrar una llave o mando, copia su `key_ref` de la respuesta de
-`list_keys`. La integración vuelve a identificar el elemento antes de editar
-y comprueba el nombre, la activación, el usuario y el seguimiento después de
-la confirmación de Verisure. Cuando un panel FAST/FSW identifica una llave
-activa sólo por su posición, la referencia incluye el alias actual. Vuelve
-a ejecutar `list_keys` después de un cambio de nombre para obtener
-la referencia actualizada.
+Para renombrar una llave o mando, abre **Reconfigurar → Renombrar una llave o
+mando** en la entrada de My Verisure. Selecciona la llave e introduce el alias
+nuevo. Si Verisure exige un SMS, selecciona el teléfono enmascarado y escribe
+el código de seis dígitos en el mismo flujo. La verificación caduca a los cinco
+minutos. La integración vuelve a leer la lista para comprobar el alias, la
+activación, el usuario y el seguimiento.
+
+Puedes usar la acción `rename_key` con el `key_ref` devuelto por `list_keys`
+cuando Verisure permite guardar sin SMS. Si la acción indica que requiere un
+SMS, abre **Reconfigurar**. Cuando un panel FAST/FSW identifica una llave
+activa sólo por su posición, la referencia incluye el alias actual. Vuelve a
+ejecutar `list_keys` después de un cambio para obtener la referencia actualizada.
 
 Para cambiar el nombre de un aviso de Conéctame, ejecuta `list_routines` con
 la fuente `protect_me`. Si el aviso devuelve `reminder_ref`, úsala en
@@ -49,7 +54,8 @@ En una ficha, cambiar el nombre local en HA sólo modifica su personalización.
 Para editar el nombre en Verisure, selecciona el dispositivo en la acción
 `rename_device`. Puedes usar un nombre local distinto.
 
-Para cambiar el Wi-Fi, abre **Reconfigurar** en la entrada de My Verisure,
+Para cambiar el Wi-Fi, abre **Reconfigurar** en la entrada de My Verisure y
+elige **Conexión Wi-Fi** si aparece el menú de gestión. A continuación,
 introduce el SSID y la contraseña WPA2 y confirma la operación. La contraseña
 se utiliza durante ese flujo y se descarta al terminar. El panel puede perder
 conexión mientras guarda la red. HA espera la confirmación y comprueba el SSID

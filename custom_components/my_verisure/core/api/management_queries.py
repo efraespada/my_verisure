@@ -109,6 +109,9 @@ RENAME_KEY_STATUS = Query(
     "xSKeyupdStatus", f"{_PANEL}, referenceId: String!, counter: Int!, input: KeyUpdStatusInput!",
     f"{_PANEL_ARG}, referenceId: $referenceId, counter: $counter, input: $input",
 )
+SEND_KEY_RENAME_SMS = Query(
+    "xSSendOtp", "recordId: Int!, otpHash: String!", "recordId: $recordId, otpHash: $otpHash", "res msg", True,
+)
 MAINTENANCE = Query("xSListAppointment", fields="res maintenances { id date slot duration type suspended }")
 MAINTENANCE_HISTORY = Query("xSGetMaintenanceHistory", fields="res maintenances { date callType }")
 _APPOINTMENT = f"{_NUMINST}, maintenanceId: String!"

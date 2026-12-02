@@ -33,6 +33,8 @@ class ManagementAction(StrEnum):
     SET_COMFORT_THRESHOLDS = "set_comfort_thresholds"
     LIST_KEYS = "list_keys"
     RENAME_KEY = "rename_key"
+    SEND_KEY_RENAME_SMS = "send_key_rename_sms"
+    CONFIRM_KEY_RENAME = "confirm_key_rename"
     LIST_INSTALLATION_USERS = "list_installation_users"
     LIST_MAINTENANCE = "list_maintenance"
     LIST_MAINTENANCE_SLOTS = "list_maintenance_slots"
@@ -72,13 +74,22 @@ DEVICE_ACTIONS = frozenset({
     ManagementAction.SET_SENSOR_MODES, ManagementAction.SET_DEVICE_CHIME,
 })
 
+KEY_RENAME_ACTIONS = frozenset({
+    ManagementAction.RENAME_KEY, ManagementAction.SEND_KEY_RENAME_SMS, ManagementAction.CONFIRM_KEY_RENAME,
+})
+
+PRIVATE_ACTIONS = frozenset({
+    ManagementAction.SET_WIFI_CONFIGURATION, ManagementAction.SEND_KEY_RENAME_SMS,
+    ManagementAction.CONFIRM_KEY_RENAME,
+})
+
 WRITE_ACTIONS = frozenset({
     ManagementAction.RENAME_DEVICE, ManagementAction.SET_SENSOR_MODES,
     ManagementAction.SET_DEVICE_CHIME, ManagementAction.SET_ENTRY_EXIT_DELAYS,
     ManagementAction.SET_PARTITION_DELAYS, ManagementAction.SET_WIFI_CONFIGURATION,
     ManagementAction.SET_COMFORT_THRESHOLDS,
     ManagementAction.SCHEDULE_MAINTENANCE, ManagementAction.CANCEL_MAINTENANCE,
-    ManagementAction.RENAME_KEY, ManagementAction.SET_ROUTINE_NOTIFICATIONS,
+    *KEY_RENAME_ACTIONS, ManagementAction.SET_ROUTINE_NOTIFICATIONS,
     ManagementAction.RENAME_REMINDER,
 })
 
@@ -159,7 +170,7 @@ class ManagementContext:
             return self.panel in LEGACY_PANELS | PARTITION_PANELS and "509" in self.services
         if action in APPOINTMENT_ACTIONS:
             return "67" in self.services
-        if action is ManagementAction.RENAME_KEY:
+        if action in KEY_RENAME_ACTIONS:
             return self.panel in LEGACY_PANELS and "40" in self.services
         if action is ManagementAction.LIST_INSTALLATION_USERS:
             return self.panel in PARTITION_PANELS

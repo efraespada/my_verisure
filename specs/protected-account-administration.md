@@ -77,6 +77,13 @@ Modelos `ActionPlan`, `ProtectedIntent`, `SecurityChallenge`, `PrivateDocument`;
 
 Las rutas y tipos anteriores son propuestas. Reutilizar el grafo por entrada, las sesiones, el gate de proveedor y los mecanismos de publicación existentes. Extender el guardián de arquitectura y comprobar importaciones sin HA.
 
+El renombrado de llaves usa una intención y un desafío específicos en la capa
+de aplicación. El adaptador HTTP reconoce el desafío, limita el envío y añade
+la autorización únicamente a la escritura vinculada. El flujo de
+reconfiguración de HA selecciona un destino enmascarado y recibe el código en
+un campo privado. Consulta el [SDD de llaves](access-control-and-users.md) para
+la compatibilidad y las pruebas de este flujo.
+
 ## 9. UI/UX and content contract
 
 Explicar qué sistema solicita la verificación y qué recurso cambiará. «Terminal sin autorizar» no se presenta como contraseña incorrecta. Mostrar expiración y cancelación; no restaurar automáticamente un OTP o un dato secreto al volver al formulario.

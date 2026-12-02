@@ -131,3 +131,46 @@ dispositivos y 28 entidades.
 Las pruebas manuales se separaron al menos 30 segundos. No se enviaron
 órdenes de alarma. El cambio siguiente de la rama identifica la denegación
 de autorización del proveedor sin repetir la mutación ni sondear su estado.
+
+## Sesión de My Verisure para macOS, 2 de diciembre de 2026
+
+La captura de `customers.verisure.es` separó las renovaciones
+`xSRefreshLogin` del proceso My Verisure y las llamadas a
+`/owa-api/graphql` de `com.apple.WebKit.Networking`. Dos renovaciones
+mostraron `OK` y la portada cargó sus consultas de estado y configuración.
+
+Al pulsar el menú desde el control automático, el WebView volvió a cargar
+la portada en un intento. En otro, tras reabrir la app, hizo
+`GET /owa-static/login` y recibió HTTP 304. Entre la carga de la portada
+y esa navegación no se observó una mutación ni un rechazo GraphQL de
+sesión. Queda por comparar la misma navegación de forma manual en esa sesión.
+
+La prueba no llegó a guardar un alias desde la app nativa.
+
+### Guardado manual de una llave con verificación SMS
+
+Se observaron dos guardados manuales sobre la misma llave en My Verisure
+para macOS. El primero se inició a las 11:22:32 y el segundo a las 11:27:47,
+hora de Madrid. Ambos siguieron la misma secuencia en
+`customers.verisure.es`.
+
+1. `xSUpdateKey` devolvió el error GraphQL `Unauthorized` dentro de HTTP 200.
+2. `xSSendOtp` confirmó el envío del SMS con `res: OK`.
+3. Tras la confirmación humana, el mismo `xSUpdateKey` usó las mismas
+   variables de negocio y añadió la cabecera de seguridad. Devolvió
+   `res: OK` sin referencia de seguimiento.
+4. El cliente ejecutó `xSUpdateKeyTrackingStatus` y recibió `OK`.
+5. El listado `xSKeys` devolvió el alias solicitado en la misma posición.
+
+Ambos cambios se confirmaron mediante la lectura posterior. El alias de la
+última lectura era distinto del alias al inicio de la captura. El análisis
+fue de sólo lectura y se omitieron los nombres, identificadores, códigos,
+credenciales y valores de cabeceras.
+
+### Verificación local del flujo de HA
+
+Las pruebas con respuestas sintéticas cubren el desafío, el envío a un destino
+enmascarado, la confirmación de un solo uso, la caducidad, el cambio de sesión
+o de ajustes y la lectura posterior. La respuesta inmediata del proveedor
+confirma el cambio solo cuando el inventario devuelve el alias solicitado y
+los ajustes preservados. La prueba en la instancia doméstica queda pendiente.

@@ -86,7 +86,7 @@ routines and battery workflows to their requirements and evidence limits.
 
 The [installation management guide](docs/user-guide/installation-management.md)
 describes the physical device registry and the administrative actions available
-in the implementation branch, including compatible key and remote aliases,
+in the implementation branch, including key and remote aliases with SMS verification when required,
 installation user permissions, routine notices and reminder names, and battery
 delivery history.
 

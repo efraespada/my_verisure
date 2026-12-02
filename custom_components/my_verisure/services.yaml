@@ -239,7 +239,7 @@ list_keys:
 
 rename_key:
   name: "Rename key or remote"
-  description: "Change the Verisure alias of one compatible key or remote."
+  description: "Change the alias of a compatible key or remote. Use Reconfigure when Verisure requires SMS verification."
   fields:
     config_entry_id:
       name: "Installation"

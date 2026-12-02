@@ -47,6 +47,45 @@
           "wifi_passphrase": "Contraseña WPA2",
           "wifi_confirm": "Aplicar el cambio a mi alarma"
         }
+      },
+      "alarm_wifi": {
+        "title": "Cambiar Wi-Fi de la alarma",
+        "description": "Introduce una red WPA2 compatible. El panel puede perder conexión mientras aplica el cambio.",
+        "data": {
+          "wifi_ssid": "Nombre de la red (SSID)",
+          "wifi_passphrase": "Contraseña WPA2",
+          "wifi_confirm": "Aplicar el cambio a mi alarma"
+        }
+      },
+      "installation_management": {
+        "title": "Gestión de la instalación",
+        "menu_options": {
+          "alarm_wifi": "Conexión Wi-Fi",
+          "key_rename": "Renombrar una llave o mando"
+        }
+      },
+      "key_rename": {
+        "title": "Cambiar el alias de una llave o mando",
+        "description": "Elige la llave y el nuevo alias. Verisure puede pedir confirmación por SMS.",
+        "data": {
+          "key_ref": "Llave o mando",
+          "key_alias": "Alias nuevo",
+          "key_confirm": "Guardar el alias"
+        }
+      },
+      "key_rename_phone": {
+        "title": "Enviar código de verificación",
+        "description": "Elige uno de los teléfonos que Verisure ofrece para confirmar este cambio.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "key_rename_verify": {
+        "title": "Confirmar el cambio de alias",
+        "description": "Introduce el código de seis dígitos que has recibido de Verisure.",
+        "data": {
+          "otp_code": "Código SMS"
+        }
       }
     },
     "error": {
@@ -66,7 +105,9 @@
       "otp_reauth_required": "Se requiere de nuevo la autenticación de dos factores. Reconfigura la integración para proporcionar un código OTP nuevo.",
       "session_expired": "Tu sesión ha expirado. Reconfigura la integración para autenticarte de nuevo.",
       "wifi_invalid_network": "Comprueba el nombre de red y la contraseña WPA2.",
-      "wifi_confirm_required": "Confirma que quieres aplicar el cambio."
+      "wifi_confirm_required": "Confirma que quieres aplicar el cambio.",
+      "key_alias_invalid": "Introduce un alias válido de 1 a 25 caracteres.",
+      "key_confirm_required": "Confirma que quieres guardar el alias."
     },
     "abort": {
       "already_configured": "La cuenta ya está configurada",
@@ -75,7 +116,13 @@
       "wifi_installation_unavailable": "La instalación no está cargada.",
       "wifi_provider_blocked": "Verisure ha pausado las peticiones. Comprueba el estado antes de repetir.",
       "wifi_change_unconfirmed": "Verisure no ha confirmado el cambio. Consulta la red actual antes de repetir.",
-      "reconfigure_successful": "Verisure ha confirmado la red Wi-Fi."
+      "reconfigure_successful": "Verisure ha confirmado la red Wi-Fi.",
+      "key_rename_expired": "La verificación del alias ha caducado. Abre Reconfigurar para empezar de nuevo.",
+      "key_rename_unavailable": "No hay llaves o mandos disponibles para renombrar.",
+      "key_rename_provider_blocked": "Verisure ha pausado las peticiones. Espera y consulta el alias actual antes de repetir.",
+      "key_rename_sms_unconfirmed": "Verisure no ha confirmado el envío. Espera antes de solicitar otro código.",
+      "key_rename_unconfirmed": "Verisure no ha confirmado el cambio. Consulta el alias actual antes de repetir.",
+      "key_rename_successful": "Verisure ha confirmado el alias."
     }
   },
   "options": {
