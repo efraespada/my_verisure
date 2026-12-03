@@ -168,20 +168,23 @@ SMS, abre **Reconfigurar**. Cuando un panel FAST/FSW identifica una llave
 activa sólo por su posición, la referencia incluye el alias actual. Vuelve a
 ejecutar `list_keys` después de un cambio para obtener la referencia actualizada.
 
-En el panel, **Llavero → Consultar llaves y mandos** muestra el nombre, la
-activación, el seguimiento y los avisos por correo y push comunicados por
-Verisure. Cada dato de seguimiento puede aparecer como desconocido. La primera consulta crea el dispositivo
-**Llavero** y una ficha hija por llave o mando que se pueda identificar de
-forma inequívoca. Las fichas aparecen en **Ajustes → Dispositivos y servicios →
-My Verisure**. La consulta está disponible en paneles FAST/FSW y particionados
-compatibles con el servicio de llaves y permisos de propietario. Puedes
-mantener un nombre local propio en cada ficha.
+### Llavero y fichas individuales
+
+En la barra lateral, abre **My Verisure**, elige la instalación y pulsa
+**Llavero → Consultar llaves y mandos**. Aparecen el nombre, la activación,
+el seguimiento y los avisos comunicados por Verisure. La primera consulta
+crea el dispositivo **Llavero** y una ficha hija por llave o mando que pueda
+identificarse de forma inequívoca. Entra en cada ficha desde el Llavero del
+panel o desde **Ajustes → Dispositivos y servicios → My Verisure → Dispositivos**.
+La consulta requiere Gestión de la instalación, permisos de propietario y un
+panel FAST/FSW o particionado compatible con el servicio de llaves.
 
 En FAST/FSW, pulsa **Nombre en Verisure** junto a la llave en el panel o desde su ficha.
 Desde la ficha, abre el enlace que aparece en las notificaciones de HA y pulsa
 **Nombre en Verisure** en el panel. El editor verifica a qué llave corresponde
 la ficha, muestra su nombre actual y solicita confirmación. Si Verisure exige
-SMS, sigue el paso de teléfono y código del mismo formulario.
+SMS, sigue el paso de teléfono y código del mismo formulario. El nombre que
+edites con el icono del lápiz de HA se guarda como nombre local de la ficha.
 
 En paneles particionados compatibles, **Activación en Verisure** abre la misma
 revisión desde el Llavero y desde la ficha de una llave elegible. El formulario
@@ -189,7 +192,8 @@ muestra si vas a activar o desactivar la llave y pide confirmación. Si Verisure
 solicita un SMS, elige el teléfono enmascarado y espera a que aparezca el campo
 privado. Después del cambio, consulta el Llavero para ver el estado actualizado.
 Si el resultado queda sin confirmar, comprueba el estado antes de repetir. La
-activación de llaves FAST/FSW sigue en validación. En las pruebas de esta rama,
+activación de llaves FAST/FSW requiere que Verisure permita reconocer la misma
+llave una vez desactivada. En las pruebas de esta rama,
 un paso de seguimiento posterior a la activación puede pedir su propio SMS.
 El formulario identifica el paso pendiente y vuelve a pedir el teléfono
 enmascarado. Si el seguimiento queda sin confirmar, comprueba el estado de la

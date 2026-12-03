@@ -68,10 +68,26 @@ physical access change, SMS or deployment was used in this checkpoint.
 Equivalent app and HA timings remain open.
 
 The versioned web Keyring requests `keysList.ident` in addition to the slot,
-CU and serial fields. The inspected consumer supplies no evidence establishing
-that field as a durable physical binding. In the follow-up, the official web
-session required sign-in, the native app returned no accessible window and
-the authorized-domain Proxyman export provided no inventory for analysis.
-Authenticated presence, uniqueness and continuity across both activation
-states are still open. No key operation was submitted.
+CU and serial fields. The first attempt required sign-in. The native app
+returned no accessible window and the authorized-domain Proxyman export
+provided no inventory for analysis.
 [Official Keyring source](https://customers.verisure.es/3.9.0/static/js/7139.d23812a7.chunk.js)
+
+After the owner signed in, the official web journey **More → Settings and
+maintenance → Smartkeys and remotes** returned one successful `xSKeys` read
+from the authorized provider origin. Keyring payload inspection was limited to
+this response. The inspection retains only aggregate field presence and
+distinct-value counts.
+
+| Field | Observation across six slots |
+|---|---|
+| Activation | Two marked active and four marked inactive |
+| `ident`, `lixCu`, `serialNumber` | Each absent as a usable value on all six slots |
+| `lix` | Six present and distinct values |
+| `workOrder` | Present on all six slots with the same value |
+
+The distinct `lix` values identify slots. Activation admission remains closed
+for this roster because the read supplies no physical binding across both
+directions. The effective follow-up rollout and comparable provider and HA
+timings remain pending. The authenticated run sent no key changes or SMS and
+made no HA configuration or deployment changes. No raw response was retained.

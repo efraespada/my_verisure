@@ -135,8 +135,11 @@ disabling an entity or device locally in HA. The native button opens the panel
 link and the explicit review names the current direction. One live review per
 entry uses the shared provider lock for each network operation. Scope or device
 loss stops submission. FAST/FSW activation requires current rollout evidence
-and a recoverable physical target. Unknown states remain unknown. Key cards
+and a recoverable physical target. An authenticated household FAST Keyring read
+found unique slots and absent physical identifiers on every row, so activation
+remains unavailable on that roster. Unknown states remain unknown. Key cards
 keep contact, serial, assignment and provider identity fields private.
+[Authenticated FAST read](../docs/validation/2026-12-03-legacy-key-activation-followup.md#household-acceptance)
 
 Native registry, actual HA WebSocket/REST and a compiled synthetic panel cover
 the implemented Keyring and per-key alias route. Partitioned inventory has
