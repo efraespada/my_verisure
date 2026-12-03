@@ -127,6 +127,17 @@ separate from the synthetic delivery in the
 [implementation plan](../docs/superpowers/plans/2026-12-03-protected-codewords.md).
 [HA/REST and compiled UI evidence](../docs/validation/2026-12-03-private-codeword-forms.md)
 
+### PIN research and construction checkpoint
+
+The [PIN contract report](../docs/validation/2026-12-03-user-pin-contracts.md)
+establishes rollout-selected modern/default user-update variants, derived
+duress, reference status and the absence of a readable PIN value. A private pure
+constructor rejects unknown/ineligible targets and excludes assignment fields;
+its exhaustive synthetic comparison matches the official expressions. There is
+no new PIN service, native control or panel action. Protocol selection, legacy
+schema, scope/SMS/HA presentation and the owner's confirmation-level decision
+remain required before enabling a protected interaction.
+
 ## 7. User-facing configuration
 
 Sensitive administration is opt-in. From the My Verisure panel, use private route-specific forms, a masked destination selector, explicit message delivery, code input and a visible cancel action. Support read-only private views where useful. Proposed document limits are 32 MiB/120 seconds with a 15-minute private access window, subject to the actual format.

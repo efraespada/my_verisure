@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: access-control-and-users
-- Delivery: Key inventory, aliases and selected user reads implemented on the management branch
-- Last verified: 2026-12-02, household HA SMS alias cycle and restoration, native capture and synthetic tests
+- Delivery: Key inventory, aliases and selected user reads implemented; PIN contract and private construction policy are in progress without an exposed edit action
+- Last verified: 2026-12-03, public PIN contracts and exhaustive synthetic construction; earlier household alias evidence remains separate
 - Owners: My Verisure maintainers
 - Scope: Physical access credentials, installation users, access modes and tracking
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -62,12 +62,29 @@ The alias flow reads the target before submission and after the provider confirm
 | SMS | The denial includes the challenge and destinations. `xSSendOtp` requests delivery. The same alias mutation includes the code in its `Security` header once |
 | Tracking | `xSUpdateKeyTrackingStatus` is feature-dependent. Preserve the current value in an alias-only edit |
 | Legacy users | `mkSecondUsers`, `mkAddSecondUser` and `DeleteSecondUser` are a distinct family |
-| Partitioned users | `mkUsers` maps to `xSUsers`. `mkEditUser`, `xSUpdateArmModesPermissions` and `xSUpdateUserDevices` still need confirmation contracts |
+| Partitioned users | `mkUsers` maps to `xSUsers`. PIN presence is readable; the secret value is not. Modern `xSUpdateUserDevices` and default `xSEditUser` use different rollout-selected input/status contracts; protected presentation, safe legacy schema and real acceptance remain pending |
 | Reassignment | Preserve `oldUserId` and `newUserId` when required, and validate the target's eligibility |
 
 FAST can return null `lixCu` and `serialNumber` and a shared `workOrder`. A unique active legacy slot then uses installation, `lix`, key type, work order and current alias in its opaque edit reference. Rename invalidates that edit reference. A full hardware identity supports a stable reference. Preserve nulls in the patch. Ambiguous or inactive slots without hardware identity remain readable.
 
 Bind the SMS challenge to installation, panel, session, resource, desired alias and current settings. Mask destinations. Allow one send and one confirmation within a five-minute local window. Re-read before confirmation and stop on a conflicting change. A generic denial supplies insufficient information for the SMS flow.
+
+### PIN construction checkpoint
+
+The [PIN contract report](../docs/validation/2026-12-03-user-pin-contracts.md)
+records four-digit validation, derived duress, owner/target predicates, separate
+modern/default status roots and the `update_users_devices_rollout` distinction.
+`user_pin.py` bounds requested private metadata and builds a modern PIN-only
+intent from a fresh matching baseline, excluding device/access changes. Its
+constructor requires a positive protocol selection; this is not actor permission.
+All 10,000 four-digit cases match isolated official pure functions. The module
+has complete executable line/branch coverage and exposes no ordinary action.
+
+Operation-reference completion and a fresh presence/preservation read must stay
+distinct from comparing an unreadable saved PIN. The owner's presentation
+decision, legacy input schema, runtime rollout source and scoped interactive
+transport/native/panel delivery remain open in the
+[implementation plan](../docs/superpowers/plans/2026-12-03-protected-user-pin.md).
 
 ## 7. User-facing configuration
 

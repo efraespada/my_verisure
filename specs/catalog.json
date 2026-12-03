@@ -313,9 +313,9 @@
       "id": "access-control-and-users",
       "title": "Keys, remotes, users and access permissions",
       "status": "draft",
-      "scope": "Household FAST key inventory and reversible aliases with separate SMS challenges are verified. Eligible partitioned user reads have synthetic coverage. Additional panels and roles, activation, tracking, assignment and role changes remain open. Embedded key-alias private REST forms have synthetic UI and HA transport acceptance; household inline-form acceptance remains open.",
+      "scope": "Household FAST key inventory and reversible aliases with separate SMS challenges are verified. Eligible partitioned user reads have synthetic coverage. Additional panels and roles, activation, tracking, assignment and role changes remain open. Embedded key-alias private REST forms have synthetic UI and HA transport acceptance; household inline-form acceptance remains open. PIN operation-specific contracts and private construction policy have synthetic verification without an exposed edit action; legacy schema, rollout/runtime selection, confirmation-level decision and interactive acceptance remain pending.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-12-02",
+      "lastVerified": "2026-12-03",
       "specs": [
         "specs/access-control-and-users.md"
       ],
@@ -329,12 +329,14 @@
         "custom_components/my_verisure/core/api/management_client.py",
         "custom_components/my_verisure/core/api/access_keys.py",
         "custom_components/my_verisure/core/application/key_rename.py",
-        "frontend/protected-flow.js"
+        "frontend/protected-flow.js",
+        "custom_components/my_verisure/core/application/user_pin.py"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
         "custom_components/my_verisure/tests/test_management_services.py",
-        "frontend/protected-flow.test.js"
+        "frontend/protected-flow.test.js",
+        "custom_components/my_verisure/core/tests/unit/test_user_pin.py"
       ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
@@ -349,7 +351,9 @@
         "docs/technical/2026-12-02-management-automation-admission.md",
         "docs/validation/2026-12-02-management-automation-ha.md",
         "docs/validation/2026-12-02-inline-key-alias.md",
-        "docs/validation/2026-12-02-inline-key-alias-ha.md"
+        "docs/validation/2026-12-02-inline-key-alias-ha.md",
+        "docs/validation/2026-12-03-user-pin-contracts.md",
+        "docs/superpowers/plans/2026-12-03-protected-user-pin.md"
       ]
     },
     {
@@ -632,7 +636,7 @@
       "id": "protected-account-administration",
       "title": "Protected installation and account administration",
       "status": "draft",
-      "scope": "Household action-bound key alias SMS/restoration verified. Public protected-flow contracts and private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and panel with synthetic HA/REST and compiled UI acceptance. Household codeword acceptance, provider challenge concurrency/expiry and other protected operations remain pending.",
+      "scope": "Household action-bound key alias SMS/restoration verified. Public protected-flow contracts and private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and panel with synthetic HA/REST and compiled UI acceptance. Household codeword acceptance, provider challenge concurrency/expiry and other protected operations remain pending. PIN operation-specific contracts and private construction policy have synthetic verification without an exposed edit action; legacy schema, rollout/runtime selection, confirmation-level decision and interactive acceptance remain pending.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-03",
       "specs": [
@@ -652,7 +656,8 @@
         "custom_components/my_verisure/core/application/codewords_dialogue.py",
         "custom_components/my_verisure/codewords_config_flow.py",
         "frontend/codewords-flow.js",
-        "frontend/codewords-view.js"
+        "frontend/codewords-view.js",
+        "custom_components/my_verisure/core/application/user_pin.py"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -663,7 +668,8 @@
         "custom_components/my_verisure/tests/test_codewords_admission.py",
         "custom_components/my_verisure/core/tests/unit/test_codewords_dialogue.py",
         "custom_components/my_verisure/tests/test_codewords_config_flow.py",
-        "frontend/codewords-flow.test.js"
+        "frontend/codewords-flow.test.js",
+        "custom_components/my_verisure/core/tests/unit/test_user_pin.py"
       ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
@@ -676,7 +682,9 @@
         "docs/validation/2026-12-03-protected-administration-contracts.md",
         "docs/superpowers/plans/2026-12-03-protected-codewords.md",
         "docs/validation/2026-12-03-private-codeword-forms.md",
-        "docs/user-guide/installation-management.md"
+        "docs/user-guide/installation-management.md",
+        "docs/validation/2026-12-03-user-pin-contracts.md",
+        "docs/superpowers/plans/2026-12-03-protected-user-pin.md"
       ]
     },
     {
