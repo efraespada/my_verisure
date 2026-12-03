@@ -53,6 +53,34 @@ flowchart LR
 
 The alias flow reads the target before submission and after the provider confirms. Activation, assignment and permissions need their own typed intents, confirmation and readback.
 
+### Owner-selected key device journey (2026-12-03)
+
+The requested presentation is a logical **Keyring / Llavero** with an individual
+HA device card for each observed key. The household's Core 2026.11.3 supports
+child devices; verify the integration's supported older versions and a compatible
+fallback before registration. A cloud inventory group is not a physical router:
+do not misuse `via_device_id` to claim a transport topology.
+See the [official child-device API change](https://contributors.home-assistant.io/blog/2026/08/19/device-registry-websocket-api-changes/).
+
+The owner explicitly selected a **Name in Verisure / Nombre en Verisure**
+control on each key card. Ordinary HA device renaming remains a local user label
+and does not initiate, queue or grant a provider mutation. The dedicated control
+must open the same current-owner, exact-resource alias/SMS workflow used by the
+panel, with an explicit target and fresh readback. Its device association must
+remain stable across provider aliases and ordering; never reuse an alias-bound
+edit reference as the durable HA device identity.
+
+Activation and deactivation mean changing the key in Verisure, independently of
+disabling an entity or device locally in HA. Those controls remain unavailable
+until their own observed transport, preserved fields, permissions, challenge,
+concurrency and readback contracts are implemented and verified. Unknown states
+must remain unknown. Key cards must not publish contact, serial, assignment or
+provider identity fields merely to display the requested name and activation.
+
+This is the selected product journey, not a claim that Keyring/individual-key
+devices or activation controls have already shipped. The currently implemented
+entry points remain the private panel and native reconfiguration flows.
+
 ## 6. Functional behavior and state model
 
 | Function | Contract and constraints |

@@ -47,6 +47,9 @@ from .trusted_terminals_client import TrustedTerminalsClient
 from ..application.protected_visits import VisitRequest, VisitScope, VisitVerification
 from ..application.protected_visits_port import VisitProviderResult
 from .protected_visits_client import ProtectedVisitsClient
+from ..application.protected_batteries import BatteryRequest, BatteryScope, BatteryVerification
+from ..application.protected_batteries_port import BatteryResult
+from .protected_batteries_client import ProtectedBatteriesClient
 from .private_operation_response import ordinary_otp_metadata
 
 
@@ -218,7 +221,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()
@@ -229,6 +232,33 @@ class ManagementClient(BaseClient):
         headers = self._get_session_headers(session, token)
         headers.update({"numinst": context.installation_id, "panel": context.panel, "x-capabilities": context.capabilities})
         return _ManagementRequest(self, headers, token, context)
+
+    async def battery_request(self, context: ManagementContext, request: BatteryRequest, guard: Callable[[], None]) -> BatteryResult:
+        return cast(BatteryResult, await self._private_battery(context, request, guard, 'request'))
+
+    async def battery_send_sms(self, context: ManagementContext, request: BatteryRequest, verification: BatteryVerification,
+                               choice: object, guard: Callable[[], None]) -> None:
+        await self._private_battery(context, request, guard, 'send', verification, choice)
+
+    async def battery_verify(self, context: ManagementContext, request: BatteryRequest, verification: BatteryVerification,
+                             code: object, guard: Callable[[], None]) -> BatteryResult:
+        return cast(BatteryResult, await self._private_battery(context, request, guard, 'verify', verification, code))
+
+    async def _private_battery(self, context: ManagementContext, request: BatteryRequest, guard: Callable[[], None],
+                               step: str, verification: BatteryVerification | None = None, value: object = None) -> BatteryResult | None:
+        wire = self._private_management_wire(context, request.scope, guard)
+        client = ProtectedBatteriesClient(wire._fetch_payload)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                if step == 'request':
+                    return await client.request(request, guard)
+                assert verification is not None
+                if step == 'send':
+                    await client.send_sms(request, verification, value, guard)
+                    return None
+                return await client.verify(request, verification, value, guard)
+        except TimeoutError:
+            raise ManagementError('The private battery observation is unavailable') from None
 
     async def terminal_request(self, context: ManagementContext, request: TerminalRequest, guard: Callable[[], None]) -> TerminalRoster:
         return cast(TerminalRoster, await self._private_terminals(context, request, guard, "request"))

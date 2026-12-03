@@ -194,6 +194,10 @@ BATTERIES = Query(
     "res DIYList { idMant alias name state remainingDays mediaType steps { pos advice text } } "
     "noDigitalDIYList { idMant }",
 )
+BATTERY_OVERVIEW = Query(
+    "xSDiyList", _PANEL, _PANEL_ARG,
+    "res DIYList { idMant alias name state remainingDays } noDigitalDIYList { idMant }",
+)
 BATTERY_DELIVERY = Query(
     "xSDiyGetBatteriesTracking", "maintenanceId: String!", "maintenanceId: $maintenanceId",
     "res maintenanceId deliveryDeadlineDate courierCompany",

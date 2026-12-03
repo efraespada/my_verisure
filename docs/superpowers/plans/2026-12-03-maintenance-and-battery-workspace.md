@@ -64,7 +64,7 @@ Task 2 checkpoint: 3,818 complete HA cases, 50 complete critical modules,
 branches with no exclusions. The nine initial red regressions and subsequent
 409-case focused / 109-case HA service acceptance are retained separately.
 Mypy 429 files, Node 144 cases/12 complete measured modules, locked bundle,
-architecture/docs/lint/dependencies/distribution pass. Tasks 3–5 remain open;
+architecture/docs/lint/dependencies/distribution pass. At that checkpoint Tasks 3–5 remained open;
 this boundary checkpoint does not complete the workspace or health family.
 
 ## Task 3: Fixed private visit workflow and phase-owned proof
@@ -86,34 +86,67 @@ Task 3 acceptance: the read and original save codes are entered in two separate
 password fields after their respective ACKs, so the final preflight and write
 remain in one call. The extra human-wait counterexample and competing native
 view-erasure regression both failed before their fixes. The private visit native/
-panel part of Task 4 is also implemented and compiled-browser verified; its
-battery-view portion remains open. See `docs/validation/2026-12-03-private-maintenance-visits.md`.
+panel part of Task 4 was also implemented and compiled-browser verified. The
+subsequent battery-view acceptance is in `docs/validation/2026-12-03-private-battery-observations.md`;
+visit evidence remains in `docs/validation/2026-12-03-private-maintenance-visits.md`.
 
 ## Task 4: Native/panel maintenance and private battery observations
 
-- [ ] Add explicit eligible local menus, then shared read/select/slot/review/confirm
+Battery execution follows the completed private-visit delivery `1d50463`:
+
+- Pure `protected_batteries.py` owns a nominal five-minute, 64-form read lease,
+  bounded immutable task and shipment snapshots, source eligibility (exact integer
+  states 1/2/3), unambiguous resource lookup and fixed read request constructors.
+  Missing, null, false and zero remain distinct in known scalar fields.
+- `protected_batteries_port.py` and `protected_batteries_client.py` expose only
+  overview, basic tracking and tracking history plus ordinary acknowledged SMS.
+  A new `BATTERY_OVERVIEW` document excludes tutorial steps and media, addresses,
+  contact and tracking tokens. Shipment packets have no installation variable;
+  their identity must come from the same installation's fresh overview. Basic
+  tracking must return the same identity; history has no returned identity.
+- `battery_dialogue.py` keeps select/back local and refreshes the source before
+  each shipment request, including an SMS replay. If revalidation needs proof,
+  discard entered inputs and require two separately acknowledged private codes
+  in the same execution. No new mutation, automatic SMS, external navigation,
+  order, resend, acceptance, tutorial initialization or protection action exists.
+- Coordinator/current-owner admission, entry serialization and fixed transport
+  are shared by `batteries_config_flow.py` and the panel REST consumer/view.
+  Add explicit menu/catalog flags, ordinal selectors, bounded literal metadata,
+  private password fields only after ACK and lifecycle cleanup. A fresh roster
+  can revoke shipment eligibility without hiding its readable case status.
+- Reproduce failing pure and packet cases before implementation, then cover all
+  critical branches and actual HA REST/native scope/permission/concurrency/expiry
+  behavior. Use an independent invented fixture for every observed state, missing
+  data, duplicate identity, malformed responses, nested SMS and scope loss.
+  Verify the exact compiled bundle with keyboard/mobile/light/dark and real TTL.
+- Run the pinned full pytest/context gates, Node, type/lint/docs/architecture,
+  frozen frontend and ZIP/Git/archive checks before draft publication and CI.
+  Keep the immutable pending d1 household candidate unchanged. Retain originals
+  and compact receipts before retiring the owned campaign outputs.
+
+- [x] Add explicit eligible local menus, then shared read/select/slot/review/confirm
   forms. Available slots do not create calendar entries or bookings. Do not invent
   a provider timezone, duration unit or technical attendance state.
-- [ ] Preserve date/slot/status unknowns and distinguish no case from unavailable
+- [x] Preserve date/slot/status unknowns and distinguish no case from unavailable
   data. Number duplicate aliases locally. Clear private data on close, scope loss,
   unload and real expiry; stale callbacks and foreign flows cannot publish.
-- [ ] Add private battery task and eligible shipment/history views using the
+- [x] Add private battery task and eligible shipment/history views using the
   observed state/source contract. Do not fetch addresses/contact/tracking tokens
   merely to render progress. External tracking/media require explicit scope and
   validated host/type/expiry; no new origin is authorized by this plan.
-- [ ] Use independent invented cases for appointments and every battery state.
+- [x] Use independent invented cases for appointments and every battery state.
   Cover keyboard, desktop/mobile, light/dark, literal content, SMS/failures and
   real expiry on the exact compiled bundle.
-- [ ] Keep order, resend, acceptance, physical DIY start/check, lock calibration
+- [x] Keep order, resend, acceptance, physical DIY start/check, lock calibration
   and protection changes unavailable until their own complete contracts and
   restoration/recovery acceptance exist. Missing household cases do not block
   the independent source/synthetic work above.
 
 ## Task 5: Reviewable delivery and deployment
 
-- [ ] Update English health SDD/catalog and distinguish public source, isolated
+- [x] Update English health SDD/catalog and distinguish public source, isolated
   expression tests, synthetic HA/wire/compiled results and real observations.
-- [ ] Run full pinned HA/contextual critical coverage, Node, type/lint,
+- [x] Run full pinned HA/contextual critical coverage, Node, type/lint,
   architecture/docs/dependencies, frozen frontend and distribution gates.
 - [ ] Verify an immutable runtime against ZIP/Git, publish the draft toward
   develop and confirm exact-head CI before retaining it as a candidate. Master

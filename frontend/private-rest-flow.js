@@ -1,7 +1,7 @@
 // Shared private HA REST lifetime; consumers validate operation-specific forms.
 const root = "config/config_entries/flow";
 export const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
-export const exact = (value, keys) => record(value) && Object.keys(value).sort().join() === [...keys].sort().join();
+export const exact = (value, keys) => record(value) && Object.keys(value).length === keys.length && Object.keys(value).sort().every((key, index) => key === [...keys].sort()[index]);
 const safeId = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 
 export class PrivateRestFlow {
@@ -57,7 +57,7 @@ export class PrivateRestFlow {
     if (this.now() >= this.deadline) { await this.tick(); return; }
     if (!this._valid(values)) { this.state.error = `${this.namespace}_input_invalid`; this.changed(); return; }
     const generation = this.generation, previous = this.state.step;
-    this.state.busy = true; this.state.error = ""; this._submitted?.(); this.changed();
+    this.state.busy = true; this.state.error = ""; this._submitted?.(values); this.changed();
     try {
       const pending = this.request("POST", root + "/" + this.id, values); values = null;
       const result = await pending;

@@ -79,6 +79,9 @@ from .core.application.protected_visits import (
     VisitAuthority, VisitRequest, VisitScope, visits_available,
 )
 from .core.application.protected_visits_port import VisitRepository
+from .core.application.battery_dialogue import BatteryDialogue
+from .core.application.protected_batteries import BatteryAuthority, BatteryScope, batteries_available
+from .core.application.protected_batteries_port import BatteryRepository
 from .core.application.visit_dialogue import VisitDialogue
 from .core.application.management import (
     DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementContext, ManagementError,
@@ -885,6 +888,63 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         except BaseException:
             dialogue.close()
             self.release_terminal_scope(dialogue.scope)
+            raise
+
+    @callback
+    def battery_form_context(self) -> ManagementContext:
+        context = self._private_owner_context('Private battery observations are unavailable')
+        if not batteries_available(context):
+            raise ManagementError('Private battery observations are unavailable')
+        return context
+
+    @callback
+    def _battery_authority(self) -> BatteryAuthority:
+        authority = self.__dict__.get('_batteries_authority')
+        if authority is None:
+            authority = BatteryAuthority()
+            self._batteries_authority = authority
+        return authority
+
+    @callback
+    def open_battery_scope(self) -> BatteryScope:
+        return self._battery_authority().open(self.battery_form_context(), self.get_session_hash(), now=self.hass.loop.time())
+
+    @callback
+    def require_battery_scope(self, scope: BatteryScope) -> None:
+        self._battery_authority().require(scope, self.battery_form_context(), self.get_session_hash(), now=self.hass.loop.time())
+
+    @callback
+    def release_battery_scope(self, scope: BatteryScope) -> None:
+        authority = self.__dict__.get('_batteries_authority')
+        if authority is not None:
+            authority.release(scope)
+
+    @_entry_operation
+    async def async_battery_dialogue(self, dialogue: BatteryDialogue, command: str, value: object = None) -> None:
+        if not isinstance(dialogue, BatteryDialogue):
+            raise ManagementError('Open a new private battery form')
+        state = self._get_operation_state()
+        if state.lock.locked():
+            raise ManagementError('Another panel operation is already in progress')
+        try:
+            self.require_battery_scope(dialogue.scope)
+            async with state.lock:
+                if command not in ('select', 'back') and not await self.async_login():
+                    raise MyVerisureAuthenticationError('Authenticated session unavailable')
+                context = self.battery_form_context()
+
+                def guard() -> None:
+                    self.require_battery_scope(dialogue.scope)
+                    dialogue.require_live()
+
+                guard()
+                repository = self.composition_root.get(cast(type[BatteryRepository], BatteryRepository))
+                await dialogue.execute(command, context, repository, guard, value)
+                async with state.publication_lock:
+                    self.require_battery_scope(dialogue.scope)
+        except BaseException:
+            dialogue.close()
+            self.release_battery_scope(dialogue.scope)
             raise
 
     @callback

@@ -20,6 +20,7 @@ from .protected_codewords import codewords_available
 from .protected_user_pin import user_pin_available
 from .trusted_terminals import terminals_available
 from .protected_visits import visits_available
+from .protected_batteries import batteries_available
 
 
 def _context(
@@ -93,6 +94,7 @@ def management_view(
             + (["user_pin_read"] if reason is None and user_pin_available(context) else [])
             + (["terminals"] if reason is None and terminals_available(context) else [])
             + (["visits"] if reason is None and visits_available(context) else [])
+            + (["batteries"] if reason is None and batteries_available(context) else [])
             + (["visits_manage"] if reason is None and visits_available(context)
                and context is not None and context.supports(ManagementAction.SCHEDULE_MAINTENANCE, None) else []),
         "delay_write_options": context.delay_options() if context is not None and (

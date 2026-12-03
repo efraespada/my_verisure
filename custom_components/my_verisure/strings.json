@@ -66,7 +66,8 @@
           "codewords": "Private codewords",
           "user_pin": "Private users and PIN",
           "terminals": "Private terminals",
-          "visits": "Private maintenance visits"
+          "visits": "Private maintenance visits",
+          "batteries": "Private battery tasks"
         }
       },
       "key_rename": {
@@ -404,6 +405,69 @@
         "data": {
           "otp_code": "Verification SMS code"
         }
+      },
+      "batteries": {
+        "title": "Private battery tasks",
+        "menu_options": {
+          "batteries_read": "Read battery tasks"
+        }
+      },
+      "batteries_overview": {
+        "title": "Private battery tasks",
+        "description": "Reported case counts: {summary}. Null means unavailable, zero means none. Opening this view does not start physical replacement.",
+        "data": {
+          "battery_action": "Action"
+        }
+      },
+      "batteries_select": {
+        "title": "Private battery tasks",
+        "description": "Choose a reported task. This selection is local.",
+        "data": {
+          "task_ref": "Task"
+        }
+      },
+      "batteries_view": {
+        "title": "Private battery tasks",
+        "description": "Reported task: {details}. Omitted fields were not returned; null means unknown. A case state does not establish restored protection.",
+        "data": {
+          "battery_action": "Action"
+        }
+      },
+      "batteries_delivery": {
+        "title": "Private battery tasks",
+        "description": "Reported shipment: {details}. Dates retain the provider spelling; their time basis is not established here.",
+        "data": {
+          "battery_action": "Action"
+        }
+      },
+      "batteries_history": {
+        "title": "Private battery tasks",
+        "description": "Reported shipment history: {details}. Null means unavailable and an empty list means no returned events. Event times retain their provider spelling.",
+        "data": {
+          "battery_action": "Action"
+        }
+      },
+      "batteries_phone": {
+        "title": "Private battery tasks",
+        "description": "Choose a masked destination explicitly. No SMS has been sent for this request yet.",
+        "data": {
+          "phone_id": "SMS destination"
+        }
+      },
+      "batteries_verify": {
+        "title": "Private battery tasks",
+        "description": "Verisure acknowledged SMS delivery. Enter the code for this read.",
+        "data": {
+          "otp_code": "Current read SMS code"
+        }
+      },
+      "batteries_nested_verify": {
+        "title": "Private battery tasks",
+        "description": "Verisure acknowledged both messages. Enter the current case-list code and re-enter the original shipment-read code. Both inputs are discarded on interruption.",
+        "data": {
+          "otp_code": "Current read SMS code",
+          "resource_otp_code": "Original shipment-read SMS code"
+        }
       }
     },
     "error": {
@@ -431,7 +495,8 @@
       "user_pin_input_invalid": "Check the fields for this private step.",
       "user_pin_confirm_required": "Confirm the PIN and its derived duress code.",
       "terminals_input_invalid": "Check the current form fields.",
-      "visits_input_invalid": "Check the current form fields."
+      "visits_input_invalid": "Check the current form fields.",
+      "batteries_input_invalid": "Use the choices and private fields of this current form."
     },
     "abort": {
       "already_configured": "[%key:common::config_flow::abort::already_configured_account%]",
@@ -495,7 +560,12 @@
       "visits_paused": "Verisure paused requests. Wait before trying another query.",
       "visits_readback_paused": "Verisure accepted the change and paused confirmation. Wait and read current visits; do not repeat the change.",
       "visits_intervention_required": "Continue verification in the official Verisure app. No alternative SMS was requested.",
-      "visits_readback_intervention_required": "Verisure accepted the change. Check the result in the official app; do not repeat the change."
+      "visits_readback_intervention_required": "Verisure accepted the change. Check the result in the official app; do not repeat the change.",
+      "batteries_closed": "The private battery view was closed.",
+      "batteries_expired": "The private battery view expired or lost its current scope. Open a new read.",
+      "batteries_unavailable": "This private battery read is unavailable. Open a new read to reconcile current data.",
+      "batteries_paused": "Verisure has paused these operations. Respect the provider pause before a new read.",
+      "batteries_official_app_required": "Continue this verification in the official app. No alternative SMS is sent."
     }
   },
   "options": {
@@ -778,6 +848,16 @@
       "options": {
         "canNot": "I am unavailable",
         "dontWant": "I no longer want the visit"
+      }
+    },
+    "batteries_action": {
+      "options": {
+        "select": "Choose a task",
+        "refresh": "Read current tasks again",
+        "close": "Close private view",
+        "back": "Back to task overview",
+        "delivery": "Read shipment details",
+        "history": "Read shipment history"
       }
     }
   }

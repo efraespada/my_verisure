@@ -382,3 +382,30 @@ se aplicara.
 No se crea un calendario ni se convierten la zona horaria o la unidad de
 duración que Verisure no ha confirmado. La sustitución física de pilas,
 los pedidos y el contacto con soporte conservan sus propios flujos y permisos.
+
+### Tareas de pilas privadas
+
+Abre **Reconfigurar → Tareas de pilas privadas → Consultar tareas de pilas**, o
+el botón **Consultar tareas de pilas** del panel. Requiere administración en HA,
+el propietario de Verisure, Gestión de la instalación habilitada y el servicio
+de pilas disponible. La consulta muestra cuántos casos se recibieron: cero y
+desconocido tienen significados distintos.
+
+Elige una tarea para ver los datos comunicados del sensor. Solo un caso
+inequívoco y actualmente elegible ofrece **Consultar datos del envío** o
+**Consultar historial del envío**. La integración vuelve a consultar su estado
+antes de abrir el seguimiento. Los estados de un caso, una pila baja y la
+protección restituida son observaciones independientes.
+
+Si una lectura exige SMS, elige el teléfono enmascarado y pulsa **Enviar SMS**.
+El campo privado aparece cuando Verisure confirma el envío. Si la comprobación
+actualizada del caso también pide SMS, aparecen dos campos privados: su código
+actual y el de la consulta original del envío. Vuelve a introducir ambos; no se
+conserva un código entre pasos. Una verificación nativa continúa en la app
+oficial y no provoca un SMS alternativo.
+
+La vista se oculta al cerrar, perder su ámbito o caducar a los cinco minutos.
+Las fechas conservan el formato del proveedor; no se infiere su zona horaria.
+No se muestran direcciones, contactos, enlaces externos ni tokens de transporte.
+Consultar no inicia una sustitución física ni realiza pedidos, reenvíos o
+cambios de protección. Esos procesos requieren su validación específica.

@@ -92,6 +92,19 @@ identity leases, per-entry serialization, competing-form cleanup, scope loss
 and original five-minute expiry are exercised synthetically. This is source
 acceptance, not household booking acceptance. [Private visit report](../docs/validation/2026-12-03-private-maintenance-visits.md)
 
+The two surfaces also share private battery-task and shipment observations.
+Service 66 and current owner/entry/session admission are required. Fixed overview
+queries omit instructions, media, contacts and addresses. Unique integer-state
+1/2/3 resources must be freshly resolved before each tracking request, including
+SMS replay. Basic tracking verifies returned identity; history is bound to the
+exact fresh source/request. Nested source proof discards inputs and requires two
+separately acknowledged private codes in one continuation. Explicit semantic
+state/availability metadata prevents JavaScript numeric normalization from
+granting tracking to unknown float states. All nine states, unknown/empty data,
+foreign/duplicate identity, actual HA REST, lifecycle and the exact compiled
+panel have synthetic coverage. This is not non-empty household or physical DIY
+acceptance. [Private battery report](../docs/validation/2026-12-03-private-battery-observations.md)
+
 A DIY workflow progresses from eligible to prepared, active and confirmed complete or requiring intervention. Measure closing behavior, attempt limits and panel protection on failure, cancellation, connection loss and restart. Acceptance, receipt, rejection, resend and contingency remain distinct steps. Time passing supplies insufficient proof of restoration.
 
 Public source shows the official tutorial invokes `DIYInit` on mount. HA must

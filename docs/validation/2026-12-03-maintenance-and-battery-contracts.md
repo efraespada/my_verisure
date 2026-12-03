@@ -177,8 +177,10 @@ HA/native NumPy collection before running any test. The repository's path-based
 coverage target in the normal test execution environment collected and passed;
 the first failure is retained, not counted as a product test result.
 
-The shared private appointment dialogue, phase-specific SMS, native/panel
-editors, private battery views and compiled-browser acceptance remain planned.
-This checkpoint does not complete that workspace, the health SDD or the broad
+At this boundary checkpoint, the shared private appointment dialogue, phase-
+specific SMS, native/panel editors, private battery views and compiled-browser
+acceptance remained planned. Subsequent [private visit acceptance](2026-12-03-private-maintenance-visits.md)
+and [private battery acceptance](2026-12-03-private-battery-observations.md) record
+their source/synthetic implementation. This checkpoint does not complete the health SDD or the broad
 capability goal. Non-empty household visits/shipments, real read/write latency,
 diagnostic semantics and protection restoration remain explicit acceptance gaps.
