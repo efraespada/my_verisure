@@ -107,7 +107,7 @@ surface based on elapsed time or the preselected answer.
 The [contract report](../../validation/2026-12-03-user-pin-contracts.md) records
 the fixed modern and default constructors, exact-request shared OTP, private
 provider port, transport-context guard, entry leases and serialized application
-workflow. All **3,500 HA tests** pass; **44 critical modules**, **4,572 statements**
+workflow. All **3,502 HA tests** pass; **44 critical modules**, **4,572 statements**
 and **1,592 branches** have complete executable coverage. The independent oracles
 cover 10,000 PIN candidates and 1,008 default-normalizer combinations, including
 252 blocked contradictory baselines. No authenticated PIN query/change or new

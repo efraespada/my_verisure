@@ -51,7 +51,9 @@ class RequestSmsVerification:
         scope = getattr(request, "scope", None)
         opened = private_time(getattr(scope, "opened_at", None), cls._expired())
         deadline = private_time(getattr(scope, "deadline", None), cls._expired())
-        if not opened <= current < deadline or deadline - opened > 300:
+        # Compare with the same addition used by scope factories. Subtraction
+        # can round a valid 300-second lease upward at float precision edges.
+        if not opened <= current < deadline or deadline > opened + 300:
             raise ManagementError(unavailable)
         if (not isinstance(metadata, Mapping) or not isinstance(kind := metadata.get("auth-type"), str)
                 or kind.upper() != "OTP" or metadata.get("auth-code") != "10001"

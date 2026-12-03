@@ -1,6 +1,7 @@
 """Operation families cannot share a challenge or extend its original lifetime."""
 
 from dataclasses import dataclass
+from math import nextafter
 from types import SimpleNamespace
 
 import pytest
@@ -40,6 +41,22 @@ class OtherVerification(RequestSmsVerification):
 def metadata():
     return {"auth-type": "otp", "auth-code": "10001", "auth-otp-hash": "synthetic-hash",
             "auth-phones": [{"id": 7, "phone": "******01"}]}
+
+
+def test_factory_deadline_is_admitted_across_a_monotonic_float_precision_boundary():
+    opened = 212.0007
+    deadline = opened + 300
+    assert deadline - opened > 300  # IEEE-754 subtraction can round upward.
+    request = FirstRequest(Lifetime(opened, deadline))
+    challenge = FirstVerification.open(request, metadata(), now=opened)
+    assert challenge.choices == {"0": "••••01"}
+
+
+def test_even_one_float_step_beyond_the_original_maximum_deadline_is_rejected():
+    opened = 212.0007
+    extended = nextafter(opened + 300, float("inf"))
+    with pytest.raises(ManagementError):
+        FirstVerification.open(FirstRequest(Lifetime(opened, extended)), metadata(), now=opened)
 
 
 def test_nominal_operation_family_and_request_identity_are_required_before_send():

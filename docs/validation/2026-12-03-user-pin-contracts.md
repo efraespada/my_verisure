@@ -147,7 +147,12 @@ projection agreement, not provider validation or account eligibility.
 `private_sms.py` shares the previously implemented codeword OTP policy through
 nominal request subclasses. A codeword proof cannot continue a PIN packet.
 Each proof is bound to the exact original object and frozen five-minute deadline;
-one selected masked phone, acknowledged delivery and one code replay are allowed.
+one selected masked phone, acknowledged delivery and one code replay are allowed. Deadline validation compares against the original factory addition,
+not a subtraction that can round 300 seconds upward. CI reproduced this at a
+short runner uptime, affecting PIN and codeword challenge creation; a fixed
+`212.0007` clock reproduces the rejection offline. The regression accepts that
+exact factory deadline and rejects even its next representable extension, without
+adding clock grace or extending the scope.
 Native device/biometric proof remains unsupported. Ordinary automation receives
 no PIN action. Shared response decoding requires the exact failed GraphQL root
 and single ordinary-OTP error; partial/foreign/error responses cannot confirm it.
@@ -197,7 +202,7 @@ arming remains owner-reserved throughout the original capability goal.
 
 ## Repository checkpoint verification
 
-The full pinned HA 2026.11.2 suite passes **3,500 cases in 65.60 seconds**.
+The full pinned HA 2026.11.2 suite passes **3,502 cases in 61.81 seconds**.
 All **44 critical modules**, **4,572 statements** and **1,592 branches** measure
 complete executable coverage. Mypy passes **415 source files**; critical lint,
 architecture and documentation checks pass. The compiled consumer remains byte-
