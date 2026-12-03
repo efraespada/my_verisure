@@ -732,6 +732,9 @@
       },
       "history_read_counts": {
         "name": "Read inbox counters"
+      },
+      "key_verisure_name": {
+        "name": "Name in Verisure"
       }
     },
     "select": {
@@ -859,6 +862,14 @@
         "delivery": "Read shipment details",
         "history": "Read shipment history"
       }
+    }
+  },
+  "device": {
+    "keyring": {
+      "name": "Keyring"
+    },
+    "keyring_item": {
+      "name": "Key or remote {reference}"
     }
   }
 }

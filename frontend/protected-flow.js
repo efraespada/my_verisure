@@ -16,10 +16,11 @@ const failures = {
 const flowId = (id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
 
 export class KeyAliasFlow {
-  constructor(request, changed, now = () => performance.now()) {
+  constructor(request, changed, now = () => performance.now(), startDevice = null) {
     this.request = request;
     this.changed = changed;
     this.now = now;
+    this.startDevice = startDevice;
     this.active = true;
     this.generation = 0;
     this.id = null;
@@ -27,7 +28,7 @@ export class KeyAliasFlow {
     this.state = this._empty();
   }
   _empty() {
-    return { entryId: null, step: null, options: [], busy: false, error: "", notice: "" };
+    return { entryId: null, deviceId: null, step: null, options: [], busy: false, error: "", notice: "" };
   }
   _current(generation) {
     return this.active && generation === this.generation;
@@ -61,20 +62,26 @@ export class KeyAliasFlow {
     if (this.id !== null && result.flow_id !== this.id) throw Error("flow_scope");
     this.id = result.flow_id;
   }
-  async start(entryId) {
+  async start(entryId, deviceId = null) {
     if (!this.active || this.state.entryId || typeof entryId !== "string" || !entryId || entryId.length > 128) return;
+    if (deviceId !== null && (typeof deviceId !== "string" || !/^[a-f0-9]{32}$/.test(deviceId) || !this.startDevice)) return;
     const generation = ++this.generation;
     this.deadline = this.now() + 300000;
-    this.state = { ...this._empty(), entryId, busy: true };
+    this.state = { ...this._empty(), entryId, deviceId, busy: true };
     this.changed();
     try {
-      let result = await this.request("POST", root, { handler: "my_verisure", entry_id: entryId });
+      let result = deviceId === null
+        ? await this.request("POST", root, { handler: "my_verisure", entry_id: entryId })
+        : await this.startDevice(entryId, deviceId);
       if (!this._current(generation)) { await this._delete(result?.flow_id); return; }
       // This response was created by our start request; own its cleanup even if
       // its handler/schema is incompatible. Never adopt a later foreign flow.
       if (flowId(result?.flow_id)) this.id = result.flow_id;
       this._adopt(result);
-      if (result.type === "menu") {
+      if (deviceId !== null && result.type === "form") {
+        result = await this.request("GET", root + "/" + this.id);
+        if (!this._current(generation)) return;
+      } else if (result.type === "menu" && deviceId === null) {
         if (result.step_id !== "installation_management" || !Array.isArray(result.menu_options) || !result.menu_options.includes("key_rename")) throw Error("flow_menu");
         result = await this.request("POST", root + "/" + this.id, { next_step_id: "key_rename" });
         if (!this._current(generation)) return;
@@ -108,6 +115,7 @@ export class KeyAliasFlow {
       const name = result.step_id === "key_rename" ? "key_ref" : "phone_id";
       options = result.data_schema.find((field) => field.name === name).options;
       if (!Array.isArray(options) || !options.length || options.length > 512) throw Error("flow_options");
+      if (name === "key_ref" && this.state.deviceId !== null && options.length !== 1) throw Error("flow_device_scope");
       const seen = new Set();
       options = options.map((option) => {
         if (!Array.isArray(option) || option.length !== 2 || !option.every((value) => typeof value === "string" && value.length > 0 && value.length <= 256) || seen.has(option[0])) throw Error("flow_options");

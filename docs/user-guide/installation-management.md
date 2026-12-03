@@ -166,6 +166,19 @@ SMS, abre **Reconfigurar**. Cuando un panel FAST/FSW identifica una llave
 activa sólo por su posición, la referencia incluye el alias actual. Vuelve a
 ejecutar `list_keys` después de un cambio para obtener la referencia actualizada.
 
+En el panel, **Llavero → Consultar llaves y mandos** muestra el nombre y la
+activación comunicados por Verisure. La primera consulta crea el dispositivo
+**Llavero** y una ficha hija por llave o mando que se pueda identificar de
+forma inequívoca. Las fichas aparecen en **Ajustes → Dispositivos y servicios →
+My Verisure**. Puedes mantener un nombre local propio en cada ficha.
+
+Pulsa **Nombre en Verisure** junto a la llave en el panel o desde su ficha.
+Desde la ficha, abre el enlace que aparece en las notificaciones de HA y pulsa
+**Nombre en Verisure** en el panel. El editor verifica a qué llave corresponde
+la ficha, muestra su nombre actual y solicita confirmación. Si Verisure exige
+SMS, sigue el paso de teléfono y código del mismo formulario. La activación
+se muestra como lectura. Activar y desactivar desde HA siguen en validación.
+
 Para cambiar el nombre de un aviso de Conéctame, ejecuta `list_routines` con
 la fuente `protect_me`. Si el aviso devuelve `reminder_ref`, úsala en
 `rename_reminder` con el nombre deseado. Incluye también su `reminder_state`

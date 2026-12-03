@@ -1,0 +1,55 @@
+import { exact } from "./private-rest-flow.js";
+
+const deviceId = value => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
+const allowed = (selected, entry) => selected?.entry_id === entry && selected.reason === null && selected.actions.includes("rename_key");
+
+export class Keyring {
+  constructor(send, changed, now = () => performance.now()) {
+    this.send = send;
+    this.changed = changed;
+    this.now = now;
+    this.generation = 0;
+    this.state = null;
+  }
+
+  clear() {
+    if (this.state === null) return;
+    this.generation++;
+    this.state = null;
+    this.changed();
+  }
+
+  reconcile(selected) {
+    if (this.state && (!allowed(selected, this.state.entry) || this.now() >= this.state.deadline)) this.clear();
+  }
+
+  async read(selected) {
+    const entry = selected?.entry_id;
+    if (!entry || !allowed(selected, entry) || this.state?.busy) return;
+    const generation = ++this.generation;
+    const deadline = this.now() + 300000;
+    this.state = { entry, deadline, busy: true, keyringId: null, items: null, error: false };
+    this.changed();
+    try {
+      const result = await this.send({ type: "my_verisure/keyring/read", config_entry_id: entry });
+      if (generation !== this.generation) return;
+      if (!exact(result, ["entry_id", "keyring_id", "items"]) || result.entry_id !== entry || !deviceId(result.keyring_id)
+        || !Array.isArray(result.items) || result.items.length > 256) throw Error("keyring_result");
+      const identifiers = new Set();
+      for (const row of result.items) {
+        if (!exact(row, ["device_id", "alias", "kind", "active", "can_rename"])
+          || row.device_id !== null && (!deviceId(row.device_id) || identifiers.has(row.device_id) || row.device_id === result.keyring_id)
+          || row.alias !== null && (typeof row.alias !== "string" || row.alias.length > 256)
+          || ![null, "0", "1"].includes(row.kind) || row.active !== null && typeof row.active !== "boolean"
+          || typeof row.can_rename !== "boolean" || row.can_rename && row.device_id === null) throw Error("keyring_row");
+        if (row.device_id !== null) identifiers.add(row.device_id);
+      }
+      if (this.now() >= deadline) { this.clear(); return; }
+      Object.assign(this.state, { keyringId: result.keyring_id, items: result.items });
+    } catch {
+      if (generation === this.generation) this.state.error = true;
+    } finally {
+      if (generation === this.generation) { this.state.busy = false; this.changed(); }
+    }
+  }
+}

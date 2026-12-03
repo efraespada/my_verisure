@@ -18,7 +18,8 @@ import { visitsView } from "./visits-view.js";
 import { BatteriesFlow } from "./batteries-flow.js";
 import { batteriesView } from "./batteries-view.js";
 import { codewordsView } from "./codewords-view.js";
-import { entryRoute } from "./entry-route.js";
+import { entryRoute, keyDeviceRoute } from "./entry-route.js";
+import { Keyring } from "./keyring.js";
 import { routinesView } from "./routines-view.js";
 import { historyView } from "./history-view.js";
 
@@ -114,6 +115,16 @@ const messages = {
     menu: "Open sidebar",
     error: "Action unavailable",
     keys: "Rename a key or remote",
+    keyring: "Keyring",
+    keyring_read: "Read keys and remotes",
+    keyring_empty: "Verisure returned no keys or remotes.",
+    keyring_unavailable: "The private key inventory is unavailable.",
+    keyring_name: "Name in Verisure",
+    keyring_active: "Active in Verisure",
+    keyring_inactive: "Inactive in Verisure",
+    keyring_unknown: "Activation unknown",
+    keyring_card: "Open Home Assistant device",
+    keyring_unnamed: "Unnamed key or remote",
     key: "Key or remote",
     key_alias: "New alias",
     key_confirm: "Save this alias in Verisure",
@@ -246,6 +257,16 @@ const messages = {
     menu: "Abrir barra lateral",
     error: "Acción no disponible",
     keys: "Renombrar una llave o mando",
+    keyring: "Llavero",
+    keyring_read: "Consultar llaves y mandos",
+    keyring_empty: "Verisure no ha devuelto llaves ni mandos.",
+    keyring_unavailable: "El inventario privado de llaves no está disponible.",
+    keyring_name: "Nombre en Verisure",
+    keyring_active: "Activa en Verisure",
+    keyring_inactive: "Inactiva en Verisure",
+    keyring_unknown: "Activación desconocida",
+    keyring_card: "Abrir ficha de Home Assistant",
+    keyring_unnamed: "Llave o mando sin nombre",
     key: "Llave o mando",
     key_alias: "Nuevo alias",
     key_confirm: "Guardar este alias en Verisure",
@@ -532,7 +553,10 @@ class MyVerisurePanel extends LitElement {
     this._visibility = () => {
       if (!document.hidden) { this._protected?.tick(); this._wifi?.tick(); this._words?.tick(); this._pins?.tick(); this._terminals?.tick(); this._visits?.tick(); this._batteries?.tick(); this._refresh(); }
     };
-    this._routeChanged = () => this._controller?.setRoute(window.location.search, this._privateActive());
+    this._routeChanged = () => {
+      this._revision++;
+      this._controller?.setRoute(window.location.search, this._privateActive());
+    };
   }
   connectedCallback() {
     super.connectedCallback();
@@ -561,6 +585,7 @@ class MyVerisurePanel extends LitElement {
     this._terminals?.dispose();
     this._visits?.dispose();
     this._batteries?.dispose();
+    this._keyring?.clear();
     this._protected = null;
     this._wifi = null;
     this._words = null;
@@ -568,6 +593,7 @@ class MyVerisurePanel extends LitElement {
     this._terminals = null;
     this._visits = null;
     this._batteries = null;
+    this._keyring = null;
     this._privateOpen = false;
     this._controller?.dispose();
     this._controller = null;
@@ -589,6 +615,7 @@ class MyVerisurePanel extends LitElement {
         this._terminals?.reconcile(this._controller?.state.selected);
         this._visits?.reconcile(this._controller?.state.selected);
         this._batteries?.reconcile(this._controller?.state.selected);
+        this._keyring?.reconcile(this._controller?.state.selected);
         this._controller?.flushRoute(this._privateActive());
       },
     );
@@ -596,11 +623,17 @@ class MyVerisurePanel extends LitElement {
         const wasOpen = this._privateOpen;
         this._privateOpen = this._privateActive();
         this._revision++;
-        if (wasOpen && !this._privateOpen) { this._clearPrivateInputs(); if (this.isConnected) { this._controller?.flushRoute(); this._refresh(); } }
+        if (wasOpen && !this._privateOpen) {
+          this._clearPrivateInputs();
+          if (this._protected?.state.notice === "protected_confirmed") this._keyring?.clear();
+          if (this.isConnected) { this._controller?.flushRoute(); this._refresh(); }
+        }
     };
     this._protected = new KeyAliasFlow(
-      (...args) => this.hass.callApi(...args), privateChanged,
+      (...args) => this.hass.callApi(...args), privateChanged, undefined,
+      (entry, device) => this.hass.callWS({ type: "my_verisure/keyring/rename", config_entry_id: entry, device_id: device }),
     );
+    this._keyring = new Keyring(msg => this.hass.callWS(msg), () => this._revision++);
     this._wifi = new WifiFlow((...args) => this.hass.callApi(...args), privateChanged);
     this._words = new CodewordsFlow((...args) => this.hass.callApi(...args), privateChanged);
     this._pins = new UserPinFlow((...args) => this.hass.callApi(...args), privateChanged);
@@ -609,7 +642,7 @@ class MyVerisurePanel extends LitElement {
     this._batteries = new BatteriesFlow((...args) => this.hass.callApi(...args), privateChanged);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
-    this._expiryTimer = setInterval(() => { this._protected.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); }, 1000);
+    this._expiryTimer = setInterval(() => { this._protected.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._keyring.reconcile(this._controller.state.selected); }, 1000);
     this._timer = setInterval(() => {
       if (!document.hidden) this._refresh();
     }, 15000);
@@ -795,10 +828,38 @@ class MyVerisurePanel extends LitElement {
       ${!row.actions.length ? html`<p>${this._t("restricted")}</p>` : ""}
     </my-verisure-card-v1>`;
   }
-  _startKeyRename() {
+  _startKeyRename(deviceId = null, expectedEntry = null) {
     const state = this._controller.state;
-    if (!this._privateActive() && !state.busy && !state.loading && !state.selected?.reason && state.selected?.actions.includes("rename_key"))
-      this._protected.start(state.selected.entry_id);
+    if (!this._privateActive() && !state.busy && !state.loading && !this._keyring?.state?.busy
+      && !state.selected?.reason && state.selected?.actions.includes("rename_key")
+      && (expectedEntry === null || expectedEntry === state.selected.entry_id))
+      this._protected.start(state.selected.entry_id, deviceId);
+  }
+  _keyringView(selected, busy) {
+    if (!selected?.actions.includes("rename_key") || selected.reason !== null || !this._keyring) return "";
+    const state = this._keyring.state;
+    const search = window.location.search;
+    const route = entryRoute(search);
+    const targeted = route.entryId === selected.entry_id ? keyDeviceRoute(new URLSearchParams(search)) : null;
+    return html`<section aria-label=${this._t("keyring")}>
+      <h2>${this._t("keyring")}</h2>
+      <div class="actions">
+        ${targeted ? this._button(this._t("keyring_name"), () => this._startKeyRename(targeted, selected.entry_id), busy || state?.busy) : ""}
+        ${this._button(this._t("keyring_read"), () => this._keyring.read(selected), busy || state?.busy)}
+        ${state ? this._button(this._t("cancel"), () => this._keyring.clear()) : ""}
+      </div>
+      ${state?.busy ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t("keyring_unavailable")}</p>` : ""}
+      ${state?.keyringId ? html`<a href=${`/config/devices/device/${state.keyringId}`}>${this._t("keyring")}</a>` : ""}
+      ${state?.items?.length === 0 ? html`<p role="status">${this._t("keyring_empty")}</p>` : ""}
+      ${state?.items?.map(row => html`<my-verisure-card-v1 .state=${cardState({ title: row.alias || this._t("keyring_unnamed"), headingLevel: 3 })}>
+        <p>${this._t(row.active === true ? "keyring_active" : row.active === false ? "keyring_inactive" : "keyring_unknown")}</p>
+        <div class="actions">
+          ${row.device_id ? html`<a href=${`/config/devices/device/${row.device_id}`}>${this._t("keyring_card")}</a>` : ""}
+          ${row.can_rename ? this._button(this._t("keyring_name"), () => this._startKeyRename(row.device_id, selected.entry_id), busy) : ""}
+        </div>
+      </my-verisure-card-v1>`)}
+    </section>`;
   }
   _privateSelect(name, label, options, busy) {
     return html`<label>${label}<select name=${name} required ?disabled=${busy}>
@@ -823,7 +884,7 @@ class MyVerisurePanel extends LitElement {
           this._protected.submit(values);
         }}>
           ${state.step === "key_rename" ? html`
-            ${this._privateSelect("key_ref", this._t("key"), state.options, state.busy)}
+            ${state.deviceId ? html`<p>${state.options[0][1]}</p><input type="hidden" name="key_ref" .value=${state.options[0][0]} />` : this._privateSelect("key_ref", this._t("key"), state.options, state.busy)}
             <label>${this._t("key_alias")}<input name="key_alias" maxlength="25" required ?disabled=${state.busy} /></label>
             <label><input name="key_confirm" type="checkbox" required ?disabled=${state.busy} />${this._t("key_confirm")}</label>
           ` : state.step === "key_rename_phone" ? this._privateSelect("phone_id", this._t("phone"), state.options, state.busy) : html`
@@ -1081,6 +1142,7 @@ class MyVerisurePanel extends LitElement {
         ${state.selected?.actions.includes("rename_key") ? html`<div class="actions">
           ${this._button(this._t("keys"), () => this._startKeyRename(), busy)}
         </div>` : ""}
+        ${this._keyringView(state.selected, busy)}
         ${this._privateForm()}
         ${this._wifiControls(busy)}
         ${this._wifiForm()}

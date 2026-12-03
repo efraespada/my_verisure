@@ -235,7 +235,7 @@ async def test_alarm_control_panel_hides_attributes_for_partial_alarm_data():
 
 
 @pytest.mark.asyncio
-async def test_button_platform_creates_refresh_entity_from_installation_data():
+async def test_button_platform_creates_refresh_entity_from_installation_data(hass):
     entry = _entry()
     entry.runtime_data = _coordinator({"installation_id": "123"})
     added = []
@@ -244,7 +244,7 @@ async def test_button_platform_creates_refresh_entity_from_installation_data():
         added.extend(entities)
         options.append(kwargs)
 
-    await button.async_setup_entry(None, entry, add_entities)
+    await button.async_setup_entry(hass, entry, add_entities)
 
     assert len(added) == 1
     assert added[0].unique_id == "platform-entry_refresh_camera_images"

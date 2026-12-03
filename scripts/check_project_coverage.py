@@ -30,6 +30,8 @@ COMPLETE_MODULES = (
     "management_websocket.py",
     "core/application/management_access.py",
     "core/application/key_rename.py",
+    "core/api/access_keys.py",
+    "keyring.py",
     "core/application/reminders.py",
     "core/application/maintenance.py",
     "core/application/protected_visits.py",

@@ -2,6 +2,7 @@
 
 from collections import Counter
 from collections.abc import Mapping
+from dataclasses import dataclass
 from hashlib import sha256
 import re
 from typing import Any
@@ -58,6 +59,67 @@ def key_inventory_references(
 def key_alias_limit(row: Mapping[str, Any]) -> int:
     """Return the editor's limit for a positively identified key or remote."""
     return _KEY_ALIAS_LIMITS[row["keyType"]]
+
+
+@dataclass(frozen=True, repr=False)
+class KeyringObservation:
+    """Private projection. A durable device identity grants no provider write."""
+
+    identity: str | None
+    edit_ref: str | None
+    alias: str | None
+    kind: str | None
+    active: bool | None
+
+    def view(self) -> dict[str, Any]:
+        return {"identity": self.identity, "alias": self.alias, "kind": self.kind,
+                "active": self.active, "edit_ref": self.edit_ref}
+
+
+def _keyring_identity(installation_id: str, row: Mapping[str, Any], unique_slot: bool) -> str | None:
+    kind = row.get("keyType")
+    slot, cu_slot, serial, order = (row.get(field) for field in ("lix", "lixCu", "serialNumber", "workOrder"))
+    if not isinstance(kind, str) or kind not in _KEY_ALIAS_LIMITS or not _wire_id(slot):
+        return None
+    identity: tuple[str, ...]
+    if _wire_id(cu_slot) and _wire_id(serial):
+        identity = ("keyring-hardware-v1", installation_id, kind, str(slot), str(cu_slot), str(serial))
+    elif unique_slot and _wire_id(order) and all(field in row and row[field] is None for field in ("lixCu", "serialNumber")):
+        identity = ("keyring-legacy-slot-v1", installation_id, kind, str(slot), str(order))
+    else:
+        return None
+    return sha256("\0".join(identity).encode()).hexdigest()
+
+
+def keyring_inventory(installation_id: str, rows: list[dict[str, Any]]) -> tuple[KeyringObservation, ...]:
+    """Derive stable display identity separately from the fresh alias edit reference."""
+    slots = Counter(str(row["lix"]) for row in rows if _wire_id(row.get("lix")))
+    identities = [
+        _keyring_identity(installation_id, row, slots[str(row.get("lix"))] == 1) for row in rows
+    ]
+    counts = Counter(identities)
+    observations = []
+    for row, identity in zip(rows, identities, strict=True):
+        if counts[identity] != 1:
+            identity = None
+        edit_ref = None
+        if identity is not None:
+            edit_ref = key_reference(installation_id, row, unique_slot=slots[str(row.get("lix"))] == 1)
+            if edit_ref is not None:
+                try:
+                    key_alias_input(row, "")
+                except ManagementError:
+                    edit_ref = None
+        alias = row.get("alias")
+        kind = row.get("keyType")
+        active = row.get("activate")
+        observations.append(KeyringObservation(
+            identity, edit_ref,
+            alias if isinstance(alias, str) and len(alias) <= 128 and alias.isprintable() else None,
+            kind if isinstance(kind, str) and kind in _KEY_ALIAS_LIMITS else None,
+            active if type(active) is bool else None,
+        ))
+    return tuple(observations)
 
 
 def key_alias_input(row: Mapping[str, Any], alias: str) -> dict[str, Any]:

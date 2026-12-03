@@ -57,13 +57,15 @@ const receipt = () =>
   (document.querySelector("#receipt").textContent =
     `${requests} requests · ${commands} service commands · ${wifiReads} private Wi-Fi reads · ${wifiWrites} private Wi-Fi writes · ${routineReads} routine reads · ${routineWrites} routine writes · ${historyFixture.reads} history reads · ${sms} synthetic SMS · words: ${codewordsFixture.reads} reads / ${codewordsFixture.attempts} attempts / ${codewordsFixture.accepted} accepted / ${codewordsFixture.sends} SMS / ${codewordsFixture.acks} ACK · PIN: ${userPinFixture.reads} reads / ${userPinFixture.writeAttempts} write attempts / ${userPinFixture.accepted} accepted / ${userPinFixture.statusAttempts} status attempts / ${userPinFixture.sends} SMS / ${userPinFixture.acks} ACK / ${userPinFixture.confirmed} confirmed · terminals: ${terminalsFixture.reads} reads / ${terminalsFixture.sends} SMS / ${terminalsFixture.acks} ACK · visits: ${visitsFixture.reads} reads / ${visitsFixture.attempts} attempts / ${visitsFixture.accepted} accepted / ${visitsFixture.sends} SMS / ${visitsFixture.acks} ACK / ${visitsFixture.confirmed} confirmed · batteries: ${batteriesFixture.reads} reads / ${batteriesFixture.sends} SMS / ${batteriesFixture.acks} ACK / ${batteriesFixture.verifiedReads} verified reads`);
 const flows = new Map();
+const demoKeyringId = "1".repeat(32), demoKeyId = "2".repeat(32), demoInactiveKeyId = "3".repeat(32);
+let demoKeyAlias = "Llave sintética <literal>";
 let comfortVariant = 0;
 let flowSequence = 0;
 const privateForm = (id, step) => ({
   type: "form", handler: "my_verisure", flow_id: id, step_id: step,
   errors: {},
   data_schema: {
-    key_rename: [{ name: "key_ref", options: [["demo-key", "Llave sintética"]] }, { name: "key_alias" }, { name: "key_confirm" }],
+    key_rename: [{ name: "key_ref", options: [["demo-key", demoKeyAlias]] }, { name: "key_alias" }, { name: "key_confirm" }],
     key_rename_phone: [{ name: "phone_id", options: [["0", "••••08"], ["1", "••••19"]] }],
     key_rename_verify: [{ name: "otp_code", selector: { text: { type: "password" } } }],
     alarm_wifi: [{ name: "wifi_ssid" }, { name: "wifi_passphrase", selector: { text: { type: "password" } } }, { name: "wifi_confirm" }],
@@ -76,6 +78,20 @@ element.hass = {
   callWS: async (message) => {
     requests++;
     receipt();
+    if (message.type === "my_verisure/keyring/read") {
+      if (!enabled || message.config_entry_id !== "synthetic-one") throw Error("Synthetic keyring unavailable");
+      return {entry_id: "synthetic-one", keyring_id: demoKeyringId, items: [
+        {device_id: demoKeyId, alias: demoKeyAlias, kind: "1", active: true, can_rename: true},
+        {device_id: demoInactiveKeyId, alias: "Otra llave sintética", kind: "0", active: false, can_rename: false},
+        {device_id: null, alias: null, kind: null, active: null, can_rename: false},
+      ]};
+    }
+    if (message.type === "my_verisure/keyring/rename") {
+      if (!enabled || message.config_entry_id !== "synthetic-one" || message.device_id !== demoKeyId) throw Error("Synthetic key unavailable");
+      const id = "demo-flow-" + ++flowSequence;
+      flows.set(id, {step: "key_rename", entryId: "synthetic-one", targeted: true});
+      return {type: "form", handler: "my_verisure", flow_id: id};
+    }
     if (message.type === "my_verisure/management/catalog") {
       const id = message.config_entry_id;
       return {
@@ -269,6 +285,7 @@ element.hass = {
     const id = path.split("/").at(-1);
     if (method === "DELETE") { flows.delete(id); return {}; }
     const flow = flows.get(id), step = flow?.step;
+    if (enabled && method === "GET" && flow?.targeted && step === "key_rename") return privateForm(id, step);
     if (!step || method !== "POST") throw Error("Synthetic flow unavailable");
     if (!enabled) { flows.delete(id); return { type:"abort", handler:"my_verisure", flow_id:id, reason:"management_disabled" }; }
     await new Promise((resolve) => setTimeout(resolve, 300));
@@ -322,6 +339,7 @@ element.hass = {
     }
     if (step === "key_rename") {
       if (!values.key_confirm || values.key_ref !== "demo-key") throw Error("Synthetic invalid selection");
+      flow.alias = values.key_alias;
       flow.step = "key_rename_phone";
       return privateForm(id, "key_rename_phone");
     }
@@ -333,6 +351,7 @@ element.hass = {
       flow.step = "key_rename_verify";
       return privateForm(id, "key_rename_verify");
     }
+    if (step === "key_rename_verify" && flow.targeted) demoKeyAlias = flow.alias;
     flows.delete(id);
     return { type: "abort", handler: "my_verisure", flow_id: id, reason: "key_rename_successful" };
   },

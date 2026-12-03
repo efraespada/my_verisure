@@ -674,6 +674,8 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     ) -> dict[str, Any]:
         """Run an explicit management action under the installation's operation lock."""
         self._require_management_access(action, origin)
+        if action is ManagementAction.LIST_KEYRING:
+            self.keyring_form_context()
         state = self._get_operation_state()
         if state.lock.locked():
             raise ManagementError("Another panel operation is already in progress")
@@ -730,11 +732,17 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 history_intent = history_results.begin(context, action, values)
                 values = history_intent.values
             try:
+                if action is ManagementAction.LIST_KEYRING:
+                    self.keyring_form_context()
                 if action is ManagementAction.SET_WIFI_CONFIGURATION:
                     # Invalidate other open Wi-Fi forms even if this dispatched
                     # attempt later ends ambiguously. No unrelated action ages it.
                     self._wifi_form_revision = self.wifi_form_generation() + 1
                 response = await repository.execute(action, context, device, values)
+                if action is ManagementAction.LIST_KEYRING:
+                    current = self.keyring_form_context()
+                    if (current.panel, current.capabilities) != (context.panel, context.capabilities):
+                        raise ManagementError("The private key inventory lost its installation context")
                 if history_results is not None and history_intent is not None:
                     async with state.publication_lock:
                         observation = None if getattr(self, "_closing", False) else history_results.confirm(history_intent, response)
@@ -823,6 +831,13 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             raise ManagementError(unavailable)
         panel, caps = self._panel_capabilities_from_stored_data()
         return ManagementContext.from_snapshot(self.data or {}, self.installation_id, panel, caps)
+
+    @callback
+    def keyring_form_context(self) -> ManagementContext:
+        context = self._private_owner_context("Private key inventory is unavailable")
+        if not context.supports(ManagementAction.LIST_KEYRING, None):
+            raise ManagementError("Private key inventory is unavailable")
+        return context
 
     @callback
     def codewords_form_context(self) -> ManagementContext:

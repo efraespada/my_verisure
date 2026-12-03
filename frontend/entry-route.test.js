@@ -1,12 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { entryRoute } from "./entry-route.js";
+import { entryRoute, keyDeviceRoute } from "./entry-route.js";
 
 test("internal device links request exactly one bounded local entry", () => {
   assert.deepEqual(entryRoute(""), { requested: false, invalid: false, entryId: null });
   assert.deepEqual(entryRoute("?"), { requested: false, invalid: false, entryId: null });
   for (const id of ["entry-1", "ENTRY_2", "x".repeat(128)]) assert.deepEqual(entryRoute("?config_entry_id=" + id), { requested: true, invalid: false, entryId: id });
   assert.equal(entryRoute("?config_entry_id=ENTRY%5F2").entryId, "ENTRY_2");
+});
+
+test("a child-card route identifies only one local HA device without action inputs", () => {
+  const child = "a".repeat(32);
+  const route = `?config_entry_id=entry-a&key_device_id=${child}`;
+  assert.equal(entryRoute(route).entryId, "entry-a");
+  assert.equal(keyDeviceRoute(new URLSearchParams(route)), child);
+  for (const search of [route + "&key_device_id=" + child, "?config_entry_id=entry-a&key_device_id=wrong", route + "&alias=wrong", "?key_device_id=" + child]) {
+    assert.equal(entryRoute(search).invalid, true);
+  }
 });
 
 test("malformed or action-bearing links never fall back to another installation", () => {

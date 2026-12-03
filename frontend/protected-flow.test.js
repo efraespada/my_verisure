@@ -37,6 +37,46 @@ function fixture(replies = [menu(), form("key_rename")]) {
   return { flow, calls, replies, advance: (delta) => { time += delta; } };
 }
 
+test("the native card route accepts only its scoped singleton alias form", async () => {
+  const child = "a".repeat(32);
+  for (const variant of ["bad id", "unavailable", "read", "too many", "foreign", "cancel mid-read", "abort", "menu"]) {
+    const calls = [];
+    const paused = deferred();
+    const backendOptions = [["key-one", "Synthetic key"], ["other", "Other key"]];
+    const response = variant === "too many"
+      ? form("key_rename", { data_schema: [{ name: "key_ref", options: backendOptions }, ...form("key_rename").data_schema.slice(1)] })
+      : variant === "foreign" ? form("key_rename", { flow_id: "foreign-flow" }) : form("key_rename");
+    const flow = new KeyAliasFlow(async (...args) => {
+      calls.push(args);
+      if (args[0] === "GET") return variant === "cancel mid-read" ? paused.promise : response;
+      return abort("key_rename_successful");
+    }, () => {}, () => 0, variant === "unavailable" ? null : async (...args) => {
+      calls.push(args);
+      if (variant === "abort") return abort("key_rename_unavailable");
+      if (variant === "menu") return menu();
+      return { type: "form", handler: "my_verisure", flow_id: "owned-flow" };
+    });
+    const starting = flow.start("entry-a", variant === "bad id" ? "../other" : child);
+    if (variant === "cancel mid-read") {
+      await new Promise(resolve => setImmediate(resolve));
+      await flow.cancel();
+      paused.resolve(response);
+    }
+    await starting;
+    if (["bad id", "unavailable"].includes(variant)) assert.deepEqual(calls, []);
+    else if (variant === "read") {
+      assert.deepEqual(calls, [["entry-a", child], ["GET", root + "/owned-flow"]]);
+      assert.equal(flow.state.deviceId, child);
+      await flow.submit({ ...edit, key_ref: "foreign" });
+      assert.equal(calls.length, 2);
+      await flow.submit(edit);
+      assert.equal(flow.state.notice, "protected_confirmed");
+    } else assert.equal(flow.state.step, null);
+  }
+  const flow = new KeyAliasFlow(async () => null, () => {}, () => 0, () => {});
+  await flow.start("entry-a", 4);
+});
+
 test("private REST binds an explicit installation and opens only the alias menu", async () => {
   const { flow, calls } = fixture();
   await flow.start("installation-one");

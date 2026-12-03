@@ -32,6 +32,7 @@ class ManagementAction(StrEnum):
     GET_COMFORT_THRESHOLDS = "get_comfort_thresholds"
     SET_COMFORT_THRESHOLDS = "set_comfort_thresholds"
     LIST_KEYS = "list_keys"
+    LIST_KEYRING = "list_keyring"
     RENAME_KEY = "rename_key"
     SEND_KEY_RENAME_SMS = "send_key_rename_sms"
     CONFIRM_KEY_RENAME = "confirm_key_rename"
@@ -83,7 +84,7 @@ KEY_RENAME_ACTIONS = frozenset({
 
 PRIVATE_ACTIONS = frozenset({
     ManagementAction.SET_WIFI_CONFIGURATION, ManagementAction.SEND_KEY_RENAME_SMS,
-    ManagementAction.CONFIRM_KEY_RENAME,
+    ManagementAction.CONFIRM_KEY_RENAME, ManagementAction.LIST_KEYRING,
 })
 
 WRITE_ACTIONS = frozenset({
@@ -175,6 +176,8 @@ class ManagementContext:
             return "67" in self.services
         if action in KEY_RENAME_ACTIONS:
             return self.panel in LEGACY_PANELS and "40" in self.services
+        if action is ManagementAction.LIST_KEYRING:
+            return self.supports(ManagementAction.RENAME_KEY, None)
         if action is ManagementAction.LIST_INSTALLATION_USERS:
             return self.panel in PARTITION_PANELS
         if action is ManagementAction.RENAME_REMINDER:

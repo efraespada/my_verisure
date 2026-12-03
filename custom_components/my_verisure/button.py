@@ -17,6 +17,7 @@ from .management_entities import DeviceManagementEntity, async_discover_controls
 from .panel_management_entities import PanelManagementEntity, async_discover_panel_controls
 from .routine_management_entities import RoutineManagementEntity, async_discover_routine_controls
 from .history_management_entities import async_discover_history_reads
+from .keyring import async_discover_key_controls
 
 
 class RoutineReadButton(RoutineManagementEntity, ButtonEntity):
@@ -146,6 +147,7 @@ async def async_setup_entry(
     async_discover_panel_controls(hass, config_entry, async_add_entities, PanelDelayReadButton)
     async_discover_routine_controls(hass, config_entry, async_add_entities, RoutineReadButton)
     async_discover_history_reads(hass, config_entry, async_add_entities)
+    async_discover_key_controls(hass, config_entry, async_add_entities)
     
     # Wait for coordinator data to be available
     if not coordinator.data:

@@ -55,20 +55,24 @@ The alias flow reads the target before submission and after the provider confirm
 
 ### Owner-selected key device journey (2026-12-03)
 
-The requested presentation is a logical **Keyring / Llavero** with an individual
-HA device card for each observed key. The household's Core 2026.11.3 supports
-child devices; verify the integration's supported older versions and a compatible
-fallback before registration. A cloud inventory group is not a physical router:
-do not misuse `via_device_id` to claim a transport topology.
+The first explicit administrator **Read keys and remotes** request creates a
+logical **Keyring / Llavero** and a child card for each unambiguously identified
+observation. Both the supported minimum Core 2026.11.2 and household Core
+2026.11.3 support native child devices. Ambiguous observations remain readable
+in the private panel. The keyring identifies legacy records as slots using the
+installation, type, position and work order. This identity survives alias and
+ordering changes. A different work order or full hardware binding represents a
+different observation.
 See the [official child-device API change](https://contributors.home-assistant.io/blog/2026/08/19/device-registry-websocket-api-changes/).
 
-The owner explicitly selected a **Name in Verisure / Nombre en Verisure**
-control on each key card. Ordinary HA device renaming remains a local user label
-and does not initiate, queue or grant a provider mutation. The dedicated control
-must open the same current-owner, exact-resource alias/SMS workflow used by the
-panel, with an explicit target and fresh readback. Its device association must
-remain stable across provider aliases and ordering; never reuse an alias-bound
-edit reference as the durable HA device identity.
+The owner selected **Name in Verisure / Nombre en Verisure** on each key card.
+The child-device button creates a local notification linking to the selected
+key. Child records lack a configuration URL. An explicit open in the panel
+checks current HA administrator and Verisure owner access, resolves the child
+against a fresh roster and offers one exact key to the shared alias/SMS form.
+The local HA rename persists a local user label independently. Raw identifiers,
+serials and assignments stay out of device names and notifications. Provider
+alias and activation observations are available in the private panel.
 
 Activation and deactivation mean changing the key in Verisure, independently of
 disabling an entity or device locally in HA. Those controls remain unavailable
@@ -77,9 +81,9 @@ concurrency and readback contracts are implemented and verified. Unknown states
 must remain unknown. Key cards must not publish contact, serial, assignment or
 provider identity fields merely to display the requested name and activation.
 
-This is the selected product journey, not a claim that Keyring/individual-key
-devices or activation controls have already shipped. The currently implemented
-entry points remain the private panel and native reconfiguration flows.
+Native registry, actual HA WebSocket/REST and a compiled synthetic panel cover
+the implemented Keyring and per-key alias route. Activation controls and
+household deployment remain open. See the [Keyring validation](../docs/validation/2026-12-03-keyring-device-cards.md).
 
 ## 6. Functional behavior and state model
 

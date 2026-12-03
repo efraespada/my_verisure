@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
+from hashlib import sha256
 from pathlib import Path
 from time import monotonic
 from typing import Any
@@ -62,6 +63,7 @@ from .user_pin_config_flow import UserPinConfigFlow
 from .terminals_config_flow import TerminalsConfigFlow
 from .visits_config_flow import VisitsConfigFlow
 from .batteries_config_flow import BatteriesConfigFlow
+from .keyring import async_key_rename_options, key_device_identity
 from .core.application.management_access import (
     AUTOMATION_WRITE_ACTIONS, ManagementAccess, parse_automation_actions,
 )
@@ -119,6 +121,10 @@ class MyVerisureConfigFlowHandler(
         self._key_rename_options: dict[str, str] = {}
         self._key_rename_challenge: KeyRenameChallenge | None = None
         self._key_rename_expiry: asyncio.TimerHandle | None = None
+        self._key_device_id: str | None = None
+        self._key_device_deadline = 0.0
+        self._key_device_session: bytes | None = None
+        self._key_device_expiry: asyncio.TimerHandle | None = None
         self._wifi_flow: WifiConfigFlow | None = None
         self._codewords_flow: CodewordsConfigFlow | None = None
         self._user_pin_flow: UserPinConfigFlow | None = None
@@ -756,6 +762,11 @@ class MyVerisureConfigFlowHandler(
         if coordinator.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
             return self.async_abort(reason="management_disabled")
         if user_input is None:
+            target = dict(self.context).get("my_verisure_key_device_id")
+            if isinstance(target, str):
+                self._key_device_id = target
+                self._key_device_deadline = self.hass.loop.time() + 300
+                return await self.async_step_key_rename()
             return await self.async_step_installation_management()
         return await self._async_manage_wifi(coordinator, "reconfigure", user_input)
 
@@ -1099,6 +1110,27 @@ class MyVerisureConfigFlowHandler(
     ) -> ConfigFlowResult:
         return await self._wifi_private_flow().async_step(coordinator, step_id, user_input)
 
+    def _key_device_available(self, coordinator: MyVerisureDataUpdateCoordinator) -> bool:
+        if self._key_device_id is None:
+            return True
+        if self.hass.loop.time() >= self._key_device_deadline:
+            return False
+        try:
+            coordinator.keyring_form_context()
+        except ManagementError:
+            return False
+        token = coordinator.get_session_hash()
+        return (key_device_identity(self.hass, coordinator.config_entry, self._key_device_id) is not None
+                and isinstance(token, str) and bool(token)
+                and (self._key_device_session is None or self._key_device_session == sha256(token.encode()).digest()))
+
+    @callback
+    def _expire_key_device_flow(self) -> None:
+        try:
+            self.hass.config_entries.flow.async_abort(self.flow_id)
+        except UnknownFlow:
+            pass
+
     async def async_step_key_rename(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Choose a supported key and submit a private alias edit."""
         coordinator = self._management_coordinator()
@@ -1106,20 +1138,31 @@ class MyVerisureConfigFlowHandler(
             return self.async_abort(reason="wifi_installation_unavailable")
         if coordinator.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
             return self.async_abort(reason="management_disabled")
+        if not self._key_device_available(coordinator):
+            return self.async_abort(reason="key_rename_expired")
         errors: dict[str, str] = {}
         try:
             if not self._key_rename_options:
-                listing = await coordinator.async_manage_installation(ManagementAction.LIST_KEYS, frozenset(), {})
-                labels = {
-                    item["key_ref"]: item["alias"] for item in listing["items"] if "key_ref" in item
-                }
-                counts = Counter(labels.values())
-                self._key_rename_options = {
-                    ref: f"{label} ({ref[:8]})" if counts[label] > 1 else label for ref, label in labels.items()
-                }
+                if self._key_device_id is None:
+                    listing = await coordinator.async_manage_installation(ManagementAction.LIST_KEYS, frozenset(), {})
+                    labels = {item["key_ref"]: item["alias"] for item in listing["items"] if "key_ref" in item}
+                    counts = Counter(labels.values())
+                    self._key_rename_options = {
+                        ref: f"{label} ({ref[:8]})" if counts[label] > 1 else label for ref, label in labels.items()
+                    }
+                else:
+                    self._key_rename_options = await async_key_rename_options(coordinator, self._key_device_id)
+                    token = coordinator.get_session_hash()
+                    if not isinstance(token, str) or not self._key_device_available(coordinator):
+                        return self.async_abort(reason="key_rename_expired")
+                    self._key_device_session = sha256(token.encode()).digest()
+                    self._key_device_expiry = self.hass.loop.call_at(self._key_device_deadline, self._expire_key_device_flow)
                 if not self._key_rename_options:
                     return self.async_abort(reason="key_rename_unavailable")
             if user_input is not None:
+                reference = user_input.get("key_ref")
+                if not isinstance(reference, str) or reference not in self._key_rename_options:
+                    return self.async_abort(reason="key_rename_unavailable")
                 try:
                     alias = validate_key_alias(user_input["key_alias"])
                 except ManagementError:
@@ -1129,7 +1172,7 @@ class MyVerisureConfigFlowHandler(
                         errors["key_confirm"] = "key_confirm_required"
                     else:
                         await coordinator.async_manage_installation(ManagementAction.RENAME_KEY, frozenset(), {
-                            "key_ref": user_input["key_ref"], "alias": alias,
+                            "key_ref": reference, "alias": alias,
                         })
                         return self.async_abort(reason="key_rename_successful")
         except KeyRenameVerificationRequired as required:
@@ -1156,6 +1199,9 @@ class MyVerisureConfigFlowHandler(
         challenge = self._key_rename_challenge
         if challenge is None or challenge.expired:
             return self.async_abort(reason="key_rename_expired")
+        coordinator = self._management_coordinator()
+        if self._key_device_id is not None and (coordinator is None or not self._key_device_available(coordinator)):
+            return self.async_abort(reason="key_rename_expired")
         if user_input is not None:
             result = await self._async_finish_key_verification(
                 ManagementAction.SEND_KEY_RENAME_SMS, challenge, {"phone": user_input[CONF_PHONE_ID]},
@@ -1172,6 +1218,9 @@ class MyVerisureConfigFlowHandler(
         """Use the code only in the pending alias operation."""
         challenge = self._key_rename_challenge
         if challenge is None or challenge.expired:
+            return self.async_abort(reason="key_rename_expired")
+        coordinator = self._management_coordinator()
+        if self._key_device_id is not None and (coordinator is None or not self._key_device_available(coordinator)):
             return self.async_abort(reason="key_rename_expired")
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -1216,6 +1265,11 @@ class MyVerisureConfigFlowHandler(
     def async_remove(self) -> None:
         """Discard the private challenge when the flow closes."""
         self._clear_key_verification()
+        self._key_rename_options.clear()
+        self._key_device_session = None
+        if self._key_device_expiry is not None:
+            self._key_device_expiry.cancel()
+            self._key_device_expiry = None
         if self._wifi_flow is not None:
             self._wifi_flow.close()
         if self._codewords_flow is not None:

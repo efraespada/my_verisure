@@ -37,7 +37,7 @@ from ..application.protected_codewords import CodewordRequest, CodewordsScope, C
 from ..application.protected_user_pin import UserPinRequest, UserPinScope, UserPinVerification
 from ..application.protected_user_pin_port import PinProviderResult
 from . import management_queries as q
-from .access_keys import key_alias_input, key_alias_limit, key_inventory_references, key_reference
+from .access_keys import key_alias_input, key_alias_limit, key_inventory_references, key_reference, keyring_inventory
 from .base_client import BaseClient
 from .otp_authorization import OTPAuthorizationPolicy, PreparedOTPData
 from .protected_codewords_client import ProtectedCodewordsClient
@@ -423,6 +423,12 @@ class ManagementClient(BaseClient):
             return await self._rename_reminder(request, context.installation_id, values)
         if action is ManagementAction.LIST_KEYS:
             return await self._list_keys(request, context)
+        if action is ManagementAction.LIST_KEYRING:
+            snapshot = await request.read(q.KEY_DETAILS, expect_result=False)
+            rows = snapshot.get("keysList")
+            if not isinstance(rows, list) or len(rows) > 256 or any(not isinstance(row, dict) for row in rows):
+                raise ManagementError("The private key inventory is unavailable")
+            return {"items": [item.view() for item in keyring_inventory(context.installation_id, rows)]}
         if action in KEY_RENAME_ACTIONS:
             return await self._manage_key_rename(request, action, values)
         if action is ManagementAction.LIST_INSTALLATION_USERS:

@@ -6,11 +6,11 @@ https://github.com/tonylofgren/aurora-smart-home
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 from . import user_pin_config_flow as pin_forms
 
 from homeassistant.components import websocket_api
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigFlowContext
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
@@ -19,6 +19,8 @@ import probatio
 from .coordinator import MyVerisureDataUpdateCoordinator
 from .core.application.management_view import management_view
 from .core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
+from .core.application.exceptions import MyVerisureError
+from .keyring import async_sync_keyring, key_device_identity
 
 
 def _entry_coordinator(entry: ConfigEntry[Any] | None) -> MyVerisureDataUpdateCoordinator | None:
@@ -96,3 +98,41 @@ def websocket_management_catalog(
 def async_setup_management_catalog(hass: HomeAssistant) -> None:
     """Register a HA-owned command without entry listeners or remote requests."""
     websocket_api.async_register_command(hass, websocket_management_catalog)
+    websocket_api.async_register_command(hass, websocket_keyring_read)
+    websocket_api.async_register_command(hass, websocket_keyring_rename)
+
+
+def _keyring_coordinator(hass: HomeAssistant, msg: dict[str, Any], fields: set[str]) -> MyVerisureDataUpdateCoordinator | None:
+    entry_id = msg.get("config_entry_id")
+    if set(msg) != {"id", "type", "config_entry_id", *fields} or not isinstance(entry_id, str) or not 1 <= len(entry_id) <= 128:
+        return None
+    return _entry_coordinator(hass.config_entries.async_get_entry(entry_id))
+
+
+@websocket_api.websocket_command(probatio.All(probatio.Schema({"type": "my_verisure/keyring/read"}, extra=probatio.ALLOW_EXTRA)))
+@websocket_api.require_admin
+@websocket_api.async_response
+async def websocket_keyring_read(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    coordinator = _keyring_coordinator(hass, msg, set())
+    try:
+        if coordinator is not None:
+            result = await async_sync_keyring(coordinator)
+            connection.send_result(msg["id"], result)
+            return
+    except MyVerisureError:
+        pass
+    connection.send_error(msg["id"], "keyring_unavailable", "The private key inventory is unavailable")
+
+
+@websocket_api.websocket_command(probatio.All(probatio.Schema({"type": "my_verisure/keyring/rename"}, extra=probatio.ALLOW_EXTRA)))
+@websocket_api.require_admin
+@websocket_api.async_response
+async def websocket_keyring_rename(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    coordinator = _keyring_coordinator(hass, msg, {"device_id"})
+    if coordinator is None or key_device_identity(hass, coordinator.config_entry, msg["device_id"]) is None:
+        connection.send_error(msg["id"], "keyring_unavailable", "The private key control is unavailable")
+        return
+    context = cast(ConfigFlowContext, {"source": "reconfigure", "entry_id": coordinator.config_entry.entry_id,
+                                       "my_verisure_key_device_id": msg["device_id"]})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context=context)
+    connection.send_result(msg["id"], {key: result[key] for key in ("type", "handler", "flow_id", "reason") if key in result})

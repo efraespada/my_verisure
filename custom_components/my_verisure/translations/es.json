@@ -732,6 +732,9 @@
       },
       "history_read_counts": {
         "name": "Consultar contadores del buzón"
+      },
+      "key_verisure_name": {
+        "name": "Nombre en Verisure"
       }
     },
     "select": {
@@ -859,6 +862,14 @@
         "delivery": "Consultar datos del envío",
         "history": "Consultar historial del envío"
       }
+    }
+  },
+  "device": {
+    "keyring": {
+      "name": "Llavero"
+    },
+    "keyring_item": {
+      "name": "Llave o mando {reference}"
     }
   }
 }
