@@ -2,8 +2,10 @@
 
 Date: 2026-12-03. This delivery implements the public service-93 read contract in
 native Reconfigure and the My Verisure panel. All provider data and UI inputs in
-this campaign are invented. No household terminal, pending grant, SMS, credential
-or management option was read or changed. Household deployment remains separate.
+this campaign are invented. No household terminal inventory, pending grant, SMS
+or credential was read or changed. The household management option stayed
+disabled. The later local HA readiness checks below are separate from that
+synthetic campaign; activation and private inventory acceptance remain pending.
 
 ## Contract and architecture
 
@@ -158,3 +160,38 @@ preserve the management option, polling fallback, provider pauses and 30-second
 spacing. Interior-total arming remains owner-reserved. Password recovery and all
 terminal trust-changing operations keep their separate contracts. This delivery
 does not complete the protected-administration family or the broad capability goal.
+
+## Household preparation after synthetic acceptance
+
+The exact runtime source `d1d0950602e730c7708fcdd5b494b1a6e3d174e5` passed
+all seven CI checks in the draft toward develop. Its **222-file** archive is
+459,655 bytes, SHA256
+`277e6443bef9629ad8323be6f9cbe3bf7af16d6606df5ce0fea8fcd4decb591f`, and
+matches the validated ZIP, immutable Git and worktree contents.
+
+HA answered HTTP 200. Its existing authenticated Chrome terminal was used only
+for local readiness and staging. Sanitized reads confirmed Core **2026.11.3**,
+management **false** and the recorded household `d0a9d00` frontend hash. No private
+browser image, account label, credential, token or raw terminal transcript was
+exported. An initially premature hash observation was discarded; the completed
+command's matching file/hash output established the actual installed revision.
+
+The public GitHub source archive was independently downloaded with verified TLS
+and checked against all 222 runtime members before HA obtained the same archive.
+The HA stage verifies that download, builds only runtime files and verifies a
+sorted path/content-hash manifest. It also retains a private copy of the active
+component; its corresponding **188-file** source manifest matches `d0a9d00`.
+No active runtime file, Core process, option, UUID, registry or polling setting
+was changed. The prepared directory is
+`/config/.my-verisure-terminals-d1d0950.jnpOai`; original sanitized readiness JSON
+and source/manifest identities are retained in the owning receipt.
+
+Activating this prepared source requires a Core restart. Temporarily enabling
+management exposes protected account controls, so the browser policy requires
+action-time confirmation before that access expansion. The concrete owner
+request covers installation with the verified backup, restart and, if service
+93 is available, a private read followed by restoration of disabled management.
+It does not authorize credential or terminal trust changes. Any SMS remains
+explicitly selected and acknowledged before requesting a fresh code. Native proof
+ends with official-app intervention. This prepared stage is not a rollout or a
+successful household terminal read.

@@ -106,10 +106,10 @@ Files: create `trusted_terminals_config_flow.py`, `frontend/terminals-flow.js`,
 
 ## Task 4: Reviewable delivery and release gates
 
-- [ ] Register new critical policies/adapters/flow modules in the complete coverage
+- [x] Register new critical policies/adapters/flow modules in the complete coverage
   gate. Run the full pinned HA/contextual suite, Node, type/lint, architecture,
   documentation, dependencies, frozen bundle and distribution checks.
-- [ ] Update English SDD/catalog and distinguish static, synthetic and household
+- [x] Update English SDD/catalog and distinguish static, synthetic and household
   evidence. Provider/app latency remains unmeasured until equivalent live phases
   can be observed; fixture delay or a public download is not that comparison.
 - [ ] Compare an immutable runtime to the validated ZIP. Publish the draft toward
@@ -127,3 +127,12 @@ pytest -c pytest.ini` with `--cov-context=test`, and `pnpm --dir frontend test`
 plus the repository gates. Complete policy coverage does not establish a provider
 schema, live grant, date interpretation or household deployment. Keep the full
 app-capability goal active while these or other SDD requirements remain open.
+
+Runtime checkpoint: `d1d0950`, 3,697 HA tests, 144 Node tests and all 49 critical
+modules complete; seven CI checks passed. Both private presentations and exact
+final-bundle real expiry are verified synthetically. Household preparation now
+has a verified 222-file incoming stage and an active-source backup matching the
+188-file `d0a9d00`. Activation, temporary management and private service-93 read
+remain owner-gated; the later documentation-head CI and cleanup are retained in
+the owning receipt. The full capability goal and independent credential gates
+remain open.
