@@ -286,6 +286,7 @@ const messages = {
     wifi_expired: "This private Wi-Fi form is no longer current. Open a new form to review and confirm the change.",
     wifi_paused: "Verisure paused requests. Wait before checking the network or starting again.",
     routine_refresh_required: "Read the current routines before reviewing a change.",
+    routine_invalid_schedule: "Choose a time and at least one weekday. If you enter an end date, choose a date after the start.",
     routine_unconfirmed: "The routine result could not be confirmed. Read it again before another change. No automatic retry was made.",
     routine_read_received: "Routines received from Verisure.",
     routine_saved: "Verisure verified the change with a new read.",
@@ -543,6 +544,7 @@ const messages = {
     wifi_expired: "Este formulario privado de Wi-Fi ya no está vigente. Abre otro para revisar y confirmar el cambio.",
     wifi_paused: "Verisure ha pausado las peticiones. Espera antes de consultar la red o empezar otra vez.",
     routine_refresh_required: "Consulta las rutinas actuales antes de revisar un cambio.",
+    routine_invalid_schedule: "Elige una hora y al menos un día. Si indicas una fecha final, elige una posterior a la de inicio.",
     routine_unconfirmed: "No se pudo confirmar el resultado de rutinas. Consulta de nuevo antes de otro cambio. No se ha reintentado automáticamente.",
     routine_read_received: "Rutinas recibidas de Verisure.",
     routine_saved: "Verisure ha verificado el cambio con una lectura nueva.",
@@ -657,6 +659,8 @@ class MyVerisurePanel extends LitElement {
     }
     .routine-edit { display: block; width: 100%; max-width: 480px; }
     .routine-edit label { width: 100%; margin: 12px 0; }
+    .routine-weekdays { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+    .routine-weekdays label { width: auto; margin: 0; }
     .routine-name, .routine-details dd { overflow-wrap: anywhere; }
     .private-words { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr); gap: 8px 16px; }
     .private-words dd { margin: 0; overflow-wrap: anywhere; }

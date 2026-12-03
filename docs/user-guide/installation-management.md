@@ -153,7 +153,7 @@ conserva sus reglas de confirmación y recuperación.
 | Usuarios y permisos | `my_verisure.list_installation_users` | En paneles particionados compatibles, consulta alias, rol, acceso a la app, existencia de PIN y permisos por partición y modo cuando están disponibles. |
 | Mantenimientos | `my_verisure.list_maintenance`, `my_verisure.list_maintenance_history`, `my_verisure.list_maintenance_slots`, `my_verisure.schedule_maintenance`, `my_verisure.cancel_maintenance` | Citas, historial y disponibilidad según servicio. Para gestionar una visita técnica, usa la referencia que devuelve el listado. Reservar o cancelar requiere confirmación. |
 | Sustitución de pilas | `my_verisure.list_battery_replacements`, `my_verisure.get_battery_delivery`, `my_verisure.get_battery_delivery_history` | Tareas, días restantes e instrucciones disponibles. Cuando un caso devuelve `case_ref`, puedes consultar el transportista, la fecha prevista y los estados de entrega publicados. |
-| Rutinas | `my_verisure.list_routines`, `my_verisure.set_routine_notifications`, `my_verisure.rename_reminder`, `my_verisure.set_reminder_active` | Selecciona Smart Routines, rutinas legacy, Conéctame o programas de cerradura. En rutinas legacy, `only_failures` ajusta los avisos globales y el listado devuelve `notify_only_failures` si Verisure publica su valor. |
+| Rutinas | `my_verisure.list_routines`, `my_verisure.set_routine_notifications`, `my_verisure.rename_reminder`, `my_verisure.set_reminder_active`, `my_verisure.set_reminder_schedule` | Selecciona Smart Routines, rutinas legacy, Conéctame o programas de cerradura. En rutinas legacy, `only_failures` ajusta los avisos globales y el listado devuelve `notify_only_failures` si Verisure publica su valor. |
 
 Para renombrar una llave o mando, abre **Reconfigurar → Renombrar una llave o
 mando** en la entrada de My Verisure. Selecciona la llave e introduce el alias
@@ -276,8 +276,8 @@ y la próxima ejecución todavía no se han verificado.
 
 Tras consultar las rutinas del panel, el interruptor de configuración y los
 botones del panel permiten cambiar la preferencia de avisos si su valor está
-confirmado. En los avisos ordinarios de Conéctame puedes editar el nombre,
-activar o desactivar el aviso con confirmación explícita. En la ficha de
+confirmado. En los avisos ordinarios de Conéctame puedes editar el nombre o el
+horario, y activar o desactivar el aviso con confirmación explícita. En la ficha de
 la instalación, **Gestionar avisos de Conéctame** envía a las notificaciones
 de HA un enlace a esa misma sección.
 Revisa el estado, la condición y el horario antes de guardar. HA realiza
@@ -285,11 +285,22 @@ una nueva lectura para verificar el cambio. Si falta consentimiento o
 Verisure exige verificación, revisa el aviso en la app oficial. Consulta
 de nuevo el listado para preparar otra edición.
 
+En **Editar horario**, elige la fecha de inicio, la hora y al menos un día
+de la semana. Deja vacía la fecha final si quieres que el aviso siga vigente
+indefinidamente. Si indicas una fecha final, debe ser posterior al inicio.
+El cambio conserva el nombre, la condición y el estado de activación.
+
 Para una automatización, habilita **Activación de un aviso de Conéctame**
 en las opciones de la integración. Usa `reminder_ref` y `reminder_state` de
 una consulta actual como referencia y `expected`, junto con el valor
 booleano `active` deseado. Un desafío devuelve intervención requerida.
 [Evidencia de activación](../validation/2026-12-03-conectame-activation.md)
+
+Para programar un cambio de horario desde una automatización, habilita
+**Horario de un aviso de Conéctame**. Usa la misma referencia y estado de una
+consulta actual. Envía `start_date` y `end_date` en formato `YYYY-MM-DD`, `time`
+en `HH:MM` y `days` con siete dígitos de lunes a domingo. Usa `end_date: null`
+en YAML para vigencia indefinida. [Evidencia de horarios](../validation/2026-12-03-conectame-schedule-edit.md)
 
 Estas superficies están comprobadas con HA y respuestas sintéticas; todavía no
 constituyen un despliegue doméstico. La [validación de rutinas](../validation/2026-12-02-routine-surfaces.md)

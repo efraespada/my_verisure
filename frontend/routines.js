@@ -10,6 +10,12 @@ const flags = ["active", "repeat", "prenotification", "onFly", "cancel", "postpo
 const strings = ["description", "startDate", "endDate", "time", "alarmType", "action", "smartRoutineType", "schedulerType"];
 const allowed = (selected, action) => selected?.reason === null && Array.isArray(selected.actions) && selected.actions.includes(action);
 const scalar = value => typeof value === "boolean" || value === null || typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1e12 ? value : text(value);
+const scheduleFields = ["start_date", "end_date", "time", "days"];
+const reminderEdits = new Map([
+  ["rename_reminder", ["name"]],
+  ["set_reminder_active", ["active"]],
+  ["set_reminder_schedule", scheduleFields],
+]);
 
 export function weekdays(value) {
   return typeof value === "string" && /^[01]{7}$/.test(value) ? [...value].flatMap((bit, index) => bit === "1" ? [index] : []) : null;
@@ -21,6 +27,14 @@ export function calendarDate(value) {
   const [, year, month, day] = match.map(Number), leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
   return year > 0 && month >= 1 && month <= 12 && day > 0 && day <= lengths[month - 1] ? value.slice(0, 10) : null;
+}
+function schedule(value) {
+  const { start_date, end_date, time, days } = value;
+  if (typeof start_date !== "string" || calendarDate(start_date) !== start_date
+    || end_date !== null && (calendarDate(end_date) !== end_date || end_date <= start_date)
+    || typeof time !== "string" || !/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(time)
+    || !(weekdays(days)?.length > 0)) return null;
+  return { start_date, end_date, time, days };
 }
 function eligible(row) {
   const start = calendarDate(row.startDate), end = calendarDate(row.endDate);
@@ -59,6 +73,7 @@ function change(value) {
   const keys = Object.keys(value).sort().join();
   if (keys === "changed,name,reminder_ref,reminder_state" && name(value.name)) return { ...value };
   if (keys === "active,changed,reminder_ref,reminder_state" && typeof value.active === "boolean") return { ...value };
+  if (keys === "changed,days,end_date,reminder_ref,reminder_state,start_date,time" && schedule(value)) return { ...value };
   return null;
 }
 function observation(value, parse, now) {
@@ -100,14 +115,24 @@ export function routineIntent(selected, operation, input, now) {
     source = "legacy"; action = "set_routine_notifications"; previous = model.preference.current;
     if (typeof input.desired !== "boolean" || !previous || previous.value !== input.expected || previous.receipt !== input.receipt) throw Error("routine_refresh_required");
     values = { only_failures: input.desired, expected: input.expected };
-  } else if (operation === "rename" || operation === "activation") {
-    const activation = operation === "activation";
-    source = "protect_me"; action = activation ? "set_reminder_active" : "rename_reminder";
+  } else if (["rename", "activation", "schedule"].includes(operation)) {
+    source = "protect_me";
     previous = model.sources.find(row => row.source === source)?.observation.current;
     const row = previous?.value.items.find(row => row.reminder_ref === input.reference && row.reminder_state === input.expected);
-    if (!previous || previous.receipt !== input.receipt || !row || input.confirm !== true
-      || (activation ? typeof input.active !== "boolean" || row.active === input.active : !name(input.name))) throw Error("routine_refresh_required");
-    values = { reminder_ref: input.reference, expected: input.expected, ...(activation ? { active: input.active } : { name: input.name }) };
+    if (!previous || previous.receipt !== input.receipt || !row || input.confirm !== true) throw Error("routine_refresh_required");
+    let edit;
+    if (operation === "schedule") {
+      action = "set_reminder_schedule";
+      edit = schedule(input);
+    } else if (operation === "activation") {
+      action = "set_reminder_active";
+      edit = typeof input.active === "boolean" && row.active !== input.active ? { active: input.active } : null;
+    } else {
+      action = "rename_reminder";
+      edit = name(input.name) ? { name: input.name } : null;
+    }
+    if (!edit) throw Error(operation === "schedule" ? "routine_invalid_schedule" : "routine_refresh_required");
+    values = { reminder_ref: input.reference, expected: input.expected, ...edit };
     previous = model.change.current;
   } else throw Error("routine_unavailable");
   if (!allowed(selected, action) || !model.sources.some(row => row.source === source)) throw Error("routine_unavailable");
@@ -129,14 +154,13 @@ export function routineConfirmed(selected, intent, result, now) {
     return !!current && current.receipt > intent.receipt && current.value === intent.values.only_failures && result.notify_only_failures === current.value
       && typeof result.changed === "boolean" && Object.keys(result).sort().join() === "changed,notify_only_failures";
   }
-  if (intent.action === "rename_reminder" || intent.action === "set_reminder_active") {
-    const activation = intent.action === "set_reminder_active";
-    const field = activation ? "active" : "name";
+  const fields = reminderEdits.get(intent.action);
+  if (fields) {
     const current = model.change.current;
     return !!current && current.receipt > intent.receipt && current.value.reminder_ref === intent.values.reminder_ref
-      && current.value[field] === intent.values[field] && current.value[field] === result[field]
+      && fields.every(field => Object.hasOwn(current.value, field) && current.value[field] === intent.values[field] && current.value[field] === result[field])
       && current.value.reminder_state === result.reminder_state && current.value.changed === result.changed
-      && Object.keys(result).sort().join() === (activation ? "active,changed,reminder_state" : "changed,name,reminder_state");
+      && Object.keys(result).sort().join() === [...fields, "changed", "reminder_state"].sort().join();
   }
   return false;
 }

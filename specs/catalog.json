@@ -518,7 +518,7 @@
       "id": "provider-routines-and-schedules",
       "title": "Provider routines, reminders and schedules",
       "status": "draft",
-      "scope": "Shared four-family observations and native read/preference controls. Conéctame name and activation forms have shared panel and installation-device entry points. Synthetic scope, freshness, consent and full definition readback; older household preference read/no-op. Household adoption, changed writes, atomic external conflict semantics, Smart Routine toggles and broader scheduling remain open.",
+      "scope": "Shared four-family observations and native read/preference controls. Conéctame name, activation and schedule editors share panel and installation-device entry points. Synthetic scope, freshness, consent and full definition readback. Older household preference read and no-op. Household adoption, changed writes, atomic external conflict semantics, Smart Routine toggles and broader scheduling remain open.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-03",
       "specs": [
@@ -563,7 +563,9 @@
         "docs/superpowers/plans/2026-12-02-routine-management-surfaces.md",
         "docs/validation/2026-12-02-routine-surfaces.md",
         "docs/superpowers/plans/2026-12-03-conectame-activation.md",
-        "docs/validation/2026-12-03-conectame-activation.md"
+        "docs/validation/2026-12-03-conectame-activation.md",
+        "docs/superpowers/plans/2026-12-03-conectame-schedule-edit.md",
+        "docs/validation/2026-12-03-conectame-schedule-edit.md"
       ]
     },
     {

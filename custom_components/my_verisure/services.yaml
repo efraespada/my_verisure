@@ -534,6 +534,52 @@ set_reminder_active:
       selector:
         text:
 
+set_reminder_schedule:
+  name: Set Conéctame reminder schedule
+  description: Change the validity dates, local time and weekdays of an eligible reminder after comparing its complete definition with the reviewed state.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    reminder_ref:
+      name: Reminder reference
+      description: Copy reminder_ref from List routines with the Conéctame source selected.
+      required: true
+      selector:
+        text:
+    expected:
+      name: Observed reminder state
+      description: Copy reminder_state from the latest Conéctame read.
+      required: true
+      selector:
+        text:
+    start_date:
+      name: First date
+      required: true
+      selector:
+        date:
+    end_date:
+      name: End date or null
+      description: Enter YYYY-MM-DD or provide end_date as null in YAML for an indefinite schedule.
+      required: true
+      selector:
+        text:
+    time:
+      name: Local time
+      description: Enter a time in HH:MM format using a 24-hour clock.
+      required: true
+      selector:
+        text:
+    days:
+      name: Weekdays
+      description: Enter seven 0 or 1 digits from Monday to Sunday with at least one 1.
+      required: true
+      selector:
+        text:
+
 get_contact_states:
   name: Read magnetic contacts
   description: Read reported open or closed states for the installation's eligible magnetic contacts.

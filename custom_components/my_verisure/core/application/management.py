@@ -51,6 +51,7 @@ class ManagementAction(StrEnum):
     SET_ROUTINE_NOTIFICATIONS = "set_routine_notifications"
     RENAME_REMINDER = "rename_reminder"
     SET_REMINDER_ACTIVE = "set_reminder_active"
+    SET_REMINDER_SCHEDULE = "set_reminder_schedule"
     LIST_ACTIVITY = "list_activity"
     LIST_INBOX = "list_inbox"
     GET_INBOX_COUNTS = "get_inbox_counts"
@@ -90,7 +91,9 @@ PRIVATE_ACTIONS = frozenset({
     ManagementAction.CONFIRM_KEY_RENAME, ManagementAction.LIST_KEYRING,
 })
 
-REMINDER_EDIT_ACTIONS = frozenset({ManagementAction.RENAME_REMINDER, ManagementAction.SET_REMINDER_ACTIVE})
+REMINDER_EDIT_ACTIONS = frozenset({
+    ManagementAction.RENAME_REMINDER, ManagementAction.SET_REMINDER_ACTIVE, ManagementAction.SET_REMINDER_SCHEDULE,
+})
 
 WRITE_ACTIONS = frozenset({
     ManagementAction.RENAME_DEVICE, ManagementAction.SET_SENSOR_MODES,

@@ -1725,6 +1725,61 @@ async def test_reminder_activation_stops_at_verification_and_marks_accepted_writ
     assert [root for _, root, _ in calls] == ["xSProtectMe", "xSUpdateProtectMe"] + (["xSProtectMe"] if stage == "readback" else [])
 
 
+@pytest.mark.parametrize("end", [None, "2028-03-05"])
+async def test_reminder_schedule_preserves_definition_and_confirms_finite_or_indefinite_validity(transport, end):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    previous = _reminder(active=True, endDate="2027-03-01" if end is None else None)
+    current = {**previous, "startDate": "2028-02-29T00:00:00.000Z", "endDate": end, "time": "18:45:00", "days": "1010000"}
+    replies.extend([
+        {"legal": True, "scheduleList": [previous]}, {"res": "OK"}, {"legal": True, "scheduleList": [current]},
+    ])
+    desired = {"start_date": "2028-02-29", "end_date": end, "time": "18:45", "days": "1010000"}
+    result = await client.execute(ManagementAction.SET_REMINDER_SCHEDULE, context, None, {
+        "reminder_ref": management_client.reminder_reference("installation", previous["idSch"]),
+        "expected": management_client.reminder_state("installation", previous), **desired,
+    })
+    assert result == {**desired, "changed": True, "reminder_state": management_client.reminder_state("installation", current)}
+    assert [root for _, root, _ in calls] == ["xSProtectMe", "xSUpdateProtectMe", "xSProtectMe"]
+    assert calls[1] == ("mutation", "xSUpdateProtectMe", {
+        "numinst": "installation", "idSch": previous["idSch"], "actionSch": "PERIMETRAL", "active": True,
+        "descSch": "Original reminder", "startDate": "29-02-2028", "timeSch": "18:45", "daysSch": "1010000",
+        **({"endDate": "05-03-2028"} if end else {}),
+    })
+
+
+@pytest.mark.parametrize("failure", ["noop", "baseline", "consent", "readback_time", "readback_days", "readback_active", "sms"])
+async def test_reminder_schedule_requires_fresh_scope_and_never_retries_an_ambiguous_write(transport, failure):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFSW", "permissions", {"62": {}})
+    row = _reminder(time="20:30:00")
+    expected = management_client.reminder_state("installation", row)
+    time = "20:30" if failure == "noop" else "20:35"
+    values = {"reminder_ref": management_client.reminder_reference("installation", row["idSch"]), "expected": expected,
+              "start_date": "2027-02-01", "end_date": None, "time": time, "days": "1000010"}
+    initial = {**row, "description": "Changed externally"} if failure == "baseline" else row
+    observed = {**row, "time": time, **{
+        "readback_time": {"time": "20:35:12"}, "readback_days": {"days": "1000001"}, "readback_active": {"active": True},
+    }.get(failure, {})}
+    replies.extend([
+        {"legal": failure != "consent", "scheduleList": [initial]}, {"res": "OK"},
+        challenge("xSProtectMe") if failure == "sms" else {"legal": True, "scheduleList": [observed]},
+    ])
+    if failure == "noop":
+        result = await client.execute(ManagementAction.SET_REMINDER_SCHEDULE, context, None, values)
+        assert result["changed"] is False and result["reminder_state"] == expected
+    elif failure == "sms":
+        with pytest.raises(ManagementVerificationRequired) as error:
+            await client.execute(ManagementAction.SET_REMINDER_SCHEDULE, context, None, values)
+        assert error.value.operation_accepted is True
+    else:
+        with pytest.raises(MyVerisureError):
+            await client.execute(ManagementAction.SET_REMINDER_SCHEDULE, context, None, values)
+    roots = [root for _, root, _ in calls]
+    assert roots == (["xSProtectMe"] if failure in {"noop", "baseline", "consent"}
+                     else ["xSProtectMe", "xSUpdateProtectMe", "xSProtectMe"])
+
+
 @pytest.mark.parametrize("changed", [{"postpone": True}, {"onFly": True}, {"cancel": True}, {"postponeTime": "20:35"}])
 async def test_a_post_write_override_cannot_be_reported_as_confirmed(transport, changed):
     client, calls, replies, _ = transport

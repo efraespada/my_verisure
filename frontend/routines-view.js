@@ -17,6 +17,8 @@ const messages = {
     activate: "Activate reminder", deactivate: "Deactivate reminder",
     confirm_activate: "Confirm activation of this reminder", confirm_deactivate: "Confirm deactivation of this reminder",
     activation_changed: "Reminder activation verified", historical_activation: "Last verified reminder activation",
+    edit_schedule: "Edit schedule", save_schedule: "Save schedule", optional_end: "End date (optional)", confirm_schedule: "Confirm these dates, time and weekdays",
+    schedule_changed: "Reminder schedule verified", historical_schedule: "Last verified reminder schedule",
     preference: "Routine notifications", preference_note: "This provider setting changes notifications and preserves program activation and schedules.",
     failures: "Notify only failures", all: "Notify all routine results", changed: "Verified reminder name change", historical_change: "Last verified name change",
     weekday: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
@@ -35,6 +37,8 @@ const messages = {
     activate: "Activar aviso", deactivate: "Desactivar aviso",
     confirm_activate: "Confirmar la activación de este aviso", confirm_deactivate: "Confirmar la desactivación de este aviso",
     activation_changed: "Activación del aviso verificada", historical_activation: "Última activación del aviso verificada",
+    edit_schedule: "Editar horario", save_schedule: "Guardar horario", optional_end: "Fecha final (opcional)", confirm_schedule: "Confirmar estas fechas, hora y días",
+    schedule_changed: "Horario del aviso verificado", historical_schedule: "Último horario del aviso verificado",
     preference: "Avisos de rutinas", preference_note: "Esta opción del proveedor cambia los avisos y conserva la activación y los horarios de los programas.",
     failures: "Avisar solo de fallos", all: "Avisar de todos los resultados", changed: "Cambio de nombre del aviso verificado", historical_change: "Último cambio de nombre verificado",
     weekday: ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"],
@@ -66,6 +70,34 @@ export function routinesView({ selected, model, language, formatTime, button, on
   const receipt = observation => {
     const record = observation.current ?? observation.history;
     return html`<p><strong>${observation.current ? m.received : m.history}</strong>${record ? formatTime(record.observed_at) : ""}</p>`;
+  };
+  const scheduleForm = (row, current) => {
+    const time = /^(\d{2}:\d{2})(?::00)?$/.exec(row.time)?.[1] ?? "";
+    return html`<details>
+      <summary>${m.edit_schedule}</summary>
+      <form class="routine-edit" autocomplete="off" @submit=${event => {
+        event.preventDefault();
+        const fields = event.currentTarget.elements;
+        const value = name => fields.namedItem(name).value;
+        const days = m.weekday.map((_, index) => fields.namedItem(`day-${index}`).checked ? "1" : "0").join("");
+        const confirm = fields.namedItem("confirm");
+        const input = { reference: row.reminder_ref, expected: row.reminder_state, receipt: current.receipt,
+          start_date: value("start"), end_date: value("end") || null, time: value("time"), days, confirm: confirm.checked };
+        confirm.checked = false;
+        onAction("schedule", input);
+      }}>
+        <label>${m.from}<input type="date" name="start" value=${calendarDate(row.startDate)} required ?disabled=${busy} /></label>
+        <label>${m.optional_end}<input type="date" name="end" value=${calendarDate(row.endDate) ?? ""} ?disabled=${busy} /></label>
+        <label>${m.time}<input type="time" name="time" value=${time} required ?disabled=${busy} /></label>
+        <fieldset class="routine-weekdays" ?disabled=${busy}>
+          <legend>${m.days}</legend>
+          ${m.weekday.map((day, index) => html`<label><input type="checkbox" name=${`day-${index}`} ?checked=${row.days[index] === "1"} />${day}</label>`)}
+        </fieldset>
+        <label><input name="confirm" type="checkbox" required ?disabled=${busy} />${m.confirm_schedule}</label>
+        <my-verisure-button-v1 type="submit" .disabled=${busy}
+          .state=${buttonState({ label: m.save_schedule, variant: "primary" })}></my-verisure-button-v1>
+      </form>
+    </details>`;
   };
   const family = ({ source, observation }) => {
     const current = observation.current, record = current ?? observation.history, data = record?.value;
@@ -108,11 +140,21 @@ export function routinesView({ selected, model, language, formatTime, button, on
               .state=${buttonState({ label: row.active ? m.deactivate : m.activate, variant: "primary" })}></my-verisure-button-v1>
           </form>`,
         ) : ""}
+        ${current && row.reminder_ref && selected.actions.includes("set_reminder_schedule") ? keyed(
+          `${scopeKey}:${selected.entry_id}:${model.instance}:${current.receipt}:${row.reminder_ref}:${row.reminder_state}:schedule`,
+          scheduleForm(row, current),
+        ) : ""}
       </section>`)}
     </my-verisure-card-v1>`;
   };
   const preference = model.preference, current = preference.current, previous = current ?? preference.history;
   const changed = model.change.current ?? model.change.history;
+  const changeType = !changed ? null : Object.hasOwn(changed.value, "time") ? "schedule" : Object.hasOwn(changed.value, "active") ? "activation" : "name";
+  const changeLabel = {
+    schedule: model.change.current ? m.schedule_changed : m.historical_schedule,
+    activation: model.change.current ? m.activation_changed : m.historical_activation,
+    name: model.change.current ? m.changed : m.historical_change,
+  };
   return html`<section class="routines" aria-label=${m.title}>
     <h2>${m.title}</h2><p>${m.note}</p>
     <div class="grid">${model.sources.map(family)}</div>
@@ -125,9 +167,14 @@ export function routinesView({ selected, model, language, formatTime, button, on
         ${button(m.all, () => onAction("notify", { desired: false, expected: current.value, receipt: current.receipt }), busy || current.value === false)}
       </div>` : ""}
     </section>` : ""}
-    ${changed ? html`<p role="status" class="routine-name"><strong>${typeof changed.value.active === "boolean"
-      ? model.change.current ? m.activation_changed : m.historical_activation
-      : model.change.current ? m.changed : m.historical_change}</strong>
-      · ${typeof changed.value.active === "boolean" ? status(changed.value.active) : changed.value.name}${formatTime(changed.observed_at)}</p>` : ""}
+    ${changed ? html`<section class="routine-name" role="status">
+      <p><strong>${changeLabel[changeType]}</strong>
+        · ${changeType === "schedule" ? changed.value.time : changeType === "activation" ? status(changed.value.active) : changed.value.name}${formatTime(changed.observed_at)}</p>
+      ${changeType === "schedule" ? html`<dl class="routine-details">
+        <dt>${m.from}</dt><dd>${changed.value.start_date}</dd>
+        <dt>${m.until}</dt><dd>${changed.value.end_date ?? m.indefinite}</dd>
+        <dt>${m.days}</dt><dd>${weekdays(changed.value.days).map(index => m.weekday[index]).join(", ")}</dd>
+      </dl>` : ""}
+    </section>` : ""}
   </section>`;
 }

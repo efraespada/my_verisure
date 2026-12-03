@@ -11,7 +11,7 @@ import pytest
 from custom_components.my_verisure.core.api import management_queries as q
 from custom_components.my_verisure.core.application.management import ManagementError
 from custom_components.my_verisure.core.application.reminders import (
-    reminder_edit_variables, reminder_name, reminder_reference, reminder_state,
+    ReminderSchedule, reminder_edit_variables, reminder_name, reminder_reference, reminder_state,
 )
 
 
@@ -104,3 +104,42 @@ def test_expected_digest_binds_each_supported_field_and_installation(changes):
     assert reminder_state("synthetic", ordinary(**changes)) != baseline
     assert reminder_state("synthetic", ordinary(startDate="2028-02-29T00:00:00Z")) == baseline
     assert reminder_state("synthetic", dict(reversed(list(ordinary().items())))) == baseline
+
+
+_SCHEDULE = {"start_date": "2028-02-29", "end_date": "2028-03-05", "time": "18:45", "days": "1010000"}
+
+
+@pytest.mark.parametrize("missing", _SCHEDULE)
+def test_schedule_requires_all_fields_including_intentionally_indefinite_end(missing):
+    with pytest.raises(ManagementError, match="Choose valid Conéctame"):
+        ReminderSchedule.from_values({key: value for key, value in _SCHEDULE.items() if key != missing})
+
+
+@pytest.mark.parametrize("change", [
+    {"start_date": 1}, {"start_date": "2029-02-29"}, {"start_date": "2028-02-29T00:00:00Z"},
+    {"end_date": "2028-02-29"}, {"end_date": "2028-02-28"}, {"end_date": ""},
+    {"time": 1845}, {"time": "24:00"}, {"time": "18:45:00"}, {"time": "18:45\n"},
+    {"days": None}, {"days": "1010200"}, {"days": "0000000"},
+])
+def test_schedule_rejects_malformed_or_empty_calendar_and_clock(change):
+    with pytest.raises(ManagementError, match="Choose valid Conéctame"):
+        ReminderSchedule.from_values({**_SCHEDULE, **change})
+
+
+@pytest.mark.parametrize("end", [None, "2028-03-05"])
+def test_schedule_serializes_dates_and_confirms_only_complete_supported_definition(end):
+    values = {**_SCHEDULE, "end_date": end}
+    schedule = ReminderSchedule.from_values(values)
+    definition = reminder_edit_variables(ordinary(endDate="2028-03-01"), "Synthetic reminder")
+    previous = deepcopy(definition)
+    desired = schedule.update(definition)
+    expected = {**previous, "startDate": "29-02-2028", "daysSch": "1010000", "timeSch": "18:45"}
+    if end is None:
+        del expected["endDate"]
+    else:
+        expected["endDate"] = "05-03-2028"
+    assert definition == previous and desired == expected and schedule.values() == values
+    assert schedule.matches(desired, desired)
+    assert schedule.matches({**desired, "timeSch": "18:45:00"}, desired)
+    assert not schedule.matches({**desired, "timeSch": "18:45:01"}, desired)
+    assert not schedule.matches({**desired, "active": True}, desired)

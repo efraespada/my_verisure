@@ -8,7 +8,7 @@ const row = () => ({ description: "Synthetic [reminder]", active: false, action:
   onFly: false, cancel: false, postpone: false, postponeTime: null, reminder_ref: reference, reminder_state: digest });
 const observed = (value, receipt = 2) => ({ state: "confirmed", value, observed_at: 1000, receipt, last_confirmed: null });
 export function selected() {
-  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active"],
+  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "set_reminder_schedule"],
     routine_sources: ["smart", "legacy", "protect_me", "door_lock"], routines: { instance_id: instance,
       sources: { legacy: observed({ items: [], legal: true }), protect_me: observed({ items: [row()], legal: true }) },
       notification_preference: observed(false), reminder_change: {} } };
@@ -89,6 +89,35 @@ test("activation requires a current reviewed change and its matching boolean rec
   }
   view.routines.reminder_change = observed({ reminder_ref: reference, name: null, changed: true, reminder_state: renewed }, 4);
   assert.equal(routineModel(view, 1000).change.current, null);
+});
+
+test("schedule edits validate dates, minute time and a nonempty weekday mask", () => {
+  const view = selected();
+  const fields = { start_date: "2028-02-29", end_date: null, time: "18:45", days: "1010000" };
+  const input = { reference, expected: digest, receipt: 2, confirm: true, ...fields };
+  const intent = routineIntent(view, "schedule", input, 1000);
+  assert.equal(intent.action, "set_reminder_schedule");
+  assert.deepEqual(intent.values, { reminder_ref: reference, expected: digest, ...fields });
+  assert.equal(routineIntent(view, "schedule", { ...input, end_date: "2028-03-01" }, 1000).values.end_date, "2028-03-01");
+  for (const invalid of [{ start_date: null }, { start_date: "2027-02-29" }, { start_date: "2028-02-29T00:00:00Z" },
+    { end_date: undefined }, { end_date: "2028-02-29" }, { end_date: "2028-03-01T00:00:00Z" },
+    { time: 1845 }, { time: "18:45:00" }, { days: "1234567" }, { days: "0000000" }])
+    assert.throws(() => routineIntent(view, "schedule", { ...input, ...invalid }, 1000), /routine_invalid_schedule/);
+  for (const invalid of [{ receipt: 1 }, { confirm: false }, { expected: "d".repeat(64) }])
+    assert.throws(() => routineIntent(view, "schedule", { ...input, ...invalid }, 1000), /routine_refresh_required/);
+  const result = { ...fields, changed: false, reminder_state: digest };
+  view.routines.reminder_change = observed({ ...result, reminder_ref: reference }, 4);
+  assert(routineConfirmed(view, intent, result, 1000));
+  assert(!routineConfirmed(view, intent, { ...result, end_date: "2028-03-01" }, 1000));
+  assert(!routineConfirmed(view, intent, result, 1300));
+  for (const neighbor of [{ days: "0000000" }, { reminder_ref: "d".repeat(64) }]) {
+    view.routines.reminder_change = observed({ ...result, reminder_ref: reference, ...neighbor }, 4);
+    assert(!routineConfirmed(view, intent, result, 1000));
+  }
+  view.routines.reminder_change = observed({ name: "Different receipt", changed: false, reminder_state: digest, reminder_ref: reference }, 4);
+  assert(!routineConfirmed(view, intent, result, 1000));
+  view.actions.pop();
+  assert.throws(() => routineIntent(view, "schedule", input, 1000), /routine_unavailable/);
 });
 
 test("malformed catalogs, scopes and clocks never create current authority", () => {

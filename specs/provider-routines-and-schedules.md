@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: provider-routines-and-schedules
-- Delivery: Shared four-family observations, native read/preference controls and administrator reminder-name and activation forms implemented in source; household adoption remains open
+- Delivery: Shared four-family observations, native read/preference controls and administrator reminder name, activation and schedule editors implemented in source. Household adoption remains open
 - Last verified: 2026-12-03, synthetic scope, freshness, consent and conflict checks; household legacy preference read and same-value no-op remain dated 2026-12-01
 - Owners: My Verisure maintainers
 - Scope: Provider routines, reminders, calendar, vacation periods and hardware schedules
@@ -18,14 +18,20 @@ Expose provider-owned schedules and explicit changes in HA. Keep reminders and p
 
 The branch lists Smart Routines, legacy routines, `protect_me` reminders and lock schedules by explicit source. `set_routine_notifications` reads legacy `notifOnlyKo`, writes the requested boolean as `notify` through `xSNotifyScheduler` and verifies it by reading again. In the household, the read returned false and applying that value returned `changed: false`. A changed-value write still needs live validation. [Household validation](../docs/validation/2026-12-01-installation-management-ha.md)
 
-On supported FAST/FSW panels, `rename_reminder` and `set_reminder_active`
-accept the selected Conéctame `reminder_ref`. Both require positive legal
-status, service 62 and a complete current definition. Activation requires
-the reviewed `reminder_state` digest. The official toggle supplies an
+On supported FAST/FSW panels, `rename_reminder`, `set_reminder_active` and
+`set_reminder_schedule` accept the selected Conéctame `reminder_ref`. Each
+requires positive legal status, service 62 and a complete current definition.
+Activation and schedule edits require the reviewed `reminder_state` digest. The official toggle supplies an
 explicit active Boolean to `xSUpdateProtectMe` and preserves the name,
 condition and schedule. HA confirms the complete resulting definition
-before publishing a receipt. Creation, schedule changes and deletion remain open.
+before publishing a receipt. Creation and deletion remain open.
 [Activation evidence](../docs/validation/2026-12-03-conectame-activation.md)
+
+Schedule edits use the same provider operation. The desired start and end are
+calendar dates, the end may be indefinite, and a weekly mask identifies at least
+one weekday from Monday through Sunday. The time represents a local minute.
+A finite end must follow the start. HA preserves name, condition and activation.
+[Schedule edit evidence](../docs/validation/2026-12-03-conectame-schedule-edit.md)
 
 The official `ProtectMe` query also reports `onFly`, `cancel`, `postpone` and `postponeTime`; its name-edit mutation does not carry those fields. Eligible name edits now require all three flags explicitly false and a reported null postponement time. Missing/active override state is readable but not editable through this bounded form; preservation of those variants remains unverified. Duplicate provider identities have no edit reference. An eligible list row includes `reminder_state`, a digest of its complete supported definition scoped to the installation. Supplying it as `expected` compares against a new read before either mutation or a same-name no-op. A successful response includes the resulting digest. The notification setter likewise accepts an optional exact boolean `expected` before mutation or no-op. Existing explicit callers without a baseline remain supported. [Contract regression evidence](../docs/validation/2026-12-02-routine-contract-guards.md)
 
@@ -58,7 +64,7 @@ flowchart LR
 
 Current HA reads one chosen family per request. Future editing needs a verified schedule contract, conflict detection and post-write reconciliation.
 
-Each explicit read publishes a bounded five-minute observation. An unknown value, false flag, empty list and missing list differ. Local refresh, expiry and native discovery issue no provider query. Changing the preference updates only its receipt; renaming invalidates the displayed reminder collection while publishing a separate verified-change receipt. Another row edit requires another explicit read. A scope/session/permission change clears the observations; unload cancels owned notifications and expiry. Restart starts without cached definitions.
+Each explicit read publishes a bounded five-minute observation. An unknown value, false flag, empty list and missing list differ. Local refresh, expiry and native discovery issue no provider query. Changing the preference updates its own receipt. A reminder edit invalidates the displayed reminder collection and publishes a separate verified-change receipt. Another row edit requires another explicit read. A scope/session/permission change clears the observations. Unload cancels owned notifications and expiry. Restart starts without cached definitions.
 
 ## 6. Functional behavior and state model
 
@@ -68,6 +74,7 @@ Each explicit read publishes a bounded five-minute observation. An unknown value
 | Program changes | `AddScheduler`, `EditProgram` and `DelProgram`. Verify references, recurrence and readback |
 | Reminders | `AddReminder`, `EditReminder`, `DelReminder` and `ProtectMe`. Preserve the observed “mode is different” condition |
 | Activation | Conéctame uses the ordinary `xSUpdateProtectMe` edit with a desired Boolean. Smart Routines use separate `xSUpdateStateSmartRoutine` semantics that require further verification |
+| Conéctame schedule edit | `xSUpdateProtectMe` receives day-month-year dates, local `HH:MM` and the Monday-first weekday mask. An indefinite end omits `endDate`. Readback accepts the chosen minute with or without explicit zero seconds |
 | Legacy notification preference | `notifOnlyKo` is read from `xSScheduler` and `SetSchedulerNotification` writes through `xSNotifyScheduler` |
 | Vacation and long periods | `LongTermSchedule` and its add, update and delete variants. Contact data belongs to the protected plan |
 | Lock and sensor schedules | `DoorlockScheduler`, `AddDoorlockScheduler`, `UpdateDoorlockScheduler`, `DelDoorlockProgram` and `DeviceScheduler`. Require verified hardware capabilities |
@@ -80,7 +87,7 @@ Official forms expose names, time, individual weekdays, weekday/weekend/all-day 
 The administrator panel and installation-device read buttons offer only
 positively entitled families. The native configuration switch and panel
 preference actions share a current Boolean baseline. The installation-device
-Conéctame link opens the same reminder-name and activation forms. They require
+Conéctame link opens the same reminder name, activation and schedule forms. They require
 a current eligible row, displayed digest and explicit confirmation.
 
 ## 8. Clean Architecture design
@@ -114,7 +121,7 @@ Roll out reads before edits by panel and schedule family. Preserve remotely conf
 
 ## 14. Testing strategy and numeric budget
 
-Current tests cover adapter-to-model projections, independent freshness, consent, nullable flags, displayed baselines, duplicate/concurrent calls, cancellation, session/role revocation, unload/recovery, two HA entries, native registry overrides, automation opt-in/intervention and compiled synthetic forms. The full pinned suite passes 2,788 cases; all 29 critical Python modules cover every executable line/branch. Seven measured frontend policy/controller modules pass 86 Node tests with complete line/branch/function coverage. This is not a renderer-coverage percentage or live provider-write acceptance. Remaining recurrence/DST/activation cases require their own verified contracts.
+Current tests cover adapter-to-model projections, independent freshness, consent, nullable flags, displayed baselines, duplicate and concurrent calls, cancellation, session and role revocation, unload and recovery, two HA entries, native registry overrides, automation opt-in and intervention, and compiled synthetic forms. The full pinned suite passes 5,031 cases. The reminder policy, routine observation policy and management client cover every executable line and branch. The frontend passes 232 Node tests with complete line, branch and function coverage in the measured modules. Remaining recurrence, DST and live provider writes have their own acceptance gates.
 
 ## 15. Documentation and discoverability
 
@@ -132,6 +139,7 @@ Document each source selector, the provider failure-only preference and differen
 | SCHED-6 | A calendar request uses schedule-only data and omits vacation contacts |
 | SCHED-7 | Pending legal terms prevent activation and a reminder emits no arm command |
 | SCHED-8 | A preference change preserves existing program schedules and HA filters |
+| SCHED-9 | An eligible ordinary reminder accepts a reviewed calendar and weekday change and reports success only after matching the complete provider definition |
 
 ## 17. Requirements traceability
 
@@ -140,6 +148,7 @@ Document each source selector, the provider failure-only preference and differen
 | SCHED-1, SCHED-4, SCHED-8 | Adapter/reminder policy, shared routine state, HA dispatch/native controls and frontend policy tests; compiled synthetic UI receipt; older scoped household read/no-op receipt |
 | SCHED-2, SCHED-3, SCHED-7 (bounded name/preference slice) | Fresh baseline/readback, serialized dispatch, intervention, expiry and consent regression cases; external read/write race and broader scheduling remain open |
 | SCHED-2–3, SCHED-5–7 | Proposed recurrence, confirmation and permissions policies and the tests in §14 and §16 |
+| SCHED-9 | Schedule input and provider variable policy, adapter call count and readback tests, HA receipt and frontend form tests |
 
 ## 18. Implementation or maintenance sequence
 

@@ -127,6 +127,26 @@ def test_invalid_activation_intent_does_not_create_pending_state(changes):
     state.clear(); state.clear()
 
 
+@pytest.mark.parametrize("failure", ["ok", "date", "mask", "extra", "expiry"])
+def test_schedule_receipt_requires_every_reviewed_field_and_a_current_scope(failure):
+    state = RoutineSettingsState()
+    read(state, "protect_me", {"items": [reminder()], "legal": True}, now=1)
+    schedule = {"start_date": "2028-02-29", "end_date": None, "time": "18:45", "days": "1010000"}
+    desired = {"reminder_ref": "a" * 64, "expected": "b" * 64, **schedule}
+    token = state.begin(context(), "PRIVATE_SESSION", A.SET_REMINDER_SCHEDULE, desired, now=2)
+    response = {**schedule, "changed": True, "reminder_state": "c" * 64, **{
+        "date": {"end_date": "2028-03-05"}, "mask": {"days": "0000001"}, "extra": {"active": True},
+    }.get(failure, {})}
+    now = 302 if failure == "expiry" else 3
+    assert state.confirm(token, response, now=now, observed_at=1000 + now) is (failure == "ok")
+    snapshot = view(state, now=now)
+    if failure == "ok":
+        assert snapshot["reminder_change"]["value"] == {"reminder_ref": "a" * 64, **response}
+        assert snapshot["sources"]["protect_me"]["state"] == "stale"
+    else:
+        assert snapshot["reminder_change"]["state"] == "unconfirmed"
+
+
 def test_duplicate_pending_failure_expiry_and_recovery_are_single_use():
     state = RoutineSettingsState(); read(state)
     token = state.begin(context(), "PRIVATE_SESSION", A.LIST_ROUTINES, {}, now=10)

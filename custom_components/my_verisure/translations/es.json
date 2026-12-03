@@ -1044,6 +1044,7 @@
         "set_routine_notifications": "Avisos de rutinas",
         "rename_reminder": "Nombre de un aviso de Conéctame",
         "set_reminder_active": "Activación de un aviso de Conéctame",
+        "set_reminder_schedule": "Horario de un aviso de Conéctame",
         "schedule_maintenance": "Reservar o cambiar una visita técnica",
         "cancel_maintenance": "Cancelar una visita técnica"
       }

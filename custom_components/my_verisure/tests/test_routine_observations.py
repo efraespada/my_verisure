@@ -129,37 +129,42 @@ async def test_automation_opt_in_and_intervention_end_the_pending_result_without
     client.execute.assert_awaited_once()
 
 
-async def test_activation_has_its_own_automation_grant_and_exact_intervention_result(hass, installation):
+_SCHEDULE = {"start_date": "2028-02-29", "end_date": None, "time": "18:45", "days": "1010000"}
+
+
+@pytest.mark.parametrize("action,target", [(A.SET_REMINDER_ACTIVE, {"active": True}), (A.SET_REMINDER_SCHEDULE, _SCHEDULE)])
+async def test_reminder_change_has_its_own_automation_grant_and_exact_intervention_result(hass, installation, action, target):
     entry, _, coordinator, client = installation
     grant(coordinator)
-    values = {"config_entry_id": entry.entry_id, "reminder_ref": "a" * 64, "expected": "b" * 64, "active": True}
+    values = {"config_entry_id": entry.entry_id, "reminder_ref": "a" * 64, "expected": "b" * 64, **target}
     hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [A.RENAME_REMINDER.value]})
     with pytest.raises(HomeAssistantError):
-        await _call(hass, A.SET_REMINDER_ACTIVE, values, response=True)
+        await _call(hass, action, values, response=True)
     client.execute.assert_not_awaited()
-    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [A.SET_REMINDER_ACTIVE.value]})
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [action.value]})
     client.execute.side_effect = ManagementVerificationRequired(sms=True, operation_accepted=True)
-    response = await _call(hass, A.SET_REMINDER_ACTIVE, values, response=True)
+    response = await _call(hass, action, values, response=True)
     assert response["outcome"] == "intervention_required"
     assert response["operation_accepted"] is True
     assert coordinator.management_routines()["reminder_change"]["state"] == "unconfirmed"
     client.execute.assert_awaited_once()
 
 
-async def test_activation_service_requires_a_baseline_and_publishes_confirmation(hass, installation, admin):
+@pytest.mark.parametrize("action,target", [(A.SET_REMINDER_ACTIVE, {"active": False}), (A.SET_REMINDER_SCHEDULE, _SCHEDULE)])
+async def test_reminder_change_service_requires_a_baseline_and_publishes_confirmation(hass, installation, admin, action, target):
     entry, _, coordinator, client = installation
     grant(coordinator)
-    values = {"config_entry_id": entry.entry_id, "reminder_ref": "a" * 64, "active": False}
+    values = {"config_entry_id": entry.entry_id, "reminder_ref": "a" * 64, **target}
     with pytest.raises(probatio.MultipleInvalid, match="expected"):
-        await _call(hass, A.SET_REMINDER_ACTIVE, values, admin, response=True)
+        await _call(hass, action, values, admin, response=True)
     client.execute.assert_not_awaited()
-    expected = {"active": False, "changed": True, "reminder_state": "c" * 64}
+    expected = {**target, "changed": True, "reminder_state": "c" * 64}
     client.execute.return_value = expected
     action_values = {**values, "expected": "b" * 64}
-    assert await _call(hass, A.SET_REMINDER_ACTIVE, action_values, admin, response=True) == expected
+    assert await _call(hass, action, action_values, admin, response=True) == expected
     selected = management_catalog(hass, entry.entry_id)["selected"]
     assert selected["routines"]["reminder_change"]["value"] == {"reminder_ref": "a" * 64, **expected}
-    assert client.execute.await_args.args[-1] == {"reminder_ref": "a" * 64, "active": False, "expected": "b" * 64}
+    assert client.execute.await_args.args[-1] == {"reminder_ref": "a" * 64, "expected": "b" * 64, **target}
 
 
 async def test_real_coordinator_cleanup_closes_the_owned_routine_runtime(hass, installation, admin):

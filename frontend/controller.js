@@ -237,8 +237,9 @@ export class PanelController {
       if (scope && (scope.entry !== this.state.selected?.entry_id || scope.instance !== this.routines().instance)) throw Error("routine_scope");
       intent = routineIntent(this.state.selected, operation, input, this.wall());
     }
-    catch {
-      this.state.error = "routine_refresh_required"; this.state.notice = ""; this.changed(); return;
+    catch (error) {
+      this.state.error = error.message === "routine_invalid_schedule" ? error.message : "routine_refresh_required";
+      this.state.notice = ""; this.changed(); return;
     }
     const selection = this.selection;
     this.state.busy = true; this.state.error = ""; this.state.notice = "pending"; this.changed();

@@ -18,7 +18,7 @@ from typing import Any
 from uuid import uuid4
 
 from .management import LEGACY_PANELS, PARTITION_PANELS, REMINDER_EDIT_ACTIONS, ManagementAction as A, ManagementContext, ManagementError, RoutineKind
-from .reminders import reminder_active, reminder_edit_variables, reminder_name
+from .reminders import REMINDER_SCHEDULE_FIELDS, ReminderSchedule, reminder_active, reminder_edit_variables, reminder_name
 
 ROUTINE_ACTIONS = frozenset({A.LIST_ROUTINES, A.SET_ROUTINE_NOTIFICATIONS, *REMINDER_EDIT_ACTIONS})
 _FLAGS = ("active", "repeat", "prenotification", "onFly", "cancel", "postpone")
@@ -33,6 +33,12 @@ def _clock(value: object) -> float:
 
 def _digest(value: object) -> bool:
     return isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}", value) is not None
+
+
+def _edit_fields(action: A) -> frozenset[str]:
+    if action is A.SET_REMINDER_SCHEDULE:
+        return REMINDER_SCHEDULE_FIELDS
+    return frozenset({"active" if action is A.SET_REMINDER_ACTIVE else "name"})
 
 
 def _text(value: object) -> str | None:
@@ -178,15 +184,15 @@ class RoutineSettingsState:
                 raise ManagementError("Read the routine notification preference before editing")
         else:
             source = "protect_me"
-            activation = action is A.SET_REMINDER_ACTIVE
-            field = "active" if activation else "name"
-            if (set(desired) - {"reminder_ref", field, "expected"} or not _digest(desired.get("reminder_ref"))
-                or (activation or "expected" in desired) and not _digest(desired.get("expected"))):
+            if (set(desired) - {"reminder_ref", "expected", *_edit_fields(action)} or not _digest(desired.get("reminder_ref"))
+                or (action is not A.RENAME_REMINDER or "expected" in desired) and not _digest(desired.get("expected"))):
                 raise ManagementError("Read the Conéctame reminder before editing")
-            if activation:
-                reminder_active(desired.get(field))
+            if action is A.SET_REMINDER_SCHEDULE:
+                ReminderSchedule.from_values(desired)
+            elif action is A.SET_REMINDER_ACTIVE:
+                reminder_active(desired.get("active"))
             else:
-                reminder_name(desired.get(field))
+                reminder_name(desired.get("name"))
         assert self._scope is not None
         token = RoutineIntent(self._scope, source, action, tuple(desired.items()), opened, opened + 300)
         if action is not A.SET_ROUTINE_NOTIFICATIONS:
@@ -233,10 +239,9 @@ class RoutineSettingsState:
                     raise ManagementError("Routine preference was not confirmed")
                 self._preference = _observed(result["notify_only_failures"], self._preference, current, wall, self.revision + 1)
             else:
-                activation = token.action is A.SET_REMINDER_ACTIVE
-                field = "active" if activation else "name"
-                if (set(result) != {field, "changed", "reminder_state"}
-                    or (result[field] is not wanted[field] if activation else result[field] != wanted[field])
+                fields = _edit_fields(token.action)
+                if (set(result) != {"changed", "reminder_state", *fields}
+                    or any(type(result[field]) is not type(wanted[field]) or result[field] != wanted[field] for field in fields)
                     or type(result["changed"]) is not bool or not _digest(result["reminder_state"])):
                     raise ManagementError("Conéctame reminder was not confirmed")
                 self._sources[token.source] = _empty(self._sources[token.source], "stale")
