@@ -103,6 +103,11 @@ _FIELDS: dict[ManagementAction, dict[Any, Any]] = {
         probatio.Required("routine_ref"): str,
         probatio.Required("expected"): str,
     },
+    ManagementAction.SET_PROGRAM_ACTIVE: {
+        probatio.Required("program_ref"): str,
+        probatio.Required("expected"): str,
+        probatio.Required("active"): bool,
+    },
     ManagementAction.LIST_ROUTINES: {
         probatio.Optional("variant", default=RoutineKind.LEGACY.value): probatio.In(
             [kind.value for kind in RoutineKind],

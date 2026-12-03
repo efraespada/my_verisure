@@ -915,6 +915,9 @@
       "open_smart_routine_editor": {
         "name": "Revisar Smart Routines"
       },
+      "open_legacy_program_editor": {
+        "name": "Gestionar programas semanales"
+      },
       "routine_read_door_lock": {
         "name": "Consultar horarios de cerradura"
       },
@@ -1046,6 +1049,7 @@
         "rename_key": "Alias de una llave o mando",
         "set_routine_notifications": "Avisos de rutinas",
         "activate_smart_routine": "Activación de Smart Routines",
+        "set_program_active": "Activación de programas semanales",
         "rename_reminder": "Nombre de un aviso de Conéctame",
         "set_reminder_active": "Activación de un aviso de Conéctame",
         "set_reminder_schedule": "Horario de un aviso de Conéctame",

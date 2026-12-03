@@ -181,3 +181,12 @@ class SmartRoutineEditorButton(RoutineEditorButton):
     anchor = "#routine-smart"
     labels = ("Revisar Smart Routines", "Review Smart Routines")
     notification_key = "smart_routines"
+
+
+class LegacyProgramEditorButton(RoutineEditorButton):
+    control_key = "open_legacy_program_editor"
+    editor_action = A.SET_PROGRAM_ACTIVE
+    editor_source = "legacy"
+    anchor = "#routine-legacy"
+    labels = ("Gestionar programas semanales", "Manage weekly programs")
+    notification_key = "legacy_programs"

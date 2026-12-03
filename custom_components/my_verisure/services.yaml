@@ -481,6 +481,34 @@ activate_smart_routine:
       selector:
         text:
 
+set_program_active:
+  name: Set weekly program activation
+  description: Change activation of a reviewed FAST or FSW partial or perimeter program and confirm its definition in Verisure.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    program_ref:
+      name: Program reference
+      description: Copy program_ref from the selected program in a fresh panel routine list.
+      required: true
+      selector:
+        text:
+    expected:
+      name: Observed program state
+      description: Copy program_state from the same program and read.
+      required: true
+      selector:
+        text:
+    active:
+      name: Enable the program
+      required: true
+      selector:
+        boolean:
+
 set_routine_notifications:
   name: "Set routine notifications"
   description: "Choose whether Verisure sends notifications only for failures of scheduled routines."

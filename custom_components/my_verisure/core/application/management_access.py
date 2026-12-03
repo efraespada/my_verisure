@@ -31,6 +31,7 @@ AUTOMATION_WRITE_ACTIONS = frozenset({
     ManagementAction.RENAME_KEY,
     ManagementAction.SET_ROUTINE_NOTIFICATIONS,
     ManagementAction.ACTIVATE_SMART_ROUTINE,
+    ManagementAction.SET_PROGRAM_ACTIVE,
     ManagementAction.RENAME_REMINDER,
     ManagementAction.SET_REMINDER_ACTIVE,
     ManagementAction.SET_REMINDER_SCHEDULE,

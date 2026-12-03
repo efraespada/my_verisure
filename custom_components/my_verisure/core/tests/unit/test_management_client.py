@@ -18,6 +18,7 @@ from custom_components.my_verisure.core.application.key_rename import KeyRenameV
 from custom_components.my_verisure.core.application.management import ManagementAction, ManagementContext
 from custom_components.my_verisure.core.application.management_access import ManagementVerificationRequired
 from custom_components.my_verisure.core.tests.unit.test_inbox_read_state_client import challenge
+from custom_components.my_verisure.core.tests.unit.test_legacy_program_activation import weekly_program
 from custom_components.my_verisure.core.tests.unit.test_smart_routine_activation import smart_payload, smart_row
 
 
@@ -1592,6 +1593,94 @@ async def test_reminder_only_entitlement_keeps_existing_smart_read_without_an_ac
     with pytest.raises(MyVerisureError):
         await client.execute(ManagementAction.ACTIVATE_SMART_ROUTINE, ctx, None, {"routine_ref": "a" * 64, "expected": "b" * 64})
     assert [root for _, root, _ in calls] == ["xSSmartRoutines"]
+
+
+@pytest.mark.parametrize("panel,previous_active,desired_active,final_date,reference", [
+    ("SDVFAST", False, True, None, None),
+    ("SDVFSW", True, False, "2027-03-01", "synthetic-reference"),
+    ("SDVFAST", True, True, "2027-03-01", None),
+])
+async def test_weekly_activation_uses_one_well_scoped_mutation_and_verifies_readback(
+    transport, panel, previous_active, desired_active, final_date, reference,
+):
+    client, calls, replies, _ = transport
+    ctx = ManagementContext("installation", panel, "permissions", {"60": {}})
+    row = weekly_program(active=previous_active, endDate=final_date)
+    raw = {"legal": True, "scheduleList": [row]}
+    replies.extend([raw, raw, {"res": "WAIT" if reference else "OK", "referenceId": reference}])
+    if reference:
+        replies.extend([{"res": "WAIT"}, {"res": "OK"}])
+    replies.append({"legal": True, "scheduleList": [{**row, "active": desired_active}]})
+
+    listed = await client.execute(ManagementAction.LIST_ROUTINES, ctx, None, {"variant": "legacy"})
+    [item] = listed["items"]
+    assert row["idSch"] not in repr(listed)
+    intent = {"program_ref": item["program_ref"], "expected": item["program_state"], "active": desired_active}
+    result = await client.execute(ManagementAction.SET_PROGRAM_ACTIVE, ctx, None, intent)
+    assert result["active"] is desired_active and result["changed"] is (previous_active is not desired_active)
+    assert result["program_ref"] == intent["program_ref"]
+    assert (result["program_state"] == intent["expected"]) is (previous_active is desired_active)
+    roster = ("query", "xSScheduler", {"numinst": "installation"})
+    assert calls[:2] == [roster, roster]
+    if previous_active is desired_active:
+        assert len(calls) == 2
+        return
+    assert calls[2] == ("mutation", "xSUpdateScheduler", {
+        "numinst": "installation", "idSch": row["idSch"], "active": desired_active, "actionSch": "ARMNIGHT",
+        "startDate": "01-02-2027", "timeSch": "20:30", "descSch": row["description"], "daysSch": row["days"],
+        **({"endDate": "01-03-2027"} if final_date else {}),
+    })
+    assert calls[3:-1] == ([
+        ("query", "xSGetSchedulerConfigurationStatus", {"numinst": "installation", "referenceId": reference, "counter": count})
+        for count in (1, 2)
+    ] if reference else [])
+    assert calls[-1] == roster
+
+
+@pytest.mark.parametrize("failure,expected_roots", [
+    ("partition", []), ("revoked", []), ("invalid_intent", []),
+    ("consent", ["xSScheduler"]), ("other_definition", ["xSScheduler"]), ("preflight_challenge", ["xSScheduler"]),
+    ("timeout", ["xSScheduler", "xSUpdateScheduler"]), ("mutation_challenge", ["xSScheduler", "xSUpdateScheduler"]),
+    ("status_challenge", ["xSScheduler", "xSUpdateScheduler", "xSGetSchedulerConfigurationStatus"]),
+    ("no_terminal_status", ["xSScheduler", "xSUpdateScheduler", "xSGetSchedulerConfigurationStatus"]),
+    ("readback_challenge", ["xSScheduler", "xSUpdateScheduler", "xSScheduler"]),
+    ("unconfirmed", ["xSScheduler", "xSUpdateScheduler", "xSScheduler"]),
+    ("missing_target", ["xSScheduler", "xSUpdateScheduler", "xSScheduler"]),
+])
+async def test_weekly_activation_recovers_from_uncertainty_without_replaying(transport, monkeypatch, failure, expected_roots):
+    client, calls, replies, _ = transport
+    monkeypatch.setattr(management_client, "_MAX_POLLS", 1)
+    ctx = ManagementContext("installation", "SDVECU" if failure == "partition" else "SDVFAST", "permissions",
+                            {} if failure == "revoked" else {"60": {}})
+    row = weekly_program()
+    initial = {"legal": True, "scheduleList": [row]}
+    reference, (_, program) = next(iter(management_client.legacy_programs("installation", initial).items()))
+    values = {"program_ref": reference, "expected": program.review(reference)["program_state"], "active": True}
+    if failure == "invalid_intent":
+        values["active"] = 1
+    before = {
+        "consent": {**initial, "legal": False},
+        "other_definition": {**initial, "scheduleList": [{**row, "days": "0100000"}]},
+        "preflight_challenge": challenge("xSScheduler"),
+    }.get(failure, initial)
+    mutation = {
+        "timeout": TimeoutError(), "mutation_challenge": challenge("xSUpdateScheduler"),
+        "status_challenge": {"res": "OK", "referenceId": "synthetic-status"},
+        "no_terminal_status": {"res": "WAIT", "referenceId": "synthetic-status"},
+    }.get(failure, {"res": "OK"})
+    next_reply = {
+        "status_challenge": challenge("xSGetSchedulerConfigurationStatus"), "no_terminal_status": {"res": "WAIT"},
+        "readback_challenge": challenge("xSScheduler"), "missing_target": {**initial, "scheduleList": []},
+    }.get(failure, initial)
+    replies.extend([before, mutation, next_reply])
+    if failure.endswith("_challenge"):
+        with pytest.raises(ManagementVerificationRequired) as raised:
+            await client.execute(ManagementAction.SET_PROGRAM_ACTIVE, ctx, None, values)
+        assert raised.value.operation_accepted is (failure in {"status_challenge", "readback_challenge"})
+    else:
+        with pytest.raises(MyVerisureError):
+            await client.execute(ManagementAction.SET_PROGRAM_ACTIVE, ctx, None, values)
+    assert [root for _, root, _ in calls] == expected_roots
 
 
 def _reminder(**changes):

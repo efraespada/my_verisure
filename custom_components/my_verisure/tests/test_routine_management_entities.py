@@ -26,7 +26,9 @@ from custom_components.my_verisure.button import RoutineReadButton
 from custom_components.my_verisure.coordinator import MyVerisureDataUpdateCoordinator
 from custom_components.my_verisure.device import async_setup_device
 from custom_components.my_verisure.switch import RoutineNotificationSwitch
-from custom_components.my_verisure.routine_management_entities import ConectameEditorButton, SmartRoutineEditorButton, async_discover_routine_controls
+from custom_components.my_verisure.routine_management_entities import (
+    ConectameEditorButton, LegacyProgramEditorButton, SmartRoutineEditorButton, async_discover_routine_controls,
+)
 from custom_components.my_verisure.core.application.key_rename import KeyRenameVerificationRequired
 from custom_components.my_verisure.core.application.management import ManagementAction as A
 from custom_components.my_verisure.core.const import CONF_AUTOMATION_ACTIONS, DOMAIN
@@ -83,6 +85,8 @@ async def test_no_routine_entitlement_creates_no_controls(hass, installation):
     (ConectameEditorButton, "en", "Manage Conéctame reminders", "conectame-reminders"),
     (SmartRoutineEditorButton, "es", "Revisar Smart Routines", "routine-smart"),
     (SmartRoutineEditorButton, "en", "Review Smart Routines", "routine-smart"),
+    (LegacyProgramEditorButton, "es", "Gestionar programas semanales", "routine-legacy"),
+    (LegacyProgramEditorButton, "en", "Manage weekly programs", "routine-legacy"),
 ])
 async def test_native_routine_editor_opens_current_installation_and_requires_admin(
     hass, installation, admin, monkeypatch, factory, language, label, anchor,
@@ -274,6 +278,9 @@ async def test_real_native_dispatch_keeps_registry_customization_and_excludes_sc
     editor = next(row for row in er.async_entries_for_config_entry(registry, entry.entry_id)
                   if row.unique_id.endswith("_open_conectame_editor"))
     assert hass.states.get(editor.entity_id).state != "unavailable"
+    program_editor = next(row for row in er.async_entries_for_config_entry(registry, entry.entry_id)
+                          if row.unique_id.endswith("_open_legacy_program_editor"))
+    assert hass.states.get(program_editor.entity_id).state != "unavailable"
     identity = switch.unique_id
     assert hass.states.get(switch.entity_id).state == "unavailable"
     registry.async_update_entity(switch.entity_id, name="Local preference")

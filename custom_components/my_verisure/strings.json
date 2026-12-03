@@ -915,6 +915,9 @@
       "open_smart_routine_editor": {
         "name": "Review Smart Routines"
       },
+      "open_legacy_program_editor": {
+        "name": "Manage weekly programs"
+      },
       "routine_read_door_lock": {
         "name": "Read lock schedules"
       },
@@ -1046,6 +1049,7 @@
         "rename_key": "Key or remote alias",
         "set_routine_notifications": "Routine notifications",
         "activate_smart_routine": "Smart Routine activation",
+        "set_program_active": "Weekly program activation",
         "rename_reminder": "Conéctame reminder name",
         "set_reminder_active": "Conéctame reminder activation",
         "set_reminder_schedule": "Conéctame reminder schedule",

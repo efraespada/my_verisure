@@ -22,6 +22,7 @@ from custom_components.my_verisure.core.application.key_rename import KeyRenameV
 from custom_components.my_verisure.core.application.management import ManagementAction as A, ManagementError
 from custom_components.my_verisure.core.application.management_access import ManagementVerificationRequired
 from custom_components.my_verisure.core.const import CONF_AUTOMATION_ACTIONS, CONF_MANAGEMENT_ENABLED
+from custom_components.my_verisure.core.tests.unit.test_legacy_program_activation import weekly_program
 from custom_components.my_verisure.management_websocket import management_catalog
 from custom_components.my_verisure.tests.test_management_services import installation, admin, _call  # noqa: F401
 
@@ -285,6 +286,42 @@ async def test_smart_activation_requires_a_consented_roster_and_its_own_automati
         assert selected["routines"]["sources"]["smart"]["state"] == "stale"
     with pytest.raises(HomeAssistantError):
         await _call(hass, A.ACTIVATE_SMART_ROUTINE, request, response=True)
+    assert client.execute.await_count == 2
+
+
+@pytest.mark.parametrize("challenge", [None, False, True])
+async def test_program_activation_obeys_automation_scope_and_requires_a_new_read_after_attempt(hass, installation, admin, challenge):
+    entry, _, coordinator, client = installation
+    grant(coordinator)
+    target = {"config_entry_id": entry.entry_id}
+    action_values = {"program_ref": "a" * 64, "expected": "b" * 64, "active": True}
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.SET_PROGRAM_ACTIVE, {**target, **action_values}, admin, response=True)
+    client.execute.assert_not_awaited()
+    roster = {"items": [{**weekly_program(), "program_ref": "a" * 64, "program_state": "b" * 64}],
+              "legal": True, "notify_only_failures": False}
+    client.execute.return_value = roster
+    await _call(hass, A.LIST_ROUTINES, target, admin, response=True)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [A.ACTIVATE_SMART_ROUTINE.value]})
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.SET_PROGRAM_ACTIVE, {**target, **action_values}, response=True)
+    client.execute.assert_awaited_once()
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [A.SET_PROGRAM_ACTIVE.value]})
+    accepted = {"program_ref": "a" * 64, "program_state": "c" * 64, "active": True, "changed": True}
+    client.execute.return_value = accepted
+    if challenge is not None:
+        client.execute.side_effect = ManagementVerificationRequired(sms=True, operation_accepted=challenge)
+    response = await _call(hass, A.SET_PROGRAM_ACTIVE, {**target, **action_values}, response=True)
+    assert client.execute.await_args.args[-1] == action_values
+    view = management_catalog(hass, entry.entry_id)["selected"]["routines"]
+    if challenge is None:
+        assert response == accepted and view["program_activation"]["value"] == accepted
+    else:
+        assert response["outcome"] == "intervention_required" and response.get("operation_accepted", False) is challenge
+        assert view["program_activation"]["state"] == "unconfirmed"
+    assert view["notification_preference"]["value"] is False
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.SET_PROGRAM_ACTIVE, {**target, **action_values}, response=True)
     assert client.execute.await_count == 2
 
 

@@ -15,6 +15,7 @@ from typing import Any, cast
 
 from ..application.device_inventory import InventoryDevice
 from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
+from ..application.legacy_program_activation import LegacyProgramActivation, legacy_programs
 from ..application.incident_history import (
     INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailObservation, IncidentHistoryObservation, IncidentHistoryScope,
     IncidentImage, incident_detail_observation, incident_history_observation,
@@ -711,6 +712,8 @@ class ManagementClient(BaseClient):
             return await self._routines(request, context, RoutineKind(values.get("variant", "legacy")))
         if action is ManagementAction.ACTIVATE_SMART_ROUTINE:
             return await self._activate_smart_routine(request, context.installation_id, values)
+        if action is ManagementAction.SET_PROGRAM_ACTIVE:
+            return await self._set_program_active(request, context.installation_id, values)
         if action is ManagementAction.SET_ROUTINE_NOTIFICATIONS:
             return await self._set_routine_notifications(request, values)
         if action is ManagementAction.CREATE_REMINDER:
@@ -944,13 +947,21 @@ class ManagementClient(BaseClient):
         }[kind]
         if kind is RoutineKind.REMINDERS and context.supports(ManagementAction.RENAME_REMINDER, None):
             query = q.REMINDER_DETAILS
+        if kind is RoutineKind.LEGACY and context.supports(ManagementAction.SET_PROGRAM_ACTIVE, None):
+            query = q.LEGACY_PROGRAMS
         payload = await request.read(query, expect_result=False)
         items = []
         rows = _records(payload.get("scheduleList"))
         members = reminder_members(context.installation_id, payload) if query is q.REMINDER_DETAILS else None
+        program_reviews = {
+            position: program.review(reference)
+            for reference, (position, program) in legacy_programs(context.installation_id, payload).items()
+        } if query is q.LEGACY_PROGRAMS else {}
         identities = Counter(row["idSch"] for row in rows if isinstance(row.get("idSch"), str))
-        for row in rows:
+        for position, row in enumerate(rows):
             item = _schedule(row)
+            if position in program_reviews:
+                item.update(program_reviews[position])
             if query is q.REMINDER_DETAILS and payload.get("legal") is True:
                 reference = reminder_reference(context.installation_id, row.get("idSch"))
                 if reference is not None and identities[row["idSch"]] == 1:
@@ -994,6 +1005,25 @@ class ManagementClient(BaseClient):
                 sms=error.reason == "sms_verification_required", operation_accepted=True,
             ) from None
         return intent.confirm(previous, smart_routine_groups(installation_id, payload).get(intent.reference))
+
+    async def _set_program_active(
+        self, request: _ManagementRequest, installation_id: str, values: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        intent = LegacyProgramActivation.from_values(values)
+        payload = await request.read(q.LEGACY_PROGRAMS, expect_result=False)
+        previous = intent.target(legacy_programs(installation_id, payload))
+        if previous.active is intent.active:
+            return intent.confirm(previous, previous)
+        initial = await request.read(q.UPDATE_LEGACY_PROGRAM, expect_result=False, **previous.variables(intent.active))
+        try:
+            await request.wait_for_completion(initial, q.LEGACY_PROGRAM_STATUS, {}, accept_immediate=True)
+            payload = await request.read(q.LEGACY_PROGRAMS, expect_result=False)
+        except ManagementVerificationRequired as error:
+            raise ManagementVerificationRequired(
+                sms=error.reason == "sms_verification_required", operation_accepted=True,
+            ) from None
+        target = legacy_programs(installation_id, payload).get(intent.reference)
+        return intent.confirm(previous, target[1] if target is not None else None)
 
     async def _edit_reminder(
         self, request: _ManagementRequest, installation_id: str, action: ManagementAction, values: Mapping[str, Any],
@@ -1617,14 +1647,21 @@ class _ManagementRequest:
         accept_immediate: bool = False, security: str | None = None, deadline: float | None = None, **values: Any,
     ) -> dict[str, Any]:
         initial = await self._send(query, values, security=security, deadline=deadline)
+        return await self.wait_for_completion(
+            initial, status, values if status_values is None else status_values, accept_immediate=accept_immediate,
+        )
+
+    async def wait_for_completion(
+        self, initial: Mapping[str, Any], status: q.Query, values: Mapping[str, Any], *, accept_immediate: bool,
+    ) -> dict[str, Any]:
         reference = initial.get("referenceId")
         if accept_immediate and initial.get("res") == "OK" and reference is None:
-            return initial
+            return dict(initial)
         if initial.get("res") not in ("OK", "WAIT") or not isinstance(reference, str) or not 0 < len(reference) <= 256:
             raise ManagementError(_UNCONFIRMED)
         for counter in range(1, _MAX_POLLS + 1):
             result = await self._send(status, {
-                **(values if status_values is None else status_values), "referenceId": reference, "counter": counter,
+                **values, "referenceId": reference, "counter": counter,
             })
             if result.get("res") == "OK":
                 return result

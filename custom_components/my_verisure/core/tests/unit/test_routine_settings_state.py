@@ -11,6 +11,7 @@ import pytest
 
 from custom_components.my_verisure.core.application.management import ManagementAction as A, ManagementContext, ManagementError
 from custom_components.my_verisure.core.application.routine_settings_state import RoutineSettingsState
+from custom_components.my_verisure.core.tests.unit.test_legacy_program_activation import weekly_program
 
 
 def context(**changes):
@@ -33,6 +34,62 @@ def read(state, source="legacy", result=None, now=0):
     result = result if result is not None else {"items": [], "legal": True, "notify_only_failures": False}
     assert state.confirm(token, result, now=now, observed_at=1000 + now)
     return view(state, now=now)
+
+
+_PROGRAM_REVIEW = {"program_ref": "a" * 64, "program_state": "b" * 64}
+
+
+@pytest.mark.parametrize("condition", ["consent", "duplicate", "reserved", "bad_digest", "unstructured_date", "stale", "session", "wrong_review"])
+def test_program_requires_a_single_recent_editable_row_in_the_current_scope(condition):
+    state = RoutineSettingsState()
+    row = {**weekly_program(), **_PROGRAM_REVIEW}
+    if condition == "reserved":
+        row["action"] = "ARM"
+    if condition == "bad_digest":
+        row["program_state"] = "incorrect"
+    if condition == "unstructured_date":
+        row["endDate"] = []
+    items = [row] * (2 if condition == "duplicate" else 1)
+    snapshot = read(state, result={"items": items, "legal": condition != "consent", "notify_only_failures": False})
+    projected = snapshot["sources"]["legacy"]["value"]["items"]
+    assert ("program_ref" in projected[0]) is (condition in {"stale", "session", "wrong_review"})
+    assert "synthetic-program" not in repr(projected)
+    values = {"program_ref": "a" * 64, "expected": ("c" if condition == "wrong_review" else "b") * 64, "active": True}
+    with pytest.raises(ManagementError, match="Read the current weekly panel program"):
+        state.begin(context(), "other" if condition == "session" else "PRIVATE_SESSION", A.SET_PROGRAM_ACTIVE,
+                    values, now=301 if condition == "stale" else 2)
+
+
+@pytest.mark.parametrize("outcome", ["changed", "no_op", "wrong_active", "wrong_ref", "wrong_changed", "wrong_digest", "expired", "failed"])
+def test_program_receipt_keeps_independent_preference_and_rejects_late_or_wrong_results(outcome):
+    state = RoutineSettingsState()
+    read(state, result={"items": [{**weekly_program(), **_PROGRAM_REVIEW}], "legal": True, "notify_only_failures": False})
+    values = {"program_ref": "a" * 64, "expected": "b" * 64, "active": outcome != "no_op"}
+    token = state.begin(context(), "PRIVATE_SESSION", A.SET_PROGRAM_ACTIVE, values, now=2)
+    pending = view(state, now=2)
+    assert pending["sources"]["legacy"]["state"] == pending["program_activation"]["state"] == "pending"
+    assert pending["notification_preference"]["value"] is False
+    with pytest.raises(ManagementError, match="already in progress"):
+        state.begin(context(), "PRIVATE_SESSION", A.SET_PROGRAM_ACTIVE, values, now=3)
+    wanted = {"program_ref": "a" * 64, "program_state": ("c" if values["active"] else "b") * 64,
+              "active": values["active"], "changed": values["active"]}
+    wanted.update({
+        "wrong_active": {"active": 1}, "wrong_ref": {"program_ref": "d" * 64},
+        "wrong_changed": {"changed": False}, "wrong_digest": {"program_state": "b" * 64},
+    }.get(outcome, {}))
+    confirmed = outcome in ("changed", "no_op")
+    if outcome == "failed":
+        assert state.fail(token)
+    now = 302 if outcome == "expired" else 4
+    assert state.confirm(token, wanted, now=now, observed_at=1000 + now) is confirmed
+    snapshot = view(state, now=now)
+    assert snapshot["program_activation"]["value"] == (wanted if confirmed else None)
+    assert snapshot["program_activation"]["state"] == ("confirmed" if confirmed else "unconfirmed")
+    assert snapshot["sources"]["legacy"]["state"] == ("stale" if confirmed else "unconfirmed")
+    if outcome != "expired":
+        assert snapshot["notification_preference"]["value"] is False
+    if confirmed:
+        assert view(state, now=304)["program_activation"]["last_confirmed"]["value"] == wanted
 
 
 def test_families_have_independent_receipts_and_expiry_without_query_or_private_ids():

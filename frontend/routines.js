@@ -13,6 +13,7 @@ const scalar = value => typeof value === "boolean" || value === null || typeof v
 const scheduleFields = ["start_date", "end_date", "time", "days"];
 const creationFields = ["name", "condition", ...scheduleFields];
 const reminderConditions = ["TOTAL", "PARCIAL", "PERIMETRAL"];
+const legacyProgramActions = ["ARMDAY", "ARMNIGHT", "PERI"];
 const providerClock = /^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$/;
 const reminderEdits = new Map([
   ["rename_reminder", ["name"]],
@@ -51,15 +52,15 @@ function creationPreview(value) {
     || !reminderConditions.slice(0, value.conditions.length).every((mode, index) => mode === value.conditions[index])) return null;
   return { expected: value.expected, conditions: [...value.conditions] };
 }
-function reminderSchedule(row) {
+function reviewedSchedule(row, actions) {
   const start = calendarDate(row.startDate), end = calendarDate(row.endDate);
-  return name(row.description) && reminderConditions.includes(row.action)
+  return name(row.description) && actions.includes(row.action)
     && typeof row.time === "string" && providerClock.test(row.time) && weekdays(row.days) !== null
     && start !== null && (row.endDate === null || end !== null && end >= start);
 }
-function eligible(row) {
-  return reminderSchedule(row) && typeof row.active === "boolean" && row.repeat === true
-    && ["prenotification", "onFly", "cancel", "postpone"].every(key => row[key] === false)
+function eligible(row, actions, prealert) {
+  return reviewedSchedule(row, actions) && typeof row.active === "boolean" && row.repeat === true
+    && row.prenotification === prealert && ["onFly", "cancel", "postpone"].every(key => row[key] === false)
     && row.postponeTime === null && row.days.includes("1");
 }
 function deletionPreview(value) {
@@ -68,7 +69,7 @@ function deletionPreview(value) {
 }
 function deletionEligible(row) {
   const postponement = row.postponeTime;
-  return reminderSchedule(row) && flags.every(key => typeof row[key] === "boolean")
+  return reviewedSchedule(row, reminderConditions) && flags.every(key => typeof row[key] === "boolean")
     && (postponement === null || Number.isSafeInteger(postponement) && postponement >= 0 && postponement <= 1e12
       || typeof postponement === "string" && providerClock.test(postponement));
 }
@@ -78,6 +79,11 @@ function smartReview(value, confirmation = false) {
   if (confirmation)
     return keys === "active,changed,routine_ref,routine_state" && value.active === true && typeof value.changed === "boolean" ? { ...value } : null;
   return keys === "active,routine_ref,routine_state" && typeof value.active === "boolean" ? { ...value } : null;
+}
+function programResult(value) {
+  return record(value) && Object.keys(value).sort().join() === "active,changed,program_ref,program_state"
+    && digest(value.program_ref) && digest(value.program_state) && typeof value.active === "boolean"
+    && typeof value.changed === "boolean" ? { ...value } : null;
 }
 function smartGroups(items) {
   const groups = new Map();
@@ -105,9 +111,11 @@ function cleanRow(row, nested = false) {
 function collection(value, source) {
   if (!record(value) || !Array.isArray(value.items) || value.items.length > 256 || value.items.some(row => !record(row))) return null;
   const counts = new Map();
+  const programs = new Map();
   const deletions = new Map();
   for (const row of value.items) {
     if (digest(row.reminder_ref)) counts.set(row.reminder_ref, (counts.get(row.reminder_ref) ?? 0) + 1);
+    if (digest(row.program_ref)) programs.set(row.program_ref, (programs.get(row.program_ref) ?? 0) + 1);
     if (deletionPreview(row.deletion)) {
       const { reminder_ref } = row.deletion;
       deletions.set(reminder_ref, (deletions.get(reminder_ref) ?? 0) + 1);
@@ -116,7 +124,9 @@ function collection(value, source) {
   const legal = typeof value.legal === "boolean" ? value.legal : null;
   const items = value.items.map(row => {
     const cleaned = cleanRow(row);
-    if (source === "protect_me" && legal === true && digest(row.reminder_ref) && digest(row.reminder_state) && counts.get(row.reminder_ref) === 1 && eligible(cleaned))
+    if (source === "legacy" && legal === true && programs.get(row.program_ref) === 1 && digest(row.program_state) && eligible(row, legacyProgramActions, true))
+      Object.assign(cleaned, { program_ref: row.program_ref, program_state: row.program_state });
+    if (source === "protect_me" && legal === true && digest(row.reminder_ref) && digest(row.reminder_state) && counts.get(row.reminder_ref) === 1 && eligible(cleaned, reminderConditions, false))
       Object.assign(cleaned, { reminder_ref: row.reminder_ref, reminder_state: row.reminder_state });
     if (source === "protect_me" && legal === true && deletionPreview(row.deletion) && deletions.get(row.deletion.reminder_ref) === 1 && deletionEligible(row))
       cleaned.deletion = { ...row.deletion };
@@ -168,10 +178,11 @@ export function routineModel(selected, now) {
     preference: observation(permitted.includes("legacy") ? payload.notification_preference : null, value => typeof value === "boolean" ? value : null, now),
     change: observation(permitted.includes("protect_me") ? payload.reminder_change : null, change, now),
     smartActivation: observation(permitted.includes("smart") && allowed(selected, "activate_smart_routine") ? payload.smart_activation : null,
-      value => smartReview(value, true), now), smartGroups: [] };
+      value => smartReview(value, true), now), smartGroups: [],
+    programActivation: observation(permitted.includes("legacy") && allowed(selected, "set_program_active") ? payload.program_activation : null, programResult, now) };
   if (!instance) {
     for (const row of model.sources) row.observation = { state: "unknown", current: null, history: null };
-    model.preference = model.change = model.smartActivation = { state: "unknown", current: null, history: null };
+    model.preference = model.change = model.smartActivation = model.programActivation = { state: "unknown", current: null, history: null };
   }
   const smart = model.sources.find(row => row.source === "smart")?.observation.current;
   if (smart) model.smartGroups = smartGroups(smart.value.items);
@@ -197,6 +208,13 @@ export function routineIntent(selected, operation, input, now) {
     if (!group || group.active) throw Error("routine_refresh_required");
     values = { routine_ref: input.reference, expected: input.expected };
     previous = model.smartActivation.current;
+  } else if (operation === "program_activation") {
+    source = "legacy"; action = "set_program_active";
+    const roster = model.sources.find(row => row.source === source)?.observation.current;
+    const row = roster?.value.items.find(item => item.program_ref && item.program_ref === input.reference && item.program_state === input.expected);
+    if (!row || roster.receipt !== input.receipt || input.confirm !== true || input.active !== !row.active) throw Error("routine_refresh_required");
+    values = { program_ref: input.reference, expected: input.expected, active: input.active };
+    previous = model.programActivation.current;
   } else if (operation === "create") {
     source = "protect_me"; action = "create_reminder";
     const roster = model.sources.find(row => row.source === source)?.observation.current;
@@ -259,6 +277,13 @@ export function routineConfirmed(selected, intent, result, now) {
     const current = model.smartActivation.current;
     return !!current && current.receipt > intent.receipt && current.value.routine_ref === intent.values.routine_ref
       && current.value.changed === true && smartReview(result, true) !== null
+      && Object.keys(current.value).every(key => current.value[key] === result[key]);
+  }
+  if (intent.action === "set_program_active") {
+    const current = model.programActivation.current;
+    return !!current && current.receipt > intent.receipt && current.value.program_ref === intent.values.program_ref
+      && current.value.active === intent.values.active && current.value.changed === true && programResult(result) !== null
+      && current.value.program_state !== intent.values.expected
       && Object.keys(current.value).every(key => current.value[key] === result[key]);
   }
   if (intent.action === "create_reminder") {

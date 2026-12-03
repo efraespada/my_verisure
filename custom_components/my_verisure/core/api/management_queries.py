@@ -263,8 +263,22 @@ ACTIVATE_SMART_ROUTINE = Query(
     "xSUpdateStateSmartRoutine", f"{_NUMINST}, smartRoutineId: Int!",
     f"{_NUMINST_ARG}, smartRoutineId: $smartRoutineId", "res msg referenceId", True,
 )
-_SCHEDULE_FIELDS = "scheduleList { description action startDate endDate time repeat prenotification days active onFly cancel postpone postponeTime }"
+_WEEKLY_FIELDS = "description action startDate endDate time repeat prenotification days active onFly cancel postpone postponeTime"
+_SCHEDULE_FIELDS = f"scheduleList {{ {_WEEKLY_FIELDS} }}"
 LEGACY_ROUTINES = Query("xSScheduler", fields=f"{_SCHEDULE_FIELDS} legal notifOnlyKo")
+LEGACY_PROGRAMS = Query("xSScheduler", fields=f"scheduleList {{ idSch {_WEEKLY_FIELDS} }} legal notifOnlyKo")
+UPDATE_LEGACY_PROGRAM = Query(
+    "xSUpdateScheduler",
+    f"{_NUMINST}, active: Boolean!, idSch: String!, actionSch: String!, startDate: Datetime!, "
+    "endDate: Datetime, timeSch: Time!, descSch: String!, daysSch: String!",
+    f"{_NUMINST_ARG}, idSch: $idSch, active: $active, input: {{actionSch: $actionSch, startDate: $startDate, "
+    "repeat: true, endDate: $endDate, prenotification: true, timeSch: $timeSch, descSch: $descSch, daysSch: $daysSch}",
+    "res msg referenceId", True,
+)
+LEGACY_PROGRAM_STATUS = Query(
+    "xSGetSchedulerConfigurationStatus", f"{_NUMINST}, referenceId: String!, counter: Int!",
+    f"{_NUMINST_ARG}, referenceId: $referenceId, counter: $counter", "res msg",
+)
 ROUTINE_NOTIFICATIONS = Query("xSScheduler", fields="notifOnlyKo")
 SET_ROUTINE_NOTIFICATIONS = Query(
     "xSNotifyScheduler", f"{_NUMINST}, notify: Boolean!", f"{_NUMINST_ARG}, notify: $notify",

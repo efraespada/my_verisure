@@ -153,7 +153,7 @@ conserva sus reglas de confirmación y recuperación.
 | Usuarios y permisos | `my_verisure.list_installation_users` | En paneles particionados compatibles, consulta alias, rol, acceso a la app, existencia de PIN y permisos por partición y modo cuando están disponibles. |
 | Mantenimientos | `my_verisure.list_maintenance`, `my_verisure.list_maintenance_history`, `my_verisure.list_maintenance_slots`, `my_verisure.schedule_maintenance`, `my_verisure.cancel_maintenance` | Citas, historial y disponibilidad según servicio. Para gestionar una visita técnica, usa la referencia que devuelve el listado. Reservar o cancelar requiere confirmación. |
 | Sustitución de pilas | `my_verisure.list_battery_replacements`, `my_verisure.get_battery_delivery`, `my_verisure.get_battery_delivery_history` | Tareas, días restantes e instrucciones disponibles. Cuando un caso devuelve `case_ref`, puedes consultar el transportista, la fecha prevista y los estados de entrega publicados. |
-| Rutinas | `my_verisure.list_routines`, `my_verisure.activate_smart_routine`, `my_verisure.set_routine_notifications`, `my_verisure.create_reminder`, `my_verisure.rename_reminder`, `my_verisure.set_reminder_active`, `my_verisure.set_reminder_schedule`, `my_verisure.delete_reminder` | Selecciona Smart Routines, rutinas legacy, Conéctame o programas de cerradura. En rutinas legacy, `only_failures` ajusta los avisos globales y el listado devuelve `notify_only_failures` si Verisure publica su valor. |
+| Rutinas | `my_verisure.list_routines`, `my_verisure.activate_smart_routine`, `my_verisure.set_program_active`, `my_verisure.set_routine_notifications`, `my_verisure.create_reminder`, `my_verisure.rename_reminder`, `my_verisure.set_reminder_active`, `my_verisure.set_reminder_schedule`, `my_verisure.delete_reminder` | Selecciona Smart Routines, rutinas legacy, Conéctame o programas de cerradura. En rutinas legacy, `only_failures` ajusta los avisos globales y el listado devuelve `notify_only_failures` si Verisure publica su valor. |
 
 Para renombrar una llave o mando, abre **Reconfigurar → Renombrar una llave o
 mando** en la entrada de My Verisure. Selecciona la llave e introduce el alias
@@ -285,6 +285,15 @@ Si una automatización necesita activar ese grupo, habilita **Activación de
 Smart Routines** en las opciones. Usa `activation.routine_ref` como `routine_ref`
 y `activation.routine_state` como `expected` de una consulta actual. Un desafío
 devuelve intervención requerida. [Evidencia de activación de Smart Routines](../validation/2026-12-03-smart-routine-activation.md)
+
+Para activar o desactivar un programa semanal de armado parcial de día,
+parcial de noche o perimetral en FAST o FSW, abre **Gestionar programas
+semanales** en la ficha de instalación o consulta **Rutinas del panel**.
+Revisa el horario y confirma el cambio. HA comprueba el estado con una nueva
+lectura. Si quieres usarlo en una automatización, habilita **Activación de
+programas semanales** en las opciones. Pasa `program_ref`, `program_state`
+como `expected` y el valor deseado de `active`. Consulta de nuevo antes
+de otro cambio. [Evidencia de activación de programas](../validation/2026-12-03-legacy-program-activation.md)
 
 Tras consultar las rutinas del panel, el interruptor de configuración y los
 botones del panel permiten cambiar la preferencia de avisos si su valor está
