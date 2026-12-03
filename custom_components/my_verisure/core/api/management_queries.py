@@ -267,6 +267,11 @@ _WEEKLY_FIELDS = "description action startDate endDate time repeat prenotificati
 _SCHEDULE_FIELDS = f"scheduleList {{ {_WEEKLY_FIELDS} }}"
 LEGACY_ROUTINES = Query("xSScheduler", fields=f"{_SCHEDULE_FIELDS} legal notifOnlyKo")
 LEGACY_PROGRAMS = Query("xSScheduler", fields=f"scheduleList {{ idSch {_WEEKLY_FIELDS} }} legal notifOnlyKo")
+CONTACT_LANGUAGES = Query("xSGetSrvCommData", fields="res data { lang } languages { id desc }")
+SET_CONTACT_LANGUAGE = Query(
+    "xSUpdateInstallationContactLanguage", f"{_NUMINST}, language: String!",
+    f"{_NUMINST_ARG}, language: $language", mutation=True,
+)
 ACTION_PLAN_OVERVIEW = Query(
     "xSPlans", fields="plans { id vacationPlan { activated startDate endDate startTime endTime } }",
 )

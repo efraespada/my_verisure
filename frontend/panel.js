@@ -31,6 +31,7 @@ import { InboxReadFlow } from "./inbox-read-flow.js";
 import { contactModel, contactsAllowed } from "./contact-states.js";
 import { remoteRevisionAllowed, remoteRevisionModel, remoteRevisionReport } from "./remote-revision.js";
 import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
+import { ContactLanguage, contactLanguageScope } from "./contact-language.js";
 import { ActionPlans, actionPlanScope } from "./action-plans.js";
 import { LongTermSchedule, longTermScheduleScope } from "./long-term-schedule.js";
 import { IncidentHistory, incidentHistoryScope } from "./incident-history.js";
@@ -63,6 +64,19 @@ const messages = {
     legacy_users_unavailable: "The secondary accounts could not be read.",
     legacy_users_intervention: "Open the official Verisure app to verify access to these accounts.",
     legacy_users_hide: "Hide secondary accounts",
+    contact_language: "Contact language",
+    contact_language_read: "Read contact language",
+    contact_language_hide: "Hide contact language",
+    contact_language_for_verisure: "Language Verisure uses to communicate about this installation",
+    contact_language_choose: "New contact language",
+    contact_language_save: "Confirm contact language change",
+    contact_language_saved: "Verisure confirmed the new contact language.",
+    contact_language_same: "The contact language was already set to this value.",
+    contact_language_unavailable: "The contact language could not be confirmed. Read it again before changing it.",
+    contact_language_verification: "Verify access in the official Verisure app.",
+    contact_language_verify_result: "Verisure accepted the change. Verify the current language in the official app before trying again.",
+    contact_language_unconfirmed: "Verisure did not confirm the change. Read the contact language before trying again.",
+    contact_language_paused: "Verisure is temporarily limiting requests. Read the language before attempting another change.",
     action_plans: "Action plans",
     action_plans_read: "Read plan overview",
     action_plans_hide: "Hide overview",
@@ -353,6 +367,19 @@ const messages = {
     legacy_users_unavailable: "No se pudieron consultar las cuentas secundarias.",
     legacy_users_intervention: "Verifica el acceso a estas cuentas en la app oficial de Verisure.",
     legacy_users_hide: "Ocultar cuentas secundarias",
+    contact_language: "Idioma de contacto",
+    contact_language_read: "Consultar idioma de contacto",
+    contact_language_hide: "Ocultar idioma de contacto",
+    contact_language_for_verisure: "Idioma que usa Verisure para comunicarse sobre esta instalación",
+    contact_language_choose: "Nuevo idioma de contacto",
+    contact_language_save: "Confirmar cambio de idioma de contacto",
+    contact_language_saved: "Verisure ha confirmado el nuevo idioma de contacto.",
+    contact_language_same: "El idioma de contacto ya estaba configurado con este valor.",
+    contact_language_unavailable: "No se pudo confirmar el idioma de contacto. Consúltalo de nuevo antes de cambiarlo.",
+    contact_language_verification: "Verifica el acceso en la app oficial de Verisure.",
+    contact_language_verify_result: "Verisure ha aceptado el cambio. Verifica el idioma actual en la app oficial antes de volver a intentarlo.",
+    contact_language_unconfirmed: "Verisure no ha confirmado el cambio. Consulta el idioma de contacto antes de volver a intentarlo.",
+    contact_language_paused: "Verisure está limitando temporalmente las consultas. Consulta el idioma antes de volver a intentar un cambio.",
     action_plans: "Planes de actuación",
     action_plans_read: "Consultar resumen de planes",
     action_plans_hide: "Ocultar resumen",
@@ -939,6 +966,7 @@ class MyVerisurePanel extends LitElement {
     this._legacyUsers = null;
     this._longTermSchedule = null;
     this._actionPlans = null;
+    this._contactLanguage = null;
     this._incidents = null;
     this._privateOpen = false;
     this._controller?.dispose();
@@ -962,7 +990,7 @@ class MyVerisurePanel extends LitElement {
     }
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
-    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
+    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1031,6 +1059,7 @@ class MyVerisurePanel extends LitElement {
     this._legacyUsers = new LegacyUsers((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._longTermSchedule = new LongTermSchedule((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._actionPlans = new ActionPlans((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._contactLanguage = new ContactLanguage((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._incidents = new IncidentHistory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
@@ -1059,12 +1088,14 @@ class MyVerisurePanel extends LitElement {
     this._legacyUsers?.clear();
     this._longTermSchedule?.clear();
     this._actionPlans?.clear();
+    this._contactLanguage?.clear();
     this._incidents?.clear();
   }
   _reconcileInstallationReads(selected) {
     this._legacyUsers?.reconcile(selected);
     this._longTermSchedule?.reconcile(selected);
     this._actionPlans?.reconcile(selected);
+    this._contactLanguage?.reconcile(selected);
     this._incidents?.reconcile(selected);
   }
   _scheduleObservationExpiry() {
@@ -1672,6 +1703,37 @@ class MyVerisurePanel extends LitElement {
       ${rows?.omitted ? html`<p role="status">${this._t("legacy_users_partial")} (${rows.omitted})</p>` : ""}
     </section>`;
   }
+  _contactLanguageView(selected, busy) {
+    const scope = contactLanguageScope(selected);
+    if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
+    const current = this._contactLanguage?.state;
+    const state = current?.scope === scope && current.entry === selected.entry_id ? current : null;
+    const rows = state?.rows;
+    const option = rows?.choices.find(row => row.id === rows.current);
+    const canAct = () => !this._privateActive() && this._controller.state.selected === selected;
+    return html`<section id="contact-language" aria-label=${this._t("contact_language")}>
+      <h2>${this._t("contact_language")}</h2>
+      <p>${this._t("contact_language_for_verisure")}</p>
+      ${this._button(this._t("contact_language_read"), () => {
+        if (canAct()) this._contactLanguage.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("contact_language_hide"), () => this._contactLanguage.clear(), false) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${rows && !option ? html`<p role="status">${this._t("unknown_state")}</p>` : ""}
+      ${rows && option ? html`<div class="setting">
+        <p>${option.label}</p>
+        <label>${this._t("contact_language_choose")}<select .value=${state.choice ?? option.id} ?disabled=${busy}
+          @change=${event => this._contactLanguage.choose(selected, event.target.value)}>
+          ${rows.choices.map(row => html`<option value=${row.id} .selected=${row.id === (state.choice ?? option.id)}>${row.label}</option>`)}
+        </select></label>
+        ${this._button(this._t("contact_language_save"), () => {
+          if (canAct()) this._contactLanguage.save(selected, rows.review);
+        }, busy || !state.choice || state.choice === option.id)}
+      </div>` : ""}
+      ${typeof rows?.changed === "boolean" ? html`<p role="status">${this._t(rows.changed ? "contact_language_saved" : "contact_language_same")}</p>` : ""}
+    </section>`;
+  }
   _actionPlansView(selected, busy) {
     const scope = actionPlanScope(selected);
     if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
@@ -1847,7 +1909,7 @@ class MyVerisurePanel extends LitElement {
       notice: "",
     };
     const privateOpen = this._privateActive();
-    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending || !!this._actionPlans?.state?.pending
+    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending || !!this._actionPlans?.state?.pending || !!this._contactLanguage?.state?.pending
       || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
       || !!this._incidents?.state?.detail?.photos?.pending;
     return html`<header>
@@ -1903,6 +1965,7 @@ class MyVerisurePanel extends LitElement {
         ${this._legacyUsersView(state.selected, busy)}
         ${this._longTermScheduleView(state.selected, busy)}
         ${this._actionPlansView(state.selected, busy)}
+        ${this._contactLanguageView(state.selected, busy)}
         ${this._incidentHistoryView(state.selected, busy)}
         ${this._privateForm()}
         ${this._keyActivationForm()}

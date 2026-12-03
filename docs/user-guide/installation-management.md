@@ -336,6 +336,15 @@ propietaria y un usuario administrador de Home Assistant. El resumen se borra
 al ocultarlo o tras cinco minutos. Los contactos y sus ajustes se gestionan
 en la app oficial. [Evidencia de la consulta](../validation/2026-12-04-action-plan-overview.md)
 
+En **Idioma de contacto**, pulsa **Consultar idioma de contacto** y elige una
+de las opciones que devuelve Verisure. **Confirmar cambio de idioma de contacto**
+guarda el idioma que Verisure usa para comunicarse sobre esa instalación. HA
+vuelve a consultar a Verisure para confirmar el cambio. También puedes abrir la
+misma vista desde **Abrir idioma de contacto** en la ficha de la instalación.
+Si Verisure pide verificar el acceso, continúa en la app oficial y consulta el
+idioma antes de repetir un cambio. La revisión caduca a los cinco minutos.
+[Evidencia de la validación](../validation/2026-12-04-contact-language.md)
+
 Tras consultar las rutinas del panel, el interruptor de configuración y los
 botones del panel permiten cambiar la preferencia de avisos si su valor está
 confirmado. En los avisos ordinarios de Conéctame puedes editar el nombre o el

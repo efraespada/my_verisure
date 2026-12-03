@@ -22,6 +22,7 @@ from .history_management_entities import async_discover_history_reads
 from .contact_entities import ContactReadButton, async_discover_contact_controls
 from .remote_revision_entities import RemoteRevisionButton, RemoteRevisionReportButton, async_discover_remote_revision
 from .legacy_users_entities import async_discover_legacy_users
+from .contact_language_entities import ContactLanguageButton
 from .action_plan_entities import ActionPlanOverviewButton
 from .long_term_schedule_entities import LongTermScheduleButton
 from .private_installation_entities import async_discover_private_installation_link
@@ -164,6 +165,7 @@ async def async_setup_entry(
     async_discover_legacy_users(config_entry, async_add_entities)
     async_discover_private_installation_link(config_entry, async_add_entities, LongTermScheduleButton)
     async_discover_private_installation_link(config_entry, async_add_entities, ActionPlanOverviewButton)
+    async_discover_private_installation_link(config_entry, async_add_entities, ContactLanguageButton)
     async_discover_key_controls(hass, config_entry, async_add_entities)
     
     # Wait for coordinator data to be available

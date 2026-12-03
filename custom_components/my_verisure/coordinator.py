@@ -11,6 +11,8 @@ from functools import wraps
 from typing import Any, Concatenate, Dict, ParamSpec, TypeVar, cast
 from datetime import timedelta
 from pathlib import Path
+from secrets import token_hex
+from time import monotonic
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_PASSWORD
@@ -54,6 +56,10 @@ from .core.application.installation_snapshot_service import InstallationSnapshot
 from .core.application.device_inventory import physical_inventory
 from .core.application.legacy_installation_users import (
     LEGACY_USERS_UNAVAILABLE, LegacyUsersRepository, LegacyUsersScope, LegacyUsersView,
+)
+from .core.application.contact_language import (
+    CONTACT_LANGUAGE_EXPIRED, CONTACT_LANGUAGE_UNAVAILABLE, ContactLanguages, ContactLanguageRepository,
+    ContactLanguageReview, ContactLanguageScope,
 )
 from .core.application.action_plan_overview import (
     ACTION_PLAN_UNAVAILABLE, ActionPlanOverview, ActionPlanRepository, ActionPlanScope,
@@ -195,6 +201,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         # HA constructs this coordinator in an executor; bind loop-owned locks
         # lazily when the first asynchronous operation runs.
         self._operation_state: ProviderOperationState | None = None
+        self._contact_language_review: ContactLanguageReview | None = None
         
         project_root = Path(hass.config.path(STORAGE_DIR)) / f"my_verisure_{entry.entry_id}"
         session_file = project_root / "data" / "session.json"
@@ -897,6 +904,53 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             return await repository.legacy_users(self._private_installation_context(LEGACY_USERS_UNAVAILABLE), scope, guard)
 
         return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def contact_language_scope(self) -> ContactLanguageScope | None:
+        try:
+            return ContactLanguageScope.open(
+                self._private_installation_context(CONTACT_LANGUAGE_UNAVAILABLE), self.get_session_hash(),
+            )
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_contact_language(
+        self, binding: str, actor: str, user_allowed: Callable[[], bool], update: tuple[str, str] | None = None,
+    ) -> tuple[ContactLanguages, str, bool | None]:
+        """Use a single-use HA actor review and one serialized provider dialogue."""
+        scope = self.contact_language_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(CONTACT_LANGUAGE_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.contact_language_scope() != scope:
+                raise ManagementError(CONTACT_LANGUAGE_UNAVAILABLE)
+
+        async def execute() -> tuple[ContactLanguages, bool | None]:
+            repository = self.composition_root.get(cast(type[ContactLanguageRepository], ContactLanguageRepository))
+            context = self._private_installation_context(CONTACT_LANGUAGE_UNAVAILABLE)
+            if update is None:
+                self._contact_language_review = None
+                return await repository.contact_languages(context, scope, guard), None
+            review = getattr(self, "_contact_language_review", None)
+            if review is None:
+                raise ManagementError(CONTACT_LANGUAGE_EXPIRED)
+            reference, choice = update
+            review.require(scope, actor, reference, monotonic())
+            self._contact_language_review = None
+
+            def require_current_review() -> None:
+                guard()
+                if monotonic() >= review.deadline:
+                    raise ManagementError(CONTACT_LANGUAGE_EXPIRED)
+
+            return await repository.change_contact_language(context, review, choice, require_current_review)
+
+        snapshot, changed = await self._async_read_private_installation(guard, execute)
+        reference = token_hex(16)
+        self._contact_language_review = ContactLanguageReview(reference, scope, actor, snapshot.baseline(), monotonic() + 300)
+        return snapshot, reference, changed
 
     @callback
     def action_plan_scope(self) -> ActionPlanScope | None:
@@ -2281,6 +2335,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     async def async_cleanup(self) -> None:
         """Cancel scheduled coordinator work and release entry-local references."""
         self._closing = True
+        self._contact_language_review = None
         owner = self.__dict__.get("_cleanup_task")
         if owner is None:
             owner = asyncio.create_task(self._async_cleanup_owned(), name="my_verisure_entry_cleanup")

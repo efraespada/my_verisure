@@ -29,6 +29,10 @@ export class PrivateInstallationRead {
   }
 
   async read(selected) {
+    return this.exchange(selected, "POST");
+  }
+
+  async exchange(selected, method, headers = {}, target) {
     const scope = this.source.scope(selected);
     if (scope === null || this.state?.pending) return;
     const generation = ++this.generation;
@@ -39,8 +43,8 @@ export class PrivateInstallationRead {
     this.changed();
     try {
       const response = await this.send(`/api/my_verisure/${path}/${entry}`, {
-        method: "POST",
-        headers: { "X-My-Verisure-Scope": scope },
+        method,
+        headers: { ...headers, "X-My-Verisure-Scope": scope },
         cache: "no-store",
         redirect: "error",
       });
@@ -55,7 +59,7 @@ export class PrivateInstallationRead {
       if (this.now() >= expiry) { this.clear(); return; }
       if (!exact(result, ["entry_id", "scope", ...fields]) || result.entry_id !== entry || result.scope !== scope) throw Error(errors.unavailable);
       if (fields.includes("omitted") && (!Number.isInteger(result.omitted) || result.omitted < 0 || result.omitted > 256)) throw Error(errors.unavailable);
-      this.state.rows = project(result);
+      this.state.rows = project(result, target);
     } catch {
       if (generation === this.generation) this.state.error = errors.unavailable;
     } finally {

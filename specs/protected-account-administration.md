@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: protected-account-administration
-- Delivery: Household alias SMS/restoration verified. Private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and the panel. The installation action plan overview is available through the panel and installation device. Their household acceptance remains pending
-- Last verified: 2026-12-04, public action plan contract and synthetic HA/REST and compiled UI verification. Earlier household alias evidence remains separate
+- Delivery: Household alias SMS/restoration verified. Private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and the panel. The installation action plan overview and interactive contact language controls are available through the panel and installation device. Their household acceptance remains pending
+- Last verified: 2026-12-04, public action plan and installation language contracts, synthetic HA/REST and compiled UI verification. Earlier household alias evidence remains separate
 - Owners: My Verisure maintainers
 - Scope: Protected configuration, account settings, plans, contact data, trusted devices and private documents
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -67,7 +67,7 @@ The owner selected interactive HA support for PIN, codewords, password and trust
 | Resource | Candidate contract and acceptance gate |
 |---|---|
 | Action plans and vacation | A private installation `xSPlans` projection gives general and vacation presence and the provider's recorded vacation flag and civil fields. `mkUpdatePlan`, the personal workspace, contacts and long-term plans have separate gates. The long-term schedule read uses `xSLongTermSchedule` |
-| Account and installation contact | `InstallationFullData` and `CommunicationData` variants. Read privately and confirm supported edits only |
+| Account and installation contact | The private installation contact language uses a minimal `xSGetSrvCommData` read and `xSUpdateInstallationContactLanguage`. `InstallationFullData`, email and phone verification, login language and personal workspace contracts have separate gates |
 | Trusted devices and secure intents | `GetTrustedDevices`, `UpdateTrustedDevice`, `DeleteTrustedDevice`, pending authorization and operation-specific proof. `mkConfirmSecureAction` is observed in separate subscription flows, not established for arbitrary credential edits |
 | Credentials | PIN, codeword, duress word and password require operation-specific input policy and protected verification. Authorization for one cannot be reused for another |
 | Documents | `mkInvoiceList`, `mkInvoice`, `ContractInfo` and certification. Retrieve through private on-demand flows |
@@ -90,6 +90,28 @@ A provider challenge ends this read with the official-app verification option.
 Personal protection workspaces, contacts, writes and legal acceptance each
 require their own verified scope and consent. The plan overview makes no
 automatic requests. [Public and synthetic evidence](../docs/validation/2026-12-04-action-plan-overview.md)
+
+### Installation contact language
+
+The installation profile defines `xSGetSrvCommData` for the selected installation
+and draws its language options from `languages { id desc }`, matching `data.lang`.
+The owner flow sends `xSUpdateInstallationContactLanguage` with the installation
+and selected ID. The official staff caller can supply an operator. HA admits the
+Verisure owner and an active HA administrator in a current installation session,
+and queries only the current language and offered choices. An unlisted current
+value leaves the editor unavailable. Phones, email, addresses, contact-verification
+status and account locale are outside this operation.
+
+The native installation link opens the same explicit read and confirmation as
+the panel. Each entry has one five-minute review bound to the exact HA actor,
+installation, provider session and language baseline. It is consumed before
+the write attempt. Under the existing serialized provider operation lock, HA
+reads the baseline again and checks the requested ID against current choices.
+An unchanged value exits without a mutation. After acknowledgement, HA confirms
+only an independently observed match. Verification at either stage, backoff and
+unconfirmed outcomes end the attempt and leave recovery to a new explicit review
+or the official app. The flow has no automation grant or recurring read.
+[Public and synthetic evidence](../docs/validation/2026-12-04-contact-language.md)
 
 ### SMS-protected configuration
 

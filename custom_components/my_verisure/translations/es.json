@@ -894,6 +894,9 @@
       "open_legacy_installation_users": {
         "name": "Abrir cuentas secundarias de Verisure"
       },
+      "open_contact_language": {
+        "name": "Abrir idioma de contacto"
+      },
       "open_action_plans": {
         "name": "Abrir planes de actuación"
       },
