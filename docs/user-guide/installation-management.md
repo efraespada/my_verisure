@@ -188,6 +188,13 @@ privado. Después del cambio, consulta el Llavero para ver el estado actualizado
 Si el resultado queda sin confirmar, comprueba el estado antes de repetir. La
 activación de llaves FAST/FSW sigue en validación.
 
+En un panel particionado compatible, **Asignar llave en Verisure** abre la
+misma revisión desde el Llavero y la ficha de una llave elegible. Elige un usuario
+con un hueco libre y revisa quién tiene la llave y quién la recibirá antes de
+confirmar. Si Verisure solicita un SMS, el campo privado aparece cuando se
+confirma el envío. El resultado se comprueba con una lectura nueva de las llaves
+y los usuarios. La asignación conserva el estado de activación de la llave.
+
 Para cambiar el nombre de un aviso de Conéctame, ejecuta `list_routines` con
 la fuente `protect_me`. Si el aviso devuelve `reminder_ref`, úsala en
 `rename_reminder` con el nombre deseado. Incluye también su `reminder_state`

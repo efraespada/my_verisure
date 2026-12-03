@@ -36,6 +36,7 @@ COMPLETE_MODULES = (
     "core/api/protected_key_activation_client.py",
     "keyring.py",
     "key_activation_config_flow.py",
+    "key_assignment_config_flow.py",
     "core/application/reminders.py",
     "core/application/maintenance.py",
     "core/application/protected_visits.py",

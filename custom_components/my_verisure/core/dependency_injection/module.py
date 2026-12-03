@@ -39,7 +39,7 @@ from ..api.management_client import ManagementClient
 from ..application.management import ManagementRepository
 from ..application.protected_codewords_port import CodewordsRepository
 from ..application.protected_user_pin_port import UserPinRepository
-from ..application.protected_key_activation_port import KeyActivationRepository
+from ..application.protected_key_activation_port import ProtectedKeyRepository
 from ..application.trusted_terminals_port import TerminalsRepository
 from ..application.protected_visits_port import VisitRepository
 from ..application.protected_batteries_port import BatteryRepository
@@ -170,8 +170,8 @@ class MyVerisureModule(Module):
 
     @singleton
     @provider
-    def provide_key_activation_repository(self, management: ManagementRepository) -> KeyActivationRepository:
-        return cast(KeyActivationRepository, management)
+    def provide_protected_key_repository(self, management: ManagementRepository) -> ProtectedKeyRepository:
+        return cast(ProtectedKeyRepository, management)
 
     @singleton
     @provider

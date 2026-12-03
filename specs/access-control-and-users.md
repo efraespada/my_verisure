@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: access-control-and-users
-- Delivery: Key inventory, aliases and selected user reads implemented. Partitioned key activation has a staged HA flow, and first assignment or transfer to a free compatible slot has a private provider adapter. Production PIN changes remain gated.
+- Delivery: Key inventory, aliases and selected user reads implemented. Partitioned activation and first assignment or transfer to a free compatible slot have staged native and panel flows. Production PIN changes remain gated.
 - Last verified: 2026-12-03, public access contracts and synthetic transport and HA acceptance. Household evidence covers FAST inventory and the reversible alias cycle.
 - Owners: My Verisure maintainers
 - Scope: Physical access credentials, installation users, access modes and tracking
@@ -68,15 +68,18 @@ installation has an entitled owner and the current roster identifies an eligible
 key. See the [activation transport evidence](../docs/validation/2026-12-03-protected-key-activation.md)
 and [HA activation flow validation](../docs/validation/2026-12-03-key-activation-ha.md).
 
-The prepared partitioned assignment transport compares `xSKeys` and `xSUsers`
+The partitioned assignment transport compares `xSKeys` and `xSUsers`
 for the selected physical key. It supports initial assignment and transfer to an
 eligible user with a free compatible slot. The request names the reviewed current
 owner and destination, preserves activation and tracking and requires an
 explicit confirmation. The independent read verifies the assignment on both
 rosters and preserves the affected users' other slots, role, mode permissions,
-app access and PIN presence. Occupied destinations require separate displacement
-and recovery evidence. HA admission and presentation remain open.
+app access and PIN presence. The key card and panel open the same targeted flow
+and share one review lease with activation. The form only presents positively
+identified users and shows the previous and proposed holder before confirmation.
+Occupied destinations require separate displacement and recovery evidence.
 [Assignment transport validation](../docs/validation/2026-12-03-protected-key-assignment.md)
+· [HA assignment validation](../docs/validation/2026-12-03-key-assignment-ha.md)
 
 ### Owner-selected key device journey (2026-12-03)
 
@@ -165,7 +168,7 @@ household eligible hardware and equivalent provider timings remain open in the
 
 ## 7. User-facing configuration
 
-Enable entry management to use administrator actions. Use `list_keys` for opaque references and provider-supported alias length. `rename_key` supports eligible changes without SMS. Use private reconfiguration when Verisure requires SMS. Use the private targeted review when the Keyring offers an eligible activation or deactivation. Assignment, tracking and role changes still need target-specific HA controls and confirmation.
+Enable entry management to use administrator actions. Use `list_keys` for opaque references and provider-supported alias length. `rename_key` supports eligible changes without SMS. Use private reconfiguration when Verisure requires SMS. The Keyring opens a targeted review for eligible activation, deactivation and assignment. Tracking and role changes still need target-specific HA controls and confirmation.
 
 ## 8. Clean Architecture design
 
@@ -218,7 +221,7 @@ Document supported panels, masked SMS confirmation and how to obtain a new legac
 |---|---|
 | ACCESS-1, ACCESS-3, ACCESS-6–8 | `access_keys.py`, `key_rename.py`, `management_client.py` and HA reconfiguration. See `test_management_client.py` and `test_management_services.py` |
 | ACCESS-2, ACCESS-4–5 | `protected_key_activation.py`, `protected_key_activation_client.py`, `access_keys.py` and `key_activation_config_flow.py` verify direction, assignments, targets, HA admission and legacy partial outcomes with invented hardware. Validate live roles against §16 |
-| ACCESS-2–3, ACCESS-5–8 | `key_assignment.py`, `access_keys.py`, `protected_key_activation_client.py` and `test_key_assignment.py` cover first assignment, free-slot transfer, scope, expired or changed reviews, SMS and preservation on both rosters |
+| ACCESS-2–3, ACCESS-5–8 | `key_assignment.py`, `access_keys.py`, `protected_key_activation_client.py`, `key_assignment_config_flow.py` and their tests cover first assignment, free-slot transfer, scope, expired or changed reviews, SMS, authorization on both HA surfaces and preservation on both rosters |
 
 ## 18. Implementation or maintenance sequence
 

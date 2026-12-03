@@ -24,7 +24,7 @@ alias and tracking. Readback reconciles the key plus both affected users.
 - [x] Exercise the provider adapter with invented records. Cover plain and
   challenged writes, stale baselines, one-use SMS, no fallback write and a
   reconciled result only when target assignment and unrelated fields agree.
-- [ ] Connect the private review to the same entry-owned HA and panel
+- [x] Connect the private review to the same entry-owned HA and panel
   admission as key activation. Verify permissions, cancellation, expiry,
   targeted confirmation and native/panel behavior. A replacement needs its
   own reviewed displacement and restoration contract.

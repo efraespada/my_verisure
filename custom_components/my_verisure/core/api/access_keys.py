@@ -74,10 +74,12 @@ class KeyringObservation:
     kind: str | None
     active: bool | None
     can_change_activation: bool
+    can_assign: bool
 
     def view(self) -> dict[str, Any]:
         return {"identity": self.identity, "alias": self.alias, "kind": self.kind,
-                "active": self.active, "edit_ref": self.edit_ref, "can_change_activation": self.can_change_activation}
+                "active": self.active, "edit_ref": self.edit_ref,
+                "can_change_activation": self.can_change_activation, "can_assign": self.can_assign}
 
 
 def _keyring_identity(installation_id: str, row: Mapping[str, Any], unique_slot: bool) -> str | None:
@@ -119,20 +121,21 @@ def keyring_inventory(
         alias = row.get("alias")
         kind = row.get("keyType")
         active = row.get("activate")
-        can_change = False
+        can_change = can_assign = False
         if activation and identity is not None and _keyring_identity(installation_id, row, False) == identity:
             try:
                 _key_activation_fields(row, rows)
             except ManagementError:
                 pass
             else:
+                can_assign = True
                 can_change = row["activate"] or row["user"] is not None
         observations.append(KeyringObservation(
             identity, edit_ref,
             alias if isinstance(alias, str) and len(alias) <= 128 and alias.isprintable() else None,
             kind if isinstance(kind, str) and kind in _KEY_ALIAS_LIMITS else None,
             active if type(active) is bool else None,
-            can_change,
+            can_change, can_assign,
         ))
     return tuple(observations)
 

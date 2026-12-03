@@ -1,5 +1,8 @@
 # Protected physical key assignment transport
 
+The subsequent [HA assignment validation](2026-12-03-key-assignment-ha.md)
+records native and panel controls and their separate synthetic acceptance.
+
 ## Official-client evidence
 
 The public, versioned web build 3.9.0 opens the partitioned key editor with the

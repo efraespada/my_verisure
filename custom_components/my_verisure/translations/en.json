@@ -70,6 +70,34 @@
           "batteries": "Private battery tasks"
         }
       },
+      "key_assignment_user": {
+        "title": "Assign key in Verisure",
+        "description": "**Key** {key}\n\n**Current user** {current_user}\n\nChoose a user with room for this key.",
+        "data": {
+          "assignment_user": "Destination user"
+        }
+      },
+      "key_assignment_review": {
+        "title": "Confirm assignment",
+        "description": "**Key** {key}\n\n**Current user** {current_user}\n\n**New user** {new_user}",
+        "data": {
+          "assignment_confirm": "Confirm the change in Verisure"
+        }
+      },
+      "key_assignment_phone": {
+        "title": "Send verification SMS",
+        "description": "Choose a masked phone for this change.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "key_assignment_verify": {
+        "title": "Verify and save",
+        "description": "Verisure acknowledged the SMS. Enter the six-digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
       "key_activation_enable": {
         "title": "Activate key",
         "description": "Confirm that you want to activate {key_alias_markdown} in Verisure.",
@@ -499,6 +527,9 @@
       }
     },
     "error": {
+      "key_assignment_busy": "The review is already being submitted.",
+      "key_assignment_user_invalid": "Choose a user from the list.",
+      "key_assignment_confirm_required": "Confirm the reviewed change.",
       "key_activation_busy": "The review is already being submitted.",
       "key_activation_confirm_required": "Confirm the reviewed change.",
       "invalid_auth": "Invalid authentication",
@@ -540,6 +571,13 @@
       "key_rename_unavailable": "There are no keys or remotes available to rename.",
       "key_rename_provider_blocked": "Verisure paused requests. Wait and check the current alias before repeating.",
       "key_rename_sms_unconfirmed": "Verisure did not confirm delivery. Wait before requesting another code.",
+      "key_assignment_unavailable": "Assignment is unavailable for this key.",
+      "key_assignment_no_users": "No identifiable user has a free compatible slot.",
+      "key_assignment_expired": "Read the key again and open a new review.",
+      "key_assignment_paused": "Verisure has paused requests.",
+      "key_assignment_sms_unconfirmed": "Verisure did not confirm the SMS send.",
+      "key_assignment_saved": "Verisure confirmed the assignment.",
+      "key_assignment_unconfirmed": "Read the current assignment before repeating the change.",
       "key_activation_unavailable": "Activation is unavailable for this key.",
       "key_activation_expired": "Read the key again and open a new review.",
       "key_activation_paused": "Verisure has paused requests.",
@@ -769,6 +807,9 @@
       },
       "history_read_counts": {
         "name": "Read inbox counters"
+      },
+      "key_verisure_assignment": {
+        "name": "Assign key in Verisure"
       },
       "key_verisure_activation": {
         "name": "Activation in Verisure"

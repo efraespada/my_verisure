@@ -5,8 +5,8 @@ import { Keyring } from "./keyring.js";
 const parent = "a".repeat(32), child = "b".repeat(32);
 const selected = { entry_id: "entry-a", reason: null, actions: ["list_keys", "rename_key"] };
 const inventory = () => ({ entry_id: "entry-a", keyring_id: parent, items: [
-  { device_id: child, alias: "Invented <literal>", kind: "1", active: true, can_rename: true, can_change_activation: false },
-  { device_id: null, alias: null, kind: null, active: null, can_rename: false, can_change_activation: false },
+  { device_id: child, alias: "Invented <literal>", kind: "1", active: true, can_rename: true, can_change_activation: false, can_assign: false },
+  { device_id: null, alias: null, kind: null, active: null, can_rename: false, can_change_activation: false, can_assign: false },
 ] });
 
 test("keyring inventory is loaded explicitly, bound to an entry, and erased on expiry or permission loss", async () => {
@@ -39,7 +39,9 @@ test("ambiguous or malformed projection cannot offer a device action", async () 
     r => r.items[0].alias = "a".repeat(257), r => r.items[0].kind = "unknown",
     r => r.items[0].active = 1, r => r.items[0].can_rename = "true", r => r.items[0].device_id = null,
     r => r.items[0].can_change_activation = "true", r => r.items[1].can_change_activation = true,
-    r => Object.assign(r.items[0], {active: null, can_change_activation: true})];
+    r => Object.assign(r.items[0], {active: null, can_change_activation: true}),
+    r => r.items[0].can_assign = "true", r => r.items[1].can_assign = true,
+    r => Object.assign(r.items[0], {active: null, can_assign: true})];
   for (const change of changes) {
     const result = inventory();
     change(result);
@@ -54,6 +56,7 @@ test("a private read can remain available without any key write capability", asy
   const result = inventory();
   result.items[0].can_rename = false;
   result.items[0].can_change_activation = true;
+  result.items[0].can_assign = true;
   const view = new Keyring(async () => result, () => {});
   await view.read({ ...selected, actions: ["list_keys"] });
   assert.deepEqual(view.state?.items, result.items);

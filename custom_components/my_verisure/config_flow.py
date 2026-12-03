@@ -65,6 +65,7 @@ from .visits_config_flow import VisitsConfigFlow
 from .batteries_config_flow import BatteriesConfigFlow
 from .keyring import async_key_rename_options, key_device_identity
 from .key_activation_config_flow import KeyActivationConfigFlow
+from .key_assignment_config_flow import KeyAssignmentConfigFlow
 from .core.application.management_access import (
     AUTOMATION_WRITE_ACTIONS, ManagementAccess, parse_automation_actions,
 )
@@ -127,6 +128,7 @@ class MyVerisureConfigFlowHandler(
         self._key_device_session: bytes | None = None
         self._key_device_expiry: asyncio.TimerHandle | None = None
         self._key_activation_flow: KeyActivationConfigFlow | None = None
+        self._key_assignment_flow: KeyAssignmentConfigFlow | None = None
         self._wifi_flow: WifiConfigFlow | None = None
         self._codewords_flow: CodewordsConfigFlow | None = None
         self._user_pin_flow: UserPinConfigFlow | None = None
@@ -764,6 +766,12 @@ class MyVerisureConfigFlowHandler(
         if coordinator.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
             return self.async_abort(reason="management_disabled")
         if user_input is None:
+            assignment_target = dict(self.context).get("my_verisure_key_assignment_device_id")
+            if isinstance(assignment_target, str):
+                self._key_assignment_flow = KeyAssignmentConfigFlow(
+                    coordinator, assignment_target, self.async_show_form, self.async_abort, self._expire_key_device_flow,
+                )
+                return await self._key_assignment_flow.start()
             activation_target = dict(self.context).get("my_verisure_key_activation_device_id")
             if isinstance(activation_target, str):
                 self._key_activation_flow = KeyActivationConfigFlow(
@@ -1156,6 +1164,23 @@ class MyVerisureConfigFlowHandler(
     async def async_step_key_activation_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._key_activation_step("key_activation_verify", user_input)
 
+    async def _key_assignment_step(self, step: str, values: dict[str, Any] | None) -> ConfigFlowResult:
+        if self._key_assignment_flow is None:
+            return self.async_abort(reason="key_assignment_expired")
+        return await self._key_assignment_flow.step(step, values)
+
+    async def async_step_key_assignment_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_assignment_step("key_assignment_user", user_input)
+
+    async def async_step_key_assignment_review(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_assignment_step("key_assignment_review", user_input)
+
+    async def async_step_key_assignment_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_assignment_step("key_assignment_phone", user_input)
+
+    async def async_step_key_assignment_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_assignment_step("key_assignment_verify", user_input)
+
     async def async_step_key_rename(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Choose a supported key and submit a private alias edit."""
         coordinator = self._management_coordinator()
@@ -1293,6 +1318,9 @@ class MyVerisureConfigFlowHandler(
         if self._key_activation_flow is not None:
             self._key_activation_flow.close()
             self._key_activation_flow = None
+        if self._key_assignment_flow is not None:
+            self._key_assignment_flow.close()
+            self._key_assignment_flow = None
         self._key_rename_options.clear()
         self._key_device_session = None
         if self._key_device_expiry is not None:

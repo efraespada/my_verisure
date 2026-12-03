@@ -7,7 +7,7 @@ https://github.com/tonylofgren/aurora-smart-home
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlencode
 
 from homeassistant.components.button import ButtonEntity
@@ -28,6 +28,7 @@ from .core.const import DOMAIN
 
 _IDENTITY = re.compile(r"[a-f0-9]{64}")
 _DEVICE_ID = re.compile(r"[a-f0-9]{32}")
+KeyAction = Literal["name", "activation", "assignment"]
 
 
 def _parent_identifier(entry: ConfigEntry) -> tuple[str, str]:
@@ -82,6 +83,7 @@ async def async_sync_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> di
     )
     rows = []
     activation_devices = set()
+    assignment_devices = set()
     for item in items:
         identity = item["identity"]
         child_id = None
@@ -97,10 +99,13 @@ async def async_sync_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> di
                 child_id = child.id
         rows.append({"device_id": child_id, "alias": item["alias"], "kind": item["kind"],
                      "active": item["active"], "can_rename": allow_rename and child_id is not None and item["edit_ref"] is not None,
-                     "can_change_activation": child_id is not None and item["can_change_activation"] is True})
+                     "can_change_activation": child_id is not None and item["can_change_activation"] is True,
+                     "can_assign": child_id is not None and item["can_assign"] is True})
         if child_id is not None and item["can_change_activation"] is True:
             activation_devices.add(child_id)
-    coordinator.publish_key_activation_devices(frozenset(activation_devices))
+        if child_id is not None and item["can_assign"] is True:
+            assignment_devices.add(child_id)
+    coordinator.publish_key_edit_devices(frozenset(activation_devices), frozenset(assignment_devices))
     async_dispatcher_send(hass, _signal(entry))
     return {"entry_id": entry.entry_id, "keyring_id": parent.id, "items": rows}
 
@@ -108,6 +113,12 @@ async def async_sync_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> di
 @callback
 def key_activation_device_allowed(coordinator: MyVerisureDataUpdateCoordinator, device_id: object) -> bool:
     return (coordinator.key_activation_device_available(device_id)
+            and key_device_identity(coordinator.hass, coordinator.config_entry, device_id) is not None)
+
+
+@callback
+def key_assignment_device_allowed(coordinator: MyVerisureDataUpdateCoordinator, device_id: object) -> bool:
+    return (coordinator.key_assignment_device_available(device_id)
             and key_device_identity(coordinator.hass, coordinator.config_entry, device_id) is not None)
 
 
@@ -135,23 +146,30 @@ class KeyringActionButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Bu
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.CONFIG
+    _labels = {
+        "name": ("Name in Verisure", "Nombre en Verisure", "mdi:tag-edit-outline"),
+        "activation": ("Activation in Verisure", "Activación en Verisure", "mdi:key-change"),
+        "assignment": ("Assign key in Verisure", "Asignar llave en Verisure", "mdi:account-key-outline"),
+    }
 
     def __init__(self, coordinator: MyVerisureDataUpdateCoordinator, device: dr.ChildDeviceEntry,
-                 identity: str, *, activation: bool) -> None:
+                 identity: str, *, action: KeyAction) -> None:
         super().__init__(coordinator)
         self._entry = coordinator.config_entry
         self._device_id = device.id
-        self._activation = activation
-        suffix = "verisure_activation" if activation else "verisure_name"
+        self._action = action
+        suffix = "verisure_" + action
         self._attr_translation_key = "key_" + suffix
-        self._attr_icon = "mdi:key-change" if activation else "mdi:tag-edit-outline"
+        self._attr_icon = self._labels[action][2]
         self._attr_unique_id = f"{self._entry.entry_id}_{identity}_{suffix}"
         self._attr_device_info = dr.ChildDeviceInfo(identifiers=device.identifiers, parent_device_id=device.parent_device_id)
 
     @property
     def available(self) -> bool:
-        if self._activation:
+        if self._action == "activation":
             return key_activation_device_allowed(self.coordinator, self._device_id)
+        if self._action == "assignment":
+            return key_assignment_device_allowed(self.coordinator, self._device_id)
         try:
             self.coordinator.keyring_form_context(rename=True)
         except ManagementError:
@@ -167,10 +185,7 @@ class KeyringActionButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Bu
             raise HomeAssistantError("The private key control is unavailable")
         path = key_device_panel_path(self._entry.entry_id, self._device_id)
         spanish = self.hass.config.language.split("-")[0] == "es"
-        if self._activation:
-            title = "Activación en Verisure" if spanish else "Activation in Verisure"
-        else:
-            title = "Nombre en Verisure" if spanish else "Name in Verisure"
+        title = self._labels[self._action][int(spanish)]
         text = "Abrir el editor privado de la llave" if spanish else "Open the private key editor"
         async_create(self.hass, f"[{text}]({path})", title=title, notification_id=f"{DOMAIN}_keyring_{self._entry.entry_id}")
 
@@ -179,7 +194,7 @@ class KeyringActionButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Bu
 def async_discover_key_controls(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
     coordinator: MyVerisureDataUpdateCoordinator = entry.runtime_data
     registry = dr.async_get(hass)
-    known: set[tuple[str, bool]] = set()
+    known: set[tuple[str, KeyAction]] = set()
 
     @callback
     def reconcile() -> None:
@@ -192,11 +207,15 @@ def async_discover_key_controls(hass: HomeAssistant, entry: ConfigEntry, add: Ad
             identity = key_device_identity(hass, entry, device.id)
             if identity is None:
                 continue
-            for activation, allowed in ((False, rename), (True, coordinator.key_activation_device_available(device.id))):
-                pair = (device.id, activation)
+            actions: tuple[tuple[KeyAction, bool], ...] = (
+                ("name", rename), ("activation", coordinator.key_activation_device_available(device.id)),
+                ("assignment", coordinator.key_assignment_device_available(device.id)),
+            )
+            for action, allowed in actions:
+                pair = (device.id, action)
                 if allowed and pair not in known:
                     known.add(pair)
-                    buttons.append(KeyringActionButton(coordinator, device, identity, activation=activation))
+                    buttons.append(KeyringActionButton(coordinator, device, identity, action=action))
         if buttons:
             add(buttons)
 

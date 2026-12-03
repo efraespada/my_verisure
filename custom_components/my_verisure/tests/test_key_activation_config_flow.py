@@ -88,7 +88,7 @@ async def test_device_button_and_keyring_open_one_private_confirmed_sms_change(h
     client = await hass_ws_client(hass)
     device_id, url = await _select(client, entry)
     await hass.async_block_till_done()
-    button, = add.call_args.args[0]
+    button, = (item for item in add.call_args.args[0] if item.translation_key == "key_verisure_activation")
     button.hass = hass
     notice = Mock()
     monkeypatch.setattr("custom_components.my_verisure.keyring.async_create", notice)
@@ -184,7 +184,8 @@ async def test_disabled_native_child_is_not_given_an_activation_control(hass, ha
     dr.async_get(hass).async_update_child_device(first["device_id"], disabled_by=dr.DeviceEntryDisabler.USER)
     add = Mock()
     async_discover_key_controls(hass, entry, add)
-    add.assert_not_called()
+    assignment_only, = add.call_args.args[0]
+    assert assignment_only.translation_key == "key_verisure_assignment" and assignment_only._device_id != first["device_id"]
     assert calls == ["xSKeys"]
 
 

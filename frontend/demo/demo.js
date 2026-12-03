@@ -61,12 +61,18 @@ const demoKeyringId = "1".repeat(32), demoKeyId = "2".repeat(32), demoInactiveKe
 let demoKeyAlias = "Llave sintética <literal>";
 const partitionedKeyAlias = "Llave particionada de ejemplo", partitionedKeyId = "5".repeat(32);
 let partitionedKeyActive = sessionStorage.getItem("synthetic-key-state") !== "inactive";
+let keyHolder = "Persona de ejemplo · Propietario";
+const assignmentUsers = [
+  { value: "6".repeat(64), label: "Persona de ejemplo · Propietario" },
+  { value: "7".repeat(64), label: "Otra persona de ejemplo · Administrador" },
+];
 let comfortVariant = 0;
 let flowSequence = 0;
 const privateForm = (id, step) => ({
   type: "form", handler: "my_verisure", flow_id: id, step_id: step,
   errors: {},
-  description_placeholders: {key_alias: JSON.stringify(partitionedKeyAlias)},
+  description_placeholders: {key_alias: JSON.stringify(partitionedKeyAlias),
+    assignment: JSON.stringify([partitionedKeyAlias, keyHolder, flows.get(id)?.destination ?? null])},
   data_schema: {
     key_rename: [{ name: "key_ref", options: [["demo-key", demoKeyAlias]] }, { name: "key_alias" }, { name: "key_confirm" }],
     key_rename_phone: [{ name: "phone_id", options: [["0", "••••08"], ["1", "••••19"]] }],
@@ -75,6 +81,10 @@ const privateForm = (id, step) => ({
     key_activation_disable: [{ name: "key_activation_confirm", type: "boolean" }],
     key_activation_phone: [{ name: "phone_id", selector: {select: {options: [{value: "0", label: "••••18"}, {value: "1", label: "••••27"}]}} }],
     key_activation_verify: [{ name: "otp_code", selector: { text: { type: "password" } } }],
+    key_assignment_user: [{ name: "assignment_user", selector: {select: {options: assignmentUsers.filter(user => user.label !== keyHolder)}} }],
+    key_assignment_review: [{ name: "assignment_confirm", type: "boolean" }],
+    key_assignment_phone: [{ name: "phone_id", selector: {select: {options: [{value: "0", label: "••••18"}]}} }],
+    key_assignment_verify: [{ name: "otp_code", selector: {text: {type: "password"}} }],
     alarm_wifi: [{ name: "wifi_ssid" }, { name: "wifi_passphrase", selector: { text: { type: "password" } } }, { name: "wifi_confirm" }],
     wifi_status: [],
   }[step],
@@ -89,14 +99,14 @@ element.hass = {
       if (!enabled) throw Error("Synthetic keyring unavailable");
       if (message.config_entry_id === "synthetic-two") {
         return {entry_id: "synthetic-two", keyring_id: "4".repeat(32), items: [
-          {device_id: partitionedKeyId, alias: partitionedKeyAlias, kind: "1", active: partitionedKeyActive, can_rename: false, can_change_activation: true},
+          {device_id: partitionedKeyId, alias: partitionedKeyAlias, kind: "1", active: partitionedKeyActive, can_rename: false, can_change_activation: true, can_assign: true},
         ]};
       }
       if (message.config_entry_id !== "synthetic-one") throw Error("Synthetic keyring unavailable");
       return {entry_id: "synthetic-one", keyring_id: demoKeyringId, items: [
-        {device_id: demoKeyId, alias: demoKeyAlias, kind: "1", active: true, can_rename: true, can_change_activation: false},
-        {device_id: demoInactiveKeyId, alias: "Otra llave sintética", kind: "0", active: false, can_rename: false, can_change_activation: false},
-        {device_id: null, alias: null, kind: null, active: null, can_rename: false, can_change_activation: false},
+        {device_id: demoKeyId, alias: demoKeyAlias, kind: "1", active: true, can_rename: true, can_change_activation: false, can_assign: false},
+        {device_id: demoInactiveKeyId, alias: "Otra llave sintética", kind: "0", active: false, can_rename: false, can_change_activation: false, can_assign: false},
+        {device_id: null, alias: null, kind: null, active: null, can_rename: false, can_change_activation: false, can_assign: false},
       ]};
     }
     if (message.type === "my_verisure/keyring/activation") {
@@ -104,6 +114,12 @@ element.hass = {
       const id = "demo-flow-" + ++flowSequence;
       flows.set(id, {step: partitionedKeyActive ? "key_activation_disable" : "key_activation_enable",
         entryId: "synthetic-two", targeted: true, targetActive: !partitionedKeyActive});
+      return {type: "form", handler: "my_verisure", flow_id: id};
+    }
+    if (message.type === "my_verisure/keyring/assignment") {
+      if (!enabled || message.config_entry_id !== "synthetic-two" || message.device_id !== partitionedKeyId) throw Error("Synthetic key unavailable");
+      const id = "demo-flow-" + ++flowSequence;
+      flows.set(id, {step: "key_assignment_user", entryId: "synthetic-two", targeted: true});
       return {type: "form", handler: "my_verisure", flow_id: id};
     }
     if (message.type === "my_verisure/keyring/rename") {
@@ -126,7 +142,7 @@ element.hass = {
               history: historyFixture.catalog(id, enabled),
               routine_sources: enabled ? routineSources(id) : [],
               routines: structuredClone(routineObservations[id] ?? {}),
-              private_actions: enabled ? ["set_wifi_configuration", "codewords", "terminals", "visits", "batteries", ...(visitsFixture.canManage() ? ["visits_manage"] : []), ...(id === "synthetic-two" ? ["key_activation", "user_pin_read", ...(userPinFixture.changes ? ["user_pin_change"] : [])] : [])] : [],
+              private_actions: enabled ? ["set_wifi_configuration", "codewords", "terminals", "visits", "batteries", ...(visitsFixture.canManage() ? ["visits_manage"] : []), ...(id === "synthetic-two" ? ["key_activation", "key_assignment", "user_pin_read", ...(userPinFixture.changes ? ["user_pin_change"] : [])] : [])] : [],
               delay_write_options: enabled ? delayChoices(id) : null,
               panel_delays: structuredClone(panelObservations[id] ?? {}),
               devices: [
@@ -327,6 +343,30 @@ element.hass = {
       sessionStorage.setItem("synthetic-key-state", partitionedKeyActive ? "active" : "inactive");
       return {type:"abort", handler:"my_verisure", flow_id:id,
         reason: partitionedKeyActive ? "key_activation_enabled" : "key_activation_disabled"};
+    }
+    if (step === "key_assignment_user") {
+      const selected = assignmentUsers.find(user => user.value === values.assignment_user && user.label !== keyHolder);
+      if (!selected) throw Error("Synthetic user unavailable");
+      flow.destination = selected.label;
+      flow.step = "key_assignment_review";
+      return privateForm(id, flow.step);
+    }
+    if (step === "key_assignment_review") {
+      if (values.assignment_confirm !== true) throw Error("Synthetic confirmation required");
+      flow.step = "key_assignment_phone";
+      return privateForm(id, flow.step);
+    }
+    if (step === "key_assignment_phone") {
+      if (values.phone_id !== "0") throw Error("Synthetic phone unavailable");
+      sms++; receipt();
+      flow.step = "key_assignment_verify";
+      return privateForm(id, flow.step);
+    }
+    if (step === "key_assignment_verify") {
+      if (!/^\d{6}$/.test(values.otp_code)) throw Error("Synthetic code unavailable");
+      keyHolder = flow.destination;
+      flows.delete(id);
+      return {type: "abort", handler: "my_verisure", flow_id: id, reason: "key_assignment_saved"};
     }
     if (step.startsWith("batteries")) {
       const result = batteriesFixture.step(id, flow, values);

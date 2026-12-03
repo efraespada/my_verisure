@@ -21,7 +21,7 @@ from .core.application.management import ManagementAction
 from .core.application.management_view import management_view
 from .core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
 from .core.application.exceptions import MyVerisureError
-from .keyring import async_sync_keyring, key_activation_device_allowed, key_device_identity
+from .keyring import async_sync_keyring, key_activation_device_allowed, key_assignment_device_allowed, key_device_identity
 
 
 def _entry_coordinator(entry: ConfigEntry[Any] | None) -> MyVerisureDataUpdateCoordinator | None:
@@ -102,6 +102,7 @@ def async_setup_management_catalog(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_keyring_read)
     websocket_api.async_register_command(hass, websocket_keyring_rename)
     websocket_api.async_register_command(hass, websocket_keyring_activation)
+    websocket_api.async_register_command(hass, websocket_keyring_assignment)
 
 
 def _keyring_coordinator(hass: HomeAssistant, msg: dict[str, Any], fields: set[str]) -> MyVerisureDataUpdateCoordinator | None:
@@ -147,6 +148,17 @@ async def websocket_keyring_activation(hass: HomeAssistant, connection: websocke
         connection.send_error(msg["id"], "keyring_unavailable", "The private key control is unavailable")
         return
     await _start_key_flow(hass, connection, msg, coordinator, "my_verisure_key_activation_device_id")
+
+
+@websocket_api.websocket_command(probatio.All(probatio.Schema({"type": "my_verisure/keyring/assignment"}, extra=probatio.ALLOW_EXTRA)))
+@websocket_api.require_admin
+@websocket_api.async_response
+async def websocket_keyring_assignment(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    coordinator = _keyring_coordinator(hass, msg, {"device_id"})
+    if coordinator is None or not key_assignment_device_allowed(coordinator, msg["device_id"]):
+        connection.send_error(msg["id"], "keyring_unavailable", "The private key control is unavailable")
+        return
+    await _start_key_flow(hass, connection, msg, coordinator, "my_verisure_key_assignment_device_id")
 
 
 async def _start_key_flow(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any],

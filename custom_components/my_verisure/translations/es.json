@@ -70,6 +70,34 @@
           "batteries": "Tareas de pilas privadas"
         }
       },
+      "key_assignment_user": {
+        "title": "Asignar llave en Verisure",
+        "description": "**Llave** {key}\n\n**Usuario actual** {current_user}\n\nElige un usuario con espacio para esta llave.",
+        "data": {
+          "assignment_user": "Usuario de destino"
+        }
+      },
+      "key_assignment_review": {
+        "title": "Confirmar asignación",
+        "description": "**Llave** {key}\n\n**Usuario actual** {current_user}\n\n**Nuevo usuario** {new_user}",
+        "data": {
+          "assignment_confirm": "Confirmar el cambio en Verisure"
+        }
+      },
+      "key_assignment_phone": {
+        "title": "Enviar SMS",
+        "description": "Elige un teléfono enmascarado para este cambio.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "key_assignment_verify": {
+        "title": "Verificar y guardar",
+        "description": "Verisure ha confirmado el envío. Introduce el código de seis dígitos.",
+        "data": {
+          "otp_code": "Código SMS"
+        }
+      },
       "key_activation_enable": {
         "title": "Activar llave",
         "description": "Confirma que quieres activar {key_alias_markdown} en Verisure.",
@@ -499,6 +527,9 @@
       }
     },
     "error": {
+      "key_assignment_busy": "La revisión ya se está enviando.",
+      "key_assignment_user_invalid": "Elige un usuario de la lista.",
+      "key_assignment_confirm_required": "Confirma el cambio revisado.",
       "key_activation_busy": "La revisión ya se está enviando.",
       "key_activation_confirm_required": "Confirma el cambio revisado.",
       "invalid_auth": "Autenticación inválida",
@@ -540,6 +571,13 @@
       "key_rename_unavailable": "No hay llaves o mandos disponibles para renombrar.",
       "key_rename_provider_blocked": "Verisure ha pausado las peticiones. Espera y consulta el alias actual antes de repetir.",
       "key_rename_sms_unconfirmed": "Verisure no ha confirmado el envío. Espera antes de solicitar otro código.",
+      "key_assignment_unavailable": "La asignación no está disponible para esta llave.",
+      "key_assignment_no_users": "No hay usuarios identificables con un hueco compatible libre.",
+      "key_assignment_expired": "Vuelve a consultar la llave y abre una revisión nueva.",
+      "key_assignment_paused": "Verisure ha pausado las peticiones.",
+      "key_assignment_sms_unconfirmed": "Verisure no ha confirmado el envío del SMS.",
+      "key_assignment_saved": "Verisure ha confirmado la asignación.",
+      "key_assignment_unconfirmed": "Consulta la asignación actual antes de repetir el cambio.",
       "key_activation_unavailable": "La activación de esta llave no está disponible.",
       "key_activation_expired": "Vuelve a consultar la llave y abre una revisión nueva.",
       "key_activation_paused": "Verisure ha pausado las peticiones.",
@@ -769,6 +807,9 @@
       },
       "history_read_counts": {
         "name": "Consultar contadores del buzón"
+      },
+      "key_verisure_assignment": {
+        "name": "Asignar llave en Verisure"
       },
       "key_verisure_activation": {
         "name": "Activación en Verisure"

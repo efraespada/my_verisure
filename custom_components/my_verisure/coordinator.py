@@ -69,7 +69,8 @@ from .core.application.protected_key_activation import (
     KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope,
     KeyActivationSms, key_activation_available,
 )
-from .core.application.protected_key_activation_port import KeyActivationRepository
+from .core.application.protected_key_activation_port import ProtectedKeyRepository
+from .core.application.key_assignment import KeyAssignmentRequest, KeyAssignmentResult, KeyAssignmentReview, KeyAssignmentSms
 from .core.application.protected_user_pin import (
     PinProtocol, PinUserCollection, UserPinAuthority, UserPinRequest,
     UserPinScope, UserPinVerification, user_pin_available,
@@ -857,24 +858,31 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         return context
 
     @callback
-    def publish_key_activation_devices(self, device_ids: frozenset[str]) -> None:
+    def publish_key_edit_devices(self, activation: frozenset[str], assignment: frozenset[str]) -> None:
         token = self.get_session_hash()
         binding = hashlib.sha256(token.encode()).digest() if isinstance(token, str) and token else None
-        self._key_activation_devices = (binding, time.monotonic() + 300, device_ids)
+        self._key_edit_devices = (binding, time.monotonic() + 300, {"activation": activation, "assignment": assignment})
 
     @callback
     def key_activation_device_available(self, device_id: object) -> bool:
+        return self._key_edit_device_available(device_id, "activation")
+
+    @callback
+    def key_assignment_device_available(self, device_id: object) -> bool:
+        return self._key_edit_device_available(device_id, "assignment")
+
+    def _key_edit_device_available(self, device_id: object, action: str) -> bool:
         if not isinstance(device_id, str):
             return False
         try:
             self.key_activation_context()
         except ManagementError:
             return False
-        record = self.__dict__.get("_key_activation_devices")
+        record = self.__dict__.get("_key_edit_devices")
         token = self.get_session_hash()
         return bool(record is not None and isinstance(token, str) and token
                     and hashlib.sha256(token.encode()).digest() == record[0]
-                    and time.monotonic() < record[1] and device_id in record[2])
+                    and time.monotonic() < record[1] and device_id in record[2][action])
 
     @callback
     def open_key_activation_scope(self) -> KeyActivationScope:
@@ -888,7 +896,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             except ManagementError:
                 pass
             else:
-                raise ManagementError("Close the existing private key activation review")
+                raise ManagementError("Close the existing private key review")
         scope = KeyActivationScope.open(context, token, False, now=now)
         self._key_activation_scope = scope
         return scope
@@ -906,9 +914,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         scope.require_time(time.monotonic())
 
     @asynccontextmanager
-    async def _key_activation_admission(
+    async def _key_edit_admission(
         self, scope: KeyActivationScope, target_guard: Callable[[], None],
-    ) -> AsyncIterator[tuple[ManagementContext, KeyActivationRepository, Callable[[], None]]]:
+    ) -> AsyncIterator[tuple[ManagementContext, ProtectedKeyRepository, Callable[[], None]]]:
         def guard() -> None:
             self.require_key_activation_scope(scope)
             target_guard()
@@ -922,7 +930,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 raise MyVerisureAuthenticationError("Authenticated session unavailable")
             guard()
             context = self.key_activation_context()
-            repository = self.composition_root.get(cast(type[KeyActivationRepository], KeyActivationRepository))
+            repository = self.composition_root.get(cast(type[ProtectedKeyRepository], ProtectedKeyRepository))
             yield context, repository, guard
             guard()
 
@@ -930,7 +938,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     async def async_key_activation_review(
         self, scope: KeyActivationScope, key_ref: str, target_guard: Callable[[], None],
     ) -> KeyActivationBaseline:
-        async with self._key_activation_admission(scope, target_guard) as (context, repository, guard):
+        async with self._key_edit_admission(scope, target_guard) as (context, repository, guard):
             return await repository.key_activation_review(context, scope, key_ref, guard)
 
     @_entry_operation
@@ -941,18 +949,46 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         if (step not in ("apply", "send", "verify")
                 or step != "apply" and not isinstance(verification, KeyActivationSms)):
             raise ManagementError("Open a new private key activation review")
-        async with self._key_activation_admission(request.scope, target_guard) as (context, repository, guard):
+        async with self._key_edit_admission(request.scope, target_guard) as (context, repository, guard):
             if step == "send":
                 assert verification is not None
                 await repository.key_activation_send_sms(context, request, verification, value, guard)
                 return None
             await self._advance_state_generation()
             guard()
-            self.publish_key_activation_devices(frozenset())
+            self.publish_key_edit_devices(frozenset(), frozenset())
             if step == "apply":
                 return await repository.key_activation_apply(context, request, guard)
             assert verification is not None
             return await repository.key_activation_verify(context, request, verification, value, guard)
+
+    @_entry_operation
+    async def async_key_assignment_review(
+        self, scope: KeyActivationScope, key_ref: str, target_guard: Callable[[], None],
+    ) -> KeyAssignmentReview:
+        async with self._key_edit_admission(scope, target_guard) as (context, repository, guard):
+            return await repository.key_assignment_review(context, scope, key_ref, guard)
+
+    @_entry_operation
+    async def async_key_assignment_step(
+        self, request: KeyAssignmentRequest, step: str, target_guard: Callable[[], None],
+        verification: KeyAssignmentSms | None = None, value: object = None,
+    ) -> KeyAssignmentResult | None:
+        if (step not in ("apply", "send", "verify")
+                or step != "apply" and not isinstance(verification, KeyAssignmentSms)):
+            raise ManagementError("Open a new private key assignment review")
+        async with self._key_edit_admission(request.scope, target_guard) as (context, repository, guard):
+            if step == "send":
+                assert verification is not None
+                await repository.key_assignment_send_sms(context, request, verification, value, guard)
+                return None
+            await self._advance_state_generation()
+            guard()
+            self.publish_key_edit_devices(frozenset(), frozenset())
+            if step == "apply":
+                return await repository.key_assignment_apply(context, request, guard)
+            assert verification is not None
+            return await repository.key_assignment_verify(context, request, verification, value, guard)
 
     @callback
     def codewords_form_context(self) -> ManagementContext:
