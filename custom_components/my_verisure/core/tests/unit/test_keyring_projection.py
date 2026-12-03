@@ -1,6 +1,8 @@
 """Keyring identity is distinct from the edit reference used to save an alias."""
 
 # flake8: noqa: F811
+from dataclasses import replace
+
 import pytest
 
 from custom_components.my_verisure.core.api.access_keys import keyring_inventory
@@ -69,10 +71,11 @@ async def test_private_provider_projection_rejects_malformed_rosters(transport, 
     assert len(calls) == 1 and calls[0][1] == "xSKeys"
 
 
-async def test_private_inventory_reuses_one_authorized_wire_read_and_drops_raw_identifiers(transport, context):
+@pytest.mark.parametrize("panel", ["SDVFAST", "SDVECU"])
+async def test_private_inventory_reuses_one_authorized_wire_read_and_drops_raw_identifiers(transport, context, panel):
     client, calls, replies, _ = transport
     replies.append({"keysList": [key()]})
-    result = await client.execute(ManagementAction.LIST_KEYRING, context, None, {})
-    assert len(calls) == 1 and calls[0][1] == "xSKeys"
+    result = await client.execute(ManagementAction.LIST_KEYRING, replace(context, panel=panel), None, {})
+    assert calls == [("query", "xSKeys", {"numinst": "installation", "panel": panel})]
     assert result["items"][0]["edit_ref"] and result["items"][0]["identity"]
     assert "synthetic-slot" not in repr(result) and "synthetic-order" not in repr(result)

@@ -170,9 +170,11 @@ En el panel, **Llavero → Consultar llaves y mandos** muestra el nombre y la
 activación comunicados por Verisure. La primera consulta crea el dispositivo
 **Llavero** y una ficha hija por llave o mando que se pueda identificar de
 forma inequívoca. Las fichas aparecen en **Ajustes → Dispositivos y servicios →
-My Verisure**. Puedes mantener un nombre local propio en cada ficha.
+My Verisure**. La consulta está disponible en paneles FAST/FSW y particionados
+compatibles con el servicio de llaves y permisos de propietario. Puedes
+mantener un nombre local propio en cada ficha.
 
-Pulsa **Nombre en Verisure** junto a la llave en el panel o desde su ficha.
+En FAST/FSW, pulsa **Nombre en Verisure** junto a la llave en el panel o desde su ficha.
 Desde la ficha, abre el enlace que aparece en las notificaciones de HA y pulsa
 **Nombre en Verisure** en el panel. El editor verifica a qué llave corresponde
 la ficha, muestra su nombre actual y solicita confirmación. Si Verisure exige

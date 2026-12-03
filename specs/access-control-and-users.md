@@ -57,7 +57,10 @@ The alias flow reads the target before submission and after the provider confirm
 
 The first explicit administrator **Read keys and remotes** request creates a
 logical **Keyring / Llavero** and a child card for each unambiguously identified
-observation. Both the supported minimum Core 2026.11.2 and household Core
+observation. Supported legacy and partitioned panels require current owner
+authority and active, visible service 40 for this read. The partitioned Keyring
+currently exposes inventory and activation observations. Alias controls require
+the verified FAST/FSW edit admission. Both the supported minimum Core 2026.11.2 and household Core
 2026.11.3 support native child devices. Ambiguous observations remain readable
 in the private panel. The keyring identifies legacy records as slots using the
 installation, type, position and work order. This identity survives alias and
@@ -82,8 +85,10 @@ must remain unknown. Key cards must not publish contact, serial, assignment or
 provider identity fields merely to display the requested name and activation.
 
 Native registry, actual HA WebSocket/REST and a compiled synthetic panel cover
-the implemented Keyring and per-key alias route. Activation controls and
-household deployment remain open. See the [Keyring validation](../docs/validation/2026-12-03-keyring-device-cards.md).
+the implemented Keyring and per-key alias route. Partitioned inventory has
+separate synthetic verification and official-client source evidence. Activation
+controls and household deployment remain open. See the [Keyring validation](../docs/validation/2026-12-03-keyring-device-cards.md)
+and [partitioned inventory validation](../docs/validation/2026-12-03-partitioned-keyring.md).
 
 ## 6. Functional behavior and state model
 
@@ -91,6 +96,7 @@ household deployment remain open. See the [Keyring validation](../docs/validatio
 |---|---|
 | Inventory | Official `mkGetKeysRemotesList` reads `xSKeys.keysList` with separate slot, type, activation and tracking fields |
 | Alias | `UpdateKey` maps to `xSUpdateKey`. `GetKeyUpdStatus` maps to `xSKeyupdStatus` when there is a reference. An immediate `OK` requires fresh inventory confirmation |
+| Activation | The official editor uses a directional write value of `1` for activation and `2` for deactivation. Its status request uses a fixed selector of `1`. Active partitioned keys also require a selected user. Legacy tracking rollout can introduce a distinct request after the key edit |
 | SMS | The denial includes the challenge and destinations. `xSSendOtp` requests delivery. The same alias mutation includes the code in its `Security` header once |
 | Tracking | `xSUpdateKeyTrackingStatus` is feature-dependent. Preserve the current value in an alias-only edit |
 | Legacy users | `mkSecondUsers`, `mkAddSecondUser` and `DeleteSecondUser` are a distinct family |

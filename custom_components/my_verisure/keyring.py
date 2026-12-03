@@ -69,6 +69,7 @@ async def async_read_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> li
 async def async_sync_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> dict[str, Any]:
     """Refresh once and project private observations to the initiating administrator."""
     items = await async_read_keyring(coordinator)
+    allow_rename = coordinator.keyring_form_context().supports(ManagementAction.RENAME_KEY, None)
     hass, entry = coordinator.hass, coordinator.config_entry
     registry = dr.async_get(hass)
     parent = registry.async_get_or_create(
@@ -94,7 +95,7 @@ async def async_sync_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> di
             if not child.disabled:
                 child_id = child.id
         rows.append({"device_id": child_id, "alias": item["alias"], "kind": item["kind"],
-                     "active": item["active"], "can_rename": child_id is not None and item["edit_ref"] is not None})
+                     "active": item["active"], "can_rename": allow_rename and child_id is not None and item["edit_ref"] is not None})
     async_dispatcher_send(hass, _signal(entry))
     return {"entry_id": entry.entry_id, "keyring_id": parent.id, "items": rows}
 
@@ -103,6 +104,8 @@ async def async_key_rename_options(
     coordinator: MyVerisureDataUpdateCoordinator, device_id: object,
 ) -> dict[str, str]:
     hass, entry = coordinator.hass, coordinator.config_entry
+    if not coordinator.management_action_available(ManagementAction.RENAME_KEY):
+        return {}
     identity = key_device_identity(hass, entry, device_id)
     if identity is None:
         return {}
@@ -134,7 +137,7 @@ class KeyAliasButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], ButtonE
     @property
     def available(self) -> bool:
         try:
-            self.coordinator.keyring_form_context()
+            self.coordinator.keyring_form_context(rename=True)
         except ManagementError:
             return False
         return key_device_identity(self.hass, self._entry, self._device_id) is not None
@@ -162,7 +165,7 @@ def async_discover_key_controls(hass: HomeAssistant, entry: ConfigEntry, add: Ad
     @callback
     def reconcile() -> None:
         parent = registry.async_get_device_by_identifier(_parent_identifier(entry), entry.entry_id)
-        if parent is None:
+        if parent is None or not coordinator.management_action_available(ManagementAction.RENAME_KEY):
             return
         buttons = []
         for device in dr.async_entries_for_parent_device(registry, parent.id):

@@ -177,7 +177,7 @@ class ManagementContext:
         if action in KEY_RENAME_ACTIONS:
             return self.panel in LEGACY_PANELS and "40" in self.services
         if action is ManagementAction.LIST_KEYRING:
-            return self.supports(ManagementAction.RENAME_KEY, None)
+            return self.panel in LEGACY_PANELS | PARTITION_PANELS and "40" in self.services
         if action is ManagementAction.LIST_INSTALLATION_USERS:
             return self.panel in PARTITION_PANELS
         if action is ManagementAction.RENAME_REMINDER:

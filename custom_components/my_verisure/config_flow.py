@@ -1116,7 +1116,7 @@ class MyVerisureConfigFlowHandler(
         if self.hass.loop.time() >= self._key_device_deadline:
             return False
         try:
-            coordinator.keyring_form_context()
+            coordinator.keyring_form_context(rename=True)
         except ManagementError:
             return False
         token = coordinator.get_session_hash()

@@ -1,7 +1,7 @@
 import { exact } from "./private-rest-flow.js";
 
 const deviceId = value => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
-const allowed = (selected, entry) => selected?.entry_id === entry && selected.reason === null && selected.actions.includes("rename_key");
+const allowed = (selected, entry) => selected?.entry_id === entry && selected.reason === null && selected.actions.includes("list_keys");
 
 export class Keyring {
   constructor(send, changed, now = () => performance.now()) {

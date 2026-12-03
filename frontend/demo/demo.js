@@ -79,7 +79,13 @@ element.hass = {
     requests++;
     receipt();
     if (message.type === "my_verisure/keyring/read") {
-      if (!enabled || message.config_entry_id !== "synthetic-one") throw Error("Synthetic keyring unavailable");
+      if (!enabled) throw Error("Synthetic keyring unavailable");
+      if (message.config_entry_id === "synthetic-two") {
+        return {entry_id: "synthetic-two", keyring_id: "4".repeat(32), items: [
+          {device_id: "5".repeat(32), alias: "Llave particionada de ejemplo", kind: "1", active: true, can_rename: false},
+        ]};
+      }
+      if (message.config_entry_id !== "synthetic-one") throw Error("Synthetic keyring unavailable");
       return {entry_id: "synthetic-one", keyring_id: demoKeyringId, items: [
         {device_id: demoKeyId, alias: demoKeyAlias, kind: "1", active: true, can_rename: true},
         {device_id: demoInactiveKeyId, alias: "Otra llave sintética", kind: "0", active: false, can_rename: false},
@@ -102,7 +108,7 @@ element.hass = {
               reason: enabled ? null : "management_disabled",
               management_enabled: enabled,
               panel: id === "synthetic-one" ? "SDVFAST" : "SDVECU",
-              actions: enabled ? ["get_comfort", "get_wifi_configuration", "get_entry_exit_delays", "list_routines", ...historyFixture.actions(id), ...(id === "synthetic-one" ? ["rename_key", "set_routine_notifications", "rename_reminder"] : []), id === "synthetic-one" ? "set_entry_exit_delays" : "set_partition_delays"] : [],
+              actions: enabled ? ["get_comfort", "get_wifi_configuration", "get_entry_exit_delays", "list_keys", "list_routines", ...historyFixture.actions(id), ...(id === "synthetic-one" ? ["rename_key", "set_routine_notifications", "rename_reminder"] : []), id === "synthetic-one" ? "set_entry_exit_delays" : "set_partition_delays"] : [],
               history: historyFixture.catalog(id, enabled),
               routine_sources: enabled ? routineSources(id) : [],
               routines: structuredClone(routineObservations[id] ?? {}),

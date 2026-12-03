@@ -184,6 +184,34 @@ async def test_disabled_or_unidentified_devices_are_not_advertised(hass, hass_ws
     assert key_device_identity(hass, entry, child_id) is None
 
 
+async def test_partitioned_keyring_reads_once_without_legacy_alias_controls(hass, hass_ws_client, keyring):
+    entry, coordinator, provider, records = keyring
+    install = coordinator.data["detailed_installation"]["installation"]
+    install["panel"] = "SDVECU"
+    coordinator._async_ensure_installation_context.return_value = ("SDVECU", "permissions")
+    records[0].update(lixCu="partitioned-cu", serialNumber="partitioned-key", user={"idUser": "synthetic-user"})
+    records[1].update(lixCu="partitioned-cu-two", serialNumber="partitioned-key-two")
+    add = Mock()
+    async_discover_key_controls(hass, entry, add)
+    client = await hass_ws_client(hass)
+    inventory = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    assert [row["active"] for row in inventory["items"]] == [True, False]
+    assert all(row["device_id"] and not row["can_rename"] for row in inventory["items"])
+    assert provider.execute.await_count == 1
+    assert provider.execute.await_args.args[1].panel == "SDVECU"
+    await hass.async_block_till_done()
+    add.assert_not_called()
+    device_id = inventory["items"][0]["device_id"]
+    assert await async_key_rename_options(coordinator, device_id) == {}
+    refused = await request(client, "rename", config_entry_id=entry.entry_id, device_id=device_id)
+    assert refused["error"]["code"] == "keyring_unavailable"
+    assert provider.execute.await_count == 1
+    install["services"] = []
+    denied = await request(client, "read", config_entry_id=entry.entry_id)
+    assert denied["error"]["code"] == "keyring_unavailable"
+    assert provider.execute.await_count == 1
+
+
 async def test_key_removed_while_reconciling_the_fresh_rename_roster(hass, hass_ws_client, keyring):
     entry, coordinator, provider, _ = keyring
     assert await async_key_rename_options(coordinator, "f" * 32) == {}

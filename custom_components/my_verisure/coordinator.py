@@ -833,10 +833,13 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         return ManagementContext.from_snapshot(self.data or {}, self.installation_id, panel, caps)
 
     @callback
-    def keyring_form_context(self) -> ManagementContext:
-        context = self._private_owner_context("Private key inventory is unavailable")
-        if not context.supports(ManagementAction.LIST_KEYRING, None):
-            raise ManagementError("Private key inventory is unavailable")
+    def keyring_form_context(self, *, rename: bool = False) -> ManagementContext:
+        """Resolve the private inventory or the narrower alias-edit grant."""
+        unavailable = "Private key configuration is unavailable" if rename else "Private key inventory is unavailable"
+        context = self._private_owner_context(unavailable)
+        action = ManagementAction.RENAME_KEY if rename else ManagementAction.LIST_KEYRING
+        if not context.supports(action, None):
+            raise ManagementError(unavailable)
         return context
 
     @callback

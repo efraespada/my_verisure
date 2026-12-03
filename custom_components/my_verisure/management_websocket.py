@@ -17,6 +17,7 @@ from homeassistant.helpers import device_registry as dr
 import probatio
 
 from .coordinator import MyVerisureDataUpdateCoordinator
+from .core.application.management import ManagementAction
 from .core.application.management_view import management_view
 from .core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
 from .core.application.exceptions import MyVerisureError
@@ -129,7 +130,8 @@ async def websocket_keyring_read(hass: HomeAssistant, connection: websocket_api.
 @websocket_api.async_response
 async def websocket_keyring_rename(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     coordinator = _keyring_coordinator(hass, msg, {"device_id"})
-    if coordinator is None or key_device_identity(hass, coordinator.config_entry, msg["device_id"]) is None:
+    if (coordinator is None or not coordinator.management_action_available(ManagementAction.RENAME_KEY)
+            or key_device_identity(hass, coordinator.config_entry, msg["device_id"]) is None):
         connection.send_error(msg["id"], "keyring_unavailable", "The private key control is unavailable")
         return
     context = cast(ConfigFlowContext, {"source": "reconfigure", "entry_id": coordinator.config_entry.entry_id,

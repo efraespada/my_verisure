@@ -836,7 +836,8 @@ class MyVerisurePanel extends LitElement {
       this._protected.start(state.selected.entry_id, deviceId);
   }
   _keyringView(selected, busy) {
-    if (!selected?.actions.includes("rename_key") || selected.reason !== null || !this._keyring) return "";
+    if (!selected?.actions.includes("list_keys") || selected.reason !== null || !this._keyring) return "";
+    const allowRename = selected.actions.includes("rename_key");
     const state = this._keyring.state;
     const search = window.location.search;
     const route = entryRoute(search);
@@ -844,7 +845,7 @@ class MyVerisurePanel extends LitElement {
     return html`<section aria-label=${this._t("keyring")}>
       <h2>${this._t("keyring")}</h2>
       <div class="actions">
-        ${targeted ? this._button(this._t("keyring_name"), () => this._startKeyRename(targeted, selected.entry_id), busy || state?.busy) : ""}
+        ${allowRename && targeted ? this._button(this._t("keyring_name"), () => this._startKeyRename(targeted, selected.entry_id), busy || state?.busy) : ""}
         ${this._button(this._t("keyring_read"), () => this._keyring.read(selected), busy || state?.busy)}
         ${state ? this._button(this._t("cancel"), () => this._keyring.clear()) : ""}
       </div>
@@ -856,7 +857,7 @@ class MyVerisurePanel extends LitElement {
         <p>${this._t(row.active === true ? "keyring_active" : row.active === false ? "keyring_inactive" : "keyring_unknown")}</p>
         <div class="actions">
           ${row.device_id ? html`<a href=${`/config/devices/device/${row.device_id}`}>${this._t("keyring_card")}</a>` : ""}
-          ${row.can_rename ? this._button(this._t("keyring_name"), () => this._startKeyRename(row.device_id, selected.entry_id), busy) : ""}
+          ${allowRename && row.can_rename ? this._button(this._t("keyring_name"), () => this._startKeyRename(row.device_id, selected.entry_id), busy) : ""}
         </div>
       </my-verisure-card-v1>`)}
     </section>`;

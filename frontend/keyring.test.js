@@ -3,7 +3,7 @@ import test from "node:test";
 import { Keyring } from "./keyring.js";
 
 const parent = "a".repeat(32), child = "b".repeat(32);
-const selected = { entry_id: "entry-a", reason: null, actions: ["rename_key"] };
+const selected = { entry_id: "entry-a", reason: null, actions: ["list_keys", "rename_key"] };
 const inventory = () => ({ entry_id: "entry-a", keyring_id: parent, items: [
   { device_id: child, alias: "Invented <literal>", kind: "1", active: true, can_rename: true },
   { device_id: null, alias: null, kind: null, active: null, can_rename: false },
@@ -46,6 +46,16 @@ test("ambiguous or malformed projection cannot offer a device action", async () 
     assert.equal(view.state.error, true);
     assert.equal(view.state.items, null);
   }
+});
+
+test("a private read can remain available without any key write capability", async () => {
+  const result = inventory();
+  result.items[0].can_rename = false;
+  const view = new Keyring(async () => result, () => {});
+  await view.read({ ...selected, actions: ["list_keys"] });
+  assert.deepEqual(view.state?.items, result.items);
+  view.reconcile({ ...selected, actions: ["rename_key"] });
+  assert.equal(view.state, null);
 });
 
 test("duplicate clicks, stale responses and error after cancellation cannot restore private data", async () => {
