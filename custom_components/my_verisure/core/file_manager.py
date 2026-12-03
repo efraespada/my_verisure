@@ -7,7 +7,6 @@ https://github.com/tonylofgren/aurora-smart-home
 from __future__ import annotations
 
 import asyncio
-from io import BytesIO
 import json
 import logging
 import os
@@ -16,9 +15,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, TypeVar, Union
 
-from PIL import Image
-
-from .camera_image_sanitizer import sanitize_camera_image
+from .camera_image_decode import decode_camera_image
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -242,20 +239,9 @@ class FileManager:
             image_data = base64.b64decode(base64_content, validate=True)
             if not image_data or len(image_data) > MAX_CAMERA_IMAGE_BYTES:
                 return False
-            image_data = sanitize_camera_image(
+            image_data, _ = decode_camera_image(
                 image_data, max_pixels=MAX_CAMERA_IMAGE_PIXELS
             )
-            with Image.open(BytesIO(image_data), formats=["JPEG", "PNG"]) as image:
-                if (
-                    image.format not in {"JPEG", "PNG"}
-                    or not 0 < image.width * image.height <= MAX_CAMERA_IMAGE_PIXELS
-                ):
-                    return False
-                image.verify()
-            # JPEG verify() checks the container without decoding pixels. Load
-            # after the limits above to reject truncated compressed data too.
-            with Image.open(BytesIO(image_data), formats=["JPEG", "PNG"]) as image:
-                image.load()
             return self.save_binary(filepath, image_data)
         except Exception:
             _LOGGER.error("Failed to save base64 image")

@@ -16,9 +16,10 @@ from typing import Any, cast
 from ..application.device_inventory import InventoryDevice
 from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
 from ..application.incident_history import (
-    INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailView, IncidentHistoryObservation, IncidentHistoryScope,
-    incident_detail_view, incident_history_observation,
+    INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailObservation, IncidentHistoryObservation, IncidentHistoryScope,
+    IncidentImage, incident_detail_observation, incident_history_observation,
 )
+from .incident_images import incident_images
 from ..application.contact_states import ContactReadScope, contact_states
 from ..application.remote_revision import (
     REPORT_UNAVAILABLE, RemoteRevisionRead, RemoteRevisionReportRead, remote_revision, report_contents,
@@ -227,9 +228,15 @@ class ManagementClient(BaseClient):
 
     async def incident_detail(
         self, context: ManagementContext, scope: IncidentHistoryScope, number: int, guard: Callable[[], None],
-    ) -> IncidentDetailView:
+    ) -> IncidentDetailObservation:
         result = await self._incident_read(context, scope, guard, q.INCIDENT_DETAIL, {"incidenceNumber": number})
-        return incident_detail_view(result, number)
+        return incident_detail_observation(result, number)
+
+    async def incident_images(
+        self, context: ManagementContext, scope: IncidentHistoryScope, media_id: str, guard: Callable[[], None],
+    ) -> list[IncidentImage]:
+        result = await self._incident_read(context, scope, guard, q.INCIDENT_THUMBNAILS, {"mediaId": media_id})
+        return await asyncio.to_thread(incident_images, result)
 
     async def _incident_read(
         self, context: ManagementContext, scope: IncidentHistoryScope, guard: Callable[[], None],

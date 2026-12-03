@@ -5,11 +5,13 @@ import { IncidentHistory, incidentHistoryScope } from "./incident-history.js";
 const scope = "b".repeat(64);
 const entry = { entry_id: "fixture", reason: null, incident_history_scope: scope };
 const reference = "1b".repeat(16);
+const photo = "4d".repeat(16);
 const row = { date: 1790000000, open: false, reference };
 const reply = { entry_id: "fixture", scope, incidents: [row, { date: null, open: null, reference: null }], omitted: 1 };
 const timeline = { entry_id: "fixture", scope, reference, incidence_date: 1790000000, events: [
-  { date: 1790000010, kind: "closed" }, { date: null, kind: "other" },
+  { date: 1790000010, kind: "closed", photo_reference: null }, { date: null, kind: "camera_detection", photo_reference: photo },
 ] };
+const gallery = { entry_id: "fixture", scope, reference, photo, images: [{ mime: "image/png", image: "YWJjZA==" }] };
 const ok = result => ({ status: 200, ok: true, json: async () => result });
 
 test("the roster is requested once for the exact entry and has a volatile lifetime", async () => {
@@ -76,8 +78,9 @@ test("detail only admits exact receipt, recognized event shape and terminal resu
   for (const result of [null, { ...timeline, other: 1 }, { ...timeline, entry_id: "other" }, { ...timeline, scope: "other" },
     { ...timeline, reference: "0".repeat(32) }, { ...timeline, incidence_date: "private" }, { ...timeline, events: {} },
     { ...timeline, events: [] }, { ...timeline, events: Array(257).fill(timeline.events[0]) },
-    { ...timeline, events: [{ date: 1, kind: "other", label: "private" }] },
-    { ...timeline, events: [{ date: -1, kind: "other" }] }, { ...timeline, events: [{ date: null, kind: "unknown" }] }]) {
+    { ...timeline, events: [{ ...timeline.events[0], label: "private" }] },
+    { ...timeline, events: [{ ...timeline.events[0], date: -1 }] }, { ...timeline, events: [{ ...timeline.events[0], kind: "unknown" }] },
+    { ...timeline, events: [{ ...timeline.events[0], photo_reference: "invalid" }] }]) {
     const model = new IncidentHistory(async path => ok(path.includes("/incident_history/") ? reply : result), () => {});
     await model.read(entry);
     await model.readDetail(entry, reference);
@@ -90,6 +93,76 @@ test("detail only admits exact receipt, recognized event shape and terminal resu
     await model.readDetail(entry, reference);
     assert.equal(model.state.detail.error, error);
     assert.equal(model.state.detail.value, null);
+  }
+});
+
+test("the selected photo set has one provider request, an exact envelope and a private lifetime", async () => {
+  let requests = 0;
+  const model = new IncidentHistory(async (path, request) => {
+    requests++;
+    if (path.includes("/incident_history/")) return ok(reply);
+    if (path.includes("/incident_detail/")) return ok(timeline);
+    assert.equal(path, "/api/my_verisure/incident_images/fixture");
+    assert.deepEqual(request, { method: "POST", headers: {
+      "X-My-Verisure-Scope": scope, "X-My-Verisure-Incident": reference, "X-My-Verisure-Photo": photo,
+    }, cache: "no-store", redirect: "error" });
+    return ok(gallery);
+  }, () => {});
+  model.hidePhotos();
+  await model.readPhotos(entry, reference, photo);
+  await model.read(entry);
+  await model.readPhotos(entry, reference, photo);
+  await model.readDetail(entry, reference);
+  await model.readPhotos(entry, "0".repeat(32), photo);
+  await model.readPhotos(entry, reference, "invalid");
+  await model.readPhotos(entry, reference, "0".repeat(32));
+  assert.equal(requests, 2);
+  await model.readPhotos(entry, reference, photo);
+  assert.equal(requests, 3);
+  assert.deepEqual(model.state.detail.photos.value, ["data:image/png;base64,YWJjZA=="]);
+  model.hidePhotos();
+  assert.equal(model.state.detail.photos, null);
+});
+
+test("a gallery refuses foreign, oversized, malformed or active content", async () => {
+  const image = gallery.images[0];
+  for (const result of [null, { ...gallery, extra: "private" }, { ...gallery, reference: "foreign" },
+    { ...gallery, photo: "foreign" }, { ...gallery, images: null }, { ...gallery, images: Array(9).fill(image) },
+    { ...gallery, images: [{ ...image, id: "private" }] }, { ...gallery, images: [{ ...image, mime: "image/svg+xml" }] },
+    { ...gallery, images: [{ ...image, image: 123 }] }, { ...gallery, images: [{ ...image, image: "a".repeat(2796240) }] },
+    { ...gallery, images: [{ ...image, image: "abc" }] }, { ...gallery, images: [{ ...image, image: "http://x" }] }]) {
+    const model = new IncidentHistory(async path => {
+      if (path.includes("/incident_history/")) return ok(reply);
+      if (path.includes("/incident_detail/")) return ok(timeline);
+      return ok(result);
+    }, () => {});
+    await model.read(entry);
+    await model.readDetail(entry, reference);
+    await model.readPhotos(entry, reference, photo);
+    assert.equal(model.state.detail.photos.value, null);
+    assert.equal(model.state.detail.photos.error, "incident_photos_unavailable");
+  }
+});
+
+test("pending gallery responses are discarded when closing the detail or photo set", async () => {
+  for (const hide of ["photos", "detail"]) {
+    let returned, queries = 0;
+    const model = new IncidentHistory(async path => {
+      if (path.includes("/incident_history/")) return ok(reply);
+      if (path.includes("/incident_detail/")) return ok(timeline);
+      queries++;
+      return new Promise(resolve => { returned = resolve; });
+    }, () => {});
+    await model.read(entry);
+    await model.readDetail(entry, reference);
+    const pending = model.readPhotos(entry, reference, photo);
+    await model.readPhotos(entry, reference, photo);
+    if (hide === "photos") model.hidePhotos();
+    else model.hideDetail();
+    returned(ok(gallery));
+    await pending;
+    assert.equal(model.state.detail?.photos ?? null, null);
+    assert.equal(queries, 1);
   }
 });
 

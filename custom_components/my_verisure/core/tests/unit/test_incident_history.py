@@ -6,7 +6,7 @@ import re
 import pytest
 
 from custom_components.my_verisure.core.application.incident_history import (
-    INCIDENT_HISTORY_UNAVAILABLE, IncidentHistoryScope, IncidentSelections, incident_detail_view, incident_history_observation,
+    INCIDENT_HISTORY_UNAVAILABLE, IncidentHistoryScope, IncidentSelections, incident_detail_observation, incident_history_observation,
 )
 from custom_components.my_verisure.core.application.management import ManagementContext, ManagementError
 
@@ -74,11 +74,14 @@ def test_detail_retains_only_safe_events_and_reported_dates():
         {"incidenceNumber": 31, "template": "fixture secret"},
         {"incidenceNumber": 31, "template": []},
     ]
-    assert incident_detail_view(rows, 31) == {"incidence_date": 1780000000, "events": [
+    detail = incident_detail_observation(rows, 31)
+    assert detail.incidence_date == 1780000000
+    assert [row.event for row in detail.events] == [
         {"date": None, "kind": "other"}, {"date": None, "kind": "other"},
         {"date": 1780000120, "kind": "verification"}, {"date": 1780000100, "kind": "intrusion_signal"},
-    ]}
-    assert incident_detail_view(rows[-1:], 31)["incidence_date"] is None
+    ]
+    assert all(row.media_id is None for row in detail.events)
+    assert incident_detail_observation(rows[-1:], 31).incidence_date is None
 
 
 @pytest.mark.parametrize("payload", [
@@ -88,7 +91,7 @@ def test_detail_retains_only_safe_events_and_reported_dates():
 ])
 def test_detail_denies_wrong_incidents_and_conflicting_or_unconfirmed_receipts(payload):
     with pytest.raises(ManagementError, match=INCIDENT_HISTORY_UNAVAILABLE):
-        incident_detail_view(payload, 31)
+        incident_detail_observation(payload, 31)
 
 
 def test_selections_are_opaque_bounded_to_the_exact_actor_scope_and_latest_roster():
@@ -130,3 +133,40 @@ def test_selections_are_opaque_bounded_to_the_exact_actor_scope_and_latest_roste
     state.synchronize(None)
     state.synchronize(scope)
     assert state.expire(312) is None
+
+
+def test_photo_references_require_an_observed_event_and_the_latest_selected_detail():
+    state = IncidentSelections()
+    scope = IncidentHistoryScope("fixture")
+    observation = incident_history_observation({"incidences": [{"incidenceNumber": 31}, {"incidenceNumber": 32}]})
+    newer, older = state.publish(scope, "admin", observation, now=0)["incidents"]
+    incident = older["reference"]
+    another_incident = newer["reference"]
+    assert incident is not None and another_incident is not None
+    row = {"incidenceNumber": 31, "mediaId": "fixture-media", "template": "F1-Imagen-Fotodetector"}
+    details = incident_detail_observation([
+        row, {**row, "template": "F3-Imagen-Informe", "type": "LEGACY"},
+        {**row, "template": "F1-Intrusion"}, {**row, "type": "MEDIA_PLATFORM"}, {**row, "type": {}},
+        {**row, "mediaId": True}, {**row, "mediaId": "invalid id"},
+    ], 31)
+    assert details.events[0].event["kind"] == "camera_detection"
+    assert details.events[-2].event["kind"] == "camera_report"
+    view = state.publish_detail(scope, "admin", incident, details, now=1)
+    photos = [event["photo_reference"] for event in view["events"]]
+    assert photos[:5] == [None] * 5 and photos[-2] == photos[-1]
+    photo = photos[-1]
+    assert photo is not None and re.fullmatch(r"[a-f0-9]{32}", photo)
+    assert state.require_photo(scope, "admin", incident, photo, now=2) == "fixture-media"
+    for actor, selection, candidate in (
+        ("someone-else", incident, photo), ("admin", another_incident, photo), ("admin", incident, "other"),
+    ):
+        with pytest.raises(ManagementError):
+            state.require_photo(scope, actor, selection, candidate, now=2)
+    next_view = state.publish_detail(scope, "admin", incident, details, now=3)
+    assert next_view["events"][-1]["photo_reference"] != photo
+    with pytest.raises(ManagementError):
+        state.require_photo(scope, "admin", incident, photo, now=3)
+    latest = next_view["events"][-1]["photo_reference"]
+    assert latest is not None
+    with pytest.raises(ManagementError):
+        state.require_photo(scope, "admin", incident, latest, now=300)

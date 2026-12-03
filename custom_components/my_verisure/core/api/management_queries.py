@@ -48,7 +48,10 @@ INBOX_COUNTS = Query("xSGetNotificationsNotifier", fields="res categories { cate
 INCIDENT_HISTORY = Query("xSSmartNotificationsIncidenceList", fields="incidences { date incidenceNumber open }")
 INCIDENT_DETAIL = Query(
     "xSSmartNotificationsIncidence", "numinst: String!, incidenceNumber: Int!",
-    "numinst: $numinst, incidenceNumber: $incidenceNumber", "template incidenceNumber incidenceDate date",
+    "numinst: $numinst, incidenceNumber: $incidenceNumber", "template incidenceNumber incidenceDate date mediaId type",
+)
+INCIDENT_THUMBNAILS = Query(
+    "xSSmartNotificationsThumbnail", "mediaId: String!", "mediaId: $mediaId", "image type",
 )
 CONTACT_STATES = Query("xSGetDSRDevicesInfo", fields="res devices { zoneId magneticState { value timestamp } }")
 LAST_REMOTE_REVISION = Query(

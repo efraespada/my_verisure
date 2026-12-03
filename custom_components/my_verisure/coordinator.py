@@ -56,8 +56,8 @@ from .core.application.legacy_installation_users import (
     LEGACY_USERS_UNAVAILABLE, LegacyUsersRepository, LegacyUsersScope, LegacyUsersView,
 )
 from .core.application.incident_history import (
-    INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailView, IncidentHistoryObservation, IncidentHistoryRepository,
-    IncidentHistoryScope, IncidentHistoryView, IncidentSelections,
+    INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailObservation, IncidentDetailView, IncidentHistoryObservation,
+    IncidentHistoryRepository, IncidentHistoryScope, IncidentHistoryView, IncidentImage, IncidentSelections,
 )
 from .core.application.device_management_state import merge_confirmed_alias
 from .device import installation_device_enabled
@@ -940,11 +940,35 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
             selections.require(scope, actor, reference, now=self.hass.loop.time())
 
-        async def read() -> IncidentDetailView:
+        async def read() -> IncidentDetailObservation:
             number = selections.require(scope, actor, reference, now=self.hass.loop.time())
             repository = self.composition_root.get(cast(type[IncidentHistoryRepository], IncidentHistoryRepository))
             return await repository.incident_detail(
                 self._private_installation_context(INCIDENT_HISTORY_UNAVAILABLE), scope, number, guard,
+            )
+
+        detail = await self._async_read_private_installation(guard, read)
+        return selections.publish_detail(scope, actor, reference, detail, now=self.hass.loop.time())
+
+    @_entry_operation
+    async def async_read_incident_images(
+        self, binding: str, actor: str, incident: str, photo: str, user_allowed: Callable[[], bool],
+    ) -> list[IncidentImage]:
+        scope = self.incident_history_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
+        selections = self._incident_selection_state()
+
+        def guard() -> None:
+            if not user_allowed() or self.incident_history_scope() != scope:
+                raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
+            selections.require_photo(scope, actor, incident, photo, now=self.hass.loop.time())
+
+        async def read() -> list[IncidentImage]:
+            media_id = selections.require_photo(scope, actor, incident, photo, now=self.hass.loop.time())
+            repository = self.composition_root.get(cast(type[IncidentHistoryRepository], IncidentHistoryRepository))
+            return await repository.incident_images(
+                self._private_installation_context(INCIDENT_HISTORY_UNAVAILABLE), scope, media_id, guard,
             )
 
         return await self._async_read_private_installation(guard, read)

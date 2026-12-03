@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: activity-inbox-and-incidents
-- Delivery: Shared private activity/ALARM/EVENT pages, focused key activity, counters, native controls and administrator panel implemented in the source candidate. The explicit ALARM/EVENT read-state control has synthetic HA, transport and compiled panel verification. Smart Notifications incident rosters and selected event timelines have separate private reads through the administrator panel and installation device.
+- Delivery: Shared private activity/ALARM/EVENT pages, focused key activity, counters, native controls and administrator panel implemented in the source candidate. The explicit ALARM/EVENT read-state control has synthetic HA, transport and compiled panel verification. Smart Notifications incident rosters, selected event timelines and historical GraphQL stills have explicit private reads through the administrator panel and installation device.
 - Last verified: 2026-12-03, pinned HA service/registry tests and compiled synthetic browser; public contract snapshot dated 2026-12-02. No new authenticated household read
 - Owners: My Verisure maintainers
 - Scope: Private historical activity, inbox counters and messages, and incident details
@@ -56,7 +56,7 @@ Expose history by explicit source and range. Sources can share a view while keep
 | Counters | `NotificationsNotifier` exposes category/unread information. Message bodies require a separate source |
 | Inbox | `xSGetNotificationsInbox` reads ALARM/EVENT by category and zero-based page, under MAILBOX service 89. Native `notifications.*` supplies NEWS listing/detail/count/deletion. A rollout flag and `newDesignInbox` metadata select official presentation; neither proves a different transport or permission |
 | Inbox read state | `xSUpdateNotifications` takes READ/UNREAD and notification identities without an installation argument. The private HA form reviews one message from a current receipt. The adapter re-resolves a single displayed message on its exact scoped page before the write or SMS replay. Independent readback confirms the requested state. Reads never invoke this mutation |
-| Incidents | `xSSmartNotificationsIncidenceList` reads one selected installation with active and visible service 520. `xSSmartNotificationsIncidence` queries the event array for one selected incident. Both views show provider times in UTC. `xSSmartNotificationsOpenIncidenceList` serves live open-incident reconciliation. Media and report generation have separate contracts |
+| Incidents | `xSSmartNotificationsIncidenceList` reads one selected installation with active and visible service 520. `xSSmartNotificationsIncidence` reads the selected event array and `xSSmartNotificationsThumbnail` returns the stills of a reviewed GraphQL photo event. History dates are shown in UTC. `xSSmartNotificationsOpenIncidenceList` serves live open-incident reconciliation. Report generation has a separate mutation and rollout policy |
 | Prompts | `xSGetPromptList` identifies informational prompts with their own lifetime |
 
 Resolve requested historical media through its supported adapter without triggering a capture. An unknown timestamp stays unknown. `notifications.setTopicsPush` and `pushNotifications.setPushEnabled` belong to the native device bridge. Review any future HA subscription independently of settings on other devices.
@@ -111,6 +111,14 @@ classes. The provider number and private contact, free text, media and
 location fields stay outside the detail response. Browser-session rosters
 expire after five minutes, and a fresh roster supersedes the earlier one.
 [Incident detail evidence](../docs/validation/2026-12-03-incident-detail.md)
+
+The historical photo read requires a reference minted for an event in the
+latest selected incident detail. The adapter uses the authorized installation
+header and one exact media ID. It verifies a bounded JPEG/PNG array and
+discards metadata before sending the private, uncacheable response. The
+five-minute roster lifetime covers galleries as well as event lists. The
+provider has a distinct Media Platform branch for some events.
+[Historical photo and report evidence](../docs/validation/2026-12-03-incident-photos.md)
 
 ## 9. UI/UX and content contract
 
@@ -173,8 +181,9 @@ The [private history plan](../docs/superpowers/plans/2026-12-02-private-history-
 with the [incident detail plan](../docs/superpowers/plans/2026-12-03-incident-detail.md),
 record the implementation and synthetic acceptance. Validate equivalent
 authorized household activity, ALARM/EVENT, counters, read-state changes and
-incident history and timelines independently. NEWS, deletion, historical media
-and incident report generation require their own scoped acceptance.
+incident history, timelines and historical GraphQL photos independently. NEWS,
+deletion, Media Platform and incident report generation require their own
+scoped acceptance.
 
 ## 19. Definition of Done
 

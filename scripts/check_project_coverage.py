@@ -34,6 +34,7 @@ COMPLETE_MODULES = (
     "private_installation_http.py",
     "core/application/legacy_installation_users.py",
     "core/application/incident_history.py",
+    "core/api/incident_images.py",
     "legacy_users_entities.py",
     "legacy_users_read.py",
     "management_results.py",

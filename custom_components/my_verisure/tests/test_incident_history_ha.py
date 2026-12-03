@@ -18,6 +18,7 @@ from custom_components.my_verisure.core.api.management_client import ManagementC
 from custom_components.my_verisure.core.application.exceptions import MyVerisureServiceBlockedError
 from custom_components.my_verisure.core.application.management import ManagementError
 from custom_components.my_verisure.core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
+from custom_components.my_verisure.core.tests.image_fixtures import synthetic_jpeg_base64
 from custom_components.my_verisure.core.tests.unit.test_inbox_read_state_client import challenge
 from custom_components.my_verisure.history_management_entities import async_discover_history_reads
 from custom_components.my_verisure.integration import async_setup
@@ -26,8 +27,10 @@ from .test_management_services import admin, installation  # noqa:F401
 
 ROOT = "xSSmartNotificationsIncidenceList"
 DETAIL_ROOT = "xSSmartNotificationsIncidence"
+PHOTOS_ROOT = "xSSmartNotificationsThumbnail"
 HEADER = "X-My-Verisure-Scope"
 SELECTION_HEADER = "X-My-Verisure-Incident"
+PHOTO_HEADER = "X-My-Verisure-Photo"
 GRANT = {"id_service": "520", "active": True, "visible": True}
 ROW = {"incidenceNumber": "synthetic-provider-number", "date": 1790000000, "open": False, "contactPhone": "synthetic-private"}
 DETAIL_NUMBER = 4172
@@ -55,11 +58,15 @@ async def incident_fixture(hass, installation, monkeypatch):
         assert headers["numinst"] == "test" and "Security" not in headers
         if hook := behavior.get("hook"):
             await hook()
+        if query.startswith("query xSSmartNotificationsThumbnail("):
+            assert query == "query xSSmartNotificationsThumbnail($mediaId: String!) { xSSmartNotificationsThumbnail(mediaId: $mediaId) { image type } }"
+            assert variables == {"mediaId": "synthetic-provider-gallery"}
+            return behavior.get("photos", {"data": {PHOTOS_ROOT: [{"image": synthetic_jpeg_base64(), "type": "jpg"}]}})
         if query.startswith("query xSSmartNotificationsIncidence("):
             assert query == (
                 "query xSSmartNotificationsIncidence($numinst: String!, $incidenceNumber: Int!) { "
                 "xSSmartNotificationsIncidence(numinst: $numinst, incidenceNumber: $incidenceNumber) "
-                "{ template incidenceNumber incidenceDate date } }"
+                "{ template incidenceNumber incidenceDate date mediaId type } }"
             )
             assert variables == {"numinst": "test", "incidenceNumber": DETAIL_NUMBER}
             return behavior.get("detail", {"data": {DETAIL_ROOT: DETAIL_ROWS}})
@@ -248,7 +255,8 @@ async def test_selected_detail_is_one_private_read_in_the_same_browser_session(
         result = await response.json()
     assert response.status == 200 and response.headers["Cache-Control"] == "no-store"
     assert result == {"entry_id": entry.entry_id, "scope": scope, "reference": reference, "incidence_date": 1780000000, "events": [
-        {"date": 1780000060, "kind": "closed"}, {"date": 1780000003, "kind": "intrusion_signal"},
+        {"date": 1780000060, "kind": "closed", "photo_reference": None},
+        {"date": 1780000003, "kind": "intrusion_signal", "photo_reference": None},
     ]}
     assert "synthetic-private" not in repr(result) and "synthetic-private" not in caplog.text
     assert reference not in repr(management_catalog(hass, entry.entry_id))
@@ -301,3 +309,81 @@ async def test_pending_detail_rechecks_expiry_and_never_replays_errors(hass, has
     assert answer.status == status and answer.headers["Cache-Control"] == "no-store"
     assert "1780000000" not in await answer.text()
     assert len(calls) == 2
+
+
+async def select_photo(client, entry, scope, incident, behavior):
+    behavior["detail"] = {"data": {DETAIL_ROOT: [
+        {"incidenceNumber": DETAIL_NUMBER, "date": 1780000004, "template": "F1-Imagen-Fotodetector",
+         "mediaId": "synthetic-provider-gallery"},
+        {"incidenceNumber": DETAIL_NUMBER, "date": 1780000003, "template": "F3-Imagen-Informe",
+         "mediaId": "synthetic-other-transport", "type": "MEDIA_PLATFORM"},
+    ]}}
+    answer = await client.post(f"/api/my_verisure/incident_detail/{entry.entry_id}", headers={
+        HEADER: scope, SELECTION_HEADER: incident,
+    })
+    assert answer.status == 200 and "synthetic-provider-gallery" not in await answer.text()
+    platform, still = (await answer.json())["events"]
+    assert platform["photo_reference"] is None
+    assert len(still["photo_reference"]) == 32
+    return still["photo_reference"]
+
+
+async def test_gallery_dispatches_once_only_after_reviewed_detail_with_current_browser_scope(
+    hass, hass_client, hass_admin_user, incident_fixture, caplog,
+):
+    entry, _, _, _, calls, behavior = incident_fixture
+    scope = incident_scope(hass, entry)
+    http = await hass_client()
+    incident = await select_incident(http, entry, scope, behavior)
+    endpoint = f"/api/my_verisure/incident_images/{entry.entry_id}"
+    headers = {HEADER: scope, SELECTION_HEADER: incident, PHOTO_HEADER: "0" * 32}
+    assert (await http.post(endpoint, headers=headers)).status == 404
+    assert len(calls) == 1
+    photo = await select_photo(http, entry, scope, incident, behavior)
+    another_session = await hass.auth.async_create_refresh_token(hass_admin_user, client_id="http://fixture.local")
+    another_http = await hass_client(hass.auth.async_create_access_token(another_session))
+    headers[PHOTO_HEADER] = photo
+    assert (await another_http.post(endpoint, headers=headers)).status == 404
+    assert (await http.post(endpoint, headers={**headers, HEADER: "a" * 64})).status == 404
+    assert (await http.post(endpoint, headers=headers, json={"mediaId": "synthetic-provider-gallery"})).status == 400
+    assert len(calls) == 2
+    with caplog.at_level(logging.DEBUG):
+        response = await http.post(endpoint, headers=headers)
+        body = await response.json()
+    assert response.status == 200 and response.headers["Cache-Control"] == "no-store"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert body == {"entry_id": entry.entry_id, "scope": scope, "reference": incident, "photo": photo,
+                    "images": [{"mime": "image/jpeg", "image": synthetic_jpeg_base64()}]}
+    assert "synthetic-provider-gallery" not in caplog.text and synthetic_jpeg_base64() not in caplog.text
+    assert photo not in repr(management_catalog(hass, entry.entry_id))
+    newer = await select_photo(http, entry, scope, incident, behavior)
+    assert newer != photo and len(calls) == 4
+    assert (await http.post(endpoint, headers=headers)).status == 404
+    assert len(calls) == 4
+
+
+@pytest.mark.parametrize("outcome,status", [("expired", 404), ("challenge", 409), ("pause", 503), ("invalid-image", 404)])
+async def test_gallery_uses_one_read_and_drops_expired_or_invalid_results(hass, hass_client, incident_fixture, outcome, status):
+    entry, coordinator, _, _, calls, behavior = incident_fixture
+    scope = incident_scope(hass, entry)
+    http = await hass_client()
+    incident = await select_incident(http, entry, scope, behavior)
+    photo = await select_photo(http, entry, scope, incident, behavior)
+    if outcome == "expired":
+        async def expire():
+            coordinator._incident_selections.expire(hass.loop.time() + 300)
+        behavior["hook"] = expire
+    elif outcome == "pause":
+        async def pause():
+            raise MyVerisureServiceBlockedError("synthetic-private")
+        behavior["hook"] = pause
+    elif outcome == "challenge":
+        behavior["photos"] = challenge(PHOTOS_ROOT)
+    else:
+        behavior["photos"] = {"data": {PHOTOS_ROOT: [{"image": "invalid-image"}]}}
+    response = await http.post(f"/api/my_verisure/incident_images/{entry.entry_id}", headers={
+        HEADER: scope, SELECTION_HEADER: incident, PHOTO_HEADER: photo,
+    })
+    assert response.status == status and response.headers["Cache-Control"] == "no-store"
+    assert "synthetic-private" not in await response.text()
+    assert len(calls) == 3

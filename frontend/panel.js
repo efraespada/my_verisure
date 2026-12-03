@@ -80,6 +80,12 @@ const messages = {
     incident_event_disarmed: "System disarmed",
     incident_event_intrusion_signal: "Intrusion signal",
     incident_event_camera_detection: "Camera detection",
+    incident_event_camera_report: "Camera image in report",
+    incident_photos_show: "View historical photos",
+    incident_photos_hide: "Hide photos",
+    incident_photos_empty: "Verisure returned no photos for this event.",
+    incident_photos_unavailable: "The historical photos could not be read.",
+    incident_photo: "Photo from Verisure",
     incident_event_wifi_sensing: "Wi-Fi sensing",
     incident_event_contact_round: "Contact round",
     incident_event_verification: "Verification",
@@ -329,6 +335,12 @@ const messages = {
     incident_event_disarmed: "Sistema desconectado",
     incident_event_intrusion_signal: "Señal de intrusión",
     incident_event_camera_detection: "Detección de cámara",
+    incident_event_camera_report: "Imagen de cámara en el informe",
+    incident_photos_show: "Ver fotos históricas",
+    incident_photos_hide: "Ocultar fotos",
+    incident_photos_empty: "Verisure no devolvió fotos para este suceso.",
+    incident_photos_unavailable: "No se pudieron consultar las fotos históricas.",
+    incident_photo: "Foto de Verisure",
     incident_event_wifi_sensing: "Detección por Wi-Fi",
     incident_event_contact_round: "Ronda de contactos",
     incident_event_verification: "Verificación",
@@ -695,6 +707,17 @@ class MyVerisurePanel extends LitElement {
     a:focus-visible {
       outline: 3px solid var(--primary-color, #03a9f4);
       outline-offset: 3px;
+    }
+    .incident-gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+      gap: 12px;
+    }
+    .incident-gallery img {
+      display: block;
+      width: 100%;
+      max-height: 320px;
+      object-fit: contain;
     }
     .grid {
       display: grid;
@@ -1602,8 +1625,22 @@ class MyVerisurePanel extends LitElement {
             ${detail.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
             ${detail.error ? html`<p role="alert">${this._t(detail.error)}</p>` : ""}
             ${detail.value ? html`<p>${renderTime(detail.value.date)}</p><ul>
-              ${detail.value.events.map(event => html`<li>${renderTime(event.date)} · ${this._t("incident_event_" + event.kind)}</li>`)}
+              ${detail.value.events.map(event => html`<li>${renderTime(event.date)} · ${this._t("incident_event_" + event.kind)}
+                ${event.photo_reference ? this._button(this._t("incident_photos_show"), () => {
+                  if (!this._privateActive() && this._controller.state.selected === selected)
+                    this._incidents.readPhotos(selected, row.reference, event.photo_reference);
+                }, busy) : ""}
+              </li>`)}
               </ul>` : ""}
+            ${detail.photos ? html`
+              ${this._button(this._t("incident_photos_hide"), () => this._incidents.hidePhotos())}
+              ${detail.photos.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+              ${detail.photos.error ? html`<p role="alert">${this._t(detail.photos.error)}</p>` : ""}
+              ${detail.photos.value?.length ? html`<div class="incident-gallery">${detail.photos.value.map(source => html`
+                <img src=${source} alt=${this._t("incident_photo")} decoding="async">
+              `)}</div>` : ""}
+              ${detail.photos.value?.length === 0 ? html`<p>${this._t("incident_photos_empty")}</p>` : ""}
+            ` : ""}
           </my-verisure-card-v1>` : ""}
         </li>`;
       })}</ul>` : ""}
@@ -1670,7 +1707,8 @@ class MyVerisurePanel extends LitElement {
     };
     const privateOpen = this._privateActive();
     const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending
-      || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending;
+      || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
+      || !!this._incidents?.state?.detail?.photos?.pending;
     return html`<header>
         ${this.narrow
           ? html`<button

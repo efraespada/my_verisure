@@ -2,7 +2,7 @@
 
 from collections import OrderedDict
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 import json
 import re
@@ -16,6 +16,8 @@ _MAX_INCIDENTS = 256
 _LAST_TIMESTAMP = 253402300799  # 9999-12-31T23:59:59Z
 _INCIDENT_NUMBER = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _DETAIL_NUMBER = re.compile(r"[1-9][0-9]{0,9}")
+_MEDIA_ID = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
+_PHOTO_TEMPLATES = frozenset({"F1-Imagen-Fotodetector", "F3-Imagen-Informe"})
 _SELECTION_SECONDS = 300
 _MAX_ROSTERS = 8
 _EVENT_KINDS = {
@@ -23,6 +25,7 @@ _EVENT_KINDS = {
     "F1-DX-FAST-MYVERISURE": "disarmed",
     "F1-Intrusion": "intrusion_signal",
     "F1-Imagen-Fotodetector": "camera_detection",
+    "F3-Imagen-Informe": "camera_report",
     "F1-Wifi-Sensing": "wifi_sensing",
     "F2-Contacts-round": "contact_round",
     "F2-Verify-1": "verification",
@@ -78,9 +81,30 @@ class IncidentEvent(TypedDict):
     kind: str
 
 
+class IncidentEventView(IncidentEvent):
+    photo_reference: str | None
+
+
+@dataclass(frozen=True, repr=False)
+class IncidentObservedEvent:
+    event: IncidentEvent
+    media_id: str | None
+
+
+@dataclass(frozen=True, repr=False)
+class IncidentDetailObservation:
+    incidence_date: int | None
+    events: list[IncidentObservedEvent]
+
+
 class IncidentDetailView(TypedDict):
     incidence_date: int | None
-    events: list[IncidentEvent]
+    events: list[IncidentEventView]
+
+
+class IncidentImage(TypedDict):
+    mime: str
+    image: str
 
 
 class IncidentHistoryRepository(Protocol):
@@ -90,7 +114,11 @@ class IncidentHistoryRepository(Protocol):
 
     async def incident_detail(
         self, context: ManagementContext, scope: IncidentHistoryScope, number: int, guard: Callable[[], None],
-    ) -> IncidentDetailView: ...
+    ) -> IncidentDetailObservation: ...
+
+    async def incident_images(
+        self, context: ManagementContext, scope: IncidentHistoryScope, media_id: str, guard: Callable[[], None],
+    ) -> list[IncidentImage]: ...
 
 
 def _unix_time(value: object) -> int | None:
@@ -130,12 +158,22 @@ def _detail_number(value: object) -> int | None:
     return value if type(value) is int and 0 < value <= 2147483647 else None
 
 
-def incident_detail_view(payload: object, number: int) -> IncidentDetailView:
+def _photo_id(row: Mapping[str, object], template: object) -> str | None:
+    media_id = row.get("mediaId")
+    transport = row.get("type")
+    if (isinstance(template, str) and template in _PHOTO_TEMPLATES
+            and (transport is None or isinstance(transport, str) and transport != "MEDIA_PLATFORM")
+            and isinstance(media_id, str) and _MEDIA_ID.fullmatch(media_id)):
+        return media_id
+    return None
+
+
+def incident_detail_observation(payload: object, number: int) -> IncidentDetailObservation:
     """Accept events only when every row proves the exact selected incident."""
     if not isinstance(payload, list) or not 1 <= len(payload) <= _MAX_INCIDENTS:
         raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
     dates: set[int] = set()
-    events: list[IncidentEvent] = []
+    events: list[IncidentObservedEvent] = []
     for row in reversed(payload):
         if not isinstance(row, Mapping) or _detail_number(row.get("incidenceNumber")) != number:
             raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
@@ -143,16 +181,18 @@ def incident_detail_view(payload: object, number: int) -> IncidentDetailView:
             dates.add(date)
         template = row.get("template")
         kind = _EVENT_KINDS.get(template, "other") if isinstance(template, str) else "other"
-        events.append({"date": _unix_time(row.get("date")), "kind": kind})
+        events.append(IncidentObservedEvent({"date": _unix_time(row.get("date")), "kind": kind}, _photo_id(row, template)))
     if len(dates) > 1:
         raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
-    return {"incidence_date": next(iter(dates), None), "events": events}
+    return IncidentDetailObservation(next(iter(dates), None), events)
 
 
-@dataclass(frozen=True, repr=False)
+@dataclass(repr=False)
 class _IncidentRoster:
     selections: dict[str, int]
     expires: float
+    detail: str | None = None
+    photos: dict[str, str] = field(default_factory=dict)
 
 
 class IncidentSelections:
@@ -203,3 +243,31 @@ class IncidentSelections:
         if number is None:
             raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
         return number
+
+    def publish_detail(
+        self, scope: IncidentHistoryScope, actor: str, incident: str, detail: IncidentDetailObservation, *, now: float,
+    ) -> IncidentDetailView:
+        self.require(scope, actor, incident, now=now)
+        roster = self._rosters[actor]
+        references: dict[str, str] = {}
+        visible: list[IncidentEventView] = []
+        for observed in detail.events:
+            photo = None
+            if observed.media_id is not None:
+                photo = references.get(observed.media_id)
+                if photo is None:
+                    photo = references[observed.media_id] = token_hex(16)
+            visible.append({"date": observed.event["date"], "kind": observed.event["kind"], "photo_reference": photo})
+        roster.detail = incident
+        roster.photos = {ref: media_id for media_id, ref in references.items()}
+        return {"incidence_date": detail.incidence_date, "events": visible}
+
+    def require_photo(
+        self, scope: IncidentHistoryScope, actor: str, incident: str, photo: str, *, now: float,
+    ) -> str:
+        self.require(scope, actor, incident, now=now)
+        roster = self._rosters[actor]
+        media_id = roster.photos.get(photo) if roster.detail == incident else None
+        if media_id is None:
+            raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
+        return media_id

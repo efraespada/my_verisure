@@ -47,5 +47,5 @@ configuration and media; feedback and PDF generation are distinct mutations.
 The request contract comes from public official source inspection.
 Transport and acceptance fixtures use invented data. An authenticated
 household read, timeline compatibility and equivalent wall-clock timing
-remain pending. Media, feedback and PDF generation require their own
-scoped acceptance.
+remain pending. The [historical photo delivery](2026-12-03-incident-photos.md)
+records the subsequent GraphQL gallery and the distinct report contract.
