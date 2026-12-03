@@ -20,6 +20,7 @@ from ..application.exceptions import (
 from ..application.key_rename import KeyRenameChallenge, KeyRenameIntent, KeyRenameVerificationRequired
 from ..application.key_assignment import KeyAssignmentRequest, KeyAssignmentResult, KeyAssignmentReview, KeyAssignmentSms
 from ..application.key_activity import KeyActivityPage, key_activity_available
+from ..application.key_tracking import KeyTrackingBaseline, KeyTrackingRequest, KeyTrackingResult, KeyTrackingSms
 from ..application.maintenance import (
     AppointmentIntent, appointment_date, appointment_reference, appointment_revision,
     appointment_slot, battery_reference, maintenance_id, slot_clock,
@@ -35,6 +36,7 @@ from ..application.otp_code_policy import is_valid_otp_code
 from ..application.panel_delay_change import LegacyDelayChange, PartitionDelayEdit
 from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference, reminder_state
 from ..application.private_history import ActivityPage, InboxPage, activity_page, inbox_counts, inbox_page
+from ..application.private_sms import RequestSmsVerification
 from ..application.protected_codewords import CodewordRequest, CodewordsScope, CodewordsSnapshot, CodewordVerification, CodewordWriteAccepted
 from ..application.protected_key_activation import KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope, KeyActivationSms, key_activation_available, key_activation_reference
 from ..application.protected_user_pin import UserPinRequest, UserPinScope, UserPinVerification
@@ -299,7 +301,7 @@ class ManagementClient(BaseClient):
 
     def _key_edit_wire(
         self, context: ManagementContext, scope: KeyActivationScope, guard: Callable[[], None],
-        verification: KeyActivationSms | KeyAssignmentSms | None,
+        verification: RequestSmsVerification | None,
     ) -> _ManagementRequest:
         try:
             return self._private_management_wire(context, scope, guard)
@@ -372,6 +374,56 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             if request.accepted:
                 return KeyAssignmentResult(False)
+            raise ManagementError(_UNCONFIRMED) from None
+
+    async def key_tracking_review(
+        self, context: ManagementContext, scope: KeyActivationScope, key_ref: object, guard: Callable[[], None],
+    ) -> KeyTrackingBaseline:
+        wire = self._private_management_wire(context, scope, guard)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                return await ProtectedKeyClient(wire._fetch_payload).tracking_review(scope, key_ref, guard)
+        except TimeoutError:
+            raise ManagementError(_UNCONFIRMED) from None
+
+    async def key_tracking_apply(
+        self, context: ManagementContext, request: KeyTrackingRequest, guard: Callable[[], None],
+    ) -> KeyTrackingResult:
+        return await self._key_tracking(context, request, guard)
+
+    async def key_tracking_send_sms(
+        self, context: ManagementContext, request: KeyTrackingRequest, proof: KeyTrackingSms,
+        choice: object, guard: Callable[[], None],
+    ) -> None:
+        request.require_verification(proof)
+        wire = self._key_edit_wire(context, request.scope, guard, proof)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                await ProtectedKeyClient(wire._fetch_payload).tracking_send_sms(request, proof, choice, guard)
+        except TimeoutError:
+            raise ManagementError("Verisure did not confirm the key tracking SMS send") from None
+
+    async def key_tracking_verify(
+        self, context: ManagementContext, request: KeyTrackingRequest, proof: KeyTrackingSms,
+        code: object, guard: Callable[[], None],
+    ) -> KeyTrackingResult:
+        request.require_verification(proof)
+        return await self._key_tracking(context, request, guard, proof, code)
+
+    async def _key_tracking(
+        self, context: ManagementContext, request: KeyTrackingRequest, guard: Callable[[], None],
+        proof: KeyTrackingSms | None = None, code: object = None,
+    ) -> KeyTrackingResult:
+        wire = self._key_edit_wire(context, request.scope, guard, proof)
+        client = ProtectedKeyClient(wire._fetch_payload)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                if proof is not None:
+                    return await client.tracking_verify(request, proof, code, guard)
+                return await client.tracking_apply(request, guard)
+        except TimeoutError:
+            if request.known_result is not None:
+                return request.known_result
             raise ManagementError(_UNCONFIRMED) from None
 
     async def battery_request(self, context: ManagementContext, request: BatteryRequest, guard: Callable[[], None]) -> BatteryResult:

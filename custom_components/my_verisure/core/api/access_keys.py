@@ -11,6 +11,7 @@ from typing import Any
 from ..application.management import ManagementError
 from ..application.key_assignment import AssignmentKey
 from ..application.key_activity import KeyActivityTarget
+from ..application.key_tracking import KeyTrackingBaseline, KeyTrackingRequest, KeyTrackingSettings
 from ..application.protected_key_activation import KeyActivationBaseline, KeyActivationScope
 
 
@@ -176,12 +177,17 @@ def key_activity_target(installation_id: str, rows: list[dict[str, Any]], refere
 
 def key_alias_input(row: Mapping[str, Any], alias: str | None) -> dict[str, Any]:
     """Construct an alias-only edit after validating all preserved settings."""
+    if any(type(row.get(field)) is not bool for field in ("activate", "controlled", "sendEmail", "sendPush")):
+        raise ManagementError("Verisure returned incomplete key settings")
+    return {**_preserved_key_input(row, alias), "sendEmail": row["sendEmail"], "sendPush": row["sendPush"]}
+
+
+def _preserved_key_input(row: Mapping[str, Any], alias: str | None) -> dict[str, Any]:
     if (
         not all(field in row for field in ("workOrder", "armType", "user", "alias"))
         or row["workOrder"] is not None and not _wire_id(row["workOrder"])
         or row["armType"] is not None and not _wire_id(row["armType"])
         or row["alias"] is not None and not isinstance(row["alias"], str)
-        or any(type(row.get(field)) is not bool for field in ("activate", "controlled", "sendEmail", "sendPush"))
     ):
         raise ManagementError("Verisure returned incomplete key settings")
     user = row["user"]
@@ -194,8 +200,6 @@ def key_alias_input(row: Mapping[str, Any], alias: str | None) -> dict[str, Any]
         "armtype": row["armType"],
         "workorder": row["workOrder"],
         "serialNumber": row["serialNumber"],
-        "sendEmail": row["sendEmail"],
-        "sendPush": row["sendPush"],
         "alias": alias,
         "activate": 0,
         "controlled": 0,
@@ -228,6 +232,38 @@ def key_assignment_observation(
                          patch["alias"], row["activate"], sha256(fields.encode()).hexdigest()), patch
 
 
+def key_tracking_observation(
+    scope: KeyActivationScope, rows: list[dict[str, Any]], reference: str,
+) -> tuple[KeyTrackingBaseline, dict[str, Any]]:
+    """Read settings separately from the fresh wire fields a change must preserve."""
+    slots = Counter(str(row["lix"]) for row in rows if _wire_id(row.get("lix")))
+    matches = [row for row in rows if _keyring_identity(scope.installation_id, row, slots[str(row.get("lix"))] == 1) == reference]
+    if len(matches) != 1 or slots[str(matches[0]["lix"])] != 1:
+        raise ManagementError("The selected key does not have an unambiguous tracking address")
+    row = matches[0]
+    if row.get("activate") is not True or row.get("lostKey") is not False:
+        raise ManagementError("Tracking requires an active key with a verified lost-key status")
+    alias = row.get("alias")
+    if alias is not None and (not isinstance(alias, str) or len(alias) > 128 or bool(alias) and not alias.isprintable()):
+        raise ManagementError("The selected key alias is unavailable")
+    if row["lixCu"] is not None:
+        _require_unique_hardware(row, rows)
+    elif scope.partitioned or key_reference(scope.installation_id, row, unique_slot=True) is None:
+        raise ManagementError("The selected key does not have a verified legacy slot")
+    patch = _preserved_key_input(row, alias)
+    if scope.partitioned and patch["oldUserId"] is None:
+        raise ManagementError("The selected key has no verified user assignment")
+    fields = json.dumps(patch, sort_keys=True)
+    return KeyTrackingBaseline(scope, reference, alias, KeyTrackingSettings.observe(row), sha256(fields.encode()).hexdigest()), patch
+
+
+def key_tracking_input(preserved: Mapping[str, Any], request: KeyTrackingRequest) -> dict[str, Any]:
+    """Keep the delta relative to the original review for both write stages."""
+    settings = request.desired
+    control_delta = 0 if settings.controlled == request.baseline.settings.controlled else (1 if settings.controlled else 2)
+    return {**preserved, "controlled": control_delta, "sendEmail": settings.email, "sendPush": settings.push}
+
+
 def _selected_key_fields(installation_id: str, rows: list[dict[str, Any]], reference: str) -> tuple[dict[str, Any], dict[str, Any]]:
     matches = [row for row in rows if _keyring_identity(installation_id, row, False) == reference]
     if len(matches) != 1:
@@ -238,14 +274,18 @@ def _selected_key_fields(installation_id: str, rows: list[dict[str, Any]], refer
 
 def _key_activation_fields(row: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Validate complete fields and each unique address used by the provider."""
+    _require_unique_hardware(row, rows)
+    patch = key_alias_input(row, row.get("alias"))
+    alias = patch["alias"]
+    if row.get("lostKey") is not False or alias is not None and (len(alias) > 128 or bool(alias) and not alias.isprintable()):
+        raise ManagementError("Verisure did not confirm a complete key activation baseline")
+    return patch
+
+
+def _require_unique_hardware(row: dict[str, Any], rows: list[dict[str, Any]]) -> None:
     if (
         any(str(row[field]) == "0" for field in ("lixCu", "serialNumber"))
         or any(sum(str(other.get(field)) == str(row[field]) for other in rows) != 1
                for field in ("lix", "lixCu", "serialNumber"))
     ):
         raise ManagementError("The selected key does not have an unambiguous hardware binding")
-    patch = key_alias_input(row, row.get("alias"))
-    alias = patch["alias"]
-    if row.get("lostKey") is not False or alias is not None and (len(alias) > 128 or bool(alias) and not alias.isprintable()):
-        raise ManagementError("Verisure did not confirm a complete key activation baseline")
-    return patch

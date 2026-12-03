@@ -5,12 +5,12 @@ https://github.com/tonylofgren/aurora-smart-home
 """
 
 from collections.abc import Callable
-from typing import Protocol
+from typing import Any, Protocol
 
 from .key_assignment import KeyAssignmentRequest, KeyAssignmentResult, KeyAssignmentReview, KeyAssignmentSms
 from .key_activity import KeyActivityPage
+from .key_tracking import KeyTrackingBaseline, KeyTrackingRequest, KeyTrackingResult, KeyTrackingSms
 from .management import ManagementContext
-from typing import Any
 from .protected_key_activation import (
     KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope, KeyActivationSms,
 )
@@ -49,3 +49,15 @@ class ProtectedKeyRepository(Protocol):
 
     async def key_activity(self, context: ManagementContext, scope: KeyActivationScope, key_ref: str,
                            page: KeyActivityPage, guard: Callable[[], None]) -> dict[str, Any]: ...
+
+    async def key_tracking_review(self, context: ManagementContext, scope: KeyActivationScope,
+                                  key_ref: object, guard: Callable[[], None]) -> KeyTrackingBaseline: ...
+
+    async def key_tracking_apply(self, context: ManagementContext, request: KeyTrackingRequest,
+                                 guard: Callable[[], None]) -> KeyTrackingResult: ...
+
+    async def key_tracking_send_sms(self, context: ManagementContext, request: KeyTrackingRequest,
+                                    proof: KeyTrackingSms, choice: object, guard: Callable[[], None]) -> None: ...
+
+    async def key_tracking_verify(self, context: ManagementContext, request: KeyTrackingRequest,
+                                  proof: KeyTrackingSms, code: object, guard: Callable[[], None]) -> KeyTrackingResult: ...

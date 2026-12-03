@@ -15,6 +15,10 @@ from ..application.exceptions import MyVerisureAuthenticationError, MyVerisureSe
 from ..application.key_assignment import (
     KeyAssignmentRequest, KeyAssignmentResult, KeyAssignmentReview, KeyAssignmentSms, KeyAssignmentVerificationRequired,
 )
+from ..application.key_tracking import (
+    Followup, KeyTrackingBaseline, KeyTrackingRequest, KeyTrackingResult, KeyTrackingSms,
+    KeyTrackingVerificationRequired, Stage,
+)
 from ..application.management import ManagementError
 from ..application.otp_code_policy import is_valid_otp_code
 from ..application.private_sms import PrivateRequest, RequestSmsVerification
@@ -23,10 +27,21 @@ from ..application.protected_key_activation import (
     KeyActivationSms, KeyActivationVerificationRequired, TrackingResult, key_activation_reference,
 )
 from . import management_queries as q
-from .access_keys import key_activation_observation, key_assignment_observation
+from .access_keys import key_activation_observation, key_assignment_observation, key_tracking_input, key_tracking_observation
 from .private_operation_response import ordinary_otp_metadata, private_result
 
 _UNCONFIRMED = "The key change requires reconciliation. Read the current key state before repeating it."
+
+
+def _challenge(payload: object, query: q.Query, security: str | None) -> Mapping[str, Any] | None:
+    if security is not None or not isinstance(payload, Mapping):
+        return None
+    metadata = ordinary_otp_metadata(payload, query.root)
+    return metadata if metadata is not None and payload["errors"][0].get("path") == [query.root] else None
+
+
+def _tracking_fields(patch: Mapping[str, Any]) -> dict[str, Any]:
+    return {key: patch[key] for key in ("lix", "sendEmail", "sendPush", "controlled")}
 
 
 class ProtectedKeyClient:
@@ -143,10 +158,8 @@ class ProtectedKeyClient:
                          security: str | None, issue_proof: Callable[[object], ManagementError]) -> str | None:
         query = q.RENAME_KEY
         packet = await self._call(scope, query, {"input": desired}, guard, security)
-        if security is None and isinstance(packet, Mapping):
-            metadata = ordinary_otp_metadata(packet, query.root)
-            if metadata is not None and packet["errors"][0].get("path") == [query.root]:
-                raise issue_proof(metadata)
+        if (metadata := _challenge(packet, query, security)) is not None:
+            raise issue_proof(metadata)
         initial = self._result(packet, query)
         reference = initial.get("referenceId")
         if initial.get("res") == "OK" and reference is None:
@@ -181,7 +194,7 @@ class ProtectedKeyClient:
         self, scope: KeyActivationScope, preserved: Mapping[str, Any], guard: Callable[[], None],
     ) -> TrackingResult:
         query = q.KEY_TRACKING_UPDATE
-        fields = {key: preserved[key] for key in ("lix", "sendEmail", "sendPush", "controlled")}
+        fields = _tracking_fields(preserved)
         try:
             result = self._result(await self._call(scope, query, {"input": fields}, guard), query)
         except ManagementError:
@@ -241,3 +254,92 @@ class ProtectedKeyClient:
             return KeyAssignmentResult(request.confirmed_by(observed))
         except ManagementError:
             return KeyAssignmentResult(False)
+
+    async def _tracking_review(self, scope: KeyActivationScope, key_ref: str,
+                               guard: Callable[[], None]) -> tuple[KeyTrackingBaseline, dict[str, Any]]:
+        return key_tracking_observation(scope, await self._key_rows(scope, guard), key_ref)
+
+    async def tracking_review(self, scope: KeyActivationScope, key_ref: object,
+                              guard: Callable[[], None]) -> KeyTrackingBaseline:
+        observed, _ = await self._tracking_review(scope, key_activation_reference(key_ref), guard)
+        return observed
+
+    async def tracking_apply(self, request: KeyTrackingRequest, guard: Callable[[], None]) -> KeyTrackingResult:
+        request.begin()
+        return await self._dispatch_tracking(request, guard)
+
+    async def tracking_send_sms(self, request: KeyTrackingRequest, proof: KeyTrackingSms,
+                                choice: object, guard: Callable[[], None]) -> None:
+        request.require_verification(proof)
+        await self._send_sms(request.scope, request, proof, choice, guard)
+
+    async def tracking_verify(self, request: KeyTrackingRequest, proof: KeyTrackingSms,
+                              code: object, guard: Callable[[], None]) -> KeyTrackingResult:
+        if not is_valid_otp_code(code):
+            raise ManagementError("Enter the current six-digit code for this key tracking request")
+        stage = request.require_verification(proof)
+        security: str | None = proof.start_confirmation(request, code, now=self._clock())
+        try:
+            if stage == "primary":
+                return await self._dispatch_tracking(request, guard, security)
+            # A follow-up code never replays the already acknowledged key edit.
+            return await self._dispatch_tracking_followup(request, guard, security)
+        finally:
+            security = None
+            proof.close()
+
+    def _tracking_challenge(self, request: KeyTrackingRequest, stage: Stage, metadata: object) -> KeyTrackingVerificationRequired:
+        return KeyTrackingVerificationRequired(stage, request.open_verification(stage, metadata, now=self._clock()))
+
+    async def _dispatch_tracking(self, request: KeyTrackingRequest, guard: Callable[[], None],
+                                 security: str | None = None) -> KeyTrackingResult:
+        scope, key_ref = request.scope, request.baseline.reference
+        current, preserved = await self._tracking_review(scope, key_ref, guard)
+        request.require_baseline(current)
+        patch = key_tracking_input(preserved, request)
+        reference = await self._write_key(scope, patch, guard, security,
+            lambda metadata: self._tracking_challenge(request, "primary", metadata))
+        followup: Followup = "unconfirmed" if scope.legacy_tracking else "not_required"
+        accepted = request.retain(followup)
+        try:
+            if reference is not None:
+                await self._poll(scope, reference, patch, guard)
+        except ManagementError:
+            return accepted
+        if not scope.legacy_tracking:
+            return await self._finish_tracking(request, followup, guard)
+        request.begin_followup()
+        return await self._dispatch_tracking_followup(request, guard)
+
+    async def _dispatch_tracking_followup(self, request: KeyTrackingRequest, guard: Callable[[], None],
+                                          security: str | None = None) -> KeyTrackingResult:
+        scope, key_ref = request.scope, request.baseline.reference
+        try:
+            current, preserved = await self._tracking_review(scope, key_ref, guard)
+            request.require_followup_baseline(current)
+        except ManagementError:
+            return request.retain("unconfirmed")
+        request.retain("unconfirmed", current.settings)
+        query = q.KEY_TRACKING_UPDATE
+        fields = _tracking_fields(key_tracking_input(preserved, request))
+        try:
+            packet = await self._call(scope, query, {"input": fields}, guard, security)
+            if (metadata := _challenge(packet, query, security)) is not None:
+                raise self._tracking_challenge(request, "followup", metadata)
+            acknowledged = self._result(packet, query).get("res") == "OK"
+        except KeyTrackingVerificationRequired:
+            request.retain("verification_required", current.settings)
+            raise
+        except ManagementError:
+            acknowledged = False
+        followup: Followup = "acknowledged" if acknowledged else "unconfirmed"
+        request.retain(followup, current.settings)
+        return await self._finish_tracking(request, followup, guard)
+
+    async def _finish_tracking(self, request: KeyTrackingRequest, followup: Followup,
+                               guard: Callable[[], None]) -> KeyTrackingResult:
+        try:
+            current, _ = await self._tracking_review(request.scope, request.baseline.reference, guard)
+        except ManagementError:
+            return request.retain(followup)
+        return request.retain(followup, current.settings if request.same_key(current) else None, final_read=True)

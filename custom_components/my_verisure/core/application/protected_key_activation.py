@@ -62,7 +62,9 @@ class KeyActivationScope:
 
     def require_context(self, context: ManagementContext, session: object) -> None:
         """Rebind to the real transport context before any packet is sent."""
-        if self.binding != _binding(context, session, self.legacy_tracking):
+        binding = _binding(context, session, self.legacy_tracking)
+        if (self.binding != binding or self.installation_id != context.installation_id
+                or self.partitioned is not (context.panel not in LEGACY_PANELS)):
             raise ManagementError(_EXPIRED)
 
     def require_time(self, now: object) -> None:
