@@ -69,9 +69,19 @@ modules.
 
 ## Household acceptance
 
-Authenticated secondary-account shape, equivalent app/HA timing, owner and
-delegated role variants, and deployment remain open. No household roster,
-SMS, role grant or enrolment was used in this checkpoint.
+The December 3 authenticated FAST browser check completed the official
+sign-in challenge and opened `/owa-static/users`. The visible page contained
+two account cards total, one secondary-account removal control and the add
+control. The official component renders the secondary accounts and the add
+control inside its selected-installation owner branch. This provides positive
+UI evidence for one visible secondary account and the principal account. No
+account labels, contacts, credentials, codes or screenshots were retained.
+
+A single later reload served the same official route. The network inspection
+ended before the specific GraphQL payload or its timing could be verified.
+Provider membership values, delegated role variants, matched app/HA timings
+and household deployment remain open. The browser check was limited to
+authentication and read-only navigation.
 
 ## Official account-change paths
 
