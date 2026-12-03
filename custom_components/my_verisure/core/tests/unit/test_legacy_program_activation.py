@@ -3,7 +3,7 @@
 import pytest
 
 from custom_components.my_verisure.core.application.legacy_program_activation import (
-    LegacyProgram, LegacyProgramActivation, legacy_programs,
+    LegacyProgram, LegacyProgramActivation, LegacyProgramDefinitionEdit, legacy_programs,
 )
 from custom_components.my_verisure.core.application.management import ManagementError
 
@@ -15,6 +15,59 @@ def weekly_program(**updates):
         "active": False, "repeat": True, "prenotification": True,
         "onFly": False, "cancel": False, "postpone": False, "postponeTime": None, **updates,
     }
+
+
+def weekly_edit(**updates):
+    return {
+        "program_ref": "a" * 64, "expected": "b" * 64, "name": "Edited weekly program",
+        "start_date": "2027-02-02", "end_date": "2027-03-01", "time": "06:45", "days": "0010010", **updates,
+    }
+
+
+@pytest.mark.parametrize("changes", [
+    {"start_date": "2027-02-29"}, {"start_date": "2027-02-02T00:00:00Z"}, {"end_date": "2027-02-02"},
+    {"time": "06:45:00"}, {"days": "0000000"}, {"name": "\nname"}, {"name": "  "}, {"name": "x" * 129},
+    {"active": False}, {"action": "PERI"}, {"program_ref": "not a reference"}, {"expected": "bad digest"},
+])
+def test_program_edit_rejects_invalid_timing_and_fields_outside_the_definition(changes):
+    with pytest.raises(ManagementError):
+        LegacyProgramDefinitionEdit.from_values(weekly_edit(**changes))
+
+
+def test_program_edit_preserves_action_activation_and_identity_and_confirms_all_reviewed_fields():
+    original = LegacyProgram.from_row(weekly_program(active=True, time="20:30:00"))
+    values = weekly_edit()
+    edit = LegacyProgramDefinitionEdit.from_values(values)
+    desired = edit.desired(original)
+    assert desired.variables(desired.active) == {
+        "idSch": "synthetic-program", "active": True, "actionSch": "ARMNIGHT", "descSch": "Edited weekly program",
+        "startDate": "02-02-2027", "endDate": "01-03-2027", "timeSch": "06:45", "daysSch": "0010010",
+    }
+    readback = {
+        "description": values["name"], "startDate": values["start_date"], "endDate": values["end_date"],
+        "time": values["time"] + ":00", "days": values["days"], "active": True,
+    }
+    observed = LegacyProgram.from_row(weekly_program(**readback))
+    result = edit.confirm(original, observed)
+    assert result == {**observed.review(edit.reference), **{key: values[key] for key in ("name", "start_date", "end_date", "time", "days")}, "changed": True}
+    for changed in [None, original, *(LegacyProgram.from_row(weekly_program(**{**readback, **overrides})) for overrides in (
+        {"idSch": "other"}, {"action": "PERI"}, {"active": False}, {"time": "06:45:01"},
+        {"description": "different"}, {"endDate": None}, {"days": "1010010"},
+    ))]:
+        with pytest.raises(ManagementError, match="could not be confirmed"):
+            edit.confirm(original, changed)
+
+
+@pytest.mark.parametrize("clock", ["20:30", "20:30:00"])
+def test_program_edit_reports_a_same_minute_no_op_without_losing_the_existing_digest(clock):
+    current = LegacyProgram.from_row(weekly_program(time=clock))
+    expected = current.review("a" * 64)["program_state"]
+    values = weekly_edit(expected=expected, name=current.name, start_date="2027-02-01", end_date=None, time="20:30", days=current.days)
+    edit = LegacyProgramDefinitionEdit.from_values(values)
+    assert edit.desired(current) is current
+    result = edit.confirm(current, current)
+    assert result["changed"] is False
+    assert result["time"] == "20:30" and result["program_state"] == expected
 
 
 @pytest.mark.parametrize("patch", [

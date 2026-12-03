@@ -509,6 +509,60 @@ set_program_active:
       selector:
         boolean:
 
+edit_program:
+  name: Edit an existing weekly program
+  description: Save a reviewed FAST or FSW program's name, validity dates, local time and weekdays while preserving its action and activation.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    program_ref:
+      name: Program reference
+      description: Copy program_ref from the selected program in a fresh panel routine list.
+      required: true
+      selector:
+        text:
+    expected:
+      name: Observed program state
+      description: Copy program_state from the same program and read.
+      required: true
+      selector:
+        text:
+    name:
+      name: Program name
+      required: true
+      selector:
+        text:
+    start_date:
+      name: Valid from
+      required: true
+      selector:
+        date:
+    end_date:
+      name: Valid until
+      description: Supply an ISO calendar date or explicit null in YAML for indefinite validity.
+      required: true
+      example: null
+      selector:
+        date:
+    time:
+      name: Local time
+      description: Supply HH:MM in the program's local wall-clock time.
+      required: true
+      example: "20:30"
+      selector:
+        text:
+    days:
+      name: Weekdays
+      description: Seven bits in Monday-to-Sunday order, with at least one 1.
+      required: true
+      example: "1111100"
+      selector:
+        text:
+
 set_routine_notifications:
   name: "Set routine notifications"
   description: "Choose whether Verisure sends notifications only for failures of scheduled routines."

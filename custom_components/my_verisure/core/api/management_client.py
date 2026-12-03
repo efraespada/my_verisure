@@ -15,7 +15,9 @@ from typing import Any, cast
 
 from ..application.device_inventory import InventoryDevice
 from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
-from ..application.legacy_program_activation import LegacyProgramActivation, legacy_programs
+from ..application.legacy_program_activation import (
+    LegacyProgramActivation, LegacyProgramDefinitionEdit, legacy_programs, weekly_program_intent,
+)
 from ..application.incident_history import (
     INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailObservation, IncidentHistoryObservation, IncidentHistoryScope,
     IncidentImage, incident_detail_observation, incident_history_observation,
@@ -39,7 +41,7 @@ from ..application.maintenance import (
 )
 from ..application.management_access import ManagementVerificationRequired
 from ..application.management import (
-    APPOINTMENT_ACTIONS, DEVICE_ACTIONS, KEY_RENAME_ACTIONS, LEGACY_PANELS, REMINDER_EDIT_ACTIONS, ManagementAction, ManagementContext,
+    APPOINTMENT_ACTIONS, DEVICE_ACTIONS, KEY_RENAME_ACTIONS, LEGACY_PANELS, PROGRAM_EDIT_ACTIONS, REMINDER_EDIT_ACTIONS, ManagementAction, ManagementContext,
     ManagementError, RoutineKind,
     ComfortThresholds, PartitionDelayChange, SensorModes, validate_alias, valid_partition_id,
     WifiNetwork, management_reference, validate_key_alias,
@@ -712,8 +714,8 @@ class ManagementClient(BaseClient):
             return await self._routines(request, context, RoutineKind(values.get("variant", "legacy")))
         if action is ManagementAction.ACTIVATE_SMART_ROUTINE:
             return await self._activate_smart_routine(request, context.installation_id, values)
-        if action is ManagementAction.SET_PROGRAM_ACTIVE:
-            return await self._set_program_active(request, context.installation_id, values)
+        if action in PROGRAM_EDIT_ACTIONS:
+            return await self._edit_program(request, context.installation_id, weekly_program_intent(action, values))
         if action is ManagementAction.SET_ROUTINE_NOTIFICATIONS:
             return await self._set_routine_notifications(request, values)
         if action is ManagementAction.CREATE_REMINDER:
@@ -1006,15 +1008,15 @@ class ManagementClient(BaseClient):
             ) from None
         return intent.confirm(previous, smart_routine_groups(installation_id, payload).get(intent.reference))
 
-    async def _set_program_active(
-        self, request: _ManagementRequest, installation_id: str, values: Mapping[str, Any],
+    async def _edit_program(
+        self, request: _ManagementRequest, installation_id: str, intent: LegacyProgramActivation | LegacyProgramDefinitionEdit,
     ) -> dict[str, Any]:
-        intent = LegacyProgramActivation.from_values(values)
         payload = await request.read(q.LEGACY_PROGRAMS, expect_result=False)
         previous = intent.target(legacy_programs(installation_id, payload))
-        if previous.active is intent.active:
+        desired = intent.desired(previous)
+        if previous == desired:
             return intent.confirm(previous, previous)
-        initial = await request.read(q.UPDATE_LEGACY_PROGRAM, expect_result=False, **previous.variables(intent.active))
+        initial = await request.read(q.UPDATE_LEGACY_PROGRAM, expect_result=False, **desired.variables(desired.active))
         try:
             await request.wait_for_completion(initial, q.LEGACY_PROGRAM_STATUS, {}, accept_immediate=True)
             payload = await request.read(q.LEGACY_PROGRAMS, expect_result=False)

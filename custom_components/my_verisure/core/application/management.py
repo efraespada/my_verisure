@@ -50,6 +50,7 @@ class ManagementAction(StrEnum):
     LIST_ROUTINES = "list_routines"
     ACTIVATE_SMART_ROUTINE = "activate_smart_routine"
     SET_PROGRAM_ACTIVE = "set_program_active"
+    EDIT_PROGRAM = "edit_program"
     SET_ROUTINE_NOTIFICATIONS = "set_routine_notifications"
     RENAME_REMINDER = "rename_reminder"
     SET_REMINDER_ACTIVE = "set_reminder_active"
@@ -99,6 +100,7 @@ REMINDER_EDIT_ACTIONS = frozenset({
     ManagementAction.RENAME_REMINDER, ManagementAction.SET_REMINDER_ACTIVE, ManagementAction.SET_REMINDER_SCHEDULE,
 })
 REMINDER_WRITE_ACTIONS = REMINDER_EDIT_ACTIONS | {ManagementAction.CREATE_REMINDER, ManagementAction.DELETE_REMINDER}
+PROGRAM_EDIT_ACTIONS = frozenset({ManagementAction.SET_PROGRAM_ACTIVE, ManagementAction.EDIT_PROGRAM})
 
 WRITE_ACTIONS = frozenset({
     ManagementAction.RENAME_DEVICE, ManagementAction.SET_SENSOR_MODES,
@@ -107,7 +109,7 @@ WRITE_ACTIONS = frozenset({
     ManagementAction.SET_COMFORT_THRESHOLDS,
     ManagementAction.SCHEDULE_MAINTENANCE, ManagementAction.CANCEL_MAINTENANCE,
     *KEY_RENAME_ACTIONS, ManagementAction.SET_ROUTINE_NOTIFICATIONS, ManagementAction.ACTIVATE_SMART_ROUTINE,
-    ManagementAction.SET_PROGRAM_ACTIVE, *REMINDER_WRITE_ACTIONS,
+    *PROGRAM_EDIT_ACTIONS, *REMINDER_WRITE_ACTIONS,
 })
 
 APPOINTMENT_ACTIONS = frozenset({
@@ -209,7 +211,7 @@ class ManagementContext:
             return self.panel in LEGACY_PANELS and self.supports_routines(RoutineKind.REMINDERS)
         if action is ManagementAction.ACTIVATE_SMART_ROUTINE:
             return self.panel in LEGACY_PANELS | PARTITION_PANELS and "60" in self.services
-        if action is ManagementAction.SET_PROGRAM_ACTIVE:
+        if action in PROGRAM_EDIT_ACTIONS:
             return self.panel in LEGACY_PANELS and self.supports_routines(RoutineKind.LEGACY)
         if action in (ManagementAction.LIST_ACTIVITY, ManagementAction.LIST_INBOX, ManagementAction.GET_INBOX_COUNTS):
             history_service = "506" if action is ManagementAction.LIST_ACTIVITY else "89"

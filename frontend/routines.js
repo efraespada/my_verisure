@@ -12,6 +12,7 @@ const allowed = (selected, action) => selected?.reason === null && Array.isArray
 const scalar = value => typeof value === "boolean" || value === null || typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1e12 ? value : text(value);
 const scheduleFields = ["start_date", "end_date", "time", "days"];
 const creationFields = ["name", "condition", ...scheduleFields];
+const programEditFields = ["name", ...scheduleFields];
 const reminderConditions = ["TOTAL", "PARCIAL", "PERIMETRAL"];
 const legacyProgramActions = ["ARMDAY", "ARMNIGHT", "PERI"];
 const providerClock = /^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$/;
@@ -84,6 +85,11 @@ function programResult(value) {
   return record(value) && Object.keys(value).sort().join() === "active,changed,program_ref,program_state"
     && digest(value.program_ref) && digest(value.program_state) && typeof value.active === "boolean"
     && typeof value.changed === "boolean" ? { ...value } : null;
+}
+function programEditResult(value) {
+  return record(value) && Object.keys(value).sort().join() === "changed,days,end_date,name,program_ref,program_state,start_date,time"
+    && digest(value.program_ref) && digest(value.program_state) && typeof value.changed === "boolean"
+    && name(value.name) && schedule(value) !== null ? { ...value } : null;
 }
 function smartGroups(items) {
   const groups = new Map();
@@ -179,10 +185,11 @@ export function routineModel(selected, now) {
     change: observation(permitted.includes("protect_me") ? payload.reminder_change : null, change, now),
     smartActivation: observation(permitted.includes("smart") && allowed(selected, "activate_smart_routine") ? payload.smart_activation : null,
       value => smartReview(value, true), now), smartGroups: [],
-    programActivation: observation(permitted.includes("legacy") && allowed(selected, "set_program_active") ? payload.program_activation : null, programResult, now) };
+    programActivation: observation(permitted.includes("legacy") && allowed(selected, "set_program_active") ? payload.program_activation : null, programResult, now),
+    programEdit: observation(permitted.includes("legacy") && allowed(selected, "edit_program") ? payload.program_edit : null, programEditResult, now) };
   if (!instance) {
     for (const row of model.sources) row.observation = { state: "unknown", current: null, history: null };
-    model.preference = model.change = model.smartActivation = model.programActivation = { state: "unknown", current: null, history: null };
+    model.preference = model.change = model.smartActivation = model.programActivation = model.programEdit = { state: "unknown", current: null, history: null };
   }
   const smart = model.sources.find(row => row.source === "smart")?.observation.current;
   if (smart) model.smartGroups = smartGroups(smart.value.items);
@@ -191,7 +198,7 @@ export function routineModel(selected, now) {
 export function routineIntent(selected, operation, input, now) {
   const model = routineModel(selected, now);
   if (!epoch(now) || typeof selected?.entry_id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(selected.entry_id) || !record(input)) throw Error("routine_unavailable");
-  let action, source, values, previous, reviewedName;
+  let action, source, values, previous, reviewedName, changed;
   if (operation === "read") {
     source = input.source; action = "list_routines";
     previous = model.sources.find(row => row.source === source)?.observation.current;
@@ -208,13 +215,27 @@ export function routineIntent(selected, operation, input, now) {
     if (!group || group.active) throw Error("routine_refresh_required");
     values = { routine_ref: input.reference, expected: input.expected };
     previous = model.smartActivation.current;
-  } else if (operation === "program_activation") {
-    source = "legacy"; action = "set_program_active";
+  } else if (operation === "program_activation" || operation === "edit_program") {
+    source = "legacy";
     const roster = model.sources.find(row => row.source === source)?.observation.current;
     const row = roster?.value.items.find(item => item.program_ref && item.program_ref === input.reference && item.program_state === input.expected);
-    if (!row || roster.receipt !== input.receipt || input.confirm !== true || input.active !== !row.active) throw Error("routine_refresh_required");
-    values = { program_ref: input.reference, expected: input.expected, active: input.active };
-    previous = model.programActivation.current;
+    if (!row || roster.receipt !== input.receipt || input.confirm !== true) throw Error("routine_refresh_required");
+    values = { program_ref: input.reference, expected: input.expected };
+    if (operation === "program_activation") {
+      if (input.active !== !row.active) throw Error("routine_refresh_required");
+      action = "set_program_active";
+      values.active = input.active;
+      previous = model.programActivation.current;
+    } else {
+      const timing = schedule(input);
+      if (!name(input.name) || !timing) throw Error("routine_invalid_schedule");
+      action = "edit_program";
+      values = { ...values, name: input.name, ...timing };
+      previous = model.programEdit.current;
+      changed = input.name !== row.description || timing.start_date !== calendarDate(row.startDate)
+        || timing.end_date !== calendarDate(row.endDate) || timing.days !== row.days
+        || (timing.time !== row.time && timing.time + ":00" !== row.time);
+    }
   } else if (operation === "create") {
     source = "protect_me"; action = "create_reminder";
     const roster = model.sources.find(row => row.source === source)?.observation.current;
@@ -255,7 +276,7 @@ export function routineIntent(selected, operation, input, now) {
   } else throw Error("routine_unavailable");
   if (!allowed(selected, action) || !model.sources.some(row => row.source === source)) throw Error("routine_unavailable");
   return { entry: selected.entry_id, instance: model.instance, source, action, values, receipt: previous?.receipt ?? 0,
-    ...(reviewedName === undefined ? {} : { reviewedName }) };
+    ...(reviewedName === undefined ? {} : { reviewedName }), ...(changed === undefined ? {} : { changed }) };
 }
 export function routineConfirmed(selected, intent, result, now) {
   if (!record(intent) || !record(result) || !allowed(selected, intent.action) || selected.entry_id !== intent.entry) return false;
@@ -284,6 +305,14 @@ export function routineConfirmed(selected, intent, result, now) {
     return !!current && current.receipt > intent.receipt && current.value.program_ref === intent.values.program_ref
       && current.value.active === intent.values.active && current.value.changed === true && programResult(result) !== null
       && current.value.program_state !== intent.values.expected
+      && Object.keys(current.value).every(key => current.value[key] === result[key]);
+  }
+  if (intent.action === "edit_program") {
+    const current = model.programEdit.current;
+    return !!current && current.receipt > intent.receipt && current.value.program_ref === intent.values.program_ref
+      && current.value.changed === intent.changed && programEditResult(result) !== null
+      && (current.value.program_state !== intent.values.expected) === intent.changed
+      && programEditFields.every(key => current.value[key] === intent.values[key])
       && Object.keys(current.value).every(key => current.value[key] === result[key]);
   }
   if (intent.action === "create_reminder") {

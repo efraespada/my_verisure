@@ -11,7 +11,7 @@ import pytest
 
 from custom_components.my_verisure.core.application.management import ManagementAction as A, ManagementContext, ManagementError
 from custom_components.my_verisure.core.application.routine_settings_state import RoutineSettingsState
-from custom_components.my_verisure.core.tests.unit.test_legacy_program_activation import weekly_program
+from custom_components.my_verisure.core.tests.unit.test_legacy_program_activation import weekly_edit, weekly_program
 
 
 def context(**changes):
@@ -60,21 +60,31 @@ def test_program_requires_a_single_recent_editable_row_in_the_current_scope(cond
                     values, now=301 if condition == "stale" else 2)
 
 
-@pytest.mark.parametrize("outcome", ["changed", "no_op", "wrong_active", "wrong_ref", "wrong_changed", "wrong_digest", "expired", "failed"])
-def test_program_receipt_keeps_independent_preference_and_rejects_late_or_wrong_results(outcome):
+@pytest.mark.parametrize("outcome", ["changed", "no_op", "wrong_value", "wrong_ref", "wrong_changed", "wrong_digest", "expired", "failed"])
+@pytest.mark.parametrize("action,result_key", [(A.SET_PROGRAM_ACTIVE, "program_activation"), (A.EDIT_PROGRAM, "program_edit")])
+def test_program_receipt_keeps_independent_preference_and_rejects_late_or_wrong_results(outcome, action, result_key):
     state = RoutineSettingsState()
-    read(state, result={"items": [{**weekly_program(), **_PROGRAM_REVIEW}], "legal": True, "notify_only_failures": False})
-    values = {"program_ref": "a" * 64, "expected": "b" * 64, "active": outcome != "no_op"}
-    token = state.begin(context(), "PRIVATE_SESSION", A.SET_PROGRAM_ACTIVE, values, now=2)
+    original = weekly_program(time="20:30:00")
+    read(state, result={"items": [{**original, **_PROGRAM_REVIEW}], "legal": True, "notify_only_failures": False})
+    changed = outcome != "no_op"
+    if action is A.EDIT_PROGRAM:
+        values = weekly_edit() if changed else weekly_edit(name=original["description"], start_date="2027-02-01",
+                                                          end_date=None, time="20:30", days=original["days"])
+        wrong_value = {"time": "06:46"}
+    else:
+        values = {"program_ref": "a" * 64, "expected": "b" * 64, "active": changed}
+        wrong_value = {"active": 1}
+    token = state.begin(context(), "PRIVATE_SESSION", action, values, now=2)
     pending = view(state, now=2)
-    assert pending["sources"]["legacy"]["state"] == pending["program_activation"]["state"] == "pending"
+    assert pending["sources"]["legacy"]["state"] == pending[result_key]["state"] == "pending"
     assert pending["notification_preference"]["value"] is False
     with pytest.raises(ManagementError, match="already in progress"):
-        state.begin(context(), "PRIVATE_SESSION", A.SET_PROGRAM_ACTIVE, values, now=3)
-    wanted = {"program_ref": "a" * 64, "program_state": ("c" if values["active"] else "b") * 64,
-              "active": values["active"], "changed": values["active"]}
+        state.begin(context(), "PRIVATE_SESSION", action, values, now=3)
+    wanted = {key: value for key, value in values.items() if key != "expected"} | {
+        "program_state": ("c" if changed else "b") * 64, "changed": changed,
+    }
     wanted.update({
-        "wrong_active": {"active": 1}, "wrong_ref": {"program_ref": "d" * 64},
+        "wrong_value": wrong_value, "wrong_ref": {"program_ref": "d" * 64},
         "wrong_changed": {"changed": False}, "wrong_digest": {"program_state": "b" * 64},
     }.get(outcome, {}))
     confirmed = outcome in ("changed", "no_op")
@@ -83,13 +93,13 @@ def test_program_receipt_keeps_independent_preference_and_rejects_late_or_wrong_
     now = 302 if outcome == "expired" else 4
     assert state.confirm(token, wanted, now=now, observed_at=1000 + now) is confirmed
     snapshot = view(state, now=now)
-    assert snapshot["program_activation"]["value"] == (wanted if confirmed else None)
-    assert snapshot["program_activation"]["state"] == ("confirmed" if confirmed else "unconfirmed")
+    assert snapshot[result_key]["value"] == (wanted if confirmed else None)
+    assert snapshot[result_key]["state"] == ("confirmed" if confirmed else "unconfirmed")
     assert snapshot["sources"]["legacy"]["state"] == ("stale" if confirmed else "unconfirmed")
     if outcome != "expired":
         assert snapshot["notification_preference"]["value"] is False
     if confirmed:
-        assert view(state, now=304)["program_activation"]["last_confirmed"]["value"] == wanted
+        assert view(state, now=304)[result_key]["last_confirmed"]["value"] == wanted
 
 
 def test_families_have_independent_receipts_and_expiry_without_query_or_private_ids():

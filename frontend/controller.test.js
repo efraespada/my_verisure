@@ -123,11 +123,11 @@ const routineDeletion = { reminder_ref: routineRow.reminder_ref, expected: "e".r
 const smartReview = { routine_ref: "e".repeat(64), routine_state: "f".repeat(64), active: false };
 const weeklyProgram = { ...routineRow, action: "PERI", prenotification: true, program_ref: "e".repeat(64), program_state: "f".repeat(64) };
 async function routineFixture() {
-  const calls = [], payload = { instance_id: "a".repeat(32), sources: {}, notification_preference: {}, reminder_change: {}, smart_activation: {}, program_activation: {} };
+  const calls = [], payload = { instance_id: "a".repeat(32), sources: {}, notification_preference: {}, reminder_change: {}, smart_activation: {}, program_activation: {}, program_edit: {} };
   let sequence = 0;
   const observe = value => ({ state: "confirmed", value, observed_at: 1000, receipt: ++sequence, last_confirmed: null });
   const selected = id => ({ entries: [{ entry_id: "one", title: "One", ready: true }], selected: id ? {
-    entry_id: id, reason: null, devices: [], actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "set_reminder_schedule", "create_reminder", "delete_reminder", "activate_smart_routine", "set_program_active"],
+    entry_id: id, reason: null, devices: [], actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "set_reminder_schedule", "create_reminder", "delete_reminder", "activate_smart_routine", "set_program_active", "edit_program"],
     routine_sources: ["smart", "legacy", "protect_me", "door_lock"], routines: structuredClone(payload),
   } : null });
   const send = async message => {
@@ -158,6 +158,13 @@ async function routineFixture() {
       payload.sources.legacy.state = "stale";
       const response = { program_ref: values.program_ref, program_state: "b".repeat(64), active: values.active, changed: true };
       payload.program_activation = observe(response);
+      return { response };
+    }
+    if (message.service === "edit_program") {
+      payload.sources.legacy.state = "stale";
+      const { config_entry_id, expected, ...definition } = values;
+      const response = { ...definition, program_state: "b".repeat(64), changed: true };
+      payload.program_edit = observe(response);
       return { response };
     }
     payload.sources.protect_me.state = "stale";
@@ -300,6 +307,27 @@ test("weekly program activation uses one service and rejects duplicate submissio
   assert.equal(controller.state.notice, "routine_saved");
   assert.equal(controller.routines().programActivation.current.value.active, true);
   await controller.manageRoutine("program_activation", input);
+  assert.equal(calls.length, start + 2);
+});
+
+test("weekly program editing sends one complete schedule and reconciles the result locally", async () => {
+  const { controller, calls, payload } = await routineFixture();
+  await controller.manageRoutine("read", { source: "legacy" });
+  const definition = { name: "Edited synthetic program", start_date: "2028-03-01", end_date: null, time: "06:45", days: "1111111" };
+  const input = { ...definition, reference: weeklyProgram.program_ref, expected: weeklyProgram.program_state,
+    receipt: payload.sources.legacy.receipt, confirm: true };
+  const start = calls.length;
+  await controller.manageRoutine("edit_program", { ...input, confirm: false });
+  assert.equal(calls.length, start);
+  await controller.manageRoutine("edit_program", input);
+  assert.deepEqual(calls.slice(start), [
+    { type: "call_service", domain: "my_verisure", service: "edit_program", return_response: true,
+      service_data: { config_entry_id: "one", program_ref: input.reference, expected: input.expected, ...definition } },
+    { type: "my_verisure/management/catalog", config_entry_id: "one" },
+  ]);
+  assert.equal(controller.state.notice, "routine_saved");
+  assert.equal(controller.routines().programEdit.current.value.time, definition.time);
+  await controller.manageRoutine("edit_program", input);
   assert.equal(calls.length, start + 2);
 });
 

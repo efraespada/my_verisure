@@ -1050,6 +1050,7 @@
         "set_routine_notifications": "Avisos de rutinas",
         "activate_smart_routine": "Activación de Smart Routines",
         "set_program_active": "Activación de programas semanales",
+        "edit_program": "Nombre y horario de programas semanales",
         "rename_reminder": "Nombre de un aviso de Conéctame",
         "set_reminder_active": "Activación de un aviso de Conéctame",
         "set_reminder_schedule": "Horario de un aviso de Conéctame",

@@ -18,7 +18,7 @@ from custom_components.my_verisure.core.application.key_rename import KeyRenameV
 from custom_components.my_verisure.core.application.management import ManagementAction, ManagementContext
 from custom_components.my_verisure.core.application.management_access import ManagementVerificationRequired
 from custom_components.my_verisure.core.tests.unit.test_inbox_read_state_client import challenge
-from custom_components.my_verisure.core.tests.unit.test_legacy_program_activation import weekly_program
+from custom_components.my_verisure.core.tests.unit.test_legacy_program_activation import weekly_edit, weekly_program
 from custom_components.my_verisure.core.tests.unit.test_smart_routine_activation import smart_payload, smart_row
 
 
@@ -1681,6 +1681,66 @@ async def test_weekly_activation_recovers_from_uncertainty_without_replaying(tra
         with pytest.raises(MyVerisureError):
             await client.execute(ManagementAction.SET_PROGRAM_ACTIVE, ctx, None, values)
     assert [root for _, root, _ in calls] == expected_roots
+
+
+@pytest.mark.parametrize("end_date,active,status", [(None, True, False), ("2027-03-01", False, True)])
+async def test_program_definition_edit_uses_provider_dates_and_confirms_the_same_weekly_rule(transport, context, end_date, active, status):
+    client, calls, replies, _ = transport
+    initial = {"legal": True, "scheduleList": [weekly_program(active=active, endDate="2027-02-28")]}
+    reference, (_, program) = next(iter(management_client.legacy_programs("installation", initial).items()))
+    values = weekly_edit(program_ref=reference, expected=program.review(reference)["program_state"], end_date=end_date)
+    readback = weekly_program(description=values["name"], startDate=values["start_date"], endDate=end_date,
+                              time="06:45:00", days=values["days"], active=active)
+    replies.extend([initial, {"res": "WAIT", "referenceId": "synthetic-status"} if status else {"res": "OK"}])
+    if status:
+        replies.append({"res": "OK"})
+    final = {"legal": True, "scheduleList": [readback]}
+    replies.append(final)
+    result = await client.execute(ManagementAction.EDIT_PROGRAM, context, None, values)
+    observed = management_client.legacy_programs("installation", final)[reference][1]
+    assert result == {key: value for key, value in values.items() if key != "expected"} | {
+        "changed": True, "program_state": observed.review(reference)["program_state"],
+    }
+    read = ("query", "xSScheduler", {"numinst": "installation"})
+    assert calls == [
+        read,
+        ("mutation", "xSUpdateScheduler", {
+            "numinst": "installation", "idSch": "synthetic-program", "actionSch": "ARMNIGHT", "active": active,
+            "descSch": values["name"], "startDate": "02-02-2027", "timeSch": "06:45", "daysSch": "0010010",
+            **({"endDate": "01-03-2027"} if end_date else {}),
+        }),
+        *([("query", "xSGetSchedulerConfigurationStatus", {
+            "numinst": "installation", "referenceId": "synthetic-status", "counter": 1,
+        })] if status else []),
+        read,
+    ]
+
+
+@pytest.mark.parametrize("case", ["no_op", "stale", "consent", "mismatch", "challenge"])
+async def test_weekly_program_edit_does_not_repeat_or_reissue_a_same_value(transport, context, case):
+    client, calls, replies, _ = transport
+    row = weekly_program(time="20:30:00")
+    current = {"legal": True, "scheduleList": [row]}
+    reference, (_, program) = next(iter(management_client.legacy_programs("installation", current).items()))
+    values = weekly_edit(program_ref=reference, expected=program.review(reference)["program_state"])
+    if case == "no_op":
+        values.update(name=program.name, start_date=program.start.isoformat(), end_date=None, time="20:30", days=program.days)
+    if case == "stale":
+        values["expected"] = "b" * 64
+    if case == "consent":
+        current["legal"] = False
+    replies.extend([current, {"res": "OK"}, challenge("xSScheduler") if case == "challenge" else current])
+    if case == "no_op":
+        result = await client.execute(ManagementAction.EDIT_PROGRAM, context, None, values)
+        assert result["changed"] is False and result["program_state"] == values["expected"]
+    elif case == "challenge":
+        with pytest.raises(ManagementVerificationRequired) as error:
+            await client.execute(ManagementAction.EDIT_PROGRAM, context, None, values)
+        assert error.value.operation_accepted is True
+    else:
+        with pytest.raises(MyVerisureError):
+            await client.execute(ManagementAction.EDIT_PROGRAM, context, None, values)
+    assert [root for _, root, _ in calls] == ["xSScheduler"] + (["xSUpdateScheduler", "xSScheduler"] if case in {"challenge", "mismatch"} else [])
 
 
 def _reminder(**changes):

@@ -18,15 +18,15 @@ import re
 from typing import Any
 from uuid import uuid4
 
-from .legacy_program_activation import LegacyProgram, LegacyProgramActivation
-from .management import LEGACY_PANELS, PARTITION_PANELS, REMINDER_WRITE_ACTIONS, ManagementAction as A, ManagementContext, ManagementError, RoutineKind
+from .legacy_program_activation import PROGRAM_DEFINITION_FIELDS, LegacyProgram, weekly_program_intent
+from .management import LEGACY_PANELS, PARTITION_PANELS, PROGRAM_EDIT_ACTIONS, REMINDER_WRITE_ACTIONS, ManagementAction as A, ManagementContext, ManagementError, RoutineKind
 from .reminders import (
     REMINDER_CREATION_FIELDS, REMINDER_SCHEDULE_FIELDS, ReminderCreation, ReminderDeletion, ReminderSchedule,
     reminder_active, reminder_deletion_definition, reminder_edit_variables, reminder_name,
 )
 from .smart_routine_activation import SmartRoutineActivation
 
-ROUTINE_ACTIONS = frozenset({A.LIST_ROUTINES, A.SET_ROUTINE_NOTIFICATIONS, A.ACTIVATE_SMART_ROUTINE, A.SET_PROGRAM_ACTIVE, *REMINDER_WRITE_ACTIONS})
+ROUTINE_ACTIONS = frozenset({A.LIST_ROUTINES, A.SET_ROUTINE_NOTIFICATIONS, A.ACTIVATE_SMART_ROUTINE, *PROGRAM_EDIT_ACTIONS, *REMINDER_WRITE_ACTIONS})
 _FLAGS = ("active", "repeat", "prenotification", "onFly", "cancel", "postpone")
 _TEXT = ("description", "startDate", "endDate", "time", "alarmType", "action")
 
@@ -203,7 +203,7 @@ class RoutineSettingsState:
         self._preference = _empty()
         self._change = _empty()
         self._smart_change = _empty()
-        self._program_change = _empty()
+        self._program_results = {action: _empty() for action in PROGRAM_EDIT_ACTIONS}
         self._pending: RoutineIntent | None = None
         self.revision = 0
 
@@ -215,7 +215,7 @@ class RoutineSettingsState:
         self._preference = _empty()
         self._change = _empty()
         self._smart_change = _empty()
-        self._program_change = _empty()
+        self._program_results = {action: _empty() for action in PROGRAM_EDIT_ACTIONS}
         self._pending = None
 
     def synchronize(self, context: ManagementContext | None, session: object) -> bool:
@@ -267,14 +267,15 @@ class RoutineSettingsState:
             if not reviews or reviews[0]["routine_state"] != intent.expected or any(review != reviews[0] for review in reviews):
                 raise ManagementError("Read the current Smart Routine before activating it")
             desired = {**desired, "previous_active": reviews[0]["active"]}
-        elif action is A.SET_PROGRAM_ACTIVE:
+        elif action in PROGRAM_EDIT_ACTIONS:
             source = "legacy"
-            program_intent = LegacyProgramActivation.from_values(desired)
+            program_intent = weekly_program_intent(action, desired)
             observed = _reviewed_value(self._sources[source], opened)
             row = next((item for item in observed.get("items", ()) if item.get("program_ref") == program_intent.reference), None)
             if row is None or row["program_state"] != program_intent.expected:
-                raise ManagementError("Read the current weekly panel program before changing activation")
-            desired = {**desired, "previous_active": row["active"]}
+                raise ManagementError("Read the current weekly panel program before editing")
+            program = LegacyProgram.from_row({**row, "idSch": "projection"})
+            desired = {**desired, "changed": program_intent.desired(program) != program}
         elif action is A.CREATE_REMINDER:
             source = "protect_me"
             creation = ReminderCreation.from_values(desired, context.reminder_conditions())
@@ -306,14 +307,14 @@ class RoutineSettingsState:
         token = RoutineIntent(self._scope, source, action, tuple(desired.items()), opened, opened + 300)
         if action is not A.SET_ROUTINE_NOTIFICATIONS:
             self._sources[source] = _empty(self._sources[source], "pending")
-        if source == "legacy" and action is not A.SET_PROGRAM_ACTIVE:
+        if source == "legacy" and action not in PROGRAM_EDIT_ACTIONS:
             self._preference = _empty(self._preference, "pending")
         if action in REMINDER_WRITE_ACTIONS:
             self._change = _empty(self._change, "pending")
         if action is A.ACTIVATE_SMART_ROUTINE:
             self._smart_change = _empty(self._smart_change, "pending")
-        if action is A.SET_PROGRAM_ACTIVE:
-            self._program_change = _empty(self._program_change, "pending")
+        if action in PROGRAM_EDIT_ACTIONS:
+            self._program_results[action] = _empty(self._program_results[action], "pending")
         self._pending = token
         self.revision += 1
         return token
@@ -326,14 +327,14 @@ class RoutineSettingsState:
             return False
         if token.action is not A.SET_ROUTINE_NOTIFICATIONS:
             self._sources[token.source] = _empty(self._sources[token.source], "unconfirmed")
-        if token.source == "legacy" and token.action is not A.SET_PROGRAM_ACTIVE:
+        if token.source == "legacy" and token.action not in PROGRAM_EDIT_ACTIONS:
             self._preference = _empty(self._preference, "unconfirmed")
         if token.action in REMINDER_WRITE_ACTIONS:
             self._change = _empty(self._change, "unconfirmed")
         if token.action is A.ACTIVATE_SMART_ROUTINE:
             self._smart_change = _empty(self._smart_change, "unconfirmed")
-        if token.action is A.SET_PROGRAM_ACTIVE:
-            self._program_change = _empty(self._program_change, "unconfirmed")
+        if token.action in PROGRAM_EDIT_ACTIONS:
+            self._program_results[token.action] = _empty(self._program_results[token.action], "unconfirmed")
         self._pending = None
         self.revision += 1
         return True
@@ -362,15 +363,17 @@ class RoutineSettingsState:
                     raise ManagementError("Smart Routine activation could not be confirmed")
                 self._sources[token.source] = _empty(self._sources[token.source], "stale")
                 self._smart_change = _observed(dict(result), self._smart_change, current, wall, self.revision + 1)
-            elif token.action is A.SET_PROGRAM_ACTIVE:
-                changed = wanted["previous_active"] is not wanted["active"]
-                if (set(result) != {"program_ref", "program_state", "active", "changed"}
+            elif token.action in PROGRAM_EDIT_ACTIONS:
+                fields = {"active"} if token.action is A.SET_PROGRAM_ACTIVE else PROGRAM_DEFINITION_FIELDS
+                changed = wanted["changed"]
+                if (set(result) != {"program_ref", "program_state", "changed", *fields}
                         or result["program_ref"] != wanted["program_ref"] or not _digest(result["program_state"])
-                        or result["active"] is not wanted["active"] or result["changed"] is not changed
+                        or any(type(result[field]) is not type(wanted[field]) or result[field] != wanted[field] for field in fields)
+                        or result["changed"] is not changed
                         or (result["program_state"] != wanted["expected"]) is not changed):
-                    raise ManagementError("Weekly panel program activation could not be confirmed")
+                    raise ManagementError("Weekly panel program changes could not be confirmed")
                 self._sources[token.source] = _empty(self._sources[token.source], "stale")
-                self._program_change = _observed(dict(result), self._program_change, current, wall, self.revision + 1)
+                self._program_results[token.action] = _observed(dict(result), self._program_results[token.action], current, wall, self.revision + 1)
             else:
                 receipt = _reminder_receipt(token.action, wanted, result)
                 self._sources[token.source] = _empty(self._sources[token.source], "stale")
@@ -386,13 +389,13 @@ class RoutineSettingsState:
         current = _clock(now)
         if self._pending is not None and current >= self._pending.deadline:
             self.fail(self._pending)
-        for item in [*self._sources.values(), self._preference, self._change, self._smart_change, self._program_change]:
+        for item in [*self._sources.values(), self._preference, self._change, self._smart_change, *self._program_results.values()]:
             if item["expires_at"] is not None and current >= item["expires_at"]:
                 item.update(state="stale", value=None, expires_at=None, receipt=None)
                 self.revision += 1
 
     def next_expiry(self) -> float | None:
-        deadlines = [x["expires_at"] for x in [*self._sources.values(), self._preference, self._change, self._smart_change, self._program_change] if x["expires_at"] is not None]
+        deadlines = [x["expires_at"] for x in [*self._sources.values(), self._preference, self._change, self._smart_change, *self._program_results.values()] if x["expires_at"] is not None]
         if self._pending is not None:
             deadlines.append(self._pending.deadline)
         return min(deadlines) if deadlines else None
@@ -402,4 +405,6 @@ class RoutineSettingsState:
         self.expire(now=now)
         return {"instance_id": self._instance_id, "sources": {source: _public(value) for source, value in self._sources.items()},
                 "notification_preference": _public(self._preference), "reminder_change": _public(self._change),
-                "smart_activation": _public(self._smart_change), "program_activation": _public(self._program_change)}
+                "smart_activation": _public(self._smart_change),
+                "program_activation": _public(self._program_results[A.SET_PROGRAM_ACTIVE]),
+                "program_edit": _public(self._program_results[A.EDIT_PROGRAM])}

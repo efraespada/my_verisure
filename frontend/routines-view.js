@@ -31,6 +31,9 @@ const messages = {
     confirm_activate_program: "Confirm that Verisure should run this program at the times shown",
     confirm_deactivate_program: "Confirm that Verisure should stop running this program",
     program_activation_verified: "Program activation verified", historical_program_activation: "Last verified program activation",
+    edit_program: "Edit program", program_name: "Program name", save_program: "Save program",
+    confirm_program_edit: "Confirm the program name and schedule shown",
+    program_edit_verified: "Program details verified", historical_program_edit: "Last verified program edit",
     preference: "Routine notifications", preference_note: "This provider setting changes notifications and preserves program activation and schedules.",
     failures: "Notify only failures", all: "Notify all routine results", changed: "Verified reminder name change", historical_change: "Last verified name change",
     weekday: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
@@ -63,6 +66,9 @@ const messages = {
     confirm_activate_program: "Confirma que Verisure debe ejecutar este programa en el horario indicado",
     confirm_deactivate_program: "Confirma que Verisure debe dejar de ejecutar este programa",
     program_activation_verified: "Activación del programa verificada", historical_program_activation: "Última activación del programa verificada",
+    edit_program: "Editar programa", program_name: "Nombre del programa", save_program: "Guardar programa",
+    confirm_program_edit: "Confirma el nombre y el horario de este programa",
+    program_edit_verified: "Datos del programa verificados", historical_program_edit: "Última edición del programa verificada",
     preference: "Avisos de rutinas", preference_note: "Esta opción del proveedor cambia los avisos y conserva la activación y los horarios de los programas.",
     failures: "Avisar solo de fallos", all: "Avisar de todos los resultados", changed: "Cambio de nombre del aviso verificado", historical_change: "Último cambio de nombre verificado",
     weekday: ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"],
@@ -115,9 +121,9 @@ export function routinesView({ selected, model, language, formatTime, button, on
       </fieldset>`;
   };
   const scheduleForm = (current, row = null) => {
-    const editing = row !== null, creation = current.value.creation;
+    const editing = row !== null, program = !!row?.program_ref, creation = current.value.creation;
     return html`<details>
-      <summary>${editing ? m.edit_schedule : m.new_reminder}</summary>
+      <summary>${program ? m.edit_program : editing ? m.edit_schedule : m.new_reminder}</summary>
       <form class="routine-edit" autocomplete="off" @submit=${event => {
         event.preventDefault();
         const fields = event.currentTarget.elements;
@@ -127,10 +133,13 @@ export function routinesView({ selected, model, language, formatTime, button, on
         const input = { receipt: current.receipt,
           start_date: value("start"), end_date: value("end") || null, time: value("time"), days, confirm: confirm.checked };
         confirm.checked = false;
-        if (editing) onAction("schedule", { ...input, reference: row.reminder_ref, expected: row.reminder_state });
+        if (program) onAction("edit_program", { ...input, reference: row.program_ref, expected: row.program_state, name: value("name") });
+        else if (editing) onAction("schedule", { ...input, reference: row.reminder_ref, expected: row.reminder_state });
         else onAction("create", { ...input, name: value("name"), condition: value("condition"), expected: creation.expected });
       }}>
-        ${editing ? "" : html`
+        ${program ? html`
+          <label>${m.program_name}<input name="name" .value=${row.description} maxlength="256" required ?disabled=${busy} /></label>
+        ` : editing ? "" : html`
           <label>${m.reminder_name}<input name="name" maxlength="256" required autocomplete="off" ?disabled=${busy} /></label>
           <label>${m.action}<select name="condition" required ?disabled=${busy}>
             <option value="" disabled selected>${m.choose_condition}</option>
@@ -138,9 +147,9 @@ export function routinesView({ selected, model, language, formatTime, button, on
           </select></label>
           <p>${m.creation_start}</p>`}
         ${timingFields(row)}
-        <label><input name="confirm" type="checkbox" required ?disabled=${busy} />${editing ? m.confirm_schedule : m.confirm_creation}</label>
+        <label><input name="confirm" type="checkbox" required ?disabled=${busy} />${program ? m.confirm_program_edit : editing ? m.confirm_schedule : m.confirm_creation}</label>
         <my-verisure-button-v1 type="submit" .disabled=${busy}
-          .state=${buttonState({ label: editing ? m.save_schedule : m.create_reminder, variant: "primary" })}></my-verisure-button-v1>
+          .state=${buttonState({ label: program ? m.save_program : editing ? m.save_schedule : m.create_reminder, variant: "primary" })}></my-verisure-button-v1>
       </form>
     </details>`;
   };
@@ -221,6 +230,10 @@ export function routinesView({ selected, model, language, formatTime, button, on
           label: row.active ? m.deactivate_program : m.activate_program,
           confirmation: row.active ? m.confirm_deactivate_program : m.confirm_activate_program,
         }) : ""}
+        ${current && row.program_ref && selected.actions.includes("edit_program") ? keyed(
+          `${scopeKey}:${selected.entry_id}:${model.instance}:${current.receipt}:${row.program_ref}:${row.program_state}:edit-program`,
+          scheduleForm(current, row),
+        ) : ""}
         ${current && row.reminder_ref && selected.actions.includes("rename_reminder") ? keyed(
           `${scopeKey}:${selected.entry_id}:${model.instance}:${current.receipt}:${row.reminder_ref}:${row.reminder_state}`,
           html`<form class="routine-edit" autocomplete="off" @submit=${event => {
@@ -253,6 +266,7 @@ export function routinesView({ selected, model, language, formatTime, button, on
   const changed = model.change.current ?? model.change.history;
   const smartChanged = model.smartActivation.current ?? model.smartActivation.history;
   const programChanged = model.programActivation.current ?? model.programActivation.history;
+  const programEdited = model.programEdit.current ?? model.programEdit.history;
   const changeType = !changed ? null : changed.value.deleted === true ? "deletion" : changed.value.created === true ? "creation"
     : Object.hasOwn(changed.value, "time") ? "schedule" : Object.hasOwn(changed.value, "active") ? "activation" : "name";
   const changeLabel = {
@@ -290,5 +304,15 @@ export function routinesView({ selected, model, language, formatTime, button, on
       · ${m.enabled}${formatTime(smartChanged.observed_at)}</p>` : ""}
     ${programChanged ? html`<p class="routine-name" role="status"><strong>${model.programActivation.current ? m.program_activation_verified : m.historical_program_activation}</strong>
       · ${status(programChanged.value.active)}${formatTime(programChanged.observed_at)}</p>` : ""}
+    ${programEdited ? html`<div class="routine-name" role="status">
+      <p><strong>${model.programEdit.current ? m.program_edit_verified : m.historical_program_edit}</strong>
+        · ${programEdited.value.name}${formatTime(programEdited.observed_at)}</p>
+      <dl class="routine-details">
+        <dt>${m.time}</dt><dd>${programEdited.value.time}</dd>
+        <dt>${m.days}</dt><dd>${weekdays(programEdited.value.days).map(day => m.weekday[day]).join(", ")}</dd>
+        <dt>${m.from}</dt><dd>${programEdited.value.start_date}</dd>
+        <dt>${m.until}</dt><dd>${programEdited.value.end_date ?? m.indefinite}</dd>
+      </dl>
+    </div>` : ""}
   </section>`;
 }

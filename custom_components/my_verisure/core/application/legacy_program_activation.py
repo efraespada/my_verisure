@@ -1,18 +1,18 @@
-"""Review the supported weekly panel programs before changing activation."""
+"""Review the supported weekly panel programs before changing their definition."""
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from hashlib import sha256
 import json
 import re
 from typing import Any
 
-from .management import ManagementError, management_reference
-from .reminders import provider_calendar_date
+from .management import ManagementAction, ManagementError, management_reference
+from .reminders import REMINDER_SCHEDULE_FIELDS, ReminderSchedule, provider_calendar_date
 
 
 _ACTIONS = ("ARMDAY", "ARMNIGHT", "PERI")
@@ -21,6 +21,8 @@ _TIME = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?")
 _UNAVAILABLE = "This weekly panel program cannot be edited safely"
 _REVIEW = "the current weekly panel program"
 _UNCONFIRMED = "Weekly panel program activation could not be confirmed"
+_EDIT_UNCONFIRMED = "Weekly panel program changes could not be confirmed"
+PROGRAM_DEFINITION_FIELDS = REMINDER_SCHEDULE_FIELDS | {"name"}
 
 
 def _wire_date(day: date) -> str:
@@ -78,6 +80,11 @@ class LegacyProgram:
         state = ("legacy-program-review-v1", reference, self.variables(self.active))
         return {"program_ref": reference, "program_state": sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()}
 
+    def definition(self) -> dict[str, str | None]:
+        time = self.time[:5] if self.time.endswith(":00") and len(self.time) == 8 else self.time
+        timing = ReminderSchedule(self.start, self.end, time, self.days)
+        return {"name": self.name, **timing.values()}
+
 
 def legacy_programs(installation_id: str, payload: Mapping[str, Any]) -> dict[str, tuple[int, LegacyProgram]]:
     """Keep editable rows by position without deriving identity from their names."""
@@ -98,9 +105,19 @@ def legacy_programs(installation_id: str, payload: Mapping[str, Any]) -> dict[st
 
 
 @dataclass(frozen=True, repr=False)
-class LegacyProgramActivation:
+class ReviewedLegacyProgram:
     reference: str
     expected: str
+
+    def target(self, programs: Mapping[str, tuple[int, LegacyProgram]]) -> LegacyProgram:
+        target = programs.get(self.reference)
+        if target is None or target[1].review(self.reference)["program_state"] != self.expected:
+            raise ManagementError("The weekly panel program changed; read it again before editing")
+        return target[1]
+
+
+@dataclass(frozen=True, repr=False)
+class LegacyProgramActivation(ReviewedLegacyProgram):
     active: bool
 
     @classmethod
@@ -110,13 +127,52 @@ class LegacyProgramActivation:
         return cls(management_reference(values["program_ref"], _REVIEW),
                    management_reference(values["expected"], _REVIEW), values["active"])
 
-    def target(self, programs: Mapping[str, tuple[int, LegacyProgram]]) -> LegacyProgram:
-        target = programs.get(self.reference)
-        if target is None or target[1].review(self.reference)["program_state"] != self.expected:
-            raise ManagementError("The weekly panel program changed; read it again before editing")
-        return target[1]
+    def desired(self, previous: LegacyProgram) -> LegacyProgram:
+        return replace(previous, active=self.active)
 
     def confirm(self, previous: LegacyProgram, observed: LegacyProgram | None) -> dict[str, Any]:
         if observed is None or observed.variables(observed.active) != previous.variables(self.active):
             raise ManagementError(_UNCONFIRMED)
         return {**observed.review(self.reference), "active": self.active, "changed": previous.active is not self.active}
+
+
+@dataclass(frozen=True, repr=False)
+class LegacyProgramDefinitionEdit(ReviewedLegacyProgram):
+    name: str
+    schedule: ReminderSchedule
+
+    @classmethod
+    def from_values(cls, values: Mapping[str, Any]) -> LegacyProgramDefinitionEdit:
+        if set(values) != {"program_ref", "expected", *PROGRAM_DEFINITION_FIELDS}:
+            raise ManagementError("Read the current weekly panel program before editing")
+        reference = management_reference(values["program_ref"], _REVIEW)
+        expected = management_reference(values["expected"], _REVIEW)
+        name = values["name"]
+        if not isinstance(name, str) or not name.strip() or len(name) > 128 or not name.isprintable():
+            raise ManagementError("Use a program name with 1–128 printable characters")
+        try:
+            schedule = ReminderSchedule.from_values(values)
+        except ManagementError:
+            raise ManagementError("Choose valid weekly program dates, a time and at least one weekday") from None
+        return cls(reference, expected, name, schedule)
+
+    def desired(self, previous: LegacyProgram) -> LegacyProgram:
+        schedule = self.schedule
+        edited = replace(previous, name=self.name, start=schedule.start, end=schedule.end, time=schedule.time, days=schedule.days)
+        return previous if edited.definition() == previous.definition() else edited
+
+    def confirm(self, previous: LegacyProgram, observed: LegacyProgram | None) -> dict[str, Any]:
+        desired = self.desired(previous)
+        if (observed is None or observed.identifier != desired.identifier
+                or observed.action != desired.action or observed.active is not desired.active
+                or observed.definition() != desired.definition()):
+            raise ManagementError(_EDIT_UNCONFIRMED)
+        return {**observed.review(self.reference), **desired.definition(), "changed": desired is not previous}
+
+
+def weekly_program_intent(
+    action: ManagementAction, values: Mapping[str, Any],
+) -> LegacyProgramActivation | LegacyProgramDefinitionEdit:
+    if action is ManagementAction.SET_PROGRAM_ACTIVE:
+        return LegacyProgramActivation.from_values(values)
+    return LegacyProgramDefinitionEdit.from_values(values)

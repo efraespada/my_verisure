@@ -8,7 +8,7 @@ const row = () => ({ description: "Synthetic [reminder]", active: false, action:
   onFly: false, cancel: false, postpone: false, postponeTime: null, reminder_ref: reference, reminder_state: digest });
 const observed = (value, receipt = 2) => ({ state: "confirmed", value, observed_at: 1000, receipt, last_confirmed: null });
 export function selected() {
-  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "create_reminder", "delete_reminder", "activate_smart_routine", "set_program_active", "set_reminder_schedule"],
+  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "create_reminder", "delete_reminder", "activate_smart_routine", "set_program_active", "edit_program", "set_reminder_schedule"],
     routine_sources: ["smart", "legacy", "protect_me", "door_lock"], routines: { instance_id: instance,
       sources: { legacy: observed({ items: [], legal: true }), protect_me: observed({ items: [row()], legal: true }) },
       notification_preference: observed(false), reminder_change: {} } };
@@ -275,6 +275,60 @@ test("weekly-program success requires a matching newer observation and a changed
     assert(!routineConfirmed(view, intent, { ...result, ...patch }, 1000));
   assert(routineConfirmed(view, intent, result, 1000));
   assert.equal(routineModel(view, 1300).programActivation.current, null);
+});
+
+test("weekly program edits accept only the reviewed definition and preserve a no-op after normalizing zero seconds", () => {
+  const view = selected();
+  const program = { ...row(), action: "ARMDAY", prenotification: true, program_ref: reference, program_state: digest, time: "20:30:00" };
+  view.routines.sources.legacy.value.items = [program];
+  const input = { reference, expected: digest, receipt: 2, confirm: true, name: program.description,
+    start_date: "2028-02-29", end_date: null, time: "20:30", days: "1000010" };
+  for (const patch of [{ reference: digest }, { receipt: 4 }, { confirm: false }])
+    assert.throws(() => routineIntent(view, "edit_program", { ...input, ...patch }, 1000), /routine_refresh_required/);
+  for (const patch of [{ name: " " }, { end_date: "2028-02-29" }, { time: "20:30:00" }, { days: "0000000" }])
+    assert.throws(() => routineIntent(view, "edit_program", { ...input, ...patch }, 1000), /routine_invalid_schedule/);
+  const intent = routineIntent(view, "edit_program", { ...input, active: true, action: "ARM" }, 1000);
+  const { receipt, reference: ref, confirm, ...definition } = input;
+  assert.deepEqual(intent.values, { program_ref: ref, ...definition });
+  assert.equal(intent.changed, false);
+  for (const patch of [{ name: "New name" }, { start_date: "2028-03-01" }, { end_date: "2028-04-04" }, { time: "21:15" }, { days: "0010110" }])
+    assert.equal(routineIntent(view, "edit_program", { ...input, ...patch }, 1000).changed, true);
+  program.time = "20:30";
+  assert.equal(routineIntent(view, "edit_program", input, 1000).changed, false);
+  view.actions = view.actions.filter(action => action !== "edit_program");
+  assert.throws(() => routineIntent(view, "edit_program", input, 1000), /routine_unavailable/);
+});
+
+test("weekly program edit receipts verify all requested fields and the expected digest transition", () => {
+  const view = selected();
+  view.routines.sources.legacy.value.items = [{ ...row(), action: "PERI", prenotification: true, program_ref: reference, program_state: digest }];
+  const input = { reference, expected: digest, receipt: 2, confirm: true, name: "New name",
+    start_date: "2028-03-01", end_date: "2028-04-01", time: "18:40", days: "1000010" };
+  const intent = routineIntent(view, "edit_program", input, 1000);
+  const { expected, ...edited } = intent.values;
+  const result = { ...edited, program_state: "f".repeat(64), changed: true };
+  assert(!routineConfirmed(view, intent, result, 1000));
+  view.routines.program_edit = observed(result, 1);
+  assert(!routineConfirmed(view, { ...intent, receipt: 1 }, result, 1000));
+  for (const patch of [{ program_state: digest }, { program_ref: "f".repeat(64) }, { changed: false }, { name: "Other name" }]) {
+    view.routines.program_edit = observed({ ...result, ...patch }, 4);
+    assert(!routineConfirmed(view, intent, { ...result, ...patch }, 1000));
+  }
+  view.routines.program_edit = observed(result, 4);
+  for (const patch of [
+    { extra: true }, { program_ref: 0 }, { program_state: 0 }, { changed: "yes" }, { name: "" }, { time: "24:00" }, { days: "1000001" },
+  ]) assert(!routineConfirmed(view, intent, { ...result, ...patch }, 1000));
+  assert(!routineConfirmed(view, intent, null, 1000));
+  assert(routineConfirmed(view, intent, result, 1000));
+
+  const noOp = { ...intent, changed: false };
+  for (const program_state of [result.program_state, digest]) {
+    const receipt = { ...result, program_state, changed: false };
+    view.routines.program_edit = observed(receipt, 4);
+    assert.equal(routineConfirmed(view, noOp, receipt, 1000), program_state === digest);
+  }
+  view.routine_sources = ["smart"];
+  assert.equal(routineModel(view, 1000).programEdit.current, null);
 });
 
 test("deletion admits complete override rows but rejects unreviewable or non-unique targets", () => {
