@@ -107,6 +107,7 @@ def _keyring_identity(installation_id: str, row: Mapping[str, Any], unique_slot:
 
 def keyring_inventory(
     installation_id: str, rows: list[dict[str, Any]], *, activation: bool = False, activity: bool = False,
+    legacy_activation: bool = False,
 ) -> tuple[KeyringObservation, ...]:
     """Derive stable display identity separately from the fresh alias edit reference."""
     slots = Counter(str(row["lix"]) for row in rows if _wire_id(row.get("lix")))
@@ -132,14 +133,14 @@ def keyring_inventory(
         active = row.get("activate")
         tracking = KeyTrackingSettings.observe(row)
         can_change = can_assign = False
-        if activation and identity is not None and _keyring_identity(installation_id, row, False) == identity:
+        if (activation or legacy_activation) and identity is not None and _keyring_identity(installation_id, row, False) == identity:
             try:
                 _key_activation_fields(row, rows)
             except ManagementError:
                 pass
             else:
-                can_assign = True
-                can_change = row["activate"] or row["user"] is not None
+                can_assign = activation
+                can_change = legacy_activation or row["activate"] or row["user"] is not None
         observations.append(KeyringObservation(
             identity, edit_ref,
             alias if isinstance(alias, str) and len(alias) <= 128 and alias.isprintable() else None,

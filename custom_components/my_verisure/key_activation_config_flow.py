@@ -29,6 +29,10 @@ from .keyring import key_activation_device_allowed, key_device_identity
 if TYPE_CHECKING:
     from .coordinator import MyVerisureDataUpdateCoordinator
 
+_PHONE_STEPS = {"key_activation_phone": "key_activation_verify",
+                "key_activation_tracking_phone": "key_activation_tracking_verify"}
+_CODE_STEPS = frozenset(_PHONE_STEPS.values())
+
 
 class KeyActivationConfigFlow:
     """The native route and panel use the same flow and reviewed direction."""
@@ -72,6 +76,12 @@ class KeyActivationConfigFlow:
         self.close()
         return self._abort(reason=reason)
 
+    def _incomplete(self, reason: str) -> ConfigFlowResult:
+        result = self._request.known_result if self._request is not None else None
+        if result is not None and result.confirmed_active is not None and result.tracking != "not_required":
+            reason = "key_activation_tracking_unconfirmed"
+        return self._end(reason)
+
     async def start(self) -> ConfigFlowResult:
         coordinator = self._coordinator
         if not key_activation_device_allowed(coordinator, self._device_id):
@@ -96,11 +106,11 @@ class KeyActivationConfigFlow:
     def _render(self, errors: dict[str, str] | None = None) -> ConfigFlowResult:
         placeholders: dict[str, str] = {}
         data: dict[Any, Any]
-        if self._step == "key_activation_phone":
+        if self._step in _PHONE_STEPS:
             assert self._proof is not None
             options: list[SelectOptionDict] = [{"value": ref, "label": label} for ref, label in self._proof.choices.items()]
             data = {probatio.Required("phone_id"): SelectSelector(SelectSelectorConfig(options=options, mode=SelectSelectorMode.DROPDOWN))}
-        elif self._step == "key_activation_verify":
+        elif self._step in _CODE_STEPS:
             data = {probatio.Required("otp_code"): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))}
         else:
             assert self._baseline is not None
@@ -114,13 +124,13 @@ class KeyActivationConfigFlow:
     async def step(self, step: str, values: dict[str, Any] | None) -> ConfigFlowResult:
         scope, baseline = self._scope, self._baseline
         if scope is None or baseline is None or self._step != step:
-            return self._end("key_activation_expired")
+            return self._incomplete("key_activation_expired")
         coordinator = self._coordinator
         try:
             coordinator.require_key_activation_scope(scope)
             self._guard_device()
         except ManagementError:
-            return self._end("key_activation_expired")
+            return self._incomplete("key_activation_expired")
         if self._busy:
             return self._render({"base": "key_activation_busy"})
         if values is None:
@@ -135,28 +145,29 @@ class KeyActivationConfigFlow:
             else:
                 assert self._request is not None and self._proof is not None
                 request = self._request
-                if step == "key_activation_phone":
+                if step in _PHONE_STEPS:
                     await coordinator.async_key_activation_step(request, "send", self._guard_device, self._proof, values.get("phone_id"))
                     if not self._proof.sms_acknowledged:
-                        return self._end("key_activation_sms_unconfirmed")
-                    self._step = "key_activation_verify"
+                        return self._incomplete("key_activation_sms_unconfirmed")
+                    self._step = _PHONE_STEPS[step]
                     return self._render()
                 if not is_valid_otp_code(values.get("otp_code")):
                     return self._render({"otp_code": "otp_invalid"})
                 result = await coordinator.async_key_activation_step(request, "verify", self._guard_device, self._proof, values["otp_code"])
-            if result is None or result.confirmed_active is not request.desired_active or not result.settings_preserved:
-                return self._end("key_activation_unconfirmed")
+            if (result is None or result.confirmed_active is not request.desired_active or not result.settings_preserved
+                    or result.tracking not in ("not_required", "acknowledged")):
+                return self._incomplete("key_activation_unconfirmed")
             return self._end("key_activation_enabled" if request.desired_active else "key_activation_disabled")
         except KeyActivationVerificationRequired as required:
             if self._scope is None:
                 required.verification.close()
                 return self._end("key_activation_expired")
             self._proof = required.verification
-            self._step = "key_activation_phone"
+            self._step = "key_activation_tracking_phone" if required.stage == "tracking" else "key_activation_phone"
             return self._render()
         except MyVerisureServiceBlockedError:
-            return self._end("key_activation_paused")
+            return self._incomplete("key_activation_paused")
         except MyVerisureError:
-            return self._end("key_activation_sms_unconfirmed" if step == "key_activation_phone" else "key_activation_unconfirmed")
+            return self._incomplete("key_activation_sms_unconfirmed" if step in _PHONE_STEPS else "key_activation_unconfirmed")
         finally:
             self._busy = False

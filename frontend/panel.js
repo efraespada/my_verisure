@@ -163,6 +163,11 @@ const messages = {
     key_activation_sms_unconfirmed: "Verisure did not confirm the SMS send.",
     key_activation_sms_sent: "Verisure acknowledged the SMS. Enter the code to finish this activation change.",
     key_activation_verify_save: "Verify and save activation",
+    key_activation_tracking_heading: "Verify key tracking",
+    key_activation_tracking_pending: "Verisure reported the new activation. Verify the separate tracking step.",
+    key_activation_tracking_sms_sent: "Verisure acknowledged the SMS for the tracking step.",
+    key_activation_tracking_verify_save: "Verify tracking",
+    key_activation_tracking_unconfirmed: "Verisure reported the new activation. The tracking step remains unconfirmed. Read the key before retrying.",
     key_assignment: "Assign key in Verisure",
     key_assignment_user: "Destination user",
     key_assignment_previous: "Current user",
@@ -365,6 +370,11 @@ const messages = {
     key_activation_sms_unconfirmed: "Verisure no ha confirmado el envío del SMS.",
     key_activation_sms_sent: "Verisure ha confirmado el envío del SMS. Introduce el código para terminar el cambio de activación.",
     key_activation_verify_save: "Verificar y guardar activación",
+    key_activation_tracking_heading: "Verificar el seguimiento de la llave",
+    key_activation_tracking_pending: "Verisure ha informado del cambio de activación. Verifica el paso de seguimiento.",
+    key_activation_tracking_sms_sent: "Verisure ha confirmado el envío del SMS para el seguimiento.",
+    key_activation_tracking_verify_save: "Verificar seguimiento",
+    key_activation_tracking_unconfirmed: "Verisure ha informado del cambio de activación. El seguimiento sigue sin confirmar. Consulta la llave antes de repetir el cambio.",
     key_assignment: "Asignar llave en Verisure",
     key_assignment_user: "Usuario de destino",
     key_assignment_previous: "Usuario actual",
@@ -1098,28 +1108,32 @@ class MyVerisurePanel extends LitElement {
     </select></label>`;
   }
   _keyActivationForm() {
-    const state = this._activation?.state;
-    if (!state) return "";
+    const flow = this._activation;
+    if (!flow) return "";
+    const state = flow.state;
     const review = ["key_activation_enable", "key_activation_disable"].includes(state.step);
-    const phone = state.step === "key_activation_phone";
+    const tracking = ["key_activation_tracking_phone", "key_activation_tracking_verify"].includes(state.step);
+    const phone = ["key_activation_phone", "key_activation_tracking_phone"].includes(state.step);
+    const expected = { entry: state.entryId, generation: flow.generation, step: state.step };
     return html`
       ${state.error ? html`<p class="status error" role="alert">${this._t(state.error)}</p>` : ""}
       ${state.notice ? html`<p class="status" role="status">${this._t(state.notice)}</p>` : ""}
       ${state.entryId ? html`<section class="private" aria-label=${this._t("key_activation")}>
-        <h2>${this._t(state.active === null ? "key_activation" : state.active ? "key_activation_enable" : "key_activation_disable")}</h2>
+        <h2>${this._t(tracking ? "key_activation_tracking_heading" : state.active === null ? "key_activation" : state.active ? "key_activation_enable" : "key_activation_disable")}</h2>
         ${state.active !== null ? html`<p>${state.alias || this._t("keyring_unnamed")}</p>` : ""}
+        ${tracking ? html`<p>${this._t("key_activation_tracking_pending")}</p>` : ""}
         ${state.step ? html`<form autocomplete="off" @submit=${event => {
           event.preventDefault();
           const form = event.currentTarget;
           const values = Object.fromEntries(new FormData(form));
           if (review) values.key_activation_confirm = values.key_activation_confirm === "on";
           form.reset();
-          this._activation.submit(values);
+          flow.submit(values, expected);
         }}>
           ${review ? html`<label><input name="key_activation_confirm" type="checkbox" required ?disabled=${state.busy} />${this._t("key_activation_confirm")}</label>`
             : phone ? this._privateSelect("phone_id", this._t("phone"), state.options, state.busy)
               : html`<label>${this._t("code")}<input name="otp_code" type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required ?disabled=${state.busy} /></label>`}
-          <my-verisure-button-v1 type="submit" .disabled=${state.busy} .state=${buttonState({ label: this._t(review ? state.step : phone ? "send_sms" : "key_activation_verify_save"), variant: "primary" })}></my-verisure-button-v1>
+          <my-verisure-button-v1 type="submit" .disabled=${state.busy} .state=${buttonState({ label: this._t(review ? state.step : phone ? "send_sms" : tracking ? "key_activation_tracking_verify_save" : "key_activation_verify_save"), variant: "primary" })}></my-verisure-button-v1>
         </form>` : html`<p role="status">${this._t("pending")}</p>`}
         ${this._button(this._t("cancel"), () => this._activation.cancel(), state.busy)}
       </section>` : ""}`;

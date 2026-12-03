@@ -2,9 +2,13 @@ import { exact, PrivateRestFlow, record } from "./private-rest-flow.js";
 
 const enable = "key_activation_enable", disable = "key_activation_disable";
 const phone = "key_activation_phone", code = "key_activation_verify";
+const trackingPhone = "key_activation_tracking_phone", trackingCode = "key_activation_tracking_verify";
 const review = [enable, disable];
-const next = { open: review, [enable]: [enable, phone], [disable]: [disable, phone], [phone]: [phone, code], [code]: [code] };
-const failures = new Set(["management_disabled", "key_activation_unavailable", "key_activation_expired", "key_activation_paused", "key_activation_sms_unconfirmed"]);
+const phones = [phone, trackingPhone];
+const next = { open: review, [enable]: [enable, phone, trackingPhone], [disable]: [disable, phone, trackingPhone],
+  [phone]: [phone, code], [code]: [code, trackingPhone], [trackingPhone]: [trackingPhone, trackingCode], [trackingCode]: [trackingCode] };
+const failures = new Set(["management_disabled", "key_activation_unavailable", "key_activation_expired",
+  "key_activation_paused", "key_activation_sms_unconfirmed", "key_activation_tracking_unconfirmed"]);
 
 export class KeyActivationFlow extends PrivateRestFlow {
   constructor(request, changed, open, now = () => performance.now()) {
@@ -18,7 +22,7 @@ export class KeyActivationFlow extends PrivateRestFlow {
     if (result.type === "abort") {
       const direction = this.state.active;
       const expected = direction === true ? "key_activation_enabled" : "key_activation_disabled";
-      const confirmed = direction !== null && result.reason === expected && [...review, code].includes(previous);
+      const confirmed = direction !== null && result.reason === expected && [...review, code, trackingCode].includes(previous);
       this.id = null;
       this.state = { ...this._empty(), notice: confirmed ? expected : "", error: confirmed ? ""
         : failures.has(result.reason) ? result.reason : "key_activation_unconfirmed" };
@@ -39,7 +43,7 @@ export class KeyActivationFlow extends PrivateRestFlow {
       if (alias !== null && (typeof alias !== "string" || alias.length > 256)) throw Error("activation_alias");
       this.state.alias = alias;
       this.state.active = step === enable;
-    } else if (step === phone) {
+    } else if (phones.includes(step)) {
       const choices = field.selector?.select?.options;
       if (field.name !== "phone_id" || !Array.isArray(choices) || !choices.length || choices.length > 16) throw Error("activation_phones");
       const ids = new Set();
@@ -51,12 +55,12 @@ export class KeyActivationFlow extends PrivateRestFlow {
       });
     } else if (field.name !== "otp_code" || field.selector?.text?.type !== "password") throw Error("activation_code");
     Object.assign(this.state, { step, options, error: hasErrors ? "key_activation_input_invalid" : "",
-      notice: step === code ? "key_activation_sms_sent" : "" });
+      notice: step === code ? "key_activation_sms_sent" : step === trackingCode ? "key_activation_tracking_sms_sent" : "" });
   }
   _valid(values) {
     const step = this.state.step;
     if (review.includes(step)) return exact(values, ["key_activation_confirm"]) && values.key_activation_confirm === true;
-    if (step === phone) return exact(values, ["phone_id"]) && this.state.options.some(([id]) => id === values.phone_id);
+    if (phones.includes(step)) return exact(values, ["phone_id"]) && this.state.options.some(([id]) => id === values.phone_id);
     return exact(values, ["otp_code"]) && typeof values.otp_code === "string" && /^\d{6}$/.test(values.otp_code);
   }
 }

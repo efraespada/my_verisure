@@ -60,3 +60,8 @@ historical native FAST alias saves both executed the tracking follow-up. Those
 observations describe their recorded session. This synthetic change does not
 establish current legacy rollout or restoration, and the household was not
 contacted. [Historical FAST evidence](2026-12-01-installation-management-ha.md#guardado-manual-de-una-llave-con-verificación-sms)
+
+The follow-up checkpoint exercises both verification phases with an invented
+FAST roster and a fixture-provided effective rollout. The household admission
+gates above still apply.
+[Separate tracking proof](2026-12-03-legacy-key-activation-followup.md)

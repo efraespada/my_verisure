@@ -1185,6 +1185,12 @@ class MyVerisureConfigFlowHandler(
     async def async_step_key_activation_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._key_activation_step("key_activation_verify", user_input)
 
+    async def async_step_key_activation_tracking_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_activation_step("key_activation_tracking_phone", user_input)
+
+    async def async_step_key_activation_tracking_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_activation_step("key_activation_tracking_verify", user_input)
+
     async def _key_assignment_step(self, step: str, values: dict[str, Any] | None) -> ConfigFlowResult:
         if self._key_assignment_flow is None:
             return self.async_abort(reason="key_assignment_expired")

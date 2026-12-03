@@ -188,7 +188,11 @@ muestra si vas a activar o desactivar la llave y pide confirmación. Si Verisure
 solicita un SMS, elige el teléfono enmascarado y espera a que aparezca el campo
 privado. Después del cambio, consulta el Llavero para ver el estado actualizado.
 Si el resultado queda sin confirmar, comprueba el estado antes de repetir. La
-activación de llaves FAST/FSW sigue en validación.
+activación de llaves FAST/FSW sigue en validación. En las pruebas de esta rama,
+un paso de seguimiento posterior a la activación puede pedir su propio SMS.
+El formulario identifica el paso pendiente y vuelve a pedir el teléfono
+enmascarado. Si el seguimiento queda sin confirmar, comprueba el estado de la
+llave antes de repetir el cambio.
 
 En un panel particionado compatible, **Asignar llave en Verisure** abre la
 misma revisión desde el Llavero y la ficha de una llave elegible. Elige un usuario

@@ -68,9 +68,10 @@ from .core.application.protected_codewords import (
     CodewordVerification, CodewordWriteAccepted, codewords_available,
 )
 from .core.application.protected_codewords_port import CodewordsRepository
+from .core.application import protected_key_activation as key_activation_policy
 from .core.application.protected_key_activation import (
     KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope,
-    KeyActivationSms, key_activation_available,
+    KeyActivationSms,
 )
 from .core.application.protected_key_activation_port import ProtectedKeyRepository
 from .core.application.key_assignment import KeyAssignmentRequest, KeyAssignmentResult, KeyAssignmentReview, KeyAssignmentSms
@@ -859,12 +860,13 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         return context
 
     @callback
-    def key_activation_context(self) -> ManagementContext:
+    def key_activation_context(self) -> tuple[ManagementContext, bool]:
         unavailable = "Private key activation is unavailable"
         context = self._private_owner_context(unavailable)
-        if not key_activation_available(context):
+        rollout = key_activation_policy.key_activation_followup(context)
+        if rollout is None:
             raise ManagementError(unavailable)
-        return context
+        return context, rollout
 
     @callback
     def publish_key_edit_devices(self, activation: frozenset[str], assignment: frozenset[str],
@@ -936,7 +938,8 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
 
     @callback
     def open_key_activation_scope(self) -> KeyActivationScope:
-        return self._open_key_edit_scope(self.key_activation_context(), False, tracking=False)
+        context, rollout = self.key_activation_context()
+        return self._open_key_edit_scope(context, rollout, tracking=False)
 
     @callback
     def open_key_tracking_scope(self) -> KeyActivationScope:
@@ -977,7 +980,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     def _require_key_edit_scope(self, scope: KeyActivationScope, *, tracking: bool) -> ManagementContext:
         if self.__dict__.get("_key_activation_scope") is not scope or self.__dict__.get("_key_scope_tracking") != tracking:
             raise ManagementError("Open a new private key review")
-        context, rollout = self.key_tracking_context() if tracking else (self.key_activation_context(), False)
+        context, rollout = self.key_tracking_context() if tracking else self.key_activation_context()
         if scope.legacy_tracking is not rollout:
             raise ManagementError("The key tracking rollout changed. Open a new review")
         scope.require_context(context, self.get_session_hash())

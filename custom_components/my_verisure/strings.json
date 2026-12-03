@@ -164,6 +164,20 @@
           "otp_code": "SMS code"
         }
       },
+      "key_activation_tracking_phone": {
+        "title": "Send tracking verification SMS",
+        "description": "Verisure reported the new activation. Choose a masked phone to verify the tracking step.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "key_activation_tracking_verify": {
+        "title": "Verify tracking",
+        "description": "The tracking SMS send was acknowledged. Enter its six-digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
       "key_rename": {
         "title": "Change a key or remote alias",
         "description": "Select the key and enter its new alias. Verisure may request SMS verification.",
@@ -662,6 +676,7 @@
       "key_activation_sms_unconfirmed": "Verisure did not confirm the SMS send.",
       "key_activation_enabled": "Verisure confirmed that the key is active.",
       "key_activation_disabled": "Verisure confirmed that the key is inactive.",
+      "key_activation_tracking_unconfirmed": "Verisure reported the new activation. The tracking step remains unconfirmed. Read the key before retrying.",
       "key_activation_unconfirmed": "Read the current activation before repeating the change.",
       "key_rename_unconfirmed": "Verisure did not confirm the change. Check the current alias before repeating.",
       "key_rename_successful": "Verisure confirmed the alias.",

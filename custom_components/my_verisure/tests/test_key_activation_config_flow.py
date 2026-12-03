@@ -16,11 +16,12 @@ from homeassistant.setup import async_setup_component
 from custom_components.my_verisure.core.api import management_client
 from custom_components.my_verisure.core.api.management_client import ManagementClient
 from custom_components.my_verisure.core.application.exceptions import MyVerisureServiceBlockedError
+from custom_components.my_verisure.core.application import protected_key_activation as activation_policy
 from custom_components.my_verisure.core.application.protected_key_activation import KeyActivationVerificationRequired
 from custom_components.my_verisure.core.tests.unit.test_protected_key_activation import denial, hardware_key
 from custom_components.my_verisure.key_activation_config_flow import KeyActivationConfigFlow
 from custom_components.my_verisure.keyring import async_discover_key_controls
-from custom_components.my_verisure.management_websocket import async_setup_management_catalog
+from custom_components.my_verisure.management_websocket import async_setup_management_catalog, management_catalog
 from .test_keyring import request
 from .test_management_services import installation  # noqa:F401
 
@@ -38,20 +39,35 @@ async def activation(hass, installation, enable_custom_integrations, monkeypatch
     calls = []
     row = hardware_key(user={"idUser": "invented-assignment"}, alias="Invented <key>")
     behavior = {"sms": True, "readback": True, "ack": True}
+    original_rollout = activation_policy.key_activation_followup
+
+    def rollout(context):
+        if context.panel == "SDVFAST" and context.services.get("40") is not None:
+            return behavior.get("rollout")
+        return original_rollout(context)
 
     async def execute(query, variables, headers):
         root = re.match(r"(?:query|mutation) (\w+)\(", query)[1]
         calls.append(root)
         if behavior.get("blocked") == root:
             raise MyVerisureServiceBlockedError("fixture paused")
-        assert headers["numinst"] == "test" and headers["panel"] == "SDVECU"
+        assert headers["numinst"] == "test" and headers["panel"] == stored["panel"]
         if root == "xSKeys":
-            assert "lostKey" in query
+            assert ("lostKey" in query) is (stored["panel"] == "SDVECU" or behavior.get("rollout") is not None)
             data = {"keysList": [row.copy(), hardware_key(lix="inactive-slot", lixCu="inactive-cu",
                                                            serialNumber="inactive-serial", activate=False)]}
         elif root == "xSSendOtp":
             assert "Security" not in headers
             data = {"res": "OK" if behavior["ack"] else "KO"}
+        elif root == "xSUpdateKeyTrackingStatus":
+            if "Security" not in headers:
+                challenge = denial(root)
+                challenge["errors"][0]["data"]["auth-otp-hash"] = "synthetic-tracking"
+                return challenge
+            assert json.loads(headers["Security"])["token"] == "654321"
+            assert variables["input"] == {"lix": row["lix"], "sendEmail": row["sendEmail"],
+                                           "sendPush": row["sendPush"], "controlled": 0}
+            data = {"res": "OK"}
         else:
             assert root == "xSUpdateKey"
             if behavior["sms"] and "Security" not in headers:
@@ -63,6 +79,7 @@ async def activation(hass, installation, enable_custom_integrations, monkeypatch
             data = {"res": "OK"}
         return {"data": {root: data}}
 
+    monkeypatch.setattr(activation_policy, "key_activation_followup", rollout)
     monkeypatch.setattr(management_client, "_POLL_SECONDS", 0)
     monkeypatch.setattr(client, "_execute_query_direct", execute)
     assert await async_setup_component(hass, "config", {})
@@ -143,6 +160,52 @@ async def test_activation_outcomes_are_distinct(hass, hass_ws_client, hass_clien
         result = await (await http.post(url, json={"phone_id": "0"})).json()
     assert result["reason"] == "key_activation_" + outcome
     assert calls.count("xSUpdateKey") == 1 and coordinator.__dict__.get("_key_activation_scope") is None
+
+
+@pytest.mark.parametrize("outcome", ["enabled", "sms_declined", "rollout_revoked", "replaced"])
+async def test_legacy_activation_followup_uses_its_own_form_and_keeps_partial_outcomes(
+    hass, hass_ws_client, hass_client, activation, outcome,
+):
+    entry, coordinator, row, calls, behavior = activation
+    coordinator.data["detailed_installation"]["installation"]["panel"] = "SDVFAST"
+    coordinator._async_ensure_installation_context.return_value = ("SDVFAST", "permissions")
+    row.update(activate=False, user=None)
+    client, http = await hass_ws_client(hass), await hass_client()
+    before = (await request(client, "read", config_entry_id=entry.entry_id))["result"]["items"][0]
+    assert not before["can_change_activation"]
+    behavior["rollout"] = True
+    item = (await request(client, "read", config_entry_id=entry.entry_id))["result"]["items"][0]
+    assert item["can_change_activation"] and not item["can_assign"] and item["device_id"] == before["device_id"]
+    private_actions = management_catalog(hass, entry.entry_id)["selected"]["private_actions"]
+    assert "key_activation" in private_actions and "key_assignment" not in private_actions
+    response = await request(client, "activation", config_entry_id=entry.entry_id, device_id=item["device_id"])
+    url = "/api/config/config_entries/flow/" + response["result"]["flow_id"]
+    started = await (await http.get(url)).json()
+    assert started["step_id"] == "key_activation_enable"
+    form = await (await http.post(url, json={"key_activation_confirm": True})).json()
+    assert form["step_id"] == "key_activation_phone"
+    form = await (await http.post(url, json={"phone_id": "0"})).json()
+    assert form["step_id"] == "key_activation_verify"
+    form = await (await http.post(url, json={"otp_code": "012345"})).json()
+    assert form["step_id"] == "key_activation_tracking_phone"
+    assert form["data_schema"][0]["name"] == "phone_id"
+    assert (await http.post(url, json={"otp_code": "012345"})).status == 400
+    assert row["activate"] is True
+    if outcome == "rollout_revoked":
+        behavior["rollout"] = None
+    behavior["ack"] = outcome != "sms_declined"
+    form = await (await http.post(url, json={"phone_id": "0"})).json()
+    if outcome in ("enabled", "replaced"):
+        assert form["step_id"] == "key_activation_tracking_verify"
+        assert form["data_schema"][0]["selector"]["text"]["type"] == "password"
+        if outcome == "replaced":
+            row["serialNumber"] = "replacement-key"
+        form = await (await http.post(url, json={"otp_code": "654321"})).json()
+    assert form["reason"] == ("key_activation_enabled" if outcome == "enabled" else "key_activation_tracking_unconfirmed")
+    assert calls.count("xSUpdateKey") == 2
+    assert calls.count("xSSendOtp") == (1 if outcome == "rollout_revoked" else 2)
+    assert calls.count("xSUpdateKeyTrackingStatus") == (2 if outcome == "enabled" else 1)
+    assert coordinator.__dict__.get("_key_activation_scope") is None
 
 
 @pytest.mark.parametrize("loss", ["session", "removed", "grant", "dismiss"])

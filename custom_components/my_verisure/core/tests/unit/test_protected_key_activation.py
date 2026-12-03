@@ -68,7 +68,7 @@ async def test_exact_activation_packet_preserves_alias_assignment_and_flags(tran
 
 
 @pytest.mark.parametrize("tracking_reply, expected", [({"res": "OK"}, "acknowledged"), ({"res": "KO"}, "unconfirmed"),
-                                                      (None, "unconfirmed")])
+                                                      (None, "unconfirmed"), (ManagementError("synthetic transport failure"), "unconfirmed")])
 async def test_legacy_tracking_reports_its_outcome_without_replaying_activation(transport, context, tracking_reply, expected):
     client, calls, replies, _ = transport
     row = hardware_key(activate=False)
@@ -139,6 +139,63 @@ async def test_sms_applies_only_to_the_reviewed_change_after_separate_send(trans
     assert [root for _, root, _ in calls] == [
         "xSKeys", "xSKeys", "xSUpdateKey", "xSSendOtp", "xSKeys", "xSUpdateKey", "xSKeys",
     ]
+
+
+@pytest.mark.parametrize("change", [None, {"serialNumber": "replacement"}, {"controlled": True}])
+async def test_tracking_sms_replays_only_the_followup_after_rechecking_hardware(transport, context, monkeypatch, change):
+    client, calls, replies, _ = transport
+    row = hardware_key(activate=False)
+    updated = {**row, "activate": True}
+    scope, baseline = await review(transport, context, row, scope=open_scope(context, tracking=True))
+    request = KeyActivationRequest(scope, baseline, True, True)
+    original = client._execute_query_direct
+    security_headers = []
+
+    async def execute(query, variables, headers):
+        if security := headers.get("Security"):
+            security_headers.append((query.split("(", 1)[0], json.loads(security)["token"]))
+        return await original(query, variables, headers)
+
+    monkeypatch.setattr(client, "_execute_query_direct", execute)
+    followup_denial = denial("xSUpdateKeyTrackingStatus")
+    followup_denial["errors"][0]["data"]["auth-otp-hash"] = "synthetic-followup"
+    replies.extend([roster(row), denial(), {"res": "OK"}, roster(row),
+                    {"res": "OK"}, roster(updated), followup_denial])
+    with pytest.raises(KeyActivationVerificationRequired) as required:
+        await client.key_activation_apply(context, request, Mock())
+    primary = required.value.verification
+    assert required.value.stage == "primary"
+    await client.key_activation_send_sms(context, request, primary, "0", Mock())
+    with pytest.raises(KeyActivationVerificationRequired) as required:
+        await client.key_activation_verify(context, request, primary, "112233", Mock())
+    followup = required.value.verification
+    assert required.value.stage == "tracking"
+    assert not primary.choices and not followup.sms_acknowledged
+    assert request.known_result.confirmed_active is True and request.known_result.tracking == "verification_required"
+    with pytest.raises(ManagementError, match="Open a new"):
+        await client.key_activation_verify(context, request, primary, "445566", Mock())
+    replies.append({"res": "OK"})
+    await client.key_activation_send_sms(context, request, followup, "0", Mock())
+    replies.append(roster({**updated, **(change or {})}))
+    if change is None:
+        replies.extend([{"res": "OK"}, roster(updated)])
+    result = await client.key_activation_verify(context, request, followup, "445566", Mock())
+    assert result.confirmed_active is True
+    expected = ["xSKeys", "xSKeys", "xSUpdateKey", "xSSendOtp", "xSKeys",
+                "xSUpdateKey", "xSKeys", "xSUpdateKeyTrackingStatus", "xSSendOtp", "xSKeys"]
+    assert security_headers[0] == ("mutation xSUpdateKey", "112233")
+    if change is None:
+        expected.extend(["xSUpdateKeyTrackingStatus", "xSKeys"])
+        assert calls[7][2] == calls[10][2]
+        assert security_headers[1:] == [("mutation xSUpdateKeyTrackingStatus", "445566")]
+        assert result.tracking == "acknowledged" and result.settings_preserved
+    else:
+        assert len(security_headers) == 1
+        assert result.tracking == "unconfirmed" and not result.settings_preserved
+    assert [root for _, root, _ in calls] == expected
+    with pytest.raises(ManagementError):
+        await client.key_activation_verify(context, request, followup, "445566", Mock())
+    assert [root for _, root, _ in calls] == expected
 
 
 @pytest.mark.parametrize("changes, tracking, token", [

@@ -151,7 +151,7 @@ and [partitioned inventory validation](../docs/validation/2026-12-03-partitioned
 |---|---|
 | Inventory | Official `mkGetKeysRemotesList` reads `xSKeys.keysList` with separate slot, type, activation and tracking fields |
 | Alias | `UpdateKey` maps to `xSUpdateKey`. `GetKeyUpdStatus` maps to `xSKeyupdStatus` when there is a reference. An immediate `OK` requires fresh inventory confirmation |
-| Activation | The official editor uses a directional write value of `1` for activation and `2` for deactivation. Its status request uses a fixed selector of `1`. Active partitioned keys also require a selected user. Legacy tracking rollout can introduce a distinct request after the key edit |
+| Activation | The official editor uses a directional write value of `1` for activation and `2` for deactivation. Its status request uses a fixed selector of `1`. Active partitioned keys also require a selected user. A resolved legacy tracking rollout can introduce a distinct request after the key edit. Its challenge owns a separate masked phone and SMS proof |
 | SMS | The denial includes the challenge and destinations. `xSSendOtp` requests delivery. The original alias, activation or assignment mutation includes the code in its `Security` header once |
 | Tracking | A tracking or channel change uses `xSUpdateKey` with the original key type and requested channel booleans. A resolved legacy rollout can require `xSUpdateKeyTrackingStatus` with the original delta and exact slot. Alias-only edits preserve the reviewed flags |
 | Legacy users | `mkSecondUsers`, `mkAddSecondUser` and `DeleteSecondUser` are a distinct family |
@@ -159,6 +159,14 @@ and [partitioned inventory validation](../docs/validation/2026-12-03-partitioned
 | Assignment | For the partitioned editor, `xSUpdateKey` includes the original `oldUserId` and selected `newUserId`. Assignment-only requests preserve activation and tracking with zero delta selectors. The eligible destination must have a free remote or tag-family slot |
 
 FAST can return null `lixCu` and `serialNumber` and a shared `workOrder`. A unique active legacy slot then uses installation, `lix`, key type, work order and current alias in its opaque edit reference. Rename invalidates that edit reference. A full hardware identity supports a stable reference. Preserve nulls in the patch. Ambiguous or inactive slots without hardware identity remain readable.
+
+After a confirmed legacy activation, a challenged tracking phase reconciles
+the current hardware and preserved values before replaying its own mutation.
+The primary activation never replays to repair tracking. The shared private
+form keeps confirmed activation and unconfirmed tracking distinct. A
+synthetic FAST lease covers both steps. Household rollout evidence and a
+recoverable hardware binding remain required for production FAST/FSW admission.
+[Legacy activation follow-up evidence](../docs/validation/2026-12-03-legacy-key-activation-followup.md)
 
 Bind the SMS challenge to installation, panel, session, resource, desired alias and current settings. Mask destinations. Allow one send and one confirmation within a five-minute local window. Re-read before confirmation and stop on a conflicting change. A generic denial supplies insufficient information for the SMS flow.
 
@@ -245,7 +253,7 @@ Document supported panels, masked SMS confirmation and how to obtain a new legac
 | Requirements | Ownership and evidence |
 |---|---|
 | ACCESS-1, ACCESS-3, ACCESS-6–8 | `access_keys.py`, `key_rename.py`, `management_client.py` and HA reconfiguration. See `test_management_client.py` and `test_management_services.py` |
-| ACCESS-2, ACCESS-4–5 | `protected_key_activation.py`, `protected_key_activation_client.py`, `access_keys.py` and `key_activation_config_flow.py` verify direction, assignments, targets, HA admission and legacy partial outcomes with invented hardware. Validate live roles against §16 |
+| ACCESS-2, ACCESS-4–5 | `protected_key_activation.py`, `protected_key_activation_client.py`, `access_keys.py` and `key_activation_config_flow.py` verify direction, assignments, targets, HA admission and legacy partial outcomes with invented hardware. Secondary proof and readback are verified independently. Validate live roles against §16 |
 | ACCESS-2–3, ACCESS-5–8 | `key_assignment.py`, `access_keys.py`, `protected_key_activation_client.py`, `key_assignment_config_flow.py` and their tests cover first assignment, free-slot transfer, scope, expired or changed reviews, SMS, authorization on both HA surfaces and preservation on both rosters |
 | ACCESS-2–4, ACCESS-6–8 | `key_tracking.py`, `access_keys.py`, `protected_key_activation_client.py` and `test_key_tracking.py` cover independent flags, packet preservation, physical identity, stage-bound SMS, expiry and incomplete outcomes |
 

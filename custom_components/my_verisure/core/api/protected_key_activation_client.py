@@ -23,7 +23,7 @@ from ..application.management import ManagementError
 from ..application.otp_code_policy import is_valid_otp_code
 from ..application.private_sms import PrivateRequest, RequestSmsVerification
 from ..application.protected_key_activation import (
-    KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope,
+    ActivationStage, KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope,
     KeyActivationSms, KeyActivationVerificationRequired, TrackingResult, key_activation_reference,
 )
 from . import management_queries as q
@@ -117,13 +117,20 @@ class ProtectedKeyClient:
     ) -> KeyActivationResult:
         if not is_valid_otp_code(code):
             raise ManagementError("Enter the current six-digit code for this key activation")
-        request.require_verification(verification)
-        security: str | None = verification.start_confirmation(request, code, now=self._clock())
+        stage = request.require_verification(verification)
+        security = verification.start_confirmation(request, code, now=self._clock())
         try:
+            if stage == "tracking":
+                return await self._verify_activation_tracking(request, guard, security)
             return await self._dispatch(request, guard, security)
         finally:
-            security = None
+            del security
             verification.close()
+
+    def _activation_challenge(
+        self, request: KeyActivationRequest, stage: ActivationStage, metadata: object,
+    ) -> KeyActivationVerificationRequired:
+        return KeyActivationVerificationRequired(stage, request.open_verification(stage, metadata, now=self._clock()))
 
     async def _dispatch(
         self, request: KeyActivationRequest, guard: Callable[[], None], security: str | None = None,
@@ -133,7 +140,7 @@ class ProtectedKeyClient:
         request.require_baseline(fresh)
         desired = {**preserved, "activate": 1 if request.desired_active else 2}
         reference = await self._write_key(scope, desired, guard, security,
-            lambda metadata: KeyActivationVerificationRequired(request.open_verification(metadata, now=self._clock())))
+            lambda metadata: self._activation_challenge(request, "primary", metadata))
         tracking: TrackingResult = "unconfirmed" if scope.legacy_tracking else "not_required"
         accepted = request.retain_result(KeyActivationResult(None, tracking, False))
         try:
@@ -148,8 +155,40 @@ class ProtectedKeyClient:
             return request.retain_result(KeyActivationResult(active, "not_required", True))
         # The tracking operation addresses a slot only. Reaching it requires a
         # fresh post-activation roster that still identifies the same hardware.
-        request.retain_result(KeyActivationResult(active, tracking, False))
-        tracking = await self._tracking(scope, preserved, guard)
+        return await self._activation_tracking(request, preserved, guard)
+
+    async def _verify_activation_tracking(
+        self, request: KeyActivationRequest, guard: Callable[[], None], security: str,
+    ) -> KeyActivationResult:
+        try:
+            current, preserved = await self._read(request.scope, request.baseline.key_ref, guard)
+        except ManagementError:
+            pass
+        else:
+            if request.confirmed_by(current):
+                return await self._activation_tracking(request, preserved, guard, security)
+        return request.retain_result(KeyActivationResult(request.desired_active, "unconfirmed", False))
+
+    async def _activation_tracking(
+        self, request: KeyActivationRequest, preserved: Mapping[str, Any],
+        guard: Callable[[], None], security: str | None = None,
+    ) -> KeyActivationResult:
+        active = request.desired_active
+        request.retain_result(KeyActivationResult(active, "unconfirmed", False))
+        query = q.KEY_TRACKING_UPDATE
+        try:
+            packet = await self._call(request.scope, query, {"input": _tracking_fields(preserved)}, guard, security)
+        except ManagementError:
+            packet = None
+        if (metadata := _challenge(packet, query, security)) is not None:
+            challenge = self._activation_challenge(request, "tracking", metadata)
+            request.retain_result(KeyActivationResult(active, "verification_required", False))
+            raise challenge
+        try:
+            acknowledged = self._result(packet, query).get("res") == "OK"
+        except ManagementError:
+            acknowledged = False
+        tracking: TrackingResult = "acknowledged" if acknowledged else "unconfirmed"
         request.retain_result(KeyActivationResult(active, tracking, False))
         settings_preserved = await self._confirm_state(request, guard) is not None
         return request.retain_result(KeyActivationResult(active, tracking, settings_preserved))
@@ -189,17 +228,6 @@ class ProtectedKeyClient:
             if status != "WAIT":
                 break
         raise ManagementError(_UNCONFIRMED)
-
-    async def _tracking(
-        self, scope: KeyActivationScope, preserved: Mapping[str, Any], guard: Callable[[], None],
-    ) -> TrackingResult:
-        query = q.KEY_TRACKING_UPDATE
-        fields = _tracking_fields(preserved)
-        try:
-            result = self._result(await self._call(scope, query, {"input": fields}, guard), query)
-        except ManagementError:
-            return "unconfirmed"
-        return "acknowledged" if result.get("res") == "OK" else "unconfirmed"
 
     async def _assignment_read(self, scope: KeyActivationScope, key_ref: str,
                                guard: Callable[[], None]) -> tuple[KeyAssignmentReview, dict[str, Any]]:

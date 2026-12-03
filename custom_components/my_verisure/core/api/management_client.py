@@ -635,11 +635,15 @@ class ManagementClient(BaseClient):
             return await self._list_keys(request, context)
         if action is ManagementAction.LIST_KEYRING:
             activation = key_activation_available(context)
+            legacy = context.panel in LEGACY_PANELS
             activity = key_activity_available(context)
             query = q.KEY_ACTIVATION_DETAILS if activation or activity or key_tracking_policy.key_tracking_followup(context) is not None else q.KEY_DETAILS
             snapshot = await request.read(query, expect_result=False)
             rows = _key_rows(snapshot)
-            return {"items": [item.view() for item in keyring_inventory(context.installation_id, rows, activation=activation, activity=activity)]}
+            return {"items": [item.view() for item in keyring_inventory(
+                context.installation_id, rows, activation=activation and not legacy,
+                activity=activity, legacy_activation=activation and legacy,
+            )]}
         if action in KEY_RENAME_ACTIONS:
             return await self._manage_key_rename(request, action, values)
         if action is ManagementAction.LIST_INSTALLATION_USERS:

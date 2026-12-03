@@ -164,6 +164,20 @@
           "otp_code": "Código SMS"
         }
       },
+      "key_activation_tracking_phone": {
+        "title": "Enviar SMS para el seguimiento",
+        "description": "Verisure ha informado del cambio de activación. Elige un teléfono enmascarado para verificar el seguimiento.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "key_activation_tracking_verify": {
+        "title": "Verificar seguimiento",
+        "description": "El envío del SMS para el seguimiento está confirmado. Introduce el código de seis dígitos.",
+        "data": {
+          "otp_code": "Código SMS"
+        }
+      },
       "key_rename": {
         "title": "Cambiar el alias de una llave o mando",
         "description": "Elige la llave y el nuevo alias. Verisure puede pedir confirmación por SMS.",
@@ -662,6 +676,7 @@
       "key_activation_sms_unconfirmed": "Verisure no ha confirmado el envío del SMS.",
       "key_activation_enabled": "Verisure ha confirmado que la llave está activa.",
       "key_activation_disabled": "Verisure ha confirmado que la llave está inactiva.",
+      "key_activation_tracking_unconfirmed": "Verisure ha informado del cambio de activación. El seguimiento sigue sin confirmar. Consulta la llave antes de repetir el cambio.",
       "key_activation_unconfirmed": "Consulta la activación actual antes de repetir el cambio.",
       "key_rename_unconfirmed": "Verisure no ha confirmado el cambio. Consulta el alias actual antes de repetir.",
       "key_rename_successful": "Verisure ha confirmado el alias.",

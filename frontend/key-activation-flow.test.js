@@ -61,6 +61,40 @@ test("enable finishes without an SMS, while mismatched or premature success does
   assert.equal(client.state.error, "key_activation_unconfirmed");
 });
 
+test("the legacy tracking step uses a separate phone and password form after activation", async () => {
+  for (const withPrimaryCode of [true, false]) {
+    const primary = withPrimaryCode ? [form("phone", [phoneField()]), form("verify", [codeField()])] : [];
+    const {client, calls} = fixture(form("enable"), [...primary, form("tracking_phone", [phoneField()]),
+      form("tracking_verify", [codeField()]), abort("key_activation_enabled")]);
+    await client.start("entry", device);
+    await client.submit({key_activation_confirm: true});
+    if (withPrimaryCode) {
+      await client.submit({phone_id: "0"});
+      await client.submit({otp_code: "112233"});
+    }
+    assert.equal(client.state.step, "key_activation_tracking_phone");
+    const before = calls.length;
+    await client.submit({otp_code: "112233"});
+    assert.equal(calls.length, before);
+    await client.submit({phone_id: "1"});
+    assert.equal(client.state.step, "key_activation_tracking_verify");
+    assert.equal(client.state.notice, "key_activation_tracking_sms_sent");
+    await client.submit({otp_code: "445566"});
+    assert.equal(client.state.notice, "key_activation_enabled");
+  }
+});
+
+test("tracking errors are partial and success cannot arrive at the phone step", async () => {
+  for (const reason of ["key_activation_enabled", "key_activation_tracking_unconfirmed"]) {
+    const {client} = fixture(form("enable"), [form("tracking_phone", [phoneField()]), abort(reason)]);
+    await client.start("entry", device);
+    await client.submit({key_activation_confirm: true});
+    await client.submit({phone_id: "1"});
+    assert.equal(client.state.notice, "");
+    assert.equal(client.state.error, reason === "key_activation_tracking_unconfirmed" ? reason : "key_activation_unconfirmed");
+  }
+});
+
 test("target and form shape gates do not use unscoped or forged input", async () => {
   const invalid = [
     result => {result.type = "menu";}, result => {result.step_id = "other";},

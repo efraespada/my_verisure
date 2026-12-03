@@ -19,9 +19,15 @@ from .private_sms import PrivateRequest, RequestSmsVerification, private_time
 _EXPIRED = "Open a new private key activation review"
 
 
+def key_activation_followup(context: ManagementContext) -> bool | None:
+    """Resolve the partitioned contract while the legacy tracking plan is unknown."""
+    if context.panel in PARTITION_PANELS and context.supports(ManagementAction.LIST_KEYRING, None):
+        return False
+    return None
+
+
 def key_activation_available(context: ManagementContext) -> bool:
-    """The known partitioned contract omits the independently selected legacy tracking stage."""
-    return context.panel in PARTITION_PANELS and context.supports(ManagementAction.LIST_KEYRING, None)
+    return key_activation_followup(context) is not None
 
 
 def _binding(context: ManagementContext, session: object, legacy_tracking: object) -> str:
@@ -84,7 +90,8 @@ class KeyActivationBaseline:
     preserved: str
 
 
-TrackingResult = Literal["not_required", "unconfirmed", "acknowledged"]
+ActivationStage = Literal["primary", "tracking"]
+TrackingResult = Literal["not_required", "unconfirmed", "verification_required", "acknowledged"]
 
 
 @dataclass(frozen=True)
@@ -106,7 +113,7 @@ class KeyActivationRequest(PrivateRequest):
     confirmed: bool
     _started: bool = field(default=False, init=False, compare=False)
     _known_result: KeyActivationResult | None = field(default=None, init=False, compare=False)
-    _verification: KeyActivationSms | None = field(default=None, init=False, compare=False)
+    _verification: tuple[ActivationStage, KeyActivationSms] | None = field(default=None, init=False, compare=False)
 
     def __post_init__(self) -> None:
         if (
@@ -133,14 +140,16 @@ class KeyActivationRequest(PrivateRequest):
         object.__setattr__(self, "_known_result", result)
         return result
 
-    def open_verification(self, metadata: object, *, now: float) -> KeyActivationSms:
+    def open_verification(self, stage: ActivationStage, metadata: object, *, now: float) -> KeyActivationSms:
         verification = KeyActivationSms.open(self, metadata, now=now)
-        object.__setattr__(self, "_verification", verification)
+        object.__setattr__(self, "_verification", (stage, verification))
         return verification
 
-    def require_verification(self, verification: KeyActivationSms) -> None:
-        if self._verification is None or verification is not self._verification:
+    def require_verification(self, verification: KeyActivationSms) -> ActivationStage:
+        record = self._verification
+        if record is None or verification is not record[1]:
             raise ManagementError(_EXPIRED)
+        return record[0]
 
     def require_baseline(self, current: KeyActivationBaseline) -> None:
         if current != self.baseline:
@@ -157,13 +166,13 @@ def key_activation_reference(value: object) -> str:
 
 
 class KeyActivationSms(RequestSmsVerification):
-    """An SMS proof for the exact initial key activation mutation."""
+    """An SMS proof for one exact mutation in the reviewed activation."""
 
     request_type = KeyActivationRequest
     context_name = "key activation"
 
 
 class KeyActivationVerificationRequired(ManagementError):
-    def __init__(self, verification: KeyActivationSms) -> None:
+    def __init__(self, stage: ActivationStage, verification: KeyActivationSms) -> None:
         super().__init__("Verisure requires SMS verification for this key activation")
-        self.verification = verification
+        self.stage, self.verification = stage, verification
