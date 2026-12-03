@@ -656,7 +656,7 @@
       "id": "protected-account-administration",
       "title": "Protected installation and account administration",
       "status": "draft",
-      "scope": "Household action-bound key alias SMS/restoration verified. Public protected-flow contracts and private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and panel with synthetic HA/REST and compiled UI acceptance. Household codeword acceptance, provider challenge concurrency/expiry and other protected operations remain pending. Private PIN default/modern constructors, typed transport, exact-request SMS and serialized preflight/status/preservation workflow have synthetic verification with native/panel private reads and a prepared edit/review/SMS/status/readback path tested only in enabled synthetic fixtures. Production changes remain gated by the pending owner confirmation-level choice. Real change enablement, authenticated schema/rollout acceptance and eligible hardware remain pending.",
+      "scope": "Household action-bound key alias SMS/restoration verified. Public protected-flow contracts and private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and panel with synthetic HA/REST and compiled UI acceptance. Household codeword acceptance, provider challenge concurrency/expiry and other protected operations remain pending. Private PIN default/modern constructors, typed transport, exact-request SMS and serialized preflight/status/preservation workflow have synthetic verification with native/panel private reads and a prepared edit/review/SMS/status/readback path tested only in enabled synthetic fixtures. Production changes remain gated by the pending owner confirmation-level choice. Real change enablement, authenticated schema/rollout acceptance and eligible hardware remain pending. Password/terminal public-source follow-up distinguishes workspace-header account scope, reauthentication recovery and trust-changing terminal edits; 153 isolated invented-input cases and two static assertions verified. Private terminal inventory implementation and authenticated password/terminal operation contracts remain pending.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-03",
       "specs": [
@@ -724,7 +724,8 @@
         "docs/user-guide/installation-management.md",
         "docs/validation/2026-12-03-user-pin-contracts.md",
         "docs/superpowers/plans/2026-12-03-protected-user-pin.md",
-        "docs/validation/2026-12-03-private-user-pin-forms.md"
+        "docs/validation/2026-12-03-private-user-pin-forms.md",
+        "docs/validation/2026-12-03-password-and-trusted-terminal-contracts.md"
       ]
     },
     {

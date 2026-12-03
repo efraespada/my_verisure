@@ -98,6 +98,13 @@ terminal screen. A successful home query would not establish the full private
 terminal roster. Reading pending authorization is not accepting it. No terminal,
 PIN, password, subscription or consent action is added by this research checkpoint.
 
+The subsequent [password and terminal readiness report](2026-12-03-password-and-trusted-terminal-contracts.md)
+identifies the personal-service password caller's workspace header, the terminal
+editor's `revokeOtherDevices` behavior, the unestablished alias-only variant and
+the password expression's missing total-length ceiling. It separates private
+terminal reads from trust changes and credential reauthentication/recovery.
+Its isolated invented-input checks are distinct from the backend checkpoint below.
+
 ## Implementation and acceptance tracking
 
 The [implementation plan](../superpowers/plans/2026-12-03-protected-codewords.md)

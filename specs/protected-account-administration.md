@@ -156,6 +156,35 @@ owner choice, enabling change presentation, authenticated default schema and act
 household eligible hardware and equivalent provider timings remain open in the
 [implementation plan](../docs/superpowers/plans/2026-12-03-protected-user-pin.md).
 
+### Password and trusted-terminal scope
+
+Installation-user `xSResetPass(newPwd, numinst)` and personal-service
+`xSSendChangePassword(newPassword, newPasswordRepeated)` are distinct operations.
+The latter's observed caller still supplies a workspace `insNumberMandatory`
+header. Neither request establishes an arbitrary selected-user password reset.
+Keep account/workspace subject, transport, entitlement and consent explicit;
+do not reuse installation-bound transport without verifying that scope.
+Provider acceptance, local credential persistence and confirmed reauthentication
+are separate outcomes. No plaintext password readback is established. An accepted
+or ambiguous remote change must not trigger an automatic retry with old credentials.
+
+The full service-93 terminal roster is a candidate private read. Its UI display
+filter is not a provider authorization guarantee; absent dates and unknown status
+must remain distinguishable. Expiry display uses calendar-day helpers, whose
+timezone/format is not an authenticated grant or a local form deadline.
+Enrollment, pending-grant acceptance, reauthorization, deletion and biometric
+setup are separate mutations. The observed edit handler can revoke other devices;
+`onlyUpdateAlias` is declared but has no verified alias-only caller in this evidence.
+Do not expose a terminal rename as a harmless alias update based on that declaration.
+
+The [readiness report](../docs/validation/2026-12-03-password-and-trusted-terminal-contracts.md)
+records pinned public sources, 153 isolated invented-input checks, two additional
+static assertions and remaining per-operation gates. Password/terminal writes and
+their real acceptance remain unavailable; the private terminal read implementation
+can proceed independently. The public password expression does not enforce its
+apparent 128-character total-string ceiling; input bounds require explicit policy
+and actual provider validation rather than an inferred parity claim.
+
 ## 7. User-facing configuration
 
 Sensitive administration is opt-in. From the My Verisure panel, use private route-specific forms, a masked destination selector, explicit message delivery, code input and a visible cancel action. Support read-only private views where useful. Proposed document limits are 32 MiB/120 seconds with a 15-minute private access window, subject to the actual format.
