@@ -41,6 +41,7 @@ def test_automation_write_catalog_requires_explicit_review():
         ManagementAction.RENAME_KEY,
         ManagementAction.SET_ROUTINE_NOTIFICATIONS,
         ManagementAction.RENAME_REMINDER,
+        ManagementAction.SET_REMINDER_ACTIVE,
         ManagementAction.SCHEDULE_MAINTENANCE,
         ManagementAction.CANCEL_MAINTENANCE,
     }
@@ -91,7 +92,7 @@ def test_malformed_stored_selection_grants_no_automation_write(value):
 @pytest.mark.parametrize("value", [
     ["rename_key", "unknown"], ["list_keys"], ["send_key_rename_sms"],
     ["confirm_key_rename"], ["set_wifi_configuration"], [None], [False], [{}],
-    ["RENAME_KEY"], ["rename_key"] * 12,
+    ["RENAME_KEY"], ["rename_key"] * (len(AUTOMATION_WRITE_ACTIONS) + 1),
 ])
 def test_unknown_private_read_or_oversized_selections_fail_closed(value):
     with pytest.raises(ManagementError, match="supported automation actions"):

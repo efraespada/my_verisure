@@ -506,6 +506,34 @@ rename_reminder:
       selector:
         text:
 
+set_reminder_active:
+  name: Set Conéctame reminder activation
+  description: Change the activation of an eligible reminder after comparing its current complete definition with the reviewed state.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    reminder_ref:
+      name: Reminder reference
+      description: Copy reminder_ref from List routines with the Conéctame source selected.
+      required: true
+      selector:
+        text:
+    active:
+      name: Active
+      required: true
+      selector:
+        boolean:
+    expected:
+      name: Observed reminder state
+      description: Copy reminder_state from the latest Conéctame read.
+      required: true
+      selector:
+        text:
+
 get_contact_states:
   name: Read magnetic contacts
   description: Read reported open or closed states for the installation's eligible magnetic contacts.

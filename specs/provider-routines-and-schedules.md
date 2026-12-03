@@ -3,12 +3,12 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: provider-routines-and-schedules
-- Delivery: Shared four-family observations, native read/preference controls and administrator reminder-name forms implemented in source; household adoption remains open
-- Last verified: 2026-12-02, pinned HA service/registry tests and compiled synthetic UI; household legacy preference read and same-value no-op remain dated 2026-12-01
+- Delivery: Shared four-family observations, native read/preference controls and administrator reminder-name and activation forms implemented in source; household adoption remains open
+- Last verified: 2026-12-03, synthetic scope, freshness, consent and conflict checks; household legacy preference read and same-value no-op remain dated 2026-12-01
 - Owners: My Verisure maintainers
 - Scope: Provider routines, reminders, calendar, vacation periods and hardware schedules
 - Required review gates: behavior, architecture, testing, documentation, security/operations
-- Open decisions blocking readiness: Effective time zone and DST rules, activation semantics, confirmation by family, legal gates and hardware schedule scope
+- Open decisions blocking readiness: Effective time zone and DST rules, Smart Routine activation, live confirmation by family, legal gates and hardware schedule scope
 
 ## 1. Executive summary
 
@@ -18,7 +18,14 @@ Expose provider-owned schedules and explicit changes in HA. Keep reminders and p
 
 The branch lists Smart Routines, legacy routines, `protect_me` reminders and lock schedules by explicit source. `set_routine_notifications` reads legacy `notifOnlyKo`, writes the requested boolean as `notify` through `xSNotifyScheduler` and verifies it by reading again. In the household, the read returned false and applying that value returned `changed: false`. A changed-value write still needs live validation. [Household validation](../docs/validation/2026-12-01-installation-management-ha.md)
 
-On supported FAST/FSW panels, `rename_reminder` accepts `reminder_ref` for a Conéctame reminder. It requires positive legal status, service 62 and a complete current definition. Preserve its condition, enabled state, interval, time, weekdays and recurrence. Refuse ambiguous dates or a pre-alert or value the mutation cannot round-trip. This write has synthetic coverage. Creation, schedule changes and deletion remain open. [Management guide](../docs/user-guide/installation-management.md)
+On supported FAST/FSW panels, `rename_reminder` and `set_reminder_active`
+accept the selected Conéctame `reminder_ref`. Both require positive legal
+status, service 62 and a complete current definition. Activation requires
+the reviewed `reminder_state` digest. The official toggle supplies an
+explicit active Boolean to `xSUpdateProtectMe` and preserves the name,
+condition and schedule. HA confirms the complete resulting definition
+before publishing a receipt. Creation, schedule changes and deletion remain open.
+[Activation evidence](../docs/validation/2026-12-03-conectame-activation.md)
 
 The official `ProtectMe` query also reports `onFly`, `cancel`, `postpone` and `postponeTime`; its name-edit mutation does not carry those fields. Eligible name edits now require all three flags explicitly false and a reported null postponement time. Missing/active override state is readable but not editable through this bounded form; preservation of those variants remains unverified. Duplicate provider identities have no edit reference. An eligible list row includes `reminder_state`, a digest of its complete supported definition scoped to the installation. Supplying it as `expected` compares against a new read before either mutation or a same-name no-op. A successful response includes the resulting digest. The notification setter likewise accepts an optional exact boolean `expected` before mutation or no-op. Existing explicit callers without a baseline remain supported. [Contract regression evidence](../docs/validation/2026-12-02-routine-contract-guards.md)
 
@@ -60,7 +67,7 @@ Each explicit read publishes a bounded five-minute observation. An unknown value
 | Lists | `xSScheduler`, `Scheduler` and `xSSmartRoutines`. A summary may contain only an ID and active flag |
 | Program changes | `AddScheduler`, `EditProgram` and `DelProgram`. Verify references, recurrence and readback |
 | Reminders | `AddReminder`, `EditReminder`, `DelReminder` and `ProtectMe`. Preserve the observed “mode is different” condition |
-| Activation | `UpdateAllSmartRoutines` uses `xSUpdateStateSmartRoutine` and takes a routine ID without an explicit desired state. Verify semantics before exposing toggles |
+| Activation | Conéctame uses the ordinary `xSUpdateProtectMe` edit with a desired Boolean. Smart Routines use separate `xSUpdateStateSmartRoutine` semantics that require further verification |
 | Legacy notification preference | `notifOnlyKo` is read from `xSScheduler` and `SetSchedulerNotification` writes through `xSNotifyScheduler` |
 | Vacation and long periods | `LongTermSchedule` and its add, update and delete variants. Contact data belongs to the protected plan |
 | Lock and sensor schedules | `DoorlockScheduler`, `AddDoorlockScheduler`, `UpdateDoorlockScheduler`, `DelDoorlockProgram` and `DeviceScheduler`. Require verified hardware capabilities |
@@ -70,7 +77,11 @@ Official forms expose names, time, individual weekdays, weekday/weekend/all-day 
 
 ## 7. User-facing configuration
 
-The administrator panel and installation-device read buttons offer only positively entitled families. The native configuration switch and panel preference actions share a current boolean baseline. The reminder-name form requires a current eligible row, displayed digest and explicit confirmation. Unknown/pending/stale observations cannot authorize an edit. A calendar and broader schedule forms remain future work.
+The administrator panel and installation-device read buttons offer only
+positively entitled families. The native configuration switch and panel
+preference actions share a current Boolean baseline. The installation-device
+Conéctame link opens the same reminder-name and activation forms. They require
+a current eligible row, displayed digest and explicit confirmation.
 
 ## 8. Clean Architecture design
 
@@ -92,7 +103,10 @@ Automation writes require the exact action opt-in in addition to provider author
 
 ## 12. Observability and operations
 
-Read explicit families on demand and coalesce supported refreshes. Record sanitized duration, result and local reason. Avoid schedule reads on every calendar tick and writes used only to discover current state.
+Read explicit families on demand and coalesce supported refreshes. A changed
+ordinary reminder uses one preflight, one update and one confirming read.
+A validated no-op uses one read. Record sanitized duration, result and local
+reason. Actual HA/app elapsed-time comparison remains pending.
 
 ## 13. Compatibility, migration, rollout and rollback
 

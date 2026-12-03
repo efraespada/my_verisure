@@ -55,8 +55,11 @@ function collection(value, source) {
   return { items, ...(["legacy", "protect_me"].includes(source) ? { legal } : {}) };
 }
 function change(value) {
-  return record(value) && Object.keys(value).sort().join() === "changed,name,reminder_ref,reminder_state" && digest(value.reminder_ref) && digest(value.reminder_state)
-    && name(value.name) && typeof value.changed === "boolean" ? { ...value } : null;
+  if (!record(value) || !digest(value.reminder_ref) || !digest(value.reminder_state) || typeof value.changed !== "boolean") return null;
+  const keys = Object.keys(value).sort().join();
+  if (keys === "changed,name,reminder_ref,reminder_state" && name(value.name)) return { ...value };
+  if (keys === "active,changed,reminder_ref,reminder_state" && typeof value.active === "boolean") return { ...value };
+  return null;
 }
 function observation(value, parse, now) {
   const empty = { state: "unknown", current: null, history: null };
@@ -97,12 +100,14 @@ export function routineIntent(selected, operation, input, now) {
     source = "legacy"; action = "set_routine_notifications"; previous = model.preference.current;
     if (typeof input.desired !== "boolean" || !previous || previous.value !== input.expected || previous.receipt !== input.receipt) throw Error("routine_refresh_required");
     values = { only_failures: input.desired, expected: input.expected };
-  } else if (operation === "rename") {
-    source = "protect_me"; action = "rename_reminder";
+  } else if (operation === "rename" || operation === "activation") {
+    const activation = operation === "activation";
+    source = "protect_me"; action = activation ? "set_reminder_active" : "rename_reminder";
     previous = model.sources.find(row => row.source === source)?.observation.current;
     const row = previous?.value.items.find(row => row.reminder_ref === input.reference && row.reminder_state === input.expected);
-    if (!previous || previous.receipt !== input.receipt || !row || !name(input.name) || input.confirm !== true) throw Error("routine_refresh_required");
-    values = { reminder_ref: input.reference, name: input.name, expected: input.expected };
+    if (!previous || previous.receipt !== input.receipt || !row || input.confirm !== true
+      || (activation ? typeof input.active !== "boolean" || row.active === input.active : !name(input.name))) throw Error("routine_refresh_required");
+    values = { reminder_ref: input.reference, expected: input.expected, ...(activation ? { active: input.active } : { name: input.name }) };
     previous = model.change.current;
   } else throw Error("routine_unavailable");
   if (!allowed(selected, action) || !model.sources.some(row => row.source === source)) throw Error("routine_unavailable");
@@ -124,11 +129,14 @@ export function routineConfirmed(selected, intent, result, now) {
     return !!current && current.receipt > intent.receipt && current.value === intent.values.only_failures && result.notify_only_failures === current.value
       && typeof result.changed === "boolean" && Object.keys(result).sort().join() === "changed,notify_only_failures";
   }
-  if (intent.action === "rename_reminder") {
+  if (intent.action === "rename_reminder" || intent.action === "set_reminder_active") {
+    const activation = intent.action === "set_reminder_active";
+    const field = activation ? "active" : "name";
     const current = model.change.current;
-    return !!current && current.receipt > intent.receipt && current.value.reminder_ref === intent.values.reminder_ref && current.value.name === intent.values.name
-      && current.value.name === result.name && current.value.reminder_state === result.reminder_state && current.value.changed === result.changed
-      && Object.keys(result).sort().join() === "changed,name,reminder_state";
+    return !!current && current.receipt > intent.receipt && current.value.reminder_ref === intent.values.reminder_ref
+      && current.value[field] === intent.values[field] && current.value[field] === result[field]
+      && current.value.reminder_state === result.reminder_state && current.value.changed === result.changed
+      && Object.keys(result).sort().join() === (activation ? "active,changed,reminder_state" : "changed,name,reminder_state");
   }
   return false;
 }

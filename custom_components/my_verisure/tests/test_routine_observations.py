@@ -12,11 +12,13 @@ from copy import deepcopy
 from unittest.mock import Mock
 
 import pytest
+import probatio
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.my_verisure.coordinator import MyVerisureDataUpdateCoordinator
 from custom_components.my_verisure.core.application.key_rename import KeyRenameVerificationRequired
 from custom_components.my_verisure.core.application.management import ManagementAction as A, ManagementError
+from custom_components.my_verisure.core.application.management_access import ManagementVerificationRequired
 from custom_components.my_verisure.core.const import CONF_AUTOMATION_ACTIONS, CONF_MANAGEMENT_ENABLED
 from custom_components.my_verisure.management_websocket import management_catalog
 from custom_components.my_verisure.tests.test_management_services import installation, admin, _call  # noqa: F401
@@ -125,6 +127,39 @@ async def test_automation_opt_in_and_intervention_end_the_pending_result_without
     assert response["outcome"] == "intervention_required"
     assert coordinator.management_routines()["notification_preference"]["state"] == "unconfirmed"
     client.execute.assert_awaited_once()
+
+
+async def test_activation_has_its_own_automation_grant_and_exact_intervention_result(hass, installation):
+    entry, _, coordinator, client = installation
+    grant(coordinator)
+    values = {"config_entry_id": entry.entry_id, "reminder_ref": "a" * 64, "expected": "b" * 64, "active": True}
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [A.RENAME_REMINDER.value]})
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.SET_REMINDER_ACTIVE, values, response=True)
+    client.execute.assert_not_awaited()
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [A.SET_REMINDER_ACTIVE.value]})
+    client.execute.side_effect = ManagementVerificationRequired(sms=True, operation_accepted=True)
+    response = await _call(hass, A.SET_REMINDER_ACTIVE, values, response=True)
+    assert response["outcome"] == "intervention_required"
+    assert response["operation_accepted"] is True
+    assert coordinator.management_routines()["reminder_change"]["state"] == "unconfirmed"
+    client.execute.assert_awaited_once()
+
+
+async def test_activation_service_requires_a_baseline_and_publishes_confirmation(hass, installation, admin):
+    entry, _, coordinator, client = installation
+    grant(coordinator)
+    values = {"config_entry_id": entry.entry_id, "reminder_ref": "a" * 64, "active": False}
+    with pytest.raises(probatio.MultipleInvalid, match="expected"):
+        await _call(hass, A.SET_REMINDER_ACTIVE, values, admin, response=True)
+    client.execute.assert_not_awaited()
+    expected = {"active": False, "changed": True, "reminder_state": "c" * 64}
+    client.execute.return_value = expected
+    action_values = {**values, "expected": "b" * 64}
+    assert await _call(hass, A.SET_REMINDER_ACTIVE, action_values, admin, response=True) == expected
+    selected = management_catalog(hass, entry.entry_id)["selected"]
+    assert selected["routines"]["reminder_change"]["value"] == {"reminder_ref": "a" * 64, **expected}
+    assert client.execute.await_args.args[-1] == {"reminder_ref": "a" * 64, "active": False, "expected": "b" * 64}
 
 
 async def test_real_coordinator_cleanup_closes_the_owned_routine_runtime(hass, installation, admin):

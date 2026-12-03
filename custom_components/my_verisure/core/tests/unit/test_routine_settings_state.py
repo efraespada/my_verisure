@@ -85,13 +85,45 @@ def test_rename_publishes_only_its_verified_receipt_and_requires_another_explici
     assert not state.confirm(token, {}, now=11, observed_at=1011)
 
 
-@pytest.mark.parametrize("change", [{"installation_id": "other"}, {"panel": "SDVECU"}, {"services": {"60": {}}}])
+@pytest.mark.parametrize("change", [{"installation_id": "other"}, {"panel": "SDVECU"}, {"services": {"60": {}}},
+                                    {"capabilities": "new-permissions"}])
 def test_scope_and_permission_changes_discard_history_and_late_results(change):
     state = RoutineSettingsState(); read(state)
     token = state.begin(context(), "PRIVATE_SESSION", A.LIST_ROUTINES, {}, now=1)
     snapshot = view(state, context(**change), now=2)
     assert all(item["last_confirmed"] is None for item in snapshot["sources"].values())
     assert not state.confirm(token, {"items": []}, now=2, observed_at=1002)
+
+
+@pytest.mark.parametrize("active,result", [(True, True), (False, False), (False, 0), (False, True)])
+def test_activation_receipt_requires_same_boolean_and_keeps_prior_list_separately_dated(active, result):
+    state = RoutineSettingsState()
+    read(state, "protect_me", {"items": [reminder()], "legal": True}, now=1)
+    desired = {"reminder_ref": "a" * 64, "expected": "b" * 64, "active": active}
+    token = state.begin(context(), "PRIVATE_SESSION", A.SET_REMINDER_ACTIVE, desired, now=2)
+    with pytest.raises(ManagementError):
+        state.begin(context(), "PRIVATE_SESSION", A.SET_REMINDER_ACTIVE, desired, now=3)
+    assert view(state, now=2)["reminder_change"]["state"] == "pending"
+    response = {"active": result, "changed": True, "reminder_state": "c" * 64}
+    assert state.confirm(token, response, now=3, observed_at=1003) is (active is result)
+    snapshot = view(state, now=3)
+    source = snapshot["sources"]["protect_me"]
+    assert source["last_confirmed"]["observed_at"] == 1001 and source["value"] is None
+    if active is result:
+        assert snapshot["reminder_change"]["value"] == {"reminder_ref": "a" * 64, **response}
+        assert source["state"] == "stale"
+    else:
+        assert snapshot["reminder_change"]["state"] == "unconfirmed"
+
+
+@pytest.mark.parametrize("changes", [{"expected": None}, {"active": 0}])
+def test_invalid_activation_intent_does_not_create_pending_state(changes):
+    state = RoutineSettingsState()
+    with pytest.raises(ManagementError):
+        state.begin(context(), "PRIVATE_SESSION", A.SET_REMINDER_ACTIVE, {
+            "reminder_ref": "a" * 64, "expected": "b" * 64, "active": True, **changes,
+        }, now=1)
+    assert view(state, now=1)["reminder_change"]["state"] == "unknown"
     state.clear(); state.clear()
 
 

@@ -26,7 +26,7 @@ from custom_components.my_verisure.button import RoutineReadButton
 from custom_components.my_verisure.coordinator import MyVerisureDataUpdateCoordinator
 from custom_components.my_verisure.device import async_setup_device
 from custom_components.my_verisure.switch import RoutineNotificationSwitch
-from custom_components.my_verisure.routine_management_entities import async_discover_routine_controls
+from custom_components.my_verisure.routine_management_entities import ConectameEditorButton, async_discover_routine_controls
 from custom_components.my_verisure.core.application.key_rename import KeyRenameVerificationRequired
 from custom_components.my_verisure.core.application.management import ManagementAction as A
 from custom_components.my_verisure.core.const import CONF_AUTOMATION_ACTIONS, DOMAIN
@@ -76,6 +76,41 @@ async def test_discovery_uses_the_same_installation_and_never_fetches(hass, inst
 
 async def test_no_routine_entitlement_creates_no_controls(hass, installation):
     assert controls(hass, installation) == []
+
+
+@pytest.mark.parametrize("language,label", [("es", "Gestionar avisos de Conéctame"), ("en", "Manage Conéctame reminders")])
+async def test_native_conectame_editor_opens_current_installation_and_requires_admin(
+    hass, installation, admin, monkeypatch, language, label,
+):
+    entry, _, coordinator, client = installation
+    buttons = []
+    async_discover_routine_controls(hass, entry, buttons.extend, ConectameEditorButton)
+    assert not buttons
+    grant(coordinator)
+    coordinator.async_update_listeners()
+    coordinator.async_update_listeners()
+    [button] = buttons
+    button.hass = hass
+    assert button.device_info["identifiers"] == {(DOMAIN, entry.entry_id)}
+    assert button.available and button.extra_state_attributes == {}
+    notify = Mock()
+    monkeypatch.setattr("custom_components.my_verisure.routine_management_entities.async_create", notify)
+    hass.config.language = language
+    readonly = await hass.auth.async_create_user("Fixture", group_ids=[GROUP_ID_USER])
+    for rejected in (None, Context(), Context(user_id=readonly.id), Context(user_id=admin.user_id, parent_id="workflow")):
+        button._context = rejected
+        with pytest.raises(HomeAssistantError):
+            await button.async_press()
+    notify.assert_not_called()
+    button._context = admin
+    await button.async_press()
+    assert notify.call_args.args[1] == f"[{label}](/my-verisure?config_entry_id={entry.entry_id}#conectame-reminders)"
+    assert notify.call_args.kwargs["title"] == label
+    coordinator.data["detailed_installation"]["installation"]["role"] = "MEMBER"
+    assert not button.available
+    with pytest.raises(HomeAssistantError):
+        await button.async_press()
+    client.execute.assert_not_awaited()
 
 
 async def test_new_source_is_added_once_and_each_read_uses_its_explicit_family(hass, installation, admin):
@@ -231,6 +266,9 @@ async def test_real_native_dispatch_keeps_registry_customization_and_excludes_sc
     registry = er.async_get(hass)
     switch = next(row for row in er.async_entries_for_config_entry(registry, entry.entry_id) if row.unique_id.endswith("_routine_notifications"))
     button = next(row for row in er.async_entries_for_config_entry(registry, entry.entry_id) if row.unique_id.endswith("_routine_read_legacy"))
+    editor = next(row for row in er.async_entries_for_config_entry(registry, entry.entry_id)
+                  if row.unique_id.endswith("_open_conectame_editor"))
+    assert hass.states.get(editor.entity_id).state != "unavailable"
     identity = switch.unique_id
     assert hass.states.get(switch.entity_id).state == "unavailable"
     registry.async_update_entity(switch.entity_id, name="Local preference")

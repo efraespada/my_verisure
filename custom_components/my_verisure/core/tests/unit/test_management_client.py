@@ -16,6 +16,8 @@ from custom_components.my_verisure.core.application.exceptions import (
 )
 from custom_components.my_verisure.core.application.key_rename import KeyRenameVerificationRequired
 from custom_components.my_verisure.core.application.management import ManagementAction, ManagementContext
+from custom_components.my_verisure.core.application.management_access import ManagementVerificationRequired
+from custom_components.my_verisure.core.tests.unit.test_inbox_read_state_client import challenge
 
 
 @pytest.fixture
@@ -1638,6 +1640,89 @@ async def test_displayed_reminder_definition_is_checked_before_a_name_noop(trans
             "name": changed["description"], "expected": management_client.reminder_state("installation", row),
         })
     assert len(calls) == 1 and calls[0][0] == "query"
+
+
+@pytest.mark.parametrize("active", [True, False])
+async def test_reminder_activation_uses_official_edit_and_confirms_full_definition(transport, active):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    previous = _reminder(active=not active, endDate="2027-03-01")
+    current = {**previous, "active": active}
+    replies.extend([
+        {"legal": True, "scheduleList": [previous]}, {"res": "OK"},
+        {"legal": True, "scheduleList": [current]},
+    ])
+    result = await client.execute(ManagementAction.SET_REMINDER_ACTIVE, context, None, {
+        "reminder_ref": management_client.reminder_reference("installation", previous["idSch"]),
+        "active": active, "expected": management_client.reminder_state("installation", previous),
+    })
+    assert result == {"active": active, "changed": True, "reminder_state": management_client.reminder_state("installation", current)}
+    assert [root for _, root, _ in calls] == ["xSProtectMe", "xSUpdateProtectMe", "xSProtectMe"]
+    assert calls[1] == ("mutation", "xSUpdateProtectMe", {
+        "numinst": "installation", "idSch": previous["idSch"], "actionSch": "PERIMETRAL",
+        "startDate": "01-02-2027", "endDate": "01-03-2027", "timeSch": "20:30", "daysSch": "1000010",
+        "active": active, "descSch": "Original reminder",
+    })
+
+
+@pytest.mark.parametrize("invalid", [{}, {"expected": None}, {"expected": "wrong"}, {"active": 0}])
+async def test_reminder_activation_requires_an_explicit_reviewed_baseline_before_dispatch(transport, invalid):
+    client, calls, _, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    row = _reminder()
+    values = {"reminder_ref": management_client.reminder_reference("installation", row["idSch"]), "active": True}
+    if "active" in invalid:
+        values["expected"] = management_client.reminder_state("installation", row)
+    with pytest.raises(MyVerisureError):
+        await client.execute(ManagementAction.SET_REMINDER_ACTIVE, context, None, {**values, **invalid})
+    assert not calls
+
+
+@pytest.mark.parametrize("failure", ["stale", "consent", "duplicate", "changed_condition", "wrong_active", "unchanged"])
+async def test_reminder_activation_is_reconciled_without_replaying_or_publishing_ambiguity(transport, failure):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFSW", "permissions", {"62": {}})
+    row = _reminder(active=failure == "unchanged")
+    reference = management_client.reminder_reference("installation", row["idSch"])
+    expected = management_client.reminder_state("installation", row)
+    first = {"legal": failure != "consent", "scheduleList": [row, row] if failure == "duplicate" else [row]}
+    if failure == "stale":
+        first["scheduleList"] = [{**row, "time": "20:40"}]
+    observed = {**row, "active": failure != "wrong_active"}
+    if failure == "changed_condition":
+        observed["action"] = "PARCIAL"
+    replies.extend([first, {"res": "OK"}, {"legal": True, "scheduleList": [observed]}])
+    values = {"reminder_ref": reference, "active": True, "expected": expected}
+    if failure == "unchanged":
+        assert await client.execute(ManagementAction.SET_REMINDER_ACTIVE, context, None, values) == {
+            "active": True, "changed": False, "reminder_state": expected,
+        }
+    else:
+        with pytest.raises(MyVerisureError):
+            await client.execute(ManagementAction.SET_REMINDER_ACTIVE, context, None, values)
+    roots = [root for _, root, _ in calls]
+    assert roots == (["xSProtectMe", "xSUpdateProtectMe", "xSProtectMe"]
+                     if failure in ("changed_condition", "wrong_active") else ["xSProtectMe"])
+
+
+@pytest.mark.parametrize("stage,auth_type", [("mutation", "OTP"), ("readback", "OTP"), ("readback", "NATIVE")])
+async def test_reminder_activation_stops_at_verification_and_marks_accepted_writes(transport, stage, auth_type):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    row = _reminder()
+    replies.append({"legal": True, "scheduleList": [row]})
+    if stage == "readback":
+        replies.extend([{"res": "OK"}, challenge("xSProtectMe", auth_type=auth_type)])
+    else:
+        replies.append(challenge("xSUpdateProtectMe", auth_type=auth_type))
+    with pytest.raises(ManagementVerificationRequired) as error:
+        await client.execute(ManagementAction.SET_REMINDER_ACTIVE, context, None, {
+            "reminder_ref": management_client.reminder_reference("installation", row["idSch"]),
+            "active": True, "expected": management_client.reminder_state("installation", row),
+        })
+    assert error.value.operation_accepted is (stage == "readback")
+    assert error.value.reason == ("sms_verification_required" if auth_type == "OTP" else "official_app_verification_required")
+    assert [root for _, root, _ in calls] == ["xSProtectMe", "xSUpdateProtectMe"] + (["xSProtectMe"] if stage == "readback" else [])
 
 
 @pytest.mark.parametrize("changed", [{"postpone": True}, {"onFly": True}, {"cancel": True}, {"postponeTime": "20:35"}])

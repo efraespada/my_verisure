@@ -1,4 +1,4 @@
-"""Identity and safe alias edits for legacy Conéctame reminders.
+"""Identity and bounded edits for legacy Conéctame reminders.
 
 Generated with ha-integration@aurora-smart-home v1.1.0
 https://github.com/tonylofgren/aurora-smart-home
@@ -36,6 +36,13 @@ def reminder_name(value: object) -> str:
     return value
 
 
+def reminder_active(value: object) -> bool:
+    """Require an explicit intended enablement state."""
+    if type(value) is not bool:
+        raise ManagementError("Choose whether the Conéctame reminder is active")
+    return value
+
+
 def _calendar_date(value: object) -> date:
     """Recognize a calendar date without converting it across time zones."""
     if not isinstance(value, str):
@@ -50,7 +57,7 @@ def _calendar_date(value: object) -> date:
 
 
 def reminder_edit_variables(row: Mapping[str, Any], name: str) -> dict[str, Any]:
-    """Preserve the fields of the supported form when only its name changes."""
+    """Preserve the supported fields when editing a Conéctame reminder."""
     if not isinstance(row, Mapping) or reminder_reference("validation", row.get("idSch")) is None:
         raise ManagementError(_INCOMPLETE)
     name = reminder_name(name)
@@ -80,7 +87,7 @@ def reminder_edit_variables(row: Mapping[str, Any], name: str) -> dict[str, Any]
 
 
 def reminder_state(installation_id: str, row: Mapping[str, Any]) -> str:
-    """Bind a displayed name edit to the complete supported remote definition."""
+    """Bind a displayed edit to the complete supported remote definition."""
     if not isinstance(row, Mapping) or reminder_reference(installation_id, row.get("idSch")) is None:
         raise ManagementError(_INCOMPLETE)
     definition = reminder_edit_variables(row, reminder_name(row.get("description")))

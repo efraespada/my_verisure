@@ -263,7 +263,7 @@ REMINDER_DETAILS = Query(
     "xSProtectMe", fields="legal scheduleList { idSch description action startDate endDate time "
     "repeat prenotification days active onFly cancel postpone postponeTime }",
 )
-RENAME_REMINDER = Query(
+UPDATE_REMINDER = Query(
     "xSUpdateProtectMe",
     f"{_NUMINST}, active: Boolean!, idSch: String!, actionSch: ProtectMeTask!, startDate: Datetime!, "
     "endDate: Datetime, timeSch: Time!, descSch: String!, daysSch: String!",

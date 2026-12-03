@@ -50,6 +50,7 @@ class ManagementAction(StrEnum):
     LIST_ROUTINES = "list_routines"
     SET_ROUTINE_NOTIFICATIONS = "set_routine_notifications"
     RENAME_REMINDER = "rename_reminder"
+    SET_REMINDER_ACTIVE = "set_reminder_active"
     LIST_ACTIVITY = "list_activity"
     LIST_INBOX = "list_inbox"
     GET_INBOX_COUNTS = "get_inbox_counts"
@@ -89,6 +90,8 @@ PRIVATE_ACTIONS = frozenset({
     ManagementAction.CONFIRM_KEY_RENAME, ManagementAction.LIST_KEYRING,
 })
 
+REMINDER_EDIT_ACTIONS = frozenset({ManagementAction.RENAME_REMINDER, ManagementAction.SET_REMINDER_ACTIVE})
+
 WRITE_ACTIONS = frozenset({
     ManagementAction.RENAME_DEVICE, ManagementAction.SET_SENSOR_MODES,
     ManagementAction.SET_DEVICE_CHIME, ManagementAction.SET_ENTRY_EXIT_DELAYS,
@@ -96,7 +99,7 @@ WRITE_ACTIONS = frozenset({
     ManagementAction.SET_COMFORT_THRESHOLDS,
     ManagementAction.SCHEDULE_MAINTENANCE, ManagementAction.CANCEL_MAINTENANCE,
     *KEY_RENAME_ACTIONS, ManagementAction.SET_ROUTINE_NOTIFICATIONS,
-    ManagementAction.RENAME_REMINDER,
+    *REMINDER_EDIT_ACTIONS,
 })
 
 APPOINTMENT_ACTIONS = frozenset({
@@ -194,7 +197,7 @@ class ManagementContext:
             return self.panel in LEGACY_PANELS | PARTITION_PANELS and "40" in self.services
         if action is ManagementAction.LIST_INSTALLATION_USERS:
             return self.panel in PARTITION_PANELS
-        if action is ManagementAction.RENAME_REMINDER:
+        if action in REMINDER_EDIT_ACTIONS:
             return self.panel in LEGACY_PANELS and self.supports_routines(RoutineKind.REMINDERS)
         if action in (ManagementAction.LIST_ACTIVITY, ManagementAction.LIST_INBOX, ManagementAction.GET_INBOX_COUNTS):
             history_service = "506" if action is ManagementAction.LIST_ACTIVITY else "89"

@@ -8,7 +8,7 @@ const row = () => ({ description: "Synthetic [reminder]", active: false, action:
   onFly: false, cancel: false, postpone: false, postponeTime: null, reminder_ref: reference, reminder_state: digest });
 const observed = (value, receipt = 2) => ({ state: "confirmed", value, observed_at: 1000, receipt, last_confirmed: null });
 export function selected() {
-  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder"],
+  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active"],
     routine_sources: ["smart", "legacy", "protect_me", "door_lock"], routines: { instance_id: instance,
       sources: { legacy: observed({ items: [], legal: true }), protect_me: observed({ items: [row()], legal: true }) },
       notification_preference: observed(false), reminder_change: {} } };
@@ -67,6 +67,28 @@ test("permission, consent, expiry and queued old forms cannot authorize edits", 
   assert.throws(() => routineIntent(selected(), "rename", rename, 1300));
   assert.throws(() => routineIntent(selected(), "notify", { desired: true, expected: false, receipt: 1 }, 1000));
   assert.throws(() => routineIntent(selected(), "read", { source: "unknown" }, 1000));
+});
+
+test("activation requires a current reviewed change and its matching boolean receipt", () => {
+  const view = selected();
+  const input = { reference, active: true, expected: digest, receipt: 2, confirm: true };
+  const intent = routineIntent(view, "activation", input, 1000);
+  assert.equal(intent.action, "set_reminder_active");
+  assert.deepEqual(intent.values, { reminder_ref: reference, active: true, expected: digest });
+  for (const patch of [{ active: 1 }, { active: false }, { expected: "bad" }, { receipt: 5 }, { confirm: false }])
+    assert.throws(() => routineIntent(view, "activation", { ...input, ...patch }, 1000));
+  const renewed = "d".repeat(64);
+  const result = { active: true, changed: true, reminder_state: renewed };
+  view.routines.reminder_change = observed({ reminder_ref: reference, ...result }, 4);
+  assert(routineConfirmed(view, intent, result, 1000));
+  assert(!routineConfirmed(view, intent, { ...result, active: false }, 1000));
+  assert(!routineConfirmed(view, intent, { ...result, extra: "private" }, 1000));
+  for (const invalid of [{ active: 1 }, { changed: 0 }, { reminder_state: "bad" }, { reminder_ref: "bad" }]) {
+    view.routines.reminder_change = observed({ reminder_ref: reference, ...result, ...invalid }, 4);
+    assert(!routineConfirmed(view, intent, result, 1000));
+  }
+  view.routines.reminder_change = observed({ reminder_ref: reference, name: null, changed: true, reminder_state: renewed }, 4);
+  assert.equal(routineModel(view, 1000).change.current, null);
 });
 
 test("malformed catalogs, scopes and clocks never create current authority", () => {

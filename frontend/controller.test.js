@@ -123,7 +123,7 @@ async function routineFixture() {
   let sequence = 0;
   const observe = value => ({ state: "confirmed", value, observed_at: 1000, receipt: ++sequence, last_confirmed: null });
   const selected = id => ({ entries: [{ entry_id: "one", title: "One", ready: true }], selected: id ? {
-    entry_id: id, reason: null, devices: [], actions: ["list_routines", "set_routine_notifications", "rename_reminder"],
+    entry_id: id, reason: null, devices: [], actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active"],
     routine_sources: ["smart", "legacy", "protect_me", "door_lock"], routines: structuredClone(payload),
   } : null });
   const send = async message => {
@@ -141,7 +141,8 @@ async function routineFixture() {
       return { response: { notify_only_failures: values.only_failures, changed: true } };
     }
     payload.sources.protect_me.state = "stale";
-    const response = { name: values.name, changed: true, reminder_state: "c".repeat(64) };
+    const change = message.service === "set_reminder_active" ? { active: values.active } : { name: values.name };
+    const response = { ...change, changed: true, reminder_state: "c".repeat(64) };
     payload.reminder_change = observe({ reminder_ref: values.reminder_ref, ...response });
     return { response };
   };
@@ -149,6 +150,25 @@ async function routineFixture() {
   await controller.select("one");
   return { controller, calls, payload, send, selected };
 }
+
+test("reminder activation uses one service intent and refreshes the local confirmation", async () => {
+  const { controller, calls, payload } = await routineFixture();
+  await controller.manageRoutine("read", { source: "protect_me" });
+  const input = { reference: routineRow.reminder_ref, active: true, expected: routineRow.reminder_state,
+    receipt: payload.sources.protect_me.receipt, confirm: true };
+  const start = calls.length;
+  await controller.manageRoutine("activation", input);
+  assert.deepEqual(calls.slice(start), [
+    { type: "call_service", domain: "my_verisure", service: "set_reminder_active", return_response: true,
+      service_data: { config_entry_id: "one", reminder_ref: input.reference, active: true, expected: input.expected } },
+    { type: "my_verisure/management/catalog", config_entry_id: "one" },
+  ]);
+  assert.equal(controller.state.notice, "routine_saved");
+  assert.equal(controller.routines().change.current.value.active, true);
+  await controller.manageRoutine("activation", input);
+  assert.equal(controller.state.error, "routine_refresh_required");
+  assert.equal(calls.length, start + 2);
+});
 
 test("routine reads are explicit and edits use current shared receipts without extra provider reads", async () => {
   const { controller, calls, payload } = await routineFixture();

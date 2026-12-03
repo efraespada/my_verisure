@@ -17,10 +17,10 @@ import re
 from typing import Any
 from uuid import uuid4
 
-from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementAction as A, ManagementContext, ManagementError, RoutineKind
-from .reminders import reminder_edit_variables, reminder_name
+from .management import LEGACY_PANELS, PARTITION_PANELS, REMINDER_EDIT_ACTIONS, ManagementAction as A, ManagementContext, ManagementError, RoutineKind
+from .reminders import reminder_active, reminder_edit_variables, reminder_name
 
-ROUTINE_ACTIONS = frozenset({A.LIST_ROUTINES, A.SET_ROUTINE_NOTIFICATIONS, A.RENAME_REMINDER})
+ROUTINE_ACTIONS = frozenset({A.LIST_ROUTINES, A.SET_ROUTINE_NOTIFICATIONS, *REMINDER_EDIT_ACTIONS})
 _FLAGS = ("active", "repeat", "prenotification", "onFly", "cancel", "postpone")
 _TEXT = ("description", "startDate", "endDate", "time", "alarmType", "action")
 
@@ -119,7 +119,7 @@ class RoutineIntent:
 
 
 class RoutineSettingsState:
-    """Independent dated collections, preference and last verified name change."""
+    """Independent dated collections, preference and last verified reminder edit."""
 
     def __init__(self) -> None:
         self._instance_id = uuid4().hex
@@ -149,7 +149,7 @@ class RoutineSettingsState:
             and isinstance(session, str) and session.strip() and len(session) <= 16384):
             sources = [kind.value for kind in RoutineKind if context.supports_routines(kind)]
             if sources:
-                identity = (context.installation_id, context.panel, session, sources,
+                identity = (context.installation_id, context.panel, context.capabilities, session, sources,
                             context.supports(A.SET_ROUTINE_NOTIFICATIONS, None), context.supports(A.RENAME_REMINDER, None))
                 scope = sha256(json.dumps(identity).encode()).hexdigest()
         if scope is None or scope != self._scope:
@@ -178,17 +178,22 @@ class RoutineSettingsState:
                 raise ManagementError("Read the routine notification preference before editing")
         else:
             source = "protect_me"
-            if (set(desired) - {"reminder_ref", "name", "expected"} or not _digest(desired.get("reminder_ref"))
-                or "expected" in desired and not _digest(desired["expected"])):
+            activation = action is A.SET_REMINDER_ACTIVE
+            field = "active" if activation else "name"
+            if (set(desired) - {"reminder_ref", field, "expected"} or not _digest(desired.get("reminder_ref"))
+                or (activation or "expected" in desired) and not _digest(desired.get("expected"))):
                 raise ManagementError("Read the Conéctame reminder before editing")
-            reminder_name(desired.get("name"))
+            if activation:
+                reminder_active(desired.get(field))
+            else:
+                reminder_name(desired.get(field))
         assert self._scope is not None
         token = RoutineIntent(self._scope, source, action, tuple(desired.items()), opened, opened + 300)
         if action is not A.SET_ROUTINE_NOTIFICATIONS:
             self._sources[source] = _empty(self._sources[source], "pending")
         if source == "legacy":
             self._preference = _empty(self._preference, "pending")
-        if action is A.RENAME_REMINDER:
+        if action in REMINDER_EDIT_ACTIONS:
             self._change = _empty(self._change, "pending")
         self._pending = token
         self.revision += 1
@@ -204,7 +209,7 @@ class RoutineSettingsState:
             self._sources[token.source] = _empty(self._sources[token.source], "unconfirmed")
         if token.source == "legacy":
             self._preference = _empty(self._preference, "unconfirmed")
-        if token.action is A.RENAME_REMINDER:
+        if token.action in REMINDER_EDIT_ACTIONS:
             self._change = _empty(self._change, "unconfirmed")
         self._pending = None
         self.revision += 1
@@ -228,7 +233,10 @@ class RoutineSettingsState:
                     raise ManagementError("Routine preference was not confirmed")
                 self._preference = _observed(result["notify_only_failures"], self._preference, current, wall, self.revision + 1)
             else:
-                if (set(result) != {"name", "changed", "reminder_state"} or result["name"] != wanted["name"]
+                activation = token.action is A.SET_REMINDER_ACTIVE
+                field = "active" if activation else "name"
+                if (set(result) != {field, "changed", "reminder_state"}
+                    or (result[field] is not wanted[field] if activation else result[field] != wanted[field])
                     or type(result["changed"]) is not bool or not _digest(result["reminder_state"])):
                     raise ManagementError("Conéctame reminder was not confirmed")
                 self._sources[token.source] = _empty(self._sources[token.source], "stale")

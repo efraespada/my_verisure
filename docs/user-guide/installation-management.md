@@ -153,7 +153,7 @@ conserva sus reglas de confirmación y recuperación.
 | Usuarios y permisos | `my_verisure.list_installation_users` | En paneles particionados compatibles, consulta alias, rol, acceso a la app, existencia de PIN y permisos por partición y modo cuando están disponibles. |
 | Mantenimientos | `my_verisure.list_maintenance`, `my_verisure.list_maintenance_history`, `my_verisure.list_maintenance_slots`, `my_verisure.schedule_maintenance`, `my_verisure.cancel_maintenance` | Citas, historial y disponibilidad según servicio. Para gestionar una visita técnica, usa la referencia que devuelve el listado. Reservar o cancelar requiere confirmación. |
 | Sustitución de pilas | `my_verisure.list_battery_replacements`, `my_verisure.get_battery_delivery`, `my_verisure.get_battery_delivery_history` | Tareas, días restantes e instrucciones disponibles. Cuando un caso devuelve `case_ref`, puedes consultar el transportista, la fecha prevista y los estados de entrega publicados. |
-| Rutinas | `my_verisure.list_routines`, `my_verisure.set_routine_notifications`, `my_verisure.rename_reminder` | Selecciona Smart Routines, rutinas legacy, Conéctame o programas de cerradura. En rutinas legacy, `only_failures` ajusta los avisos globales y el listado devuelve `notify_only_failures` si Verisure publica su valor. |
+| Rutinas | `my_verisure.list_routines`, `my_verisure.set_routine_notifications`, `my_verisure.rename_reminder`, `my_verisure.set_reminder_active` | Selecciona Smart Routines, rutinas legacy, Conéctame o programas de cerradura. En rutinas legacy, `only_failures` ajusta los avisos globales y el listado devuelve `notify_only_failures` si Verisure publica su valor. |
 
 Para renombrar una llave o mando, abre **Reconfigurar → Renombrar una llave o
 mando** en la entrada de My Verisure. Selecciona la llave e introduce el alias
@@ -276,12 +276,20 @@ y la próxima ejecución todavía no se han verificado.
 
 Tras consultar las rutinas del panel, el interruptor de configuración y los
 botones del panel permiten cambiar la preferencia de avisos si su valor está
-confirmado. En los avisos ordinarios de Conéctame, el formulario ofrece cambiar
-solo el nombre con confirmación explícita. Si falta consentimiento o la definición
-es especial o incompleta, revisa el aviso en la app oficial. Un cambio de nombre
-verificado deja la lista anterior como historial: consulta de nuevo antes de otra
-edición. Un resultado sin confirmar no se repite automáticamente. Si Verisure
-exige una verificación para estas operaciones, continúa en la app oficial.
+confirmado. En los avisos ordinarios de Conéctame puedes editar el nombre,
+activar o desactivar el aviso con confirmación explícita. En la ficha de
+la instalación, **Gestionar avisos de Conéctame** envía a las notificaciones
+de HA un enlace a esa misma sección.
+Revisa el estado, la condición y el horario antes de guardar. HA realiza
+una nueva lectura para verificar el cambio. Si falta consentimiento o
+Verisure exige verificación, revisa el aviso en la app oficial. Consulta
+de nuevo el listado para preparar otra edición.
+
+Para una automatización, habilita **Activación de un aviso de Conéctame**
+en las opciones de la integración. Usa `reminder_ref` y `reminder_state` de
+una consulta actual como referencia y `expected`, junto con el valor
+booleano `active` deseado. Un desafío devuelve intervención requerida.
+[Evidencia de activación](../validation/2026-12-03-conectame-activation.md)
 
 Estas superficies están comprobadas con HA y respuestas sintéticas; todavía no
 constituyen un despliegue doméstico. La [validación de rutinas](../validation/2026-12-02-routine-surfaces.md)

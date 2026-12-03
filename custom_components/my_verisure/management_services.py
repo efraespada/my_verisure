@@ -73,6 +73,11 @@ _FIELDS: dict[ManagementAction, dict[Any, Any]] = {
         probatio.Required("name"): str,
         probatio.Optional("expected"): str,
     },
+    ManagementAction.SET_REMINDER_ACTIVE: {
+        probatio.Required("reminder_ref"): str,
+        probatio.Required("active"): bool,
+        probatio.Required("expected"): str,
+    },
     ManagementAction.LIST_ROUTINES: {
         probatio.Optional("variant", default=RoutineKind.LEGACY.value): probatio.In(
             [kind.value for kind in RoutineKind],

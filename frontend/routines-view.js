@@ -14,6 +14,9 @@ const messages = {
     time: "Time", days: "Weekdays", no_days: "No weekdays", from: "Valid from", until: "Valid until", indefinite: "No end date", repeat: "Weekly repetition",
     yes: "Yes", no: "No", action: "Action or reminder condition", consent: "Consent in this read", accepted: "Recorded by Verisure", review: "Review in the official app",
     name: "New reminder name", confirm: "Change only this reminder's name, preserving its condition and schedule", save: "Save reminder name",
+    activate: "Activate reminder", deactivate: "Deactivate reminder",
+    confirm_activate: "Confirm activation of this reminder", confirm_deactivate: "Confirm deactivation of this reminder",
+    activation_changed: "Reminder activation verified", historical_activation: "Last verified reminder activation",
     preference: "Routine notifications", preference_note: "This provider setting changes notifications and preserves program activation and schedules.",
     failures: "Notify only failures", all: "Notify all routine results", changed: "Verified reminder name change", historical_change: "Last verified name change",
     weekday: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
@@ -29,6 +32,9 @@ const messages = {
     time: "Hora", days: "Días de la semana", no_days: "Sin días de la semana", from: "Válido desde", until: "Válido hasta", indefinite: "Sin fecha final", repeat: "Repetición semanal",
     yes: "Sí", no: "No", action: "Acción o condición del aviso", consent: "Consentimiento en esta lectura", accepted: "Registrado por Verisure", review: "Revisar en la app oficial",
     name: "Nuevo nombre del aviso", confirm: "Cambiar solo el nombre de este aviso, conservando su condición y horario", save: "Guardar nombre del aviso",
+    activate: "Activar aviso", deactivate: "Desactivar aviso",
+    confirm_activate: "Confirmar la activación de este aviso", confirm_deactivate: "Confirmar la desactivación de este aviso",
+    activation_changed: "Activación del aviso verificada", historical_activation: "Última activación del aviso verificada",
     preference: "Avisos de rutinas", preference_note: "Esta opción del proveedor cambia los avisos y conserva la activación y los horarios de los programas.",
     failures: "Avisar solo de fallos", all: "Avisar de todos los resultados", changed: "Cambio de nombre del aviso verificado", historical_change: "Último cambio de nombre verificado",
     weekday: ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"],
@@ -63,7 +69,8 @@ export function routinesView({ selected, model, language, formatTime, button, on
   };
   const family = ({ source, observation }) => {
     const current = observation.current, record = current ?? observation.history, data = record?.value;
-    return html`<my-verisure-card-v1 .state=${cardState({ title: t(source), headingLevel: 3 })}>
+    return html`<my-verisure-card-v1 id=${source === "protect_me" ? "conectame-reminders" : "routine-" + source}
+      .state=${cardState({ title: t(source), headingLevel: 3 })}>
       ${button(m.read + " · " + t(source), () => onAction("read", { source }), busy)}
       ${observation.state !== "confirmed" ? html`<p role="status">${t(observation.state === "unknown" ? "not_read" : observation.state)}</p>` : ""}
       ${record ? receipt(observation) : ""}
@@ -87,6 +94,20 @@ export function routinesView({ selected, model, language, formatTime, button, on
             <my-verisure-button-v1 type="submit" .disabled=${busy} .state=${buttonState({ label: m.save, variant: "primary" })}></my-verisure-button-v1>
           </form>`,
         ) : ""}
+        ${current && row.reminder_ref && selected.actions.includes("set_reminder_active") ? keyed(
+          `${scopeKey}:${selected.entry_id}:${model.instance}:${current.receipt}:${row.reminder_ref}:${row.reminder_state}:activation`,
+          html`<form class="routine-edit" autocomplete="off" @submit=${event => {
+            event.preventDefault();
+            const form = event.currentTarget, confirm = form.elements.namedItem("confirm").checked;
+            form.reset();
+            onAction("activation", { reference: row.reminder_ref, active: !row.active, expected: row.reminder_state, receipt: current.receipt, confirm });
+          }}>
+            <label><input name="confirm" type="checkbox" required ?disabled=${busy} />
+              ${row.active ? m.confirm_deactivate : m.confirm_activate}</label>
+            <my-verisure-button-v1 type="submit" .disabled=${busy}
+              .state=${buttonState({ label: row.active ? m.deactivate : m.activate, variant: "primary" })}></my-verisure-button-v1>
+          </form>`,
+        ) : ""}
       </section>`)}
     </my-verisure-card-v1>`;
   };
@@ -104,6 +125,9 @@ export function routinesView({ selected, model, language, formatTime, button, on
         ${button(m.all, () => onAction("notify", { desired: false, expected: current.value, receipt: current.receipt }), busy || current.value === false)}
       </div>` : ""}
     </section>` : ""}
-    ${changed ? html`<p role="status" class="routine-name"><strong>${model.change.current ? m.changed : m.historical_change}</strong> · ${changed.value.name}${formatTime(changed.observed_at)}</p>` : ""}
+    ${changed ? html`<p role="status" class="routine-name"><strong>${typeof changed.value.active === "boolean"
+      ? model.change.current ? m.activation_changed : m.historical_activation
+      : model.change.current ? m.changed : m.historical_change}</strong>
+      · ${typeof changed.value.active === "boolean" ? status(changed.value.active) : changed.value.name}${formatTime(changed.observed_at)}</p>` : ""}
   </section>`;
 }

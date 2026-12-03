@@ -7,7 +7,10 @@ https://github.com/tonylofgren/aurora-smart-home
 from __future__ import annotations
 
 from typing import Any, ClassVar
+from urllib.parse import urlencode
 
+from homeassistant.components.button import ButtonEntity
+from homeassistant.components.persistent_notification import async_create
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -38,7 +41,7 @@ def async_discover_routine_controls(hass: HomeAssistant, entry: ConfigEntry, add
     @callback
     def reconcile() -> None:
         view = _view(entry, coordinator, discovery=True)
-        targets = view["routine_sources"] if factory.read_control else ["legacy"] if A.SET_ROUTINE_NOTIFICATIONS.value in view["actions"] else []
+        targets = factory.sources(view)
         entities = []
         for source in targets:
             if source not in known:
@@ -55,6 +58,7 @@ class RoutineManagementEntity(CoordinatorEntity[MyVerisureDataUpdateCoordinator]
     """Keep the initiating context and the exact displayed preference baseline."""
 
     read_control: ClassVar[bool] = False
+    control_key: ClassVar[str] = "routine_notifications"
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.CONFIG
     _attr_should_poll = False
@@ -62,7 +66,7 @@ class RoutineManagementEntity(CoordinatorEntity[MyVerisureDataUpdateCoordinator]
     def __init__(self, coordinator: MyVerisureDataUpdateCoordinator, entry: ConfigEntry, source: str) -> None:
         super().__init__(coordinator)
         self._entry, self.source, self._busy = entry, source, False
-        key = f"routine_read_{source}" if self.read_control else "routine_notifications"
+        key = f"routine_read_{source}" if self.read_control else self.control_key
         self._attr_translation_key = key
         self._attr_unique_id = f"{entry.entry_id}_{key}"
         self._attr_device_info = get_device_info(entry)
@@ -70,6 +74,12 @@ class RoutineManagementEntity(CoordinatorEntity[MyVerisureDataUpdateCoordinator]
     @property
     def action(self) -> A:
         return A.LIST_ROUTINES if self.read_control else A.SET_ROUTINE_NOTIFICATIONS
+
+    @classmethod
+    def sources(cls, view: dict[str, Any]) -> list[str]:
+        if cls.read_control:
+            return view["routine_sources"]
+        return ["legacy"] if A.SET_ROUTINE_NOTIFICATIONS.value in view["actions"] else []
 
     def observation(self) -> dict[str, Any]:
         view = self.coordinator.management_routines()
@@ -79,17 +89,22 @@ class RoutineManagementEntity(CoordinatorEntity[MyVerisureDataUpdateCoordinator]
         device = dr.async_get(self.hass).async_get_device_by_identifier((DOMAIN, self._entry.entry_id), self._entry.entry_id)
         return device if device is not None and not device.disabled else None
 
-    @property
-    def available(self) -> bool:
-        view = _view(self._entry, self.coordinator)
-        observation = self.observation()
+    def _entry_available(self, view: dict[str, Any]) -> bool:
         return bool(
             not self._busy and not getattr(self.coordinator, "_closing", False)
             and self._entry.domain == DOMAIN and self._entry.state is ConfigEntryState.LOADED
             and getattr(self._entry, "runtime_data", None) is self.coordinator
             and self._entry.data.get("installation_id") == self.coordinator.installation_id
             and self.action.value in view["actions"] and self._target() is not None
-            and (self.source in view["routine_sources"] if self.read_control else observation.get("state") == "confirmed" and type(observation.get("value")) is bool)
+        )
+
+    @property
+    def available(self) -> bool:
+        view = _view(self._entry, self.coordinator)
+        observation = self.observation()
+        return self._entry_available(view) and (
+            self.source in view["routine_sources"] if self.read_control
+            else observation.get("state") == "confirmed" and type(observation.get("value")) is bool
         )
 
     @property
@@ -110,3 +125,37 @@ class RoutineManagementEntity(CoordinatorEntity[MyVerisureDataUpdateCoordinator]
             self._busy = False
             if self.entity_id is not None:
                 self.async_write_ha_state()
+
+
+class ConectameEditorButton(RoutineManagementEntity, ButtonEntity):
+    """Open the same administrator reminder controls from the installation device."""
+
+    control_key = "open_conectame_editor"
+
+    @property
+    def action(self) -> A:
+        return A.SET_REMINDER_ACTIVE
+
+    @classmethod
+    def sources(cls, view: dict[str, Any]) -> list[str]:
+        return ["protect_me"] if A.SET_REMINDER_ACTIVE.value in view["actions"] else []
+
+    @property
+    def available(self) -> bool:
+        return self._entry_available(_view(self._entry, self.coordinator))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {}
+
+    async def async_press(self) -> None:
+        context = self._context
+        if context is None or context.user_id is None or context.parent_id is not None:
+            raise HomeAssistantError("Open Conéctame as a Home Assistant administrator")
+        user = await self.hass.auth.async_get_user(context.user_id)
+        if user is None or not user.is_active or not user.is_admin or not self.available:
+            raise HomeAssistantError("Conéctame management is unavailable")
+        path = "/my-verisure?" + urlencode({"config_entry_id": self._entry.entry_id}) + "#conectame-reminders"
+        spanish = self.hass.config.language.split("-")[0] == "es"
+        label = "Gestionar avisos de Conéctame" if spanish else "Manage Conéctame reminders"
+        async_create(self.hass, f"[{label}]({path})", title=label, notification_id=f"{DOMAIN}_conectame_{self._entry.entry_id}")

@@ -38,14 +38,14 @@ from ..application.maintenance import (
 )
 from ..application.management_access import ManagementVerificationRequired
 from ..application.management import (
-    APPOINTMENT_ACTIONS, DEVICE_ACTIONS, KEY_RENAME_ACTIONS, LEGACY_PANELS, ManagementAction, ManagementContext,
+    APPOINTMENT_ACTIONS, DEVICE_ACTIONS, KEY_RENAME_ACTIONS, LEGACY_PANELS, REMINDER_EDIT_ACTIONS, ManagementAction, ManagementContext,
     ManagementError, RoutineKind,
     ComfortThresholds, PartitionDelayChange, SensorModes, validate_alias, valid_partition_id,
     WifiNetwork, management_reference, validate_key_alias,
 )
 from ..application.otp_code_policy import is_valid_otp_code
 from ..application.panel_delay_change import LegacyDelayChange, PartitionDelayEdit
-from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference, reminder_state
+from ..application.reminders import reminder_active, reminder_edit_variables, reminder_name, reminder_reference, reminder_state
 from ..application.private_history import ActivityPage, InboxPage, activity_page, inbox_counts, inbox_page
 from ..application.inbox_read_state import InboxReadRequest, InboxReadScope
 from ..application.private_sms import RequestSmsVerification
@@ -707,8 +707,8 @@ class ManagementClient(BaseClient):
             return await self._routines(request, context, RoutineKind(values.get("variant", "legacy")))
         if action is ManagementAction.SET_ROUTINE_NOTIFICATIONS:
             return await self._set_routine_notifications(request, values)
-        if action is ManagementAction.RENAME_REMINDER:
-            return await self._rename_reminder(request, context.installation_id, values)
+        if action in REMINDER_EDIT_ACTIONS:
+            return await self._edit_reminder(request, context.installation_id, action, values)
         if action is ManagementAction.LIST_KEYS:
             return await self._list_keys(request, context)
         if action is ManagementAction.LIST_KEYRING:
@@ -950,25 +950,34 @@ class ManagementClient(BaseClient):
             result["notify_only_failures"] = payload["notifOnlyKo"]
         return result
 
-    async def _rename_reminder(
-        self, request: _ManagementRequest, installation_id: str, values: Mapping[str, Any],
+    async def _edit_reminder(
+        self, request: _ManagementRequest, installation_id: str, action: ManagementAction, values: Mapping[str, Any],
     ) -> dict[str, Any]:
         reference = management_reference(values.get("reminder_ref"), "List routines (Conéctame)")
-        name = reminder_name(values.get("name"))
-        if "expected" in values and (not isinstance(values["expected"], str) or re.fullmatch(r"[a-f0-9]{64}", values["expected"]) is None):
-            raise ManagementError("Read the current Conéctame reminder before changing its name")
+        activation = action is ManagementAction.SET_REMINDER_ACTIVE
+        field, variable = ("active", "active") if activation else ("name", "descSch")
+        value = reminder_active(values.get(field)) if activation else reminder_name(values.get(field))
+        expected = values.get("expected")
+        if (activation or "expected" in values) and (not isinstance(expected, str) or re.fullmatch(r"[a-f0-9]{64}", expected) is None):
+            raise ManagementError("Read the current Conéctame reminder before editing")
         current = await _find_reminder(request, installation_id, reference)
         current_state = reminder_state(installation_id, current)
-        if "expected" in values and values["expected"] != current_state:
+        if expected is not None and expected != current_state:
             raise ManagementError("The Conéctame reminder changed; read it again before editing")
-        desired = reminder_edit_variables(current, name)
-        if current.get("description") == name:
-            return {"name": name, "changed": False, "reminder_state": current_state}
-        await request.read(q.RENAME_REMINDER, **desired)
-        observed = await _find_reminder(request, installation_id, reference)
+        previous = reminder_edit_variables(current, reminder_name(current.get("description")))
+        if previous[variable] == value:
+            return {field: value, "changed": False, "reminder_state": current_state}
+        desired = {**previous, variable: value}
+        await request.read(q.UPDATE_REMINDER, **desired)
+        try:
+            observed = await _find_reminder(request, installation_id, reference)
+        except ManagementVerificationRequired as error:
+            raise ManagementVerificationRequired(
+                sms=error.reason == "sms_verification_required", operation_accepted=True,
+            ) from None
         if reminder_edit_variables(observed, reminder_name(observed.get("description"))) != desired:
             raise ManagementError(_UNCONFIRMED)
-        return {"name": name, "changed": True, "reminder_state": reminder_state(installation_id, observed)}
+        return {field: value, "changed": True, "reminder_state": reminder_state(installation_id, observed)}
 
     async def _set_routine_notifications(self, request: _ManagementRequest, values: Mapping[str, Any]) -> dict[str, Any]:
         only_failures = values.get("only_failures")

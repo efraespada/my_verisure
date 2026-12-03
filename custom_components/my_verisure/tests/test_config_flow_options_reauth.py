@@ -126,11 +126,13 @@ async def test_options_reject_unlisted_automation_actions(hass, enable_custom_in
 
 
 async def test_oversized_automation_selection_is_recoverable_without_persisting(hass, enable_custom_integrations):
+    from custom_components.my_verisure.core.application.management_access import AUTOMATION_WRITE_ACTIONS
+
     entry = MockConfigEntry(domain=DOMAIN, data={CONF_INSTALLATION_ID: "test"})
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     rejected = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_AUTOMATION_ACTIONS: ["rename_key"] * 12},
+        result["flow_id"], {CONF_AUTOMATION_ACTIONS: ["rename_key"] * (len(AUTOMATION_WRITE_ACTIONS) + 1)},
     )
     assert rejected["type"] == "form"
     assert rejected["errors"] == {"base": "invalid_automation_actions"}
