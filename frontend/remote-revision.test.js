@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PanelController } from "./controller.js";
-import { REMOTE_REVISION_ACTION, remoteRevisionAllowed, remoteRevisionConfirmed, remoteRevisionModel } from "./remote-revision.js";
+import { REMOTE_REVISION_ACTION, fetchRemoteRevisionReport, remoteRevisionAllowed, remoteRevisionConfirmed, remoteRevisionModel, remoteRevisionReport } from "./remote-revision.js";
 
 const make = (date = "2028-02-29", observed_at = 1000) => ({ entry_id: "one", reason: null,
   actions: [REMOTE_REVISION_ACTION], last_remote_revision: { date, observed_at, state: "confirmed" } });
@@ -60,4 +60,73 @@ test("only one explicit request is sent before reconciling the exact catalog rec
     else if (result.observed_at === 999) assert.equal(controller.state.error, "unconfirmed");
     else assert.equal(controller.state.notice, "remote_revision_received");
   }
+});
+
+const reportRef = "a".repeat(32);
+const reportSelected = () => ({ ...make(), remote_revision_report_ref: reportRef });
+const pdf = () => new Response("synthetic report", { headers: { "Content-Type": "application/pdf" } });
+
+test("the panel requires a current valid report receipt and uses one authenticated binary request", async () => {
+  for (const selected of [null, make(null), { ...reportSelected(), entry_id: false }, { ...reportSelected(), entry_id: "../other" },
+    make(), { ...reportSelected(), remote_revision_report_ref: "forged" }]) assert.equal(remoteRevisionReport(selected, 1000), null);
+  assert.equal(remoteRevisionReport(reportSelected(), 1300), null);
+  const intent = remoteRevisionReport(reportSelected(), 1000);
+  const result = await fetchRemoteRevisionReport(intent, async (path, options) => {
+    assert.equal(path, "/api/my_verisure/remote_revision_report/one");
+    assert.deepEqual(options, { method: "POST", headers: { "X-My-Verisure-Observation": reportRef }, cache: "no-store", redirect: "error" });
+    return pdf();
+  });
+  assert.equal(result.filename, "my-verisure-remote-inspection-2028-02-29.pdf");
+  assert.equal(await result.blob.text(), "synthetic report");
+});
+
+test("only bounded PDF responses can download and provider challenge or pause has its own notice", async () => {
+  const intent = remoteRevisionReport(reportSelected(), 1000);
+  const outcome = status => fetchRemoteRevisionReport(intent, async () => new Response(null, { status }));
+  assert.deepEqual(await outcome(409), { notice: "report_intervention" });
+  assert.deepEqual(await outcome(503), { notice: "report_paused" });
+  await assert.rejects(outcome(404));
+  await assert.rejects(fetchRemoteRevisionReport(intent, async () => new Response("endpoint error")));
+  for (const size of [0, 8 * 1024 * 1024 + 1]) {
+    const body = new Uint8Array(size);
+    await assert.rejects(fetchRemoteRevisionReport(intent, async () => new Response(body, { headers: { "Content-Type": "application/pdf" } })));
+  }
+});
+
+test("controller publishes a download or a private failure only for the current route", async () => {
+  const controller = new PanelController(async () => ({ entries: [], selected: reportSelected() }), () => {}, () => 0, () => 1000);
+  let fetches = 0, downloads = 0;
+  const fetcher = async () => { fetches++; return pdf(); };
+  const save = (_blob, name) => { downloads++; assert.equal(name, "my-verisure-remote-inspection-2028-02-29.pdf"); };
+  const current = () => true;
+  await controller.downloadRemoteRevision(fetcher, save, current);
+  assert.equal(fetches, 0);
+  await controller.select("one");
+  controller.state.loading = true;
+  await controller.downloadRemoteRevision(fetcher, save, current);
+  controller.state.loading = false;
+  assert.equal(fetches, 0);
+  const ready = controller.downloadRemoteRevision(fetcher, save, current);
+  await controller.downloadRemoteRevision(fetcher, save, current);
+  await ready;
+  assert.equal(fetches, 1);
+  assert.equal(downloads, 1);
+  assert.equal(controller.state.notice, "report_downloaded");
+  await controller.downloadRemoteRevision(async () => new Response(null, { status: 409 }), save, current);
+  assert.equal(controller.state.notice, "report_intervention");
+  await controller.downloadRemoteRevision(async () => { throw Error("invented failure"); }, save, current);
+  assert.equal(controller.state.error, "report_unavailable");
+  await controller.downloadRemoteRevision(async () => { throw Error("invented failure"); }, save, () => false);
+  assert.equal(controller.state.error, "");
+  await controller.downloadRemoteRevision(fetcher, save, () => false);
+  assert.equal(controller.state.notice, "");
+  assert.equal(downloads, 1);
+  await controller.downloadRemoteRevision(async () => {
+    controller.state.selected.remote_revision_report_ref = "b".repeat(32);
+    return pdf();
+  }, save, current);
+  assert.equal(downloads, 1);
+  await controller.downloadRemoteRevision(async () => { controller.dispose(); return pdf(); }, save, current);
+  await controller.downloadRemoteRevision(fetcher, save, current);
+  assert.equal(downloads, 1);
 });

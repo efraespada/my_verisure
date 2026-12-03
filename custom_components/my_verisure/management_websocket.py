@@ -28,7 +28,7 @@ from .keyring import async_sync_keyring, key_activation_device_allowed, key_acti
 from .history_management_entities import inbox_installation_available
 
 
-def _entry_coordinator(entry: ConfigEntry[Any] | None) -> MyVerisureDataUpdateCoordinator | None:
+def entry_coordinator(entry: ConfigEntry[Any] | None) -> MyVerisureDataUpdateCoordinator | None:
     if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
         return None
     coordinator = getattr(entry, "runtime_data", None)
@@ -49,13 +49,13 @@ def _entry_coordinator(entry: ConfigEntry[Any] | None) -> MyVerisureDataUpdateCo
 def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, Any]:
     """Use current entry/registry state and cached provider capabilities only."""
     entries = [
-        {"entry_id": entry.entry_id, "title": entry.title, "ready": _entry_coordinator(entry) is not None}
+        {"entry_id": entry.entry_id, "title": entry.title, "ready": entry_coordinator(entry) is not None}
         for entry in hass.config_entries.async_entries(DOMAIN)
     ]
     if entry_id is None:
         return {"entries": entries, "selected": None}
     entry = hass.config_entries.async_get_entry(entry_id)
-    coordinator = _entry_coordinator(entry)
+    coordinator = entry_coordinator(entry)
     if entry is None or coordinator is None:
         raise HomeAssistantError("Selected Verisure installation is unavailable")
     panel, capabilities = coordinator._panel_capabilities_from_stored_data()
@@ -79,6 +79,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
                                              "history": coordinator.management_history(),
                                              "contact_states": coordinator.management_contacts() if "get_contact_states" in view["actions"] else {},
                                              "last_remote_revision": coordinator.management_remote_revision() if "get_last_remote_revision" in view["actions"] else {},
+                                             "remote_revision_report_ref": coordinator.remote_revision_report_reference() if "get_last_remote_revision" in view["actions"] else None,
                                              "key_activity_view": coordinator.key_activity_view()}}
 
 
@@ -121,7 +122,7 @@ def _keyring_coordinator(hass: HomeAssistant, msg: dict[str, Any], fields: set[s
     entry_id = msg.get("config_entry_id")
     if set(msg) != {"id", "type", "config_entry_id", *fields} or not isinstance(entry_id, str) or not 1 <= len(entry_id) <= 128:
         return None
-    return _entry_coordinator(hass.config_entries.async_get_entry(entry_id))
+    return entry_coordinator(hass.config_entries.async_get_entry(entry_id))
 
 
 @websocket_api.websocket_command(probatio.All(probatio.Schema({"type": "my_verisure/inbox/read_state"}, extra=probatio.ALLOW_EXTRA)))

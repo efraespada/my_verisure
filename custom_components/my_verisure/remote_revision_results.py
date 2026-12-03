@@ -2,16 +2,27 @@
 
 import asyncio
 from collections.abc import Callable
+from datetime import date
 import logging
 from typing import Any
+from uuid import uuid4
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
 from .core.application.management import ManagementError
-from .core.application.remote_revision import RemoteRevisionScope, validate_revision_result
+from .core.application.remote_revision import RemoteRevisionScope, report_date_is_recent, revision_date, validate_revision_result
+from .core.const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
+
+
+@callback
+def remote_revision_device_enabled(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
+    return device is not None and not device.disabled
 
 
 class RemoteRevisionResults:
@@ -27,6 +38,7 @@ class RemoteRevisionResults:
         self._state = "unknown"
         self._date: str | None = None
         self._received: float | None = None
+        self._report_read: tuple[date, str] | None = None
         self._closed = False
 
     def _reset(self, state: str) -> None:
@@ -34,6 +46,7 @@ class RemoteRevisionResults:
             self._timer.cancel()
             self._timer = None
         self._state, self._pending, self._date, self._received = state, None, None, None
+        self._report_read = None
 
     def _synchronize(self) -> RemoteRevisionScope | None:
         scope = None if self._closed else self._scope()
@@ -55,6 +68,8 @@ class RemoteRevisionResults:
         if self._synchronize() != scope or self._pending is not scope:
             raise ManagementError("Remote inspection date no longer matches the current installation")
         self._date = validate_revision_result(result)
+        observed = revision_date(self._date)
+        self._report_read = (observed, uuid4().hex) if observed is not None else None
         received = self._received = dt_util.utcnow().timestamp()
         self._state, self._pending = "confirmed", None
         self._timer = self._hass.loop.call_later(300, self._expire)
@@ -71,6 +86,15 @@ class RemoteRevisionResults:
         if self._synchronize() is None:
             return {}
         return {"state": self._state, "date": self._date, "observed_at": self._received}
+
+    def report(self) -> tuple[RemoteRevisionScope, date, str] | None:
+        scope = self._synchronize()
+        if scope is None or self._timer is None or self._timer.when() <= self._hass.loop.time() or self._report_read is None:
+            return None
+        observed, reference = self._report_read
+        if not report_date_is_recent(observed, dt_util.now().date()):
+            return None
+        return scope, observed, reference
 
     @callback
     def _expire(self) -> None:

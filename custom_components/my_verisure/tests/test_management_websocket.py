@@ -12,6 +12,7 @@ from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceEntryDisabler
+from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 import pytest
 
@@ -45,6 +46,7 @@ async def catalog_entry(hass):
         identifiers={(DOMAIN, physical_reference(entry.entry_id, "test", record))},
         name="Example", manufacturer="Verisure",
     )
+    assert await async_setup_component(hass, "http", {})
     await async_setup(hass, {})
     yield entry, coordinator, device
     entry.runtime_data = None

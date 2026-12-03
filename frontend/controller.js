@@ -5,7 +5,7 @@ import { entryRoute } from "./entry-route.js";
 import { routineModel, routineIntent, routineConfirmed } from "./routines.js";
 import { historyModel, historyIntent, historyConfirmed } from "./history.js";
 import { contactReadConfirmed, contactsAllowed } from "./contact-states.js";
-import { REMOTE_REVISION_ACTION, remoteRevisionAllowed, remoteRevisionConfirmed } from "./remote-revision.js";
+import { REMOTE_REVISION_ACTION, fetchRemoteRevisionReport, remoteRevisionAllowed, remoteRevisionConfirmed, remoteRevisionReport } from "./remote-revision.js";
 
 export class PanelController {
   constructor(send, changed, now = () => performance.now(), wall = () => Date.now() / 1000) {
@@ -273,6 +273,29 @@ export class PanelController {
   }
   async readRemoteRevision() {
     await this._readCatalogObservation(REMOTE_REVISION_ACTION, remoteRevisionAllowed, remoteRevisionConfirmed, "remote_revision_received");
+  }
+  async downloadRemoteRevision(fetchReport, save, routeCurrent) {
+    if (!this.active || this.state.busy || this.state.loading) return;
+    const intent = remoteRevisionReport(this.state.selected, this.wall());
+    if (!intent) return;
+    const current = () => this.active && routeCurrent()
+      && remoteRevisionReport(this.state.selected, this.wall())?.reference === intent.reference;
+    this.state.busy = true;
+    this.state.error = "";
+    this.state.notice = "pending";
+    this.changed();
+    try {
+      const result = await fetchRemoteRevisionReport(intent, fetchReport);
+      if (current()) {
+        if (result.blob) save(result.blob, result.filename);
+        this.state.notice = result.notice || "report_downloaded";
+      } else this.state.notice = "";
+    } catch {
+      this.state.notice = "";
+      if (current()) this.state.error = "report_unavailable";
+    } finally {
+      if (this.active) { this.state.busy = false; this.changed(); }
+    }
   }
   async _readCatalogObservation(service, allowed, confirmed, notice) {
     if (!this.active || this.state.busy || this.state.loading) return;

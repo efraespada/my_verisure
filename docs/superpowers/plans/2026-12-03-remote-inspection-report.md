@@ -1,0 +1,6 @@
+# Remote inspection report
+
+1. Cover the official report query, the three-calendar-month window and bounded PDF decoding with invented responses in policy and HA transport tests. The upload date comes from a fresh `xSGetLastRemoteRevision` receipt.
+2. Extend the existing volatile observation with a reference that changes on every completed read. Register an authenticated HA attachment endpoint and pass its request through the installation lock and paced provider adapter. Recheck the HA administrator, native installation device, owner grant, provider session and exact receipt before dispatch and before returning the bytes.
+3. Use the same panel download from the installation card and sidebar. Cover stale receipts, concurrent operations, role revocation, provider pauses and challenges, malformed data, detached navigation and absent reports. Keep report content exclusively in the request and browser download.
+4. Run pinned HA, complete critical-module coverage, frontend coverage and frozen bundle, build the release archive, update the English maintenance SDD and validate the draft PR toward `develop`. Record authenticated source evidence and synthetic results separately from household deployment.

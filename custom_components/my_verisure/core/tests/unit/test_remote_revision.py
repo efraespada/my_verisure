@@ -1,11 +1,19 @@
 """Verify the bounded calendar-date projection and its installation scope."""
 
+from base64 import b64encode
 from dataclasses import replace
+from datetime import date
+from unittest.mock import Mock
 
 import pytest
 
 from custom_components.my_verisure.core.application.management import ManagementContext, ManagementError
-from custom_components.my_verisure.core.application.remote_revision import RemoteRevisionScope, remote_revision, validate_revision_result
+from custom_components.my_verisure.core.application import remote_revision as revision_policy
+from custom_components.my_verisure.core.application.remote_revision import (
+    RemoteRevisionReportRead, RemoteRevisionScope, remote_revision, report_contents, report_date_is_recent, validate_revision_result,
+)
+
+INVENTED_PDF = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n"
 
 
 @pytest.mark.parametrize("value, expected", [
@@ -58,3 +66,48 @@ def test_address_never_accepts_another_installation_session_or_entitlement():
     ):
         with pytest.raises(ManagementError):
             scope.variables(changed, token)
+
+
+@pytest.mark.parametrize("today, observed, eligible", [
+    ("2026-12-03", "2026-12-03", True), ("2026-12-03", "2026-12-04", False),
+    ("2026-12-03", "2026-09-03", False), ("2026-12-03", "2026-09-04", True),
+    ("2028-05-31", "2028-02-29", False), ("2028-05-31", "2028-03-01", True),
+    ("2026-01-30", "2025-11-01", True), ("0001-02-20", "0001-02-20", False),
+])
+def test_report_date_window_is_calendar_based_and_excludes_future_dates(today, observed, eligible):
+    assert report_date_is_recent(date.fromisoformat(observed), date.fromisoformat(today)) is eligible
+
+
+def test_report_only_uses_the_bound_observation():
+    context = ManagementContext("installation", "SDVFAST", "caps", {"97": {}, "66": {}}, "invented-ibs")
+    scope = RemoteRevisionScope.open(context, "session")
+    guard = Mock()
+    report = RemoteRevisionReportRead(scope, date(2026, 12, 3), guard)
+    assert report.upload_date(context, "session") == "2026-12-03"
+    guard.assert_called_once()
+    with pytest.raises(ManagementError):
+        report.upload_date(replace(context, installation_id="other"), "session")
+    with pytest.raises(ManagementError):
+        report.upload_date(context, "other-session")
+    guard.assert_called_once()
+
+
+@pytest.mark.parametrize("prefix", ["", "data:application/pdf;base64,"])
+def test_pdf_decoder_accepts_only_the_bounded_document(prefix):
+    assert report_contents({"data": prefix + b64encode(INVENTED_PDF).decode()}) == INVENTED_PDF
+
+
+@pytest.mark.parametrize("payload", [None, {}, {"data": []}, {"data": ""}, {"data": "bad#"}, {"data": "ñ"},
+                                    {"data": "https://example.test/secret"}, {"data": "data:text/html;base64,ZW1wdHk="},
+                                    {"data": b64encode(b"%PDF-1.7\nmissing footer").decode()},
+                                    {"data": b64encode(b"not a PDF\n%%EOF").decode()}])
+def test_report_decode_failures_use_a_public_reason(payload):
+    with pytest.raises(ManagementError, match="^The remote inspection report is unavailable$"):
+        report_contents(payload)
+
+
+def test_report_bounds_encoded_and_decoded_lengths(monkeypatch):
+    monkeypatch.setattr(revision_policy, "REPORT_MAX_BYTES", 4)
+    for data in (b"any data" * 10, b"12345"):
+        with pytest.raises(ManagementError):
+            report_contents({"data": b64encode(data).decode()})

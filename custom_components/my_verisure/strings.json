@@ -888,6 +888,9 @@
       "read_last_remote_revision": {
         "name": "Read last remote inspection"
       },
+      "open_remote_revision_report": {
+        "name": "Open remote inspection report"
+      },
       "device_read_program": {
         "name": "Read participation"
       },

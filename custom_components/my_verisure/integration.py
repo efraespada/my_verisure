@@ -18,6 +18,7 @@ from .device_inventory import async_track_physical_devices
 from .management_services import async_setup_management_services, async_unload_management_services
 from .management_websocket import async_setup_management_catalog
 from .management_panel import async_setup_management_panel
+from .remote_revision_download import RemoteRevisionDownload
 from .services import async_setup_services, async_unload_services
 
 PLATFORMS: list[Platform] = [
@@ -113,6 +114,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the My Verisure component."""
     hass.data.setdefault(DOMAIN, {})
     async_setup_management_catalog(hass)
+    hass.http.register_view(RemoteRevisionDownload(hass))
     await async_setup_management_panel(hass)
     return True
 

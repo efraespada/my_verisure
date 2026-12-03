@@ -369,6 +369,11 @@ instalación en **Ajustes → Dispositivos y servicios → My Verisure**. La fec
 comunicada por Verisure y la hora de recepción de la consulta en HA se muestran
 por separado. Una respuesta sin fecha aparece como desconocida y la
 observación actual caduca a los cinco minutos.
+
+Con una fecha reciente disponible, pulsa **Descargar informe de revisión** en
+el panel. El botón **Abrir informe de revisión remota** de la ficha crea un
+aviso con un enlace a ese mismo control. El PDF se descarga en el navegador.
+Si Verisure pide verificar el acceso al informe, continúa en la app oficial.
 [Validación de la revisión remota](../validation/2026-12-03-last-remote-revision.md)
 
 ## Palabras clave privadas en la rama de desarrollo

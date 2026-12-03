@@ -671,7 +671,7 @@
       "id": "system-health-and-maintenance",
       "title": "System health, Comfort, maintenance and battery replacement",
       "status": "draft",
-      "scope": "Management branch implements Comfort, appointment and battery management slices. HA/native forecast-only reads and the native welcome-screen weather card are verified. On-demand panel Comfort and outdoor weather have synthetic acceptance. The panel and native MG/MR device cards share one on-demand, service-531 magnetic contact read with distinct provider-reported and HA receipt times. Open, closed, unknown, expiry, failure and scope revocation have official source and synthetic HA/Chrome evidence. Authenticated contact hardware and timing, other diagnostics, eligible indoor devices, non-empty cases and guided replacement remain open. The latest remote inspection calendar date is readable from the panel and native installation card. One paced date-only query uses an existing scoped IBS identity and reports a separate HA receipt. The official Spanish source and synthetic HA/Chrome behavior are verified. Authenticated date and timing, report scope and report handling remain open.",
+      "scope": "Management branch implements Comfort, appointment and battery management slices. HA/native forecast-only reads and the native welcome-screen weather card are verified. On-demand panel Comfort and outdoor weather have synthetic acceptance. The panel and native MG/MR device cards share one on-demand, service-531 magnetic contact read with distinct provider-reported and HA receipt times. Open, closed, unknown, expiry, failure and scope revocation have official source and synthetic HA/Chrome evidence. Authenticated contact hardware and timing, other diagnostics, eligible indoor devices, non-empty cases and guided replacement remain open. The latest remote inspection calendar date is readable from the panel and native installation card. One paced date-only query uses an existing scoped IBS identity and reports a separate HA receipt. The official Spanish source and synthetic HA/Chrome behavior are verified. The dedicated private report reads exactly the date on the current receipt and returns a bounded authenticated PDF attachment. The official document format and synthetic HA behavior are verified. Authenticated date/report availability, verification behavior and equivalent timing remain open.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-03",
       "specs": [
@@ -691,6 +691,7 @@
         "custom_components/my_verisure/core/application/remote_revision.py",
         "custom_components/my_verisure/remote_revision_results.py",
         "custom_components/my_verisure/remote_revision_entities.py",
+        "custom_components/my_verisure/remote_revision_download.py",
         "frontend/remote-revision.js",
         "frontend/contact-states.js",
         "frontend/comfort.js"
@@ -703,6 +704,7 @@
         "frontend/contact-states.test.js",
         "custom_components/my_verisure/core/tests/unit/test_remote_revision.py",
         "custom_components/my_verisure/tests/test_remote_revision_ha.py",
+        "custom_components/my_verisure/tests/test_remote_revision_report_ha.py",
         "frontend/remote-revision.test.js",
         "frontend/comfort.test.js",
         "frontend/controller.test.js"

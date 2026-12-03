@@ -29,7 +29,7 @@ import { historyView } from "./history-view.js";
 import { inboxSelections } from "./history.js";
 import { InboxReadFlow } from "./inbox-read-flow.js";
 import { contactModel, contactsAllowed } from "./contact-states.js";
-import { remoteRevisionAllowed, remoteRevisionModel } from "./remote-revision.js";
+import { remoteRevisionAllowed, remoteRevisionModel, remoteRevisionReport } from "./remote-revision.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
 if (!customElements.get("my-verisure-card-v1"))
@@ -47,6 +47,11 @@ const messages = {
     remote_revision_received: "Remote inspection response received",
     remote_revision_date: "Date reported by Verisure",
     remote_revision_missing: "Verisure has no reported date for this read.",
+    report_download: "Download inspection report",
+    report_downloaded: "Inspection report sent to your browser.",
+    report_unavailable: "The inspection report could not be downloaded.",
+    report_intervention: "Open the official Verisure app to verify access to this report.",
+    report_paused: "Verisure temporarily paused requests. Try again after the pause.",
     contact_open: "Open", contact_closed: "Closed", contact_unknown: "Unknown", contact_reported_at: "Reported time",
     installation: "Installation",
     choose: "Choose an installation",
@@ -257,6 +262,11 @@ const messages = {
     remote_revision_received: "Consulta de revisión remota recibida",
     remote_revision_date: "Fecha informada por Verisure",
     remote_revision_missing: "Verisure no ha comunicado una fecha en esta consulta.",
+    report_download: "Descargar informe de revisión",
+    report_downloaded: "El informe se ha enviado al navegador.",
+    report_unavailable: "No se pudo descargar el informe de revisión.",
+    report_intervention: "Verifica el acceso al informe en la app oficial de Verisure.",
+    report_paused: "Verisure ha pausado las consultas. Vuelve a intentarlo después de la pausa.",
     contact_open: "Abierto", contact_closed: "Cerrado", contact_unknown: "Desconocido", contact_reported_at: "Fecha informada",
     installation: "Instalación",
     choose: "Elige una instalación",
@@ -706,6 +716,7 @@ class MyVerisurePanel extends LitElement {
     this._routeChanged = () => {
       this._keyActivity?.clear();
       this._inboxRouteObserved = null;
+      this._revisionRouteObserved = null;
       this._revision++;
       this._controller?.setRoute(window.location.search, this._privateActive());
     };
@@ -770,6 +781,11 @@ class MyVerisurePanel extends LitElement {
       && this._controller?.state.selected?.entry_id === route.entryId && this._inboxRouteObserved !== route.entryId) {
       const inbox = this.renderRoot.querySelector("#inbox-history");
       if (inbox) { this._inboxRouteObserved = route.entryId; inbox.scrollIntoView({ block: "start" }); }
+    }
+    if (window.location.hash === "#remote-inspection" && route.entryId
+      && this._controller?.state.selected?.entry_id === route.entryId && this._revisionRouteObserved !== route.entryId) {
+      const section = this.renderRoot.querySelector("#remote-inspection");
+      if (section) { this._revisionRouteObserved = route.entryId; section.scrollIntoView({ block: "start" }); }
     }
   }
   _connect() {
@@ -1424,11 +1440,13 @@ class MyVerisurePanel extends LitElement {
     const selected = this._controller?.state.selected;
     if (!remoteRevisionAllowed(selected)) return "";
     const model = remoteRevisionModel(selected, this._controller.wall()), entry = selected.entry_id;
-    return html`<section aria-label=${this._t("remote_revision")}>
+    const canDownload = remoteRevisionReport(selected, this._controller.wall()) !== null && typeof this.hass?.fetchWithAuth === "function";
+    return html`<section id="remote-inspection" aria-label=${this._t("remote_revision")}>
       <h2>${this._t("remote_revision")}</h2>
       ${this._button(this._t("read_remote_revision"), () => {
         if (!this._privateActive() && this._controller.state.selected?.entry_id === entry) this._controller.readRemoteRevision();
       }, busy)}
+      ${canDownload ? this._button(this._t("report_download"), () => this._downloadRevisionReport(entry), busy) : ""}
       ${model.observedAt === null
         ? html`<p role="status">${model.state === "unknown" ? this._t("unknown") : this._t(model.state + "_state")}</p>`
         : html`<my-verisure-card-v1 .state=${cardState({ title: this._t("remote_revision_date"), headingLevel: 3 })}>
@@ -1436,6 +1454,21 @@ class MyVerisurePanel extends LitElement {
           <p><small>${this._t("query_received")}${this._time(model.observedAt)}</small></p>
         </my-verisure-card-v1>`}
     </section>`;
+  }
+  _downloadRevisionReport(entry) {
+    const location = window.location.href;
+    const user = this.hass.user?.id;
+    const current = () => this.isConnected && !this._privateActive() && window.location.href === location
+      && this.hass.user?.id === user && this._controller?.state.selected?.entry_id === entry;
+    if (!current()) return;
+    this._controller.downloadRemoteRevision((...args) => this.hass.fetchWithAuth(...args), (blob, filename) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      try { link.click(); }
+      finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    }, current);
   }
   _delayView(busy) {
     const selected = this._controller?.state.selected;

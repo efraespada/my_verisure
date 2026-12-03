@@ -30,6 +30,7 @@ COMPLETE_MODULES = (
     "core/application/remote_revision.py",
     "remote_revision_entities.py",
     "remote_revision_results.py",
+    "remote_revision_download.py",
     "management_results.py",
     "core/application/management_view.py",
     "core/application/management_links.py",

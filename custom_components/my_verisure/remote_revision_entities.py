@@ -2,8 +2,10 @@
 
 from datetime import date
 from typing import Any
+from urllib.parse import urlencode
 
 from homeassistant.components.button import ButtonEntity
+from homeassistant.components.persistent_notification import async_create
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
@@ -18,6 +20,7 @@ from .core.application.management import ManagementAction
 from .core.application.remote_revision import revision_date
 from .core.const import DOMAIN
 from .device import get_device_info
+from .remote_revision_results import remote_revision_device_enabled
 
 
 class RemoteRevisionEntity(CoordinatorEntity[MyVerisureDataUpdateCoordinator]):
@@ -32,8 +35,7 @@ class RemoteRevisionEntity(CoordinatorEntity[MyVerisureDataUpdateCoordinator]):
 
     @property
     def available(self) -> bool:
-        device = dr.async_get(self.hass).async_get_device_by_identifier((DOMAIN, self._entry.entry_id), self._entry.entry_id)
-        return bool(device is not None and not device.disabled and self.coordinator.management_remote_revision())
+        return bool(remote_revision_device_enabled(self.hass, self._entry) and self.coordinator.management_remote_revision())
 
 
 class RemoteRevisionSensor(RemoteRevisionEntity, SensorEntity):
@@ -69,6 +71,30 @@ class RemoteRevisionButton(RemoteRevisionEntity, ButtonEntity):
         if isinstance(result, dict) and result.get("outcome") == "intervention_required":
             raise HomeAssistantError("Manual verification is required for this Verisure read",
                                      translation_domain=DOMAIN, translation_key="history_intervention_required")
+
+
+class RemoteRevisionReportButton(RemoteRevisionEntity, ButtonEntity):
+    """Open the report action on the same administrator panel as the sidebar."""
+
+    _attr_translation_key = "open_remote_revision_report"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.remote_revision_report_reference() is not None
+
+    async def async_press(self) -> None:
+        context = self._context
+        if context is None or context.user_id is None or context.parent_id is not None:
+            raise HomeAssistantError("Open the remote inspection report as a Home Assistant administrator")
+        user = await self.hass.auth.async_get_user(context.user_id)
+        if user is None or not user.is_active or not user.is_admin or not self.available:
+            raise HomeAssistantError("The remote inspection report is unavailable")
+        path = "/my-verisure?" + urlencode({"config_entry_id": self._entry.entry_id}) + "#remote-inspection"
+        spanish = self.hass.config.language.split("-")[0] == "es"
+        title = "Informe de revisión remota" if spanish else "Remote inspection report"
+        text = "Abrir el informe en My Verisure" if spanish else "Open the report in My Verisure"
+        async_create(self.hass, f"[{text}]({path})", title=title, notification_id=f"{DOMAIN}_revision_report_{self._entry.entry_id}")
 
 
 @callback

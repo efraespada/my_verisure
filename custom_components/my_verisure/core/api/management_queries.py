@@ -50,6 +50,10 @@ LAST_REMOTE_REVISION = Query(
     "xSGetLastRemoteRevision", "numinst: String!, instIBS: String!",
     "numinst: $numinst, instIBS: $instIBS", "res lastRemoteRevision { date }",
 )
+REMOTE_REVISION_REPORT = Query(
+    "xSGetRemoteRevisionReport", "numinst: String!, uploadDate: String!",
+    "numinst: $numinst, uploadDate: $uploadDate", "data",
+)
 SET_INBOX_READ_STATE = Query(
     "xSUpdateNotifications", "operation: OperationNotifEnum!, notifications: [String!]!",
     "operation: $operation, notifications: $notifications", mutation=True,

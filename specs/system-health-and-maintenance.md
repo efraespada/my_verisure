@@ -3,12 +3,12 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: system-health-and-maintenance
-- Delivery: On-demand magnetic contact diagnostics and latest remote inspection date, Comfort, private native/panel field visits with phase-owned SMS and confirmed changes, and battery task/shipment observations on the management branch
+- Delivery: On-demand magnetic contact diagnostics, latest remote inspection date and private PDF download, Comfort, private native/panel field visits with phase-owned SMS and confirmed changes, and battery task/shipment observations on the management branch
 - Last verified: 2026-12-03, synthetic remote inspection, contact diagnostics and private visits in HA and compiled Chrome, plus earlier household forecast-only reads and empty appointment/battery lists
 - Owners: My Verisure maintainers
 - Scope: Device health, environment, support visits and battery replacement
 - Required review gates: behavior, architecture, testing, documentation, security/operations
-- Open decisions blocking readiness: Authenticated System Status and Home Status entitlement and timing, report privacy and scope, additional telemetry and timestamp semantics, live Comfort validation, eligible appointment and battery cases, protection restoration through DIY
+- Open decisions blocking readiness: Authenticated System Status and Home Status entitlement and timing, real report availability and verification behavior, additional telemetry and timestamp semantics, live Comfort validation, eligible appointment and battery cases, protection restoration through DIY
 
 ## 1. Executive summary
 
@@ -65,7 +65,8 @@ The implemented branch reads supported fields on demand and validates an explici
 |---|---|
 | Magnetic contacts | With service 531 and a compatible panel, one `xSGetDSRDevicesInfo` query reads the exact MG/MR magnetic projection. HA distinguishes open, closed and unknown and expires current observations at five minutes |
 | Remote inspection | A Spanish installation with System Status service 97 and an eligible maintenance source can read its latest `xSGetLastRemoteRevision` calendar date. One paced query uses its existing scoped IBS identity. The native installation card and panel show the date and a separate HA query receipt |
-| Additional system health | Independently validate the remaining DSR and review/report semantics before exposing them |
+| Remote inspection report | A recent `xSGetLastRemoteRevision` receipt authorizes a separate explicit `xSGetRemoteRevisionReport` request for exactly its observed date. The authenticated attachment is bounded to 8 MiB and requires current HA administrator, installation owner and service permissions |
+| Additional system health | Independently validate the remaining DSR and review semantics before exposing them |
 | Comfort | `xSComfort` and `xSComfortConfig` with service 68 and a selected resource. Confirm all four thresholds by readback |
 | Appointments | `xSListAppointment`, `xSAppointmentCapacity`, `xSScheduleAppointment` and `xSCancelAppointment`. Validate slots or reason and confirm the resulting visit list |
 | Battery tasks | `xSDiyList` may return remaining days, media type, written steps and counts of non-digital tasks. Empty results indicate no current tasks in that source |
@@ -77,8 +78,15 @@ Comfort separates indoor readings, outdoor weather and app display preferences. 
 
 The latest remote inspection date shares the same on-demand administrator
 action on both surfaces. A separate local receipt expires at five minutes.
-The calendar date and receipt have different meanings. Date reads omit reports,
-device health inference and automatic provider queries.
+The calendar date and receipt have different meanings. The date read makes no
+automatic report request. An explicit download uses the same panel route from
+the sidebar and native installation card. Eligibility requires a date later
+than the three-calendar-month cutoff and no later than today. The receipt is
+replaced on each date read. Before and after the paced report request, verify
+the exact receipt, current HA administrator and entry, owner grant and
+provider session. A verification challenge directs the administrator to the
+official app. An absent or invalid document is a download error. Report bytes
+are available only in the authenticated no-store attachment response.
 [Remote inspection evidence](../docs/validation/2026-12-03-last-remote-revision.md)
 
 Calendar events require confirmed appointment date, time window, duration, type and status. An available slot does not imply a booking. Keep `technicianUrl` and addresses private. The official client documents distinct slot and visit operations. [Appointments](https://customers.verisure.es/3.9.0/static/js/5608.f8c912da.chunk.js) · [Availability](https://customers.verisure.es/3.9.0/static/js/9601.fff87577.chunk.js)
@@ -200,7 +208,7 @@ Document supported Comfort sources, visit permissions, valid shipment states and
 |---|---|
 | HEALTH-2, HEALTH-5–6 | Management client, typed thresholds and appointment intent. See `test_management_client.py`, `test_management_services.py` and the household receipt |
 | HEALTH-1 (magnetic state) | `contact_states.py`, `contact_results.py`, `contact_entities.py`, and the panel. Pure policy, native HA, browser and coverage evidence in the magnetic contact report |
-| HEALTH-1, HEALTH-6 (remote inspection) | `remote_revision.py`, `remote_revision_results.py` and the native and panel surfaces. Official date source, exact wire packet, scope and synthetic acceptance in the remote inspection report |
+| HEALTH-1, HEALTH-6 (remote inspection) | `remote_revision.py`, `remote_revision_results.py`, `remote_revision_download.py` and the native and panel surfaces. Official date/PDF contracts, exact wire packets, receipt scope and synthetic acceptance in the remote inspection evidence |
 | HEALTH-1 (other diagnostics), HEALTH-3–4, HEALTH-7 | Proposed health and replacement policies, tested against the §14 and §16 cases as contracts are collected |
 
 ## 18. Implementation or maintenance sequence

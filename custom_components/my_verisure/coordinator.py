@@ -58,9 +58,11 @@ from .panel_settings_results import PanelSettingsResults
 from .routine_settings_results import RoutineSettingsResults
 from .private_history_results import InboxReview, PrivateHistoryResults
 from .contact_results import ContactResults
-from .remote_revision_results import RemoteRevisionResults
+from .remote_revision_results import RemoteRevisionResults, remote_revision_device_enabled
 from .core.application.contact_states import ContactReadScope, contact_targets
-from .core.application.remote_revision import RemoteRevisionRead, RemoteRevisionScope
+from .core.application.remote_revision import (
+    REPORT_UNAVAILABLE, RemoteRevisionRead, RemoteRevisionReportRead, RemoteRevisionReportRepository, RemoteRevisionScope,
+)
 from .core.application.inbox_read_state import InboxReadReceipt, InboxReadRequest, InboxReadScope, InboxReadStateRepository, InboxSelection
 from .core.application.panel_settings_state import DELAY_ACTIONS
 from .core.application.routine_settings_state import ROUTINE_ACTIONS
@@ -1688,6 +1690,38 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     @callback
     def management_remote_revision(self) -> dict[str, Any]:
         return self._remote_revision_results().view()
+
+    @callback
+    def remote_revision_report_reference(self) -> str | None:
+        target = self._remote_revision_results().report()
+        if target is None or not remote_revision_device_enabled(self.hass, self.config_entry):
+            return None
+        return target[2]
+
+    @_entry_operation
+    async def async_remote_revision_report(self, reference: str, user_allowed: Callable[[], bool]) -> tuple[str, bytes]:
+        """Use the already verified live date without another provider date lookup."""
+        results = self._remote_revision_results()
+        target = results.report()
+        if target is None or target[2] != reference:
+            raise ManagementError(REPORT_UNAVAILABLE)
+        scope, day, _ = target
+
+        def guard() -> None:
+            if not user_allowed() or not remote_revision_device_enabled(self.hass, self.config_entry) or results.report() != target:
+                raise ManagementError(REPORT_UNAVAILABLE)
+
+        state = self._get_operation_state()
+        if state.lock.locked():
+            raise ManagementError("Another panel operation is already in progress")
+        async with state.lock:
+            guard()
+            context = self._private_owner_context(REPORT_UNAVAILABLE)
+            repository = self.composition_root.get(cast(type[RemoteRevisionReportRepository], RemoteRevisionReportRepository))
+            content = await repository.remote_revision_report(context, RemoteRevisionReportRead(scope, day, guard))
+            async with state.publication_lock:
+                guard()
+        return day.isoformat(), content
 
     async def _read_last_remote_revision(
         self, repository: ManagementRepository, context: ManagementContext, values: Mapping[str, Any],

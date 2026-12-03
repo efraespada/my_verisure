@@ -29,6 +29,7 @@ const contactDevices = [
 const emptyContacts = () => Object.fromEntries(contactDevices.map(row => [row.reference, { open: null, reported_at: null }]));
 let contactReads = 0, contactObservation = { state: "unknown", observed_at: null, contacts: emptyContacts() };
 let revisionReads = 0, revisionObservation = { state: "unknown", observed_at: null, date: null };
+const reportReference = "a".repeat(32);
 const routineObservations = {}, routineSequences = {};
 let routineConflict = false, routineLegal = true, routineReads = 0, routineWrites = 0;
 const routineSources = id => id === "synthetic-one" ? ["smart", "legacy", "protect_me", "door_lock"] : ["smart", "door_lock"];
@@ -131,6 +132,11 @@ const privateForm = (id, step) => ({
 const element = document.querySelector("my-verisure-panel");
 element.hass = {
   language: "es",
+  fetchWithAuth: async (path, request) => {
+    if (!enabled || !revisionObservation.date || path !== "/api/my_verisure/remote_revision_report/synthetic-one"
+      || request.method !== "POST" || request.headers["X-My-Verisure-Observation"] !== reportReference) return new Response(null, { status: 404 });
+    return new Response("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n", { headers: { "Content-Type": "application/pdf" } });
+  },
   callWS: async (message) => {
     requests++;
     receipt();
@@ -208,6 +214,7 @@ element.hass = {
               actions: enabled ? ["get_comfort", "get_wifi_configuration", "get_entry_exit_delays", "list_keys", "list_routines", ...historyFixture.actions(id), ...(id === "synthetic-one" ? ["rename_key", "set_routine_notifications", "rename_reminder", "get_contact_states", "get_last_remote_revision"] : []), id === "synthetic-one" ? "set_entry_exit_delays" : "set_partition_delays"] : [],
               contact_states: enabled && id === "synthetic-one" ? structuredClone(contactObservation) : {},
               last_remote_revision: enabled && id === "synthetic-one" ? structuredClone(revisionObservation) : {},
+              remote_revision_report_ref: enabled && id === "synthetic-one" && revisionObservation.date ? reportReference : null,
               history: historyFixture.catalog(id, enabled),
               routine_sources: enabled ? routineSources(id) : [],
               routines: structuredClone(routineObservations[id] ?? {}),
