@@ -18,6 +18,10 @@ from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, Le
 from ..application.legacy_program_activation import (
     LegacyProgramActivation, LegacyProgramDefinitionEdit, legacy_programs, weekly_program_intent,
 )
+from ..application.legacy_program_membership import (
+    MAX_WEEKLY_PROGRAMS, LegacyProgramCreation, LegacyProgramDeletion, legacy_program_members,
+    legacy_program_roster_state, reviewed_program_members,
+)
 from ..application.incident_history import (
     INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailObservation, IncidentHistoryObservation, IncidentHistoryScope,
     IncidentImage, incident_detail_observation, incident_history_observation,
@@ -716,6 +720,10 @@ class ManagementClient(BaseClient):
             return await self._activate_smart_routine(request, context.installation_id, values)
         if action in PROGRAM_EDIT_ACTIONS:
             return await self._edit_program(request, context.installation_id, weekly_program_intent(action, values))
+        if action is ManagementAction.CREATE_PROGRAM:
+            return await self._create_program(request, context, values)
+        if action is ManagementAction.DELETE_PROGRAM:
+            return await self._delete_program(request, context.installation_id, values)
         if action is ManagementAction.SET_ROUTINE_NOTIFICATIONS:
             return await self._set_routine_notifications(request, values)
         if action is ManagementAction.CREATE_REMINDER:
@@ -988,6 +996,13 @@ class ManagementClient(BaseClient):
         if members is not None and len(members) < MAX_REMINDER_ROWS:
             result["creation"] = {"expected": reminder_roster_state(context.installation_id, members),
                                   "conditions": list(context.reminder_conditions())}
+        if query is q.LEGACY_PROGRAMS:
+            program_members = legacy_program_members(context.installation_id, payload)
+            if program_members is not None:
+                actions = context.program_actions() if len(program_members) < MAX_WEEKLY_PROGRAMS else ()
+                result["program_roster"] = {
+                    "state": legacy_program_roster_state(context.installation_id, program_members), "actions": list(actions),
+                }
         if kind is RoutineKind.LEGACY and type(payload.get("notifOnlyKo")) is bool:
             result["notify_only_failures"] = payload["notifOnlyKo"]
         return result
@@ -1017,16 +1032,48 @@ class ManagementClient(BaseClient):
         if previous == desired:
             return intent.confirm(previous, previous)
         initial = await request.read(q.UPDATE_LEGACY_PROGRAM, expect_result=False, **desired.variables(desired.active))
+        payload = await self._confirm_program_write(request, initial)
+        target = legacy_programs(installation_id, payload).get(intent.reference)
+        return intent.confirm(previous, target[1] if target is not None else None)
+
+    async def _create_program(
+        self, request: _ManagementRequest, context: ManagementContext, values: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        intent = LegacyProgramCreation.from_values(values, context.program_actions())
+        installation_id = context.installation_id
+        previous = reviewed_program_members(installation_id, await request.read(q.LEGACY_PROGRAMS, expect_result=False), intent.expected)
+        if len(previous) >= MAX_WEEKLY_PROGRAMS:
+            raise ManagementError("The weekly program list is full")
+        initial = await request.read(q.CREATE_LEGACY_PROGRAM, expect_result=False, **intent.variables())
+        payload = await self._confirm_program_write(request, initial)
+        current = legacy_program_members(installation_id, payload)
+        if current is None:
+            raise ManagementError("The weekly program result could not be confirmed")
+        return intent.confirm(previous, current)
+
+    async def _delete_program(
+        self, request: _ManagementRequest, installation_id: str, values: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        intent = LegacyProgramDeletion.from_values(values)
+        previous = reviewed_program_members(installation_id, await request.read(q.LEGACY_PROGRAMS, expect_result=False), intent.roster)
+        target = intent.target(previous)
+        await request.read(q.DELETE_LEGACY_PROGRAM, idSch=target.identifier, actionSch=target.action)
+        payload = await self._confirm_program_write(request)
+        current = legacy_program_members(installation_id, payload)
+        if current is None:
+            raise ManagementError("The weekly program result could not be confirmed")
+        return intent.confirm(previous, current, target)
+
+    @staticmethod
+    async def _confirm_program_write(request: _ManagementRequest, initial: Mapping[str, Any] | None = None) -> dict[str, Any]:
         try:
-            await request.wait_for_completion(initial, q.LEGACY_PROGRAM_STATUS, {}, accept_immediate=True)
-            payload = await request.read(q.LEGACY_PROGRAMS, expect_result=False)
+            if initial is not None:
+                await request.wait_for_completion(initial, q.LEGACY_PROGRAM_STATUS, {}, accept_immediate=True)
+            return await request.read(q.LEGACY_PROGRAMS, expect_result=False)
         except ManagementVerificationRequired as error:
             raise ManagementVerificationRequired(
                 sms=error.reason == "sms_verification_required", operation_accepted=True,
             ) from None
-        target = legacy_programs(installation_id, payload).get(intent.reference)
-        return intent.confirm(previous, target[1] if target is not None else None)
-
     async def _edit_reminder(
         self, request: _ManagementRequest, installation_id: str, action: ManagementAction, values: Mapping[str, Any],
     ) -> dict[str, Any]:

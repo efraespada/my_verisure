@@ -9,13 +9,12 @@ from datetime import date
 from hashlib import sha256
 import json
 import re
-from typing import Any
+from typing import Any, TypeGuard
 
-from .management import ManagementAction, ManagementError, management_reference
+from .management import LEGACY_PROGRAM_ACTIONS, ManagementAction, ManagementError, management_reference
 from .reminders import REMINDER_SCHEDULE_FIELDS, ReminderSchedule, provider_calendar_date
 
 
-_ACTIONS = ("ARMDAY", "ARMNIGHT", "PERI")
 _IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _TIME = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?")
 _UNAVAILABLE = "This weekly panel program cannot be edited safely"
@@ -27,6 +26,24 @@ PROGRAM_DEFINITION_FIELDS = REMINDER_SCHEDULE_FIELDS | {"name"}
 
 def _wire_date(day: date) -> str:
     return f"{day.day:02}-{day.month:02}-{day.year:04}"
+
+
+def valid_legacy_program_id(value: object) -> TypeGuard[str]:
+    return isinstance(value, str) and _IDENTIFIER.fullmatch(value) is not None
+
+
+def legacy_program_reference(installation_id: str, identifier: str) -> str:
+    return sha256(f"legacy-program-v1\0{installation_id}\0{identifier}".encode()).hexdigest()
+
+
+def program_definition_values(values: Mapping[str, Any]) -> tuple[str, ReminderSchedule]:
+    name = values["name"]
+    if not isinstance(name, str) or not name.strip() or len(name) > 128 or not name.isprintable():
+        raise ManagementError("Use a program name with 1–128 printable characters")
+    try:
+        return name, ReminderSchedule.from_values(values)
+    except ManagementError:
+        raise ManagementError("Choose valid weekly program dates, a time and at least one weekday") from None
 
 
 @dataclass(frozen=True, repr=False)
@@ -46,9 +63,9 @@ class LegacyProgram:
             row.get(key) for key in ("idSch", "description", "action", "time", "days", "active")
         )
         if (
-            not isinstance(identifier, str) or _IDENTIFIER.fullmatch(identifier) is None
+            not valid_legacy_program_id(identifier)
             or not isinstance(name, str) or not name.strip() or len(name) > 128 or not name.isprintable()
-            or action not in _ACTIONS or type(active) is not bool
+            or action not in LEGACY_PROGRAM_ACTIONS or type(active) is not bool
             or row.get("repeat") is not True or row.get("prenotification") is not True
             or any(row.get(flag) is not False for flag in ("onFly", "cancel", "postpone"))
             or "postponeTime" not in row or row["postponeTime"] is not None
@@ -99,7 +116,7 @@ def legacy_programs(installation_id: str, payload: Mapping[str, Any]) -> dict[st
         except ManagementError:
             continue
         if counts[program.identifier] == 1:
-            reference = sha256(f"legacy-program-v1\0{installation_id}\0{program.identifier}".encode()).hexdigest()
+            reference = legacy_program_reference(installation_id, program.identifier)
             result[reference] = (position, program)
     return result
 
@@ -147,13 +164,7 @@ class LegacyProgramDefinitionEdit(ReviewedLegacyProgram):
             raise ManagementError("Read the current weekly panel program before editing")
         reference = management_reference(values["program_ref"], _REVIEW)
         expected = management_reference(values["expected"], _REVIEW)
-        name = values["name"]
-        if not isinstance(name, str) or not name.strip() or len(name) > 128 or not name.isprintable():
-            raise ManagementError("Use a program name with 1–128 printable characters")
-        try:
-            schedule = ReminderSchedule.from_values(values)
-        except ManagementError:
-            raise ManagementError("Choose valid weekly program dates, a time and at least one weekday") from None
+        name, schedule = program_definition_values(values)
         return cls(reference, expected, name, schedule)
 
     def desired(self, previous: LegacyProgram) -> LegacyProgram:

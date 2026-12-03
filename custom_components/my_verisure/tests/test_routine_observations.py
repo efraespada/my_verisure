@@ -23,6 +23,7 @@ from custom_components.my_verisure.core.application.management import Management
 from custom_components.my_verisure.core.application.management_access import ManagementVerificationRequired
 from custom_components.my_verisure.core.const import CONF_AUTOMATION_ACTIONS, CONF_MANAGEMENT_ENABLED
 from custom_components.my_verisure.core.tests.unit.test_legacy_program_activation import weekly_edit, weekly_program
+from custom_components.my_verisure.core.tests.unit.test_legacy_program_membership import available_program_services, program_creation
 from custom_components.my_verisure.management_websocket import management_catalog
 from custom_components.my_verisure.tests.test_management_services import installation, admin, _call  # noqa: F401
 
@@ -324,6 +325,53 @@ async def test_program_edit_obeys_automation_scope_and_requires_a_new_read_after
     assert view["notification_preference"]["value"] is False
     with pytest.raises(HomeAssistantError):
         await _call(hass, action, {**target, **action_values}, response=True)
+    assert client.execute.await_count == 2
+
+
+@pytest.mark.parametrize("challenge", [None, True])
+@pytest.mark.parametrize("action,result_key", [(A.CREATE_PROGRAM, "program_creation"), (A.DELETE_PROGRAM, "program_deletion")])
+async def test_program_membership_obeys_individual_automation_grants_and_current_roster(hass, installation, admin, challenge, action, result_key):
+    entry, _, coordinator, client = installation
+    grant(coordinator)
+    service = next(item for item in coordinator.data["detailed_installation"]["installation"]["services"] if item["id_service"] == "60")
+    service.update(available_program_services("PERI")["60"])
+    target = {"config_entry_id": entry.entry_id}
+    creating = action is A.CREATE_PROGRAM
+    robot_mode = A.DELETE_PROGRAM if creating else A.CREATE_PROGRAM
+    start = dt_util.now().date() + timedelta(days=1)
+    days = "".join("1" if index == start.weekday() else "0" for index in range(7))
+    values = program_creation(expected="d" * 64, start_date=start.isoformat(), days=days, end_date=None) if creating else {
+        "program_ref": "a" * 64, "expected": "b" * 64, "roster": "d" * 64,
+    }
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, action, {**target, **values}, admin, response=True)
+    client.execute.assert_not_awaited()
+    existing = weekly_program(program_ref="a" * 64, program_state="b" * 64)
+    client.execute.return_value = {"items": [existing], "legal": True, "notify_only_failures": False,
+                                   "program_roster": {"state": "d" * 64, "actions": ["PERI"]}}
+    await _call(hass, A.LIST_ROUTINES, target, admin, response=True)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [robot_mode.value]})
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, action, {**target, **values}, response=True)
+    client.execute.assert_awaited_once()
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [action.value]})
+    accepted = {key: value for key, value in values.items() if key != "expected"} | {
+        "program_ref": "c" * 64, "program_state": "f" * 64, "created": True, "active": True,
+    } if creating else {"program_ref": "a" * 64, "program_state": "b" * 64, "deleted": True, "name": existing["description"]}
+    client.execute.return_value = accepted
+    if challenge:
+        client.execute.side_effect = ManagementVerificationRequired(sms=True, operation_accepted=True)
+    result = await _call(hass, action, {**target, **values}, response=True)
+    assert client.execute.await_args.args[-1] == values
+    current = management_catalog(hass, entry.entry_id)["selected"]["routines"]
+    assert current["notification_preference"]["value"] is False
+    if challenge:
+        assert result["outcome"] == "intervention_required" and result["operation_accepted"] is True
+        assert current[result_key]["state"] == "unconfirmed"
+    else:
+        assert result == accepted and current[result_key]["value"] == accepted
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, action, {**target, **values}, response=True)
     assert client.execute.await_count == 2
 
 

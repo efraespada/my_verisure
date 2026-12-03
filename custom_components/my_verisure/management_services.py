@@ -41,6 +41,15 @@ def _partial_modes(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+_WEEKLY_PROGRAM_FIELDS = {
+    probatio.Required("name"): str,
+    probatio.Required("start_date"): str,
+    probatio.Required("end_date"): probatio.Any(str, None),
+    probatio.Required("time"): str,
+    probatio.Required("days"): str,
+}
+
+
 _FIELDS: dict[ManagementAction, dict[Any, Any]] = {
     ManagementAction.LIST_ACTIVITY: {
         probatio.Optional("cursor"): str,
@@ -111,11 +120,17 @@ _FIELDS: dict[ManagementAction, dict[Any, Any]] = {
     ManagementAction.EDIT_PROGRAM: {
         probatio.Required("program_ref"): str,
         probatio.Required("expected"): str,
-        probatio.Required("name"): str,
-        probatio.Required("start_date"): str,
-        probatio.Required("end_date"): probatio.Any(str, None),
-        probatio.Required("time"): str,
-        probatio.Required("days"): str,
+        **_WEEKLY_PROGRAM_FIELDS,
+    },
+    ManagementAction.CREATE_PROGRAM: {
+        probatio.Required("expected"): str,
+        probatio.Required("mode"): str,
+        **_WEEKLY_PROGRAM_FIELDS,
+    },
+    ManagementAction.DELETE_PROGRAM: {
+        probatio.Required("program_ref"): str,
+        probatio.Required("expected"): str,
+        probatio.Required("roster"): str,
     },
     ManagementAction.LIST_ROUTINES: {
         probatio.Optional("variant", default=RoutineKind.LEGACY.value): probatio.In(

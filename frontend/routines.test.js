@@ -8,7 +8,7 @@ const row = () => ({ description: "Synthetic [reminder]", active: false, action:
   onFly: false, cancel: false, postpone: false, postponeTime: null, reminder_ref: reference, reminder_state: digest });
 const observed = (value, receipt = 2) => ({ state: "confirmed", value, observed_at: 1000, receipt, last_confirmed: null });
 export function selected() {
-  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "create_reminder", "delete_reminder", "activate_smart_routine", "set_program_active", "edit_program", "set_reminder_schedule"],
+  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "create_reminder", "delete_reminder", "activate_smart_routine", "set_program_active", "edit_program", "create_program", "delete_program", "set_reminder_schedule"],
     routine_sources: ["smart", "legacy", "protect_me", "door_lock"], routines: { instance_id: instance,
       sources: { legacy: observed({ items: [], legal: true }), protect_me: observed({ items: [row()], legal: true }) },
       notification_preference: observed(false), reminder_change: {} } };
@@ -329,6 +329,78 @@ test("weekly program edit receipts verify all requested fields and the expected 
   }
   view.routine_sources = ["smart"];
   assert.equal(routineModel(view, 1000).programEdit.current, null);
+});
+
+const programRosterState = "d".repeat(64);
+const programMembershipSelect = () => {
+  const view = selected();
+  const program = { ...row(), action: "PERI", prenotification: true, program_ref: reference, program_state: digest };
+  view.routines.sources.legacy.value = { items: [program], legal: true,
+    program_roster: { state: programRosterState, actions: ["ARMDAY", "PERI"] } };
+  return view;
+};
+const creationInput = { roster: programRosterState, receipt: 2, confirm: true, name: "Synthetic program", mode: "PERI",
+  start_date: "2028-03-01", end_date: null, time: "07:15", days: "0010110" };
+const deletionInput = { roster: programRosterState, receipt: 2, confirm: true, reference, expected: digest };
+
+test("weekly membership actions must be bound to the reviewed roster and available modes", () => {
+  const view = programMembershipSelect(), collection = view.routines.sources.legacy.value;
+  const preview = { ...collection.program_roster };
+  for (const candidate of [
+    { ...preview, private: "data" }, { ...preview, state: null }, { ...preview, actions: "PERI" },
+    { ...preview, actions: ["PERI", "PERI"] }, { ...preview, actions: ["ARM"] }, { ...preview, actions: ["PERI", "ARMDAY"] },
+  ]) {
+    collection.program_roster = candidate;
+    assert.throws(() => routineIntent(view, "create_program", creationInput, 1000), /routine_refresh_required/);
+  }
+  collection.program_roster = preview;
+  const { receipt, confirm, roster, ...fields } = creationInput;
+  assert.deepEqual(routineIntent(view, "create_program", creationInput, 1000).values, { ...fields, expected: roster });
+  assert.deepEqual(routineIntent(view, "delete_program", deletionInput, 1000).values, { roster, program_ref: reference, expected: digest });
+  for (const patch of [{ roster: digest }, { receipt: 3 }, { confirm: false }])
+    assert.throws(() => routineIntent(view, "create_program", { ...creationInput, ...patch }, 1000), /routine_refresh_required/);
+  for (const patch of [{ name: "" }, { mode: "ARMNIGHT" }, { days: "1100000" }])
+    assert.throws(() => routineIntent(view, "create_program", { ...creationInput, ...patch }, 1000), /routine_invalid_program_creation/);
+  for (const patch of [{ reference: digest }, { expected: reference }])
+    assert.throws(() => routineIntent(view, "delete_program", { ...deletionInput, ...patch }, 1000), /routine_refresh_required/);
+  collection.legal = false;
+  assert.throws(() => routineIntent(view, "delete_program", deletionInput, 1000), /routine_refresh_required/);
+  collection.legal = true;
+  assert.throws(() => routineIntent(view, "delete_program", deletionInput, 1300), /routine_refresh_required/);
+  view.actions = view.actions.filter(action => action !== "delete_program");
+  assert.throws(() => routineIntent(view, "delete_program", deletionInput, 1000), /routine_unavailable/);
+});
+
+test("creation and deletion require exact newer receipts from the same program and installation", () => {
+  const view = programMembershipSelect();
+  const create = routineIntent(view, "create_program", creationInput, 1000);
+  const remove = routineIntent(view, "delete_program", deletionInput, 1000);
+  const { expected, ...fields } = create.values;
+  const created = { ...fields, program_ref: "f".repeat(64), program_state: digest, active: false, created: true };
+  const deleted = { program_ref: reference, program_state: digest, name: row().description, deleted: true };
+  assert(!routineConfirmed(view, create, created, 1000));
+  assert(!routineConfirmed(view, remove, deleted, 1000));
+  view.routines.program_creation = observed(created, 3);
+  view.routines.program_deletion = observed(deleted, 4);
+  assert(!routineConfirmed(view, { ...create, receipt: 3 }, created, 1000));
+  assert(!routineConfirmed(view, { ...remove, receipt: 4 }, deleted, 1000));
+  for (const patch of [
+    { foreign: true }, { program_ref: null }, { program_state: null }, { created: 1 }, { active: 0 }, { name: "" },
+    { mode: "ARM" }, { time: "25:00" }, { active: true },
+  ]) assert(!routineConfirmed(view, create, { ...created, ...patch }, 1000));
+  for (const patch of [{ foreign: true }, { deleted: 1 }, { name: "" }, { program_ref: null }, { program_state: null }, { name: "Other" }])
+    assert(!routineConfirmed(view, remove, { ...deleted, ...patch }, 1000));
+  view.routines.program_creation = observed({ ...created, name: "Other" }, 3);
+  assert(!routineConfirmed(view, create, created, 1000));
+  view.routines.program_deletion = observed({ ...deleted, program_ref: "f".repeat(64) }, 4);
+  assert(!routineConfirmed(view, remove, deleted, 1000));
+  view.routines.program_creation = observed(created, 3);
+  view.routines.program_deletion = observed(deleted, 4);
+  assert(routineConfirmed(view, create, created, 1000));
+  assert(routineConfirmed(view, remove, deleted, 1000));
+  view.routine_sources = ["protect_me"];
+  assert.equal(routineModel(view, 1000).programCreation.current, null);
+  assert.equal(routineModel(view, 1000).programDeletion.current, null);
 });
 
 test("deletion admits complete override rows but rejects unreviewable or non-unique targets", () => {

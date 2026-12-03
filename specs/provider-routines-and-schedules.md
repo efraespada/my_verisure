@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: provider-routines-and-schedules
-- Delivery: Shared four-family observations, native read/preference controls, reviewed activation of configured Day/Night Smart Routines, activation and definition edits of eligible FAST/FSW weekly programs, and administrator Conéctame controls implemented in source. Household adoption remains open
+- Delivery: Shared four-family observations, native read/preference controls, reviewed activation of configured Day/Night Smart Routines, creation, deletion, activation and definition edits of eligible FAST/FSW weekly programs, and administrator Conéctame controls implemented in source. Household adoption remains open
 - Last verified: 2026-12-03, synthetic scope, freshness, consent and conflict checks; household legacy preference read and same-value no-op remain dated 2026-12-01
 - Owners: My Verisure maintainers
 - Scope: Provider routines, reminders, calendar, vacation periods and hardware schedules
@@ -76,6 +76,15 @@ interpret the local time as an instant or calculate the next run. The same
 confirmed definition is required even if saving the current values.
 [Weekly program edit evidence](../docs/validation/2026-12-03-legacy-program-edit.md)
 
+`create_program` and `delete_program` require a reviewed consented roster
+with complete, unique provider identities. Creation offers only eligible
+partial or perimeter modes listed by service 60, and confirms one added
+definition and its provider-set activation. Deletion also binds the reviewed
+program state and confirms only the selected identity is absent afterward.
+Both operations retain the other identities. The panel and installation link
+offer the same explicit confirmation, with separate automation grants.
+[Weekly program membership evidence](../docs/validation/2026-12-03-legacy-program-membership.md)
+
 The official `ProtectMe` query also reports `onFly`, `cancel`, `postpone` and `postponeTime`; its name-edit mutation does not carry those fields. Eligible name edits now require all three flags explicitly false and a reported null postponement time. Missing/active override state is readable but not editable through this bounded form; preservation of those variants remains unverified. Duplicate provider identities have no edit reference. An eligible list row includes `reminder_state`, a digest of its complete supported definition scoped to the installation. Supplying it as `expected` compares against a new read before either mutation or a same-name no-op. A successful response includes the resulting digest. The notification setter likewise accepts an optional exact boolean `expected` before mutation or no-op. Existing explicit callers without a baseline remain supported. [Contract regression evidence](../docs/validation/2026-12-02-routine-contract-guards.md)
 
 The source candidate presents four independently dated family reads, observed consent, a separate notification preference and the last verified reminder change. It discovers native read buttons and a nullable preference switch on the existing installation device from cached positive entitlements. The device link opens the same administrator panel and eligible reminder controls. Definitions stay in the administrator catalog, outside HA entity states, recorder and browser storage. The state model, HA expiry wrapper and native controls are complete executable line/branch coverage gates. [Surface acceptance evidence](../docs/validation/2026-12-02-routine-surfaces.md)
@@ -105,7 +114,7 @@ flowchart LR
     D --> E[Read back and update HA]
 ```
 
-Current HA reads one chosen family per request. Future editing needs a verified schedule contract, conflict detection and post-write reconciliation.
+HA reads one chosen family per request. Supported edits verify the applicable schedule contract and require conflict detection and independent readback.
 
 Each explicit read publishes a bounded five-minute observation. An unknown value, false flag, empty list and missing list differ. Local refresh, expiry and native discovery issue no provider query. Changing the preference updates its own receipt. A reminder edit invalidates the displayed reminder collection and publishes a separate verified-change receipt. Another row edit requires another explicit read. A scope/session/permission change clears the observations. Unload cancels owned notifications and expiry. Restart starts without cached definitions.
 
@@ -114,7 +123,7 @@ Each explicit read publishes a bounded five-minute observation. An unknown value
 | Resource | Contract and constraints |
 |---|---|
 | Lists | `xSScheduler`, `Scheduler` and `xSSmartRoutines`. A summary may contain only an ID and active flag |
-| Program changes | `EditProgram` uses `xSUpdateScheduler` with the complete weekly definition, explicit activation, fixed recurrence and pre-alert, and a reference-based status fallback. The supported definition edit preserves current action and activation. `AddScheduler`, `DelProgram` and changes to other modes remain open |
+| Program changes | `AddScheduler` and `EditProgram` use the weekly definition, fixed recurrence and pre-alert, and a reference-based status fallback. Editing preserves action and activation; creation reads provider-set activation. `DelProgram` supplies both the schedule identity and action and confirms removal with a roster read |
 | Reminders | `AddReminder`, `EditReminder`, `DelReminder` and `ProtectMe`. Preserve the observed “mode is different” condition |
 | Activation | Conéctame uses `xSUpdateProtectMe` with a desired Boolean. The Smart Routine wizard uses `xSUpdateStateSmartRoutine` to activate a reviewed Day/Night group and refetches its state |
 | Conéctame schedule edit | `xSUpdateProtectMe` receives day-month-year dates, local `HH:MM` and the Monday-first weekday mask. An indefinite end omits `endDate`. Readback accepts the chosen minute with or without explicit zero seconds |
@@ -147,10 +156,13 @@ confirmation for enabling or disabling that program. **Edit program** preloads
 its currently reviewed name, local time, weekdays and validity and confirms
 the complete submitted definition. A new list is required to review a
 subsequent change.
+**New weekly program** previews the entitled modes, schedule and possible
+immediate activation. **Delete program** names the selected row and states
+that removal is permanent. Both bind confirmation to the current roster.
 
 ## 8. Clean Architecture design
 
-`management.py` and `management_client.py` own current eligibility and fixed provider access. `reminders.py`, `smart_routine_activation.py` and `legacy_program_activation.py` handle intent validation, canonical reviewed definitions and result confirmation. `routine_settings_state.py` owns bounded volatile observations, intent identity, receipts and monotonic expiry. `routine_settings_results.py` adapts its single timer and listeners to HA. `routine_management_entities.py` reuses service handlers and original caller context. `frontend/routines.js` validates presentation, baselines and results for the Lit/ha-ui renderer. Future recurrence and time-zone policy belong to the application layer.
+`management.py` and `management_client.py` own current eligibility and fixed provider access. `reminders.py`, `smart_routine_activation.py`, `legacy_program_activation.py` and `legacy_program_membership.py` handle intent validation, canonical reviewed definitions and result confirmation. `routine_settings_state.py` owns bounded volatile observations, intent identity, receipts and monotonic expiry. `routine_settings_results.py` adapts its single timer and listeners to HA. `routine_management_entities.py` reuses service handlers and original caller context. `frontend/routines.js` validates presentation, baselines and results for the Lit/ha-ui renderer. Future recurrence and time-zone policy belong to the application layer.
 
 ## 9. UI/UX and content contract
 
@@ -172,8 +184,9 @@ Read explicit families on demand and coalesce supported refreshes. A changed
 ordinary reminder uses one preflight, one update and one confirming read.
 A creation or deletion uses one preflight, one write and one confirming read.
 Smart group activation uses the same three-request budget for an acknowledged write.
-Weekly program activation and definition edits use three requests on immediate acknowledgement,
-plus only the bounded status checks required by a configuration reference.
+Weekly program operations use three requests on immediate acknowledgement.
+Creation, activation and definition edits add only the bounded status checks
+required by a configuration reference.
 A validated no-op uses one read. Record sanitized duration, result and local
 reason. Actual HA/app elapsed-time comparison remains pending.
 
@@ -183,7 +196,7 @@ Roll out reads before edits by panel and schedule family. Preserve remotely conf
 
 ## 14. Testing strategy and numeric budget
 
-Current tests cover adapter-to-model projections, independent freshness, consent, nullable flags, displayed baselines, duplicate and concurrent calls, cancellation, session and role revocation, unload and recovery, two HA entries, native registry overrides, automation opt-in and intervention, and compiled synthetic forms. The full pinned suite passes 5,370 cases. The Smart Routine activation and legacy program edit policies, reminder policy, routine observation policy and management query builder and client cover every executable line and branch. The frontend passes 247 Node tests with complete line, branch and function coverage in the measured modules. Remaining recurrence, DST and live provider writes have their own acceptance gates.
+Current tests cover adapter-to-model projections, independent freshness, consent, nullable flags, displayed baselines, duplicate and concurrent calls, cancellation, session and role revocation, unload and recovery, two HA entries, native registry overrides, automation opt-in and intervention, and compiled synthetic forms. The full pinned suite passes 5,429 cases. The Smart Routine activation, legacy program and reminder policies, routine observation policy and management query builder and client cover every executable line and branch. The frontend passes 250 Node tests with complete line, branch and function coverage in the measured modules. Remaining recurrence, DST and live provider writes have their own acceptance gates.
 
 ## 15. Documentation and discoverability
 
@@ -207,6 +220,8 @@ Document each source selector, the provider failure-only preference and differen
 | SCHED-12 | An eligible owner reviews a configured Day/Night group. HA verifies that its definition stayed the same and that the group became active. An ambiguous acknowledgement is never replayed |
 | SCHED-13 | An eligible owner reviews one FAST/FSW weekly partial or perimeter program. HA verifies its exact activation without changing the schedule, and ends any uncertain result without repeating the write |
 | SCHED-14 | An eligible owner edits the name and timing of a reviewed weekly program. HA preserves its action and activation, confirms the resulting definition and retains the existing digest on a same-value edit |
+| SCHED-15 | An eligible owner confirms a new weekly program in a mode available to the installation. HA verifies exactly one new definition and its provider-set activation |
+| SCHED-16 | An eligible owner confirms removal of one reviewed weekly program. HA verifies that only its identity disappeared and retains every other prior identity |
 
 ## 17. Requirements traceability
 
@@ -221,6 +236,7 @@ Document each source selector, the provider failure-only preference and differen
 | SCHED-12 | Smart group definition and receipt policies, fixed activation packet, HA and native discovery, compiled form and synthetic uncertain-outcome cases |
 | SCHED-13 | Legacy program definition and mutation policies, authenticated adapter order and call budget, HA receipt/native discovery, compiled activation/restoration and synthetic uncertainty cases |
 | SCHED-14 | Legacy program edit policy and complete readback, shared HA receipt and editor, independent automation consent, compiled definition edit/restoration and no-op |
+| SCHED-15, SCHED-16 | Legacy program membership policy, fixed creation and deletion packets, approved mode selection, scoped HA receipts and compiled synthetic creation/deletion |
 
 ## 18. Implementation or maintenance sequence
 

@@ -12,6 +12,7 @@ import pytest
 from custom_components.my_verisure.core.application.management import ManagementAction as A, ManagementContext, ManagementError
 from custom_components.my_verisure.core.application.routine_settings_state import RoutineSettingsState
 from custom_components.my_verisure.core.tests.unit.test_legacy_program_activation import weekly_edit, weekly_program
+from custom_components.my_verisure.core.tests.unit.test_legacy_program_membership import available_program_services, program_creation
 
 
 def context(**changes):
@@ -37,6 +38,70 @@ def read(state, source="legacy", result=None, now=0):
 
 
 _PROGRAM_REVIEW = {"program_ref": "a" * 64, "program_state": "b" * 64}
+
+
+def _read_program_roster(state, preview, *, legal=True):
+    ctx = context(services=available_program_services("PERI"))
+    token = state.begin(ctx, "PRIVATE_SESSION", A.LIST_ROUTINES, {"variant": "legacy"}, now=0)
+    assert state.confirm(token, {"items": [{**weekly_program(), **_PROGRAM_REVIEW}], "program_roster": preview,
+                                 "legal": legal, "notify_only_failures": False}, now=1, observed_at=1001)
+    return ctx
+
+
+@pytest.mark.parametrize("preview", [
+    {"state": "f" * 64, "actions": "PERI"},
+    {"state": "f" * 64, "actions": ["ARM"]},
+    {"state": "f" * 64, "actions": ["PERI", "PERI"]},
+    {"state": "invalid", "actions": ["PERI"]},
+    {"state": "f" * 64, "actions": ["PERI"], "private": "do not retain"},
+])
+def test_program_roster_projection_removes_invalid_membership_authority(preview):
+    state = RoutineSettingsState()
+    ctx = _read_program_roster(state, preview)
+    collection = view(state, ctx, now=2)["sources"]["legacy"]["value"]
+    assert "program_roster" not in collection
+    assert collection["items"][0]["program_ref"] == _PROGRAM_REVIEW["program_ref"]
+
+
+@pytest.mark.parametrize("problem", ["expired", "roster", "mode", "no_today", "past", "permission", "consent"])
+def test_program_create_requires_a_current_roster_mode_and_civil_date(problem):
+    state = RoutineSettingsState()
+    ctx = _read_program_roster(state, {"state": "f" * 64, "actions": [] if problem == "mode" else ["PERI"]},
+                               legal=problem != "consent")
+    if problem == "permission":
+        ctx = replace(ctx, services=available_program_services("ARMNIGHT"))
+    values = program_creation(expected=("d" if problem == "roster" else "f") * 64)
+    today = None if problem == "no_today" else date(2027, 2, 2 if problem == "past" else 1)
+    with pytest.raises(ManagementError):
+        state.begin(ctx, "PRIVATE_SESSION", A.CREATE_PROGRAM, values, today=today, now=301 if problem == "expired" else 2)
+
+
+@pytest.mark.parametrize("action,result_key,patch", [
+    (A.CREATE_PROGRAM, "program_creation", {"active": 0}),
+    (A.CREATE_PROGRAM, "program_creation", {"created": 1}),
+    (A.CREATE_PROGRAM, "program_creation", {"name": "Other"}),
+    (A.DELETE_PROGRAM, "program_deletion", {"deleted": 1}),
+    (A.DELETE_PROGRAM, "program_deletion", {"name": "Other"}),
+])
+def test_program_membership_receipt_rejects_mismatched_results_and_other_concurrent_operations(action, result_key, patch):
+    state = RoutineSettingsState()
+    ctx = _read_program_roster(state, {"state": "f" * 64, "actions": ["PERI"]})
+    values = program_creation(expected="f" * 64) if action is A.CREATE_PROGRAM else {
+        "program_ref": "a" * 64, "expected": "b" * 64, "roster": "f" * 64,
+    }
+    token = state.begin(ctx, "PRIVATE_SESSION", action, values, today=date(2027, 2, 1), now=2)
+    with pytest.raises(ManagementError, match="already in progress"):
+        state.begin(ctx, "PRIVATE_SESSION", A.LIST_ROUTINES, {"variant": "legacy"}, now=3)
+    if action is A.CREATE_PROGRAM:
+        result = {key: value for key, value in values.items() if key != "expected"} | {
+            "created": True, "active": True, "program_ref": "d" * 64, "program_state": "e" * 64,
+        }
+    else:
+        result = {"deleted": True, **_PROGRAM_REVIEW, "name": weekly_program()["description"]}
+    assert not state.confirm(token, {**result, **patch}, now=4, observed_at=1004)
+    visible = view(state, ctx, now=4)
+    assert visible[result_key]["state"] == "unconfirmed"
+    assert visible["notification_preference"]["value"] is False
 
 
 @pytest.mark.parametrize("condition", ["consent", "duplicate", "reserved", "bad_digest", "unstructured_date", "stale", "session", "wrong_review"])

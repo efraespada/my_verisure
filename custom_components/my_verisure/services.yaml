@@ -563,6 +563,95 @@ edit_program:
       selector:
         text:
 
+create_program:
+  name: Create a weekly program
+  description: Create a FAST or FSW program in an available partial or perimeter mode. Verisure determines its initial activation.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    expected:
+      name: Reviewed roster state
+      description: Copy program_roster.state from a fresh panel routine list.
+      required: true
+      selector:
+        text:
+    mode:
+      name: Program mode
+      description: Use an available value from program_roster.actions in the same list.
+      required: true
+      selector:
+        select:
+          options:
+            - label: Partial day
+              value: ARMDAY
+            - label: Partial night
+              value: ARMNIGHT
+            - label: Perimeter
+              value: PERI
+    name:
+      name: Program name
+      required: true
+      selector:
+        text:
+    start_date:
+      name: Valid from
+      description: Choose today or a later date on one of the selected weekdays.
+      required: true
+      selector:
+        date:
+    end_date:
+      name: Valid until
+      description: Supply an ISO calendar date or explicit null in YAML for indefinite validity.
+      required: true
+      selector:
+        date:
+    time:
+      name: Local time
+      description: Supply HH:MM in the program's local wall-clock time.
+      required: true
+      selector:
+        text:
+    days:
+      name: Weekdays
+      description: Seven bits in Monday-to-Sunday order, with at least one 1.
+      required: true
+      example: "1111100"
+      selector:
+        text:
+
+delete_program:
+  name: Delete a weekly program
+  description: Permanently remove a reviewed FAST or FSW weekly partial or perimeter program from Verisure.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    program_ref:
+      name: Program reference
+      description: Copy program_ref from the selected program in a fresh panel routine list.
+      required: true
+      selector:
+        text:
+    expected:
+      name: Observed program state
+      description: Copy program_state from the same program and read.
+      required: true
+      selector:
+        text:
+    roster:
+      name: Reviewed roster state
+      description: Copy program_roster.state from the same list.
+      required: true
+      selector:
+        text:
+
 set_routine_notifications:
   name: "Set routine notifications"
   description: "Choose whether Verisure sends notifications only for failures of scheduled routines."

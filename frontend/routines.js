@@ -13,6 +13,7 @@ const scalar = value => typeof value === "boolean" || value === null || typeof v
 const scheduleFields = ["start_date", "end_date", "time", "days"];
 const creationFields = ["name", "condition", ...scheduleFields];
 const programEditFields = ["name", ...scheduleFields];
+const programCreationFields = [...programEditFields, "mode"];
 const reminderConditions = ["TOTAL", "PARCIAL", "PERIMETRAL"];
 const legacyProgramActions = ["ARMDAY", "ARMNIGHT", "PERI"];
 const providerClock = /^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$/;
@@ -91,6 +92,21 @@ function programEditResult(value) {
     && digest(value.program_ref) && digest(value.program_state) && typeof value.changed === "boolean"
     && name(value.name) && schedule(value) !== null ? { ...value } : null;
 }
+function programRoster(value) {
+  if (!record(value) || Object.keys(value).sort().join() !== "actions,state" || !digest(value.state) || !Array.isArray(value.actions)) return null;
+  const actions = legacyProgramActions.filter(mode => value.actions.includes(mode));
+  if (actions.length !== value.actions.length || !actions.every((mode, index) => mode === value.actions[index])) return null;
+  return { state: value.state, actions };
+}
+function programCreationResult(value) {
+  return record(value) && Object.keys(value).sort().join() === "active,created,days,end_date,mode,name,program_ref,program_state,start_date,time"
+    && digest(value.program_ref) && digest(value.program_state) && value.created === true && typeof value.active === "boolean"
+    && name(value.name) && legacyProgramActions.includes(value.mode) && creationSchedule(value) ? { ...value } : null;
+}
+function programDeletionResult(value) {
+  return record(value) && Object.keys(value).sort().join() === "deleted,name,program_ref,program_state"
+    && value.deleted === true && name(value.name) && digest(value.program_ref) && digest(value.program_state) ? { ...value } : null;
+}
 function smartGroups(items) {
   const groups = new Map();
   for (const row of items) {
@@ -143,8 +159,9 @@ function collection(value, source) {
     return cleaned;
   });
   const creation = source === "protect_me" && legal === true ? creationPreview(value.creation) : null;
+  const roster = source === "legacy" && legal === true ? programRoster(value.program_roster) : null;
   const hasConsent = ["legacy", "protect_me"].includes(source) || source === "smart" && Object.hasOwn(value, "legal");
-  return { items, ...(hasConsent ? { legal } : {}), ...(creation ? { creation } : {}) };
+  return { items, ...(hasConsent ? { legal } : {}), ...(creation ? { creation } : {}), ...(roster ? { program_roster: roster } : {}) };
 }
 function change(value) {
   if (!record(value) || !digest(value.reminder_ref)) return null;
@@ -186,10 +203,13 @@ export function routineModel(selected, now) {
     smartActivation: observation(permitted.includes("smart") && allowed(selected, "activate_smart_routine") ? payload.smart_activation : null,
       value => smartReview(value, true), now), smartGroups: [],
     programActivation: observation(permitted.includes("legacy") && allowed(selected, "set_program_active") ? payload.program_activation : null, programResult, now),
-    programEdit: observation(permitted.includes("legacy") && allowed(selected, "edit_program") ? payload.program_edit : null, programEditResult, now) };
+    programEdit: observation(permitted.includes("legacy") && allowed(selected, "edit_program") ? payload.program_edit : null, programEditResult, now),
+    programCreation: observation(permitted.includes("legacy") && allowed(selected, "create_program") ? payload.program_creation : null, programCreationResult, now),
+    programDeletion: observation(permitted.includes("legacy") && allowed(selected, "delete_program") ? payload.program_deletion : null, programDeletionResult, now) };
   if (!instance) {
     for (const row of model.sources) row.observation = { state: "unknown", current: null, history: null };
-    model.preference = model.change = model.smartActivation = model.programActivation = model.programEdit = { state: "unknown", current: null, history: null };
+    model.preference = model.change = model.smartActivation = model.programActivation = model.programEdit =
+      model.programCreation = model.programDeletion = { state: "unknown", current: null, history: null };
   }
   const smart = model.sources.find(row => row.source === "smart")?.observation.current;
   if (smart) model.smartGroups = smartGroups(smart.value.items);
@@ -235,6 +255,23 @@ export function routineIntent(selected, operation, input, now) {
       changed = input.name !== row.description || timing.start_date !== calendarDate(row.startDate)
         || timing.end_date !== calendarDate(row.endDate) || timing.days !== row.days
         || (timing.time !== row.time && timing.time + ":00" !== row.time);
+    }
+  } else if (operation === "create_program" || operation === "delete_program") {
+    source = "legacy"; action = operation;
+    const roster = model.sources.find(row => row.source === source)?.observation.current;
+    const preview = roster?.value.program_roster;
+    if (!preview || input.roster !== preview.state || input.receipt !== roster.receipt || input.confirm !== true) throw Error("routine_refresh_required");
+    if (operation === "create_program") {
+      const timing = creationSchedule(input);
+      if (!name(input.name) || !preview.actions.includes(input.mode) || !timing) throw Error("routine_invalid_program_creation");
+      values = { expected: preview.state, name: input.name, mode: input.mode, ...timing };
+      previous = model.programCreation.current;
+    } else {
+      const row = roster.value.items.find(item => item.program_ref && item.program_ref === input.reference && item.program_state === input.expected);
+      if (!row) throw Error("routine_refresh_required");
+      values = { program_ref: input.reference, expected: input.expected, roster: preview.state };
+      reviewedName = row.description;
+      previous = model.programDeletion.current;
     }
   } else if (operation === "create") {
     source = "protect_me"; action = "create_reminder";
@@ -285,7 +322,7 @@ export function routineConfirmed(selected, intent, result, now) {
   if (intent.action === "list_routines") {
     const current = model.sources.find(row => row.source === intent.source)?.observation.current;
     return !!current && (model.instance !== intent.instance || current.receipt > intent.receipt)
-      && Object.keys(result).every(key => ["items", "legal", "notify_only_failures", "creation"].includes(key))
+      && Object.keys(result).every(key => ["items", "legal", "notify_only_failures", "creation", "program_roster"].includes(key))
       && Array.isArray(result.items) && result.items.length === current.value.items.length;
   }
   if (model.instance !== intent.instance) return false;
@@ -314,6 +351,18 @@ export function routineConfirmed(selected, intent, result, now) {
       && (current.value.program_state !== intent.values.expected) === intent.changed
       && programEditFields.every(key => current.value[key] === intent.values[key])
       && Object.keys(current.value).every(key => current.value[key] === result[key]);
+  }
+  if (intent.action === "create_program") {
+    const current = model.programCreation.current;
+    return !!current && current.receipt > intent.receipt && programCreationResult(result) !== null
+      && programCreationFields.every(key => current.value[key] === intent.values[key])
+      && Object.keys(current.value).every(key => current.value[key] === result[key]);
+  }
+  if (intent.action === "delete_program") {
+    const current = model.programDeletion.current;
+    const expected = { deleted: true, program_ref: intent.values.program_ref, program_state: intent.values.expected, name: intent.reviewedName };
+    return !!current && current.receipt > intent.receipt && programDeletionResult(result) !== null
+      && Object.keys(expected).every(key => current.value[key] === expected[key] && result[key] === expected[key]);
   }
   if (intent.action === "create_reminder") {
     const current = model.change.current;

@@ -1051,6 +1051,8 @@
         "activate_smart_routine": "Smart Routine activation",
         "set_program_active": "Weekly program activation",
         "edit_program": "Weekly program name and schedule",
+        "create_program": "Weekly program creation",
+        "delete_program": "Weekly program deletion",
         "rename_reminder": "Conéctame reminder name",
         "set_reminder_active": "Conéctame reminder activation",
         "set_reminder_schedule": "Conéctame reminder schedule",

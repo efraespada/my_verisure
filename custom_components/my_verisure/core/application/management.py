@@ -51,6 +51,8 @@ class ManagementAction(StrEnum):
     ACTIVATE_SMART_ROUTINE = "activate_smart_routine"
     SET_PROGRAM_ACTIVE = "set_program_active"
     EDIT_PROGRAM = "edit_program"
+    CREATE_PROGRAM = "create_program"
+    DELETE_PROGRAM = "delete_program"
     SET_ROUTINE_NOTIFICATIONS = "set_routine_notifications"
     RENAME_REMINDER = "rename_reminder"
     SET_REMINDER_ACTIVE = "set_reminder_active"
@@ -101,6 +103,8 @@ REMINDER_EDIT_ACTIONS = frozenset({
 })
 REMINDER_WRITE_ACTIONS = REMINDER_EDIT_ACTIONS | {ManagementAction.CREATE_REMINDER, ManagementAction.DELETE_REMINDER}
 PROGRAM_EDIT_ACTIONS = frozenset({ManagementAction.SET_PROGRAM_ACTIVE, ManagementAction.EDIT_PROGRAM})
+PROGRAM_WRITE_ACTIONS = PROGRAM_EDIT_ACTIONS | {ManagementAction.CREATE_PROGRAM, ManagementAction.DELETE_PROGRAM}
+LEGACY_PROGRAM_ACTIONS = ("ARMDAY", "ARMNIGHT", "PERI")
 
 WRITE_ACTIONS = frozenset({
     ManagementAction.RENAME_DEVICE, ManagementAction.SET_SENSOR_MODES,
@@ -109,7 +113,7 @@ WRITE_ACTIONS = frozenset({
     ManagementAction.SET_COMFORT_THRESHOLDS,
     ManagementAction.SCHEDULE_MAINTENANCE, ManagementAction.CANCEL_MAINTENANCE,
     *KEY_RENAME_ACTIONS, ManagementAction.SET_ROUTINE_NOTIFICATIONS, ManagementAction.ACTIVATE_SMART_ROUTINE,
-    *PROGRAM_EDIT_ACTIONS, *REMINDER_WRITE_ACTIONS,
+    *PROGRAM_WRITE_ACTIONS, *REMINDER_WRITE_ACTIONS,
 })
 
 APPOINTMENT_ACTIONS = frozenset({
@@ -211,7 +215,9 @@ class ManagementContext:
             return self.panel in LEGACY_PANELS and self.supports_routines(RoutineKind.REMINDERS)
         if action is ManagementAction.ACTIVATE_SMART_ROUTINE:
             return self.panel in LEGACY_PANELS | PARTITION_PANELS and "60" in self.services
-        if action in PROGRAM_EDIT_ACTIONS:
+        if action is ManagementAction.CREATE_PROGRAM:
+            return bool(self.program_actions())
+        if action in PROGRAM_WRITE_ACTIONS:
             return self.panel in LEGACY_PANELS and self.supports_routines(RoutineKind.LEGACY)
         if action in (ManagementAction.LIST_ACTIVITY, ManagementAction.LIST_INBOX, ManagementAction.GET_INBOX_COUNTS):
             history_service = "506" if action is ManagementAction.LIST_ACTIVITY else "89"
@@ -247,6 +253,17 @@ class ManagementContext:
         if not self.supports(ManagementAction.CREATE_REMINDER, None):
             return ()
         return ("TOTAL", "PARCIAL", "PERIMETRAL") if "33" in self.services else ("TOTAL", "PARCIAL")
+
+    def program_actions(self) -> tuple[str, ...]:
+        """Return the supported actions listed by the legacy Scheduler service."""
+        if self.panel not in LEGACY_PANELS or not self.supports_routines(RoutineKind.LEGACY):
+            return ()
+        parameters = self.services["60"].get("attributes")
+        attributes = parameters.get("attributes") if isinstance(parameters, Mapping) else None
+        if not isinstance(attributes, list):
+            return ()
+        names = [entry.get("name") for entry in attributes if isinstance(entry, Mapping)]
+        return tuple(action for action in LEGACY_PROGRAM_ACTIONS if action in names)
 
     def attributes(self, service: str) -> tuple[tuple[str, str], ...]:
         """Get the string-valued generic configuration of an entitled service."""

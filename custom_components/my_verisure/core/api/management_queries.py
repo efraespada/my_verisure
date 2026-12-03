@@ -267,13 +267,20 @@ _WEEKLY_FIELDS = "description action startDate endDate time repeat prenotificati
 _SCHEDULE_FIELDS = f"scheduleList {{ {_WEEKLY_FIELDS} }}"
 LEGACY_ROUTINES = Query("xSScheduler", fields=f"{_SCHEDULE_FIELDS} legal notifOnlyKo")
 LEGACY_PROGRAMS = Query("xSScheduler", fields=f"scheduleList {{ idSch {_WEEKLY_FIELDS} }} legal notifOnlyKo")
+_PROGRAM_TIMING = "actionSch: String!, startDate: Datetime!, endDate: Datetime, timeSch: Time!, descSch: String!, daysSch: String!"
+_PROGRAM_INPUT = ("{actionSch: $actionSch, startDate: $startDate, repeat: true, endDate: $endDate, "
+                  "prenotification: true, timeSch: $timeSch, descSch: $descSch, daysSch: $daysSch}")
+CREATE_LEGACY_PROGRAM = Query(
+    "xSAddScheduler", f"{_NUMINST}, {_PROGRAM_TIMING}", f"{_NUMINST_ARG}, input: {_PROGRAM_INPUT}", "res msg referenceId", True,
+)
 UPDATE_LEGACY_PROGRAM = Query(
-    "xSUpdateScheduler",
-    f"{_NUMINST}, active: Boolean!, idSch: String!, actionSch: String!, startDate: Datetime!, "
-    "endDate: Datetime, timeSch: Time!, descSch: String!, daysSch: String!",
-    f"{_NUMINST_ARG}, idSch: $idSch, active: $active, input: {{actionSch: $actionSch, startDate: $startDate, "
-    "repeat: true, endDate: $endDate, prenotification: true, timeSch: $timeSch, descSch: $descSch, daysSch: $daysSch}",
+    "xSUpdateScheduler", f"{_NUMINST}, active: Boolean!, idSch: String!, {_PROGRAM_TIMING}",
+    f"{_NUMINST_ARG}, idSch: $idSch, active: $active, input: {_PROGRAM_INPUT}",
     "res msg referenceId", True,
+)
+DELETE_LEGACY_PROGRAM = Query(
+    "xSDeleteScheduler", f"{_NUMINST}, idSch: String!, actionSch: String!",
+    f"{_NUMINST_ARG}, idSch: $idSch, actionSch: $actionSch", "res msg", True,
 )
 LEGACY_PROGRAM_STATUS = Query(
     "xSGetSchedulerConfigurationStatus", f"{_NUMINST}, referenceId: String!, counter: Int!",

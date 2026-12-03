@@ -19,6 +19,7 @@ from custom_components.my_verisure.core.application.management import Management
 from custom_components.my_verisure.core.application.management_access import ManagementVerificationRequired
 from custom_components.my_verisure.core.tests.unit.test_inbox_read_state_client import challenge
 from custom_components.my_verisure.core.tests.unit.test_legacy_program_activation import weekly_edit, weekly_program
+from custom_components.my_verisure.core.tests.unit.test_legacy_program_membership import available_program_services, program_creation, roster
 from custom_components.my_verisure.core.tests.unit.test_smart_routine_activation import smart_payload, smart_row
 
 
@@ -1741,6 +1742,103 @@ async def test_weekly_program_edit_does_not_repeat_or_reissue_a_same_value(trans
         with pytest.raises(MyVerisureError):
             await client.execute(ManagementAction.EDIT_PROGRAM, context, None, values)
     assert [root for _, root, _ in calls] == ["xSScheduler"] + (["xSUpdateScheduler", "xSScheduler"] if case in {"challenge", "mismatch"} else [])
+
+
+@pytest.mark.parametrize("poll,end,active", [(False, None, False), (True, "2027-03-01", True)])
+async def test_program_creation_checks_the_official_menu_and_reads_back_provider_activation(transport, context, poll, end, active):
+    client, calls, replies, _ = transport
+    context = replace(context, services=available_program_services("ARM", "PERI"))
+    existing = weekly_program(action="ARM")
+    previous = roster(existing)
+    replies.append(previous)
+    result = await client.execute(ManagementAction.LIST_ROUTINES, context, None, {})
+    assert result["program_roster"]["actions"] == ["PERI"]
+    assert "idSch" not in repr(result) and "synthetic-program" not in repr(result)
+    expected = result["program_roster"]["state"]
+    values = program_creation(expected=expected, end_date=end)
+    created = weekly_program(idSch="added", action="PERI", active=active, description=values["name"],
+                             endDate=end, time="06:45:00")
+    replies.extend([previous, {"res": "WAIT", "referenceId": "synthetic-reference"} if poll else {"res": "OK"}])
+    if poll:
+        replies.append({"res": "OK"})
+    replies.append(roster(existing, created))
+    result = await client.execute(ManagementAction.CREATE_PROGRAM, context, None, values)
+    assert result["created"] is True and result["active"] is active
+    assert result["name"] == values["name"] and result["mode"] == values["mode"] and result["end_date"] == end
+    read = ("query", "xSScheduler", {"numinst": "installation"})
+    assert calls == [
+        read, read,
+        ("mutation", "xSAddScheduler", {"numinst": "installation", "actionSch": "PERI", "startDate": "01-02-2027",
+                                     "timeSch": "06:45", "descSch": values["name"], "daysSch": "1000010",
+                                     **({"endDate": "01-03-2027"} if end else {})}),
+        *([("query", "xSGetSchedulerConfigurationStatus",
+            {"numinst": "installation", "referenceId": "synthetic-reference", "counter": 1})] if poll else []),
+        read,
+    ]
+
+
+async def test_program_deletion_removes_only_the_reviewed_target_and_preserves_a_read_only_program(transport, context):
+    client, calls, replies, _ = transport
+    target, other = weekly_program(active=True), weekly_program(idSch="reserved-program", action="ARM")
+    before = roster(other, target)
+    replies.extend([before, before, {"res": "OK"}, roster(other)])
+    result = await client.execute(ManagementAction.LIST_ROUTINES, context, None, {})
+    reviewed = result["items"][1]
+    request = {"program_ref": reviewed["program_ref"], "expected": reviewed["program_state"], "roster": result["program_roster"]["state"]}
+    assert await client.execute(ManagementAction.DELETE_PROGRAM, context, None, request) == {
+        "program_ref": reviewed["program_ref"], "program_state": reviewed["program_state"],
+        "deleted": True, "name": target["description"],
+    }
+    read = ("query", "xSScheduler", {"numinst": "installation"})
+    assert calls == [read, read, ("mutation", "xSDeleteScheduler", {
+        "numinst": "installation", "idSch": target["idSch"], "actionSch": target["action"],
+    }), read]
+
+
+@pytest.mark.parametrize("action", [ManagementAction.CREATE_PROGRAM, ManagementAction.DELETE_PROGRAM])
+@pytest.mark.parametrize("outcome", ["consent", "roster", "write_challenge", "read_challenge", "bad_readback", "unchanged"])
+async def test_weekly_membership_changes_stop_on_conflict_or_uncertainty(transport, context, action, outcome):
+    client, calls, replies, _ = transport
+    context = replace(context, services=available_program_services("PERI"))
+    target = weekly_program()
+    before = roster(target)
+    members = management_client.legacy_program_members(context.installation_id, before)
+    reference = next(iter(members))
+    expected = management_client.legacy_program_roster_state(context.installation_id, members)
+    if action is ManagementAction.CREATE_PROGRAM:
+        values = program_creation(expected=expected)
+        mutation = "xSAddScheduler"
+    else:
+        reviewed = management_client.legacy_programs(context.installation_id, before)[reference][1]
+        values = {"program_ref": reference, "expected": reviewed.review(reference)["program_state"], "roster": expected}
+        mutation = "xSDeleteScheduler"
+    if outcome == "consent":
+        before["legal"] = False
+    if outcome == "roster":
+        before["scheduleList"].append(weekly_program(idSch="unexpected"))
+    replies.extend([before, challenge(mutation) if outcome == "write_challenge" else {"res": "OK"},
+                    challenge("xSScheduler") if outcome == "read_challenge" else roster(legal=False) if outcome == "bad_readback" else before])
+    if outcome.endswith("_challenge"):
+        with pytest.raises(ManagementVerificationRequired) as raised:
+            await client.execute(action, context, None, values)
+        assert raised.value.operation_accepted is (outcome == "read_challenge")
+    else:
+        with pytest.raises(MyVerisureError):
+            await client.execute(action, context, None, values)
+    assert [root for _, root, _ in calls] == ["xSScheduler"] + (
+        [] if outcome in {"consent", "roster"} else [mutation] if outcome == "write_challenge" else [mutation, "xSScheduler"])
+
+
+async def test_full_roster_stays_readable_but_refuses_a_weekly_creation(transport, context):
+    client, calls, replies, _ = transport
+    context = replace(context, services=available_program_services("PERI"))
+    full = roster(*(weekly_program(idSch=f"program-{i}") for i in range(256)))
+    replies.extend([full, full])
+    view = await client.execute(ManagementAction.LIST_ROUTINES, context, None, {})
+    assert len(view["items"]) == 256 and view["program_roster"]["actions"] == []
+    with pytest.raises(MyVerisureError, match="list is full"):
+        await client.execute(ManagementAction.CREATE_PROGRAM, context, None, program_creation(expected=view["program_roster"]["state"]))
+    assert [root for _, root, _ in calls] == ["xSScheduler", "xSScheduler"]
 
 
 def _reminder(**changes):

@@ -19,14 +19,18 @@ from typing import Any
 from uuid import uuid4
 
 from .legacy_program_activation import PROGRAM_DEFINITION_FIELDS, LegacyProgram, weekly_program_intent
-from .management import LEGACY_PANELS, PARTITION_PANELS, PROGRAM_EDIT_ACTIONS, REMINDER_WRITE_ACTIONS, ManagementAction as A, ManagementContext, ManagementError, RoutineKind
+from .legacy_program_membership import PROGRAM_CREATION_FIELDS, LegacyProgramCreation, LegacyProgramDeletion
+from .management import (
+    LEGACY_PANELS, LEGACY_PROGRAM_ACTIONS, PARTITION_PANELS, PROGRAM_EDIT_ACTIONS, PROGRAM_WRITE_ACTIONS,
+    REMINDER_WRITE_ACTIONS, ManagementAction as A, ManagementContext, ManagementError, RoutineKind,
+)
 from .reminders import (
     REMINDER_CREATION_FIELDS, REMINDER_SCHEDULE_FIELDS, ReminderCreation, ReminderDeletion, ReminderSchedule,
     reminder_active, reminder_deletion_definition, reminder_edit_variables, reminder_name,
 )
 from .smart_routine_activation import SmartRoutineActivation
 
-ROUTINE_ACTIONS = frozenset({A.LIST_ROUTINES, A.SET_ROUTINE_NOTIFICATIONS, A.ACTIVATE_SMART_ROUTINE, *PROGRAM_EDIT_ACTIONS, *REMINDER_WRITE_ACTIONS})
+ROUTINE_ACTIONS = frozenset({A.LIST_ROUTINES, A.SET_ROUTINE_NOTIFICATIONS, A.ACTIVATE_SMART_ROUTINE, *PROGRAM_WRITE_ACTIONS, *REMINDER_WRITE_ACTIONS})
 _FLAGS = ("active", "repeat", "prenotification", "onFly", "cancel", "postpone")
 _TEXT = ("description", "startDate", "endDate", "time", "alarmType", "action")
 
@@ -68,6 +72,29 @@ def _reminder_receipt(action: A, wanted: Mapping[str, Any], result: Mapping[str,
     return {"reminder_ref": wanted["reminder_ref"], **result}
 
 
+def _program_receipt(action: A, wanted: Mapping[str, Any], result: Mapping[str, Any]) -> dict[str, Any]:
+    unconfirmed = "Weekly panel program changes could not be confirmed"
+    if action is A.DELETE_PROGRAM:
+        expected = {"deleted": True, "program_ref": wanted["program_ref"], "program_state": wanted["expected"], "name": wanted["name"]}
+        if result.get("deleted") is not True or result != expected:
+            raise ManagementError(unconfirmed)
+        return expected
+    creating = action is A.CREATE_PROGRAM
+    fields = PROGRAM_CREATION_FIELDS if creating else ({"active"} if action is A.SET_PROGRAM_ACTIVE else PROGRAM_DEFINITION_FIELDS)
+    extra = {"created", "active"} if creating else {"changed"}
+    if (set(result) != {"program_ref", "program_state", *fields, *extra}
+            or not _digest(result["program_ref"]) or not _digest(result["program_state"])
+            or any(type(result[field]) is not type(wanted[field]) or result[field] != wanted[field] for field in fields)):
+        raise ManagementError(unconfirmed)
+    if creating:
+        if result["created"] is not True or type(result["active"]) is not bool:
+            raise ManagementError(unconfirmed)
+    elif (result["program_ref"] != wanted["program_ref"] or result["changed"] is not wanted["changed"]
+          or (result["program_state"] != wanted["expected"]) is not wanted["changed"]):
+        raise ManagementError(unconfirmed)
+    return dict(result)
+
+
 def _text(value: object) -> str | None:
     return value if isinstance(value, str) and len(value) <= 128 and value.isprintable() else None
 
@@ -107,12 +134,27 @@ def _reviewed_value(observation: Mapping[str, Any], now: float) -> Mapping[str, 
     return observation["value"] if observation["state"] == "confirmed" and now < observation["expires_at"] else {}
 
 
+def _program_roster(value: object) -> dict[str, Any] | None:
+    if isinstance(value, Mapping) and set(value) == {"state", "actions"} and _digest(value["state"]):
+        actions = value["actions"]
+        if isinstance(actions, list) and actions == [choice for choice in LEGACY_PROGRAM_ACTIONS if choice in actions]:
+            return {"state": value["state"], "actions": list(actions)}
+    return None
+
+
+def _program_row(observed: Mapping[str, Any], reference: str, expected: str) -> Mapping[str, Any]:
+    row = next((item for item in observed.get("items", ()) if item.get("program_ref") == reference), None)
+    if row is None or row["program_state"] != expected:
+        raise ManagementError("Read the current weekly panel program before editing")
+    return row
+
+
 def _list(source: str, result: Mapping[str, Any]) -> tuple[dict[str, Any], bool | None]:
     allowed = {"items"}
     if source in ("smart", "legacy", "protect_me"):
         allowed.add("legal")
     if source == "legacy":
-        allowed.add("notify_only_failures")
+        allowed.update(("notify_only_failures", "program_roster"))
     if source == "protect_me":
         allowed.add("creation")
     if set(result) - allowed or not isinstance(rows := result.get("items"), list) or len(rows) > 256 or any(not isinstance(row, Mapping) for row in rows):
@@ -160,6 +202,8 @@ def _list(source: str, result: Mapping[str, Any]) -> tuple[dict[str, Any], bool 
     data: dict[str, Any] = {"items": items}
     if source in ("legacy", "protect_me") or source == "smart" and "legal" in result:
         data["legal"] = legal
+    if source == "legacy" and legal is True and (roster := _program_roster(result.get("program_roster"))) is not None:
+        data["program_roster"] = roster
     creation = result.get("creation")
     if (source == "protect_me" and legal is True and isinstance(creation, Mapping)
             and set(creation) == {"expected", "conditions"} and _digest(creation["expected"])
@@ -203,7 +247,7 @@ class RoutineSettingsState:
         self._preference = _empty()
         self._change = _empty()
         self._smart_change = _empty()
-        self._program_results = {action: _empty() for action in PROGRAM_EDIT_ACTIONS}
+        self._program_results = {action: _empty() for action in PROGRAM_WRITE_ACTIONS}
         self._pending: RoutineIntent | None = None
         self.revision = 0
 
@@ -215,7 +259,7 @@ class RoutineSettingsState:
         self._preference = _empty()
         self._change = _empty()
         self._smart_change = _empty()
-        self._program_results = {action: _empty() for action in PROGRAM_EDIT_ACTIONS}
+        self._program_results = {action: _empty() for action in PROGRAM_WRITE_ACTIONS}
         self._pending = None
 
     def synchronize(self, context: ManagementContext | None, session: object) -> bool:
@@ -231,7 +275,7 @@ class RoutineSettingsState:
                 identity = (context.installation_id, context.panel, context.capabilities, session, sources,
                             context.supports(A.SET_ROUTINE_NOTIFICATIONS, None), context.supports(A.RENAME_REMINDER, None),
                             context.supports(A.ACTIVATE_SMART_ROUTINE, None), context.supports(A.SET_PROGRAM_ACTIVE, None),
-                            context.reminder_conditions())
+                            context.reminder_conditions(), context.program_actions())
                 scope = sha256(json.dumps(identity).encode()).hexdigest()
         if scope is None or scope != self._scope:
             self.clear()
@@ -271,11 +315,25 @@ class RoutineSettingsState:
             source = "legacy"
             program_intent = weekly_program_intent(action, desired)
             observed = _reviewed_value(self._sources[source], opened)
-            row = next((item for item in observed.get("items", ()) if item.get("program_ref") == program_intent.reference), None)
-            if row is None or row["program_state"] != program_intent.expected:
-                raise ManagementError("Read the current weekly panel program before editing")
+            row = _program_row(observed, program_intent.reference, program_intent.expected)
             program = LegacyProgram.from_row({**row, "idSch": "projection"})
             desired = {**desired, "changed": program_intent.desired(program) != program}
+        elif action is A.CREATE_PROGRAM:
+            source = "legacy"
+            program_creation = LegacyProgramCreation.from_values(desired, context.program_actions())
+            observed = _reviewed_value(self._sources[source], opened)
+            roster = observed.get("program_roster", {})
+            if roster.get("state") != program_creation.expected or program_creation.mode not in roster["actions"] or today is None:
+                raise ManagementError("Read the current weekly program list before creating a program")
+            program_creation.require_date(today)
+        elif action is A.DELETE_PROGRAM:
+            source = "legacy"
+            program_deletion = LegacyProgramDeletion.from_values(desired)
+            observed = _reviewed_value(self._sources[source], opened)
+            if observed.get("program_roster", {}).get("state") != program_deletion.roster:
+                raise ManagementError("Read the current weekly program list before deleting a program")
+            row = _program_row(observed, program_deletion.reference, program_deletion.expected)
+            desired = {**desired, "name": row["description"]}
         elif action is A.CREATE_REMINDER:
             source = "protect_me"
             creation = ReminderCreation.from_values(desired, context.reminder_conditions())
@@ -288,10 +346,10 @@ class RoutineSettingsState:
             deletion = ReminderDeletion.from_values(desired)
             observed = _reviewed_value(self._sources[source], opened)
             review = {"reminder_ref": deletion.reference, "expected": deletion.expected}
-            row = next((item for item in observed.get("items", ()) if item.get("deletion") == review), None)
-            if row is None:
+            reminder_row = next((item for item in observed.get("items", ()) if item.get("deletion") == review), None)
+            if reminder_row is None:
                 raise ManagementError("Read the current Conéctame reminder before deleting it")
-            desired = {**desired, "name": row["description"]}
+            desired = {**desired, "name": reminder_row["description"]}
         else:
             source = "protect_me"
             if (set(desired) - {"reminder_ref", "expected", *_edit_fields(action)} or not _digest(desired.get("reminder_ref"))
@@ -307,13 +365,13 @@ class RoutineSettingsState:
         token = RoutineIntent(self._scope, source, action, tuple(desired.items()), opened, opened + 300)
         if action is not A.SET_ROUTINE_NOTIFICATIONS:
             self._sources[source] = _empty(self._sources[source], "pending")
-        if source == "legacy" and action not in PROGRAM_EDIT_ACTIONS:
+        if source == "legacy" and action not in PROGRAM_WRITE_ACTIONS:
             self._preference = _empty(self._preference, "pending")
         if action in REMINDER_WRITE_ACTIONS:
             self._change = _empty(self._change, "pending")
         if action is A.ACTIVATE_SMART_ROUTINE:
             self._smart_change = _empty(self._smart_change, "pending")
-        if action in PROGRAM_EDIT_ACTIONS:
+        if action in PROGRAM_WRITE_ACTIONS:
             self._program_results[action] = _empty(self._program_results[action], "pending")
         self._pending = token
         self.revision += 1
@@ -327,13 +385,13 @@ class RoutineSettingsState:
             return False
         if token.action is not A.SET_ROUTINE_NOTIFICATIONS:
             self._sources[token.source] = _empty(self._sources[token.source], "unconfirmed")
-        if token.source == "legacy" and token.action not in PROGRAM_EDIT_ACTIONS:
+        if token.source == "legacy" and token.action not in PROGRAM_WRITE_ACTIONS:
             self._preference = _empty(self._preference, "unconfirmed")
         if token.action in REMINDER_WRITE_ACTIONS:
             self._change = _empty(self._change, "unconfirmed")
         if token.action is A.ACTIVATE_SMART_ROUTINE:
             self._smart_change = _empty(self._smart_change, "unconfirmed")
-        if token.action in PROGRAM_EDIT_ACTIONS:
+        if token.action in PROGRAM_WRITE_ACTIONS:
             self._program_results[token.action] = _empty(self._program_results[token.action], "unconfirmed")
         self._pending = None
         self.revision += 1
@@ -363,17 +421,10 @@ class RoutineSettingsState:
                     raise ManagementError("Smart Routine activation could not be confirmed")
                 self._sources[token.source] = _empty(self._sources[token.source], "stale")
                 self._smart_change = _observed(dict(result), self._smart_change, current, wall, self.revision + 1)
-            elif token.action in PROGRAM_EDIT_ACTIONS:
-                fields = {"active"} if token.action is A.SET_PROGRAM_ACTIVE else PROGRAM_DEFINITION_FIELDS
-                changed = wanted["changed"]
-                if (set(result) != {"program_ref", "program_state", "changed", *fields}
-                        or result["program_ref"] != wanted["program_ref"] or not _digest(result["program_state"])
-                        or any(type(result[field]) is not type(wanted[field]) or result[field] != wanted[field] for field in fields)
-                        or result["changed"] is not changed
-                        or (result["program_state"] != wanted["expected"]) is not changed):
-                    raise ManagementError("Weekly panel program changes could not be confirmed")
+            elif token.action in PROGRAM_WRITE_ACTIONS:
+                program_receipt = _program_receipt(token.action, wanted, result)
                 self._sources[token.source] = _empty(self._sources[token.source], "stale")
-                self._program_results[token.action] = _observed(dict(result), self._program_results[token.action], current, wall, self.revision + 1)
+                self._program_results[token.action] = _observed(program_receipt, self._program_results[token.action], current, wall, self.revision + 1)
             else:
                 receipt = _reminder_receipt(token.action, wanted, result)
                 self._sources[token.source] = _empty(self._sources[token.source], "stale")
@@ -407,4 +458,6 @@ class RoutineSettingsState:
                 "notification_preference": _public(self._preference), "reminder_change": _public(self._change),
                 "smart_activation": _public(self._smart_change),
                 "program_activation": _public(self._program_results[A.SET_PROGRAM_ACTIVE]),
-                "program_edit": _public(self._program_results[A.EDIT_PROGRAM])}
+                "program_edit": _public(self._program_results[A.EDIT_PROGRAM]),
+                "program_creation": _public(self._program_results[A.CREATE_PROGRAM]),
+                "program_deletion": _public(self._program_results[A.DELETE_PROGRAM])}

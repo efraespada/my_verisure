@@ -56,6 +56,7 @@ COMPLETE_MODULES = (
     "core/application/reminders.py",
     "core/application/smart_routine_activation.py",
     "core/application/legacy_program_activation.py",
+    "core/application/legacy_program_membership.py",
     "core/application/maintenance.py",
     "core/application/protected_visits.py",
     "core/application/visit_dialogue.py",

@@ -518,7 +518,7 @@
       "id": "provider-routines-and-schedules",
       "title": "Provider routines, reminders and schedules",
       "status": "draft",
-      "scope": "Shared four-family observations, native read/preference controls, configured Day/Night Smart Routine activation, and activation, name and timing edits for FAST/FSW weekly partial or perimeter programs. Conéctame creation, name, activation, schedule and deletion controls share panel and installation-device entry points. Synthetic scope, freshness, consent and definition or roster readback. Older household preference read and no-op. Household adoption, changed writes, atomic external conflict semantics, individual Smart Routine card changes, remaining program mutations and broader scheduling remain open.",
+      "scope": "Shared four-family observations, native read/preference controls, configured Day/Night Smart Routine activation, and creation, deletion, activation and definition edits for FAST/FSW weekly partial or perimeter programs. Conéctame creation, name, activation, schedule and deletion controls share panel and installation-device entry points. Synthetic scope, freshness, consent and definition or roster readback. Older household preference read and no-op. Household adoption, changed writes, atomic external conflict semantics, individual Smart Routine card changes, other program modes and broader scheduling remain open.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-03",
       "specs": [
@@ -537,6 +537,7 @@
         "custom_components/my_verisure/core/application/reminders.py",
         "custom_components/my_verisure/core/application/smart_routine_activation.py",
         "custom_components/my_verisure/core/application/legacy_program_activation.py",
+        "custom_components/my_verisure/core/application/legacy_program_membership.py",
         "custom_components/my_verisure/core/application/routine_settings_state.py",
         "custom_components/my_verisure/routine_settings_results.py",
         "frontend/routines.js"
@@ -547,6 +548,7 @@
         "custom_components/my_verisure/core/tests/unit/test_reminder_policy.py",
         "custom_components/my_verisure/core/tests/unit/test_smart_routine_activation.py",
         "custom_components/my_verisure/core/tests/unit/test_legacy_program_activation.py",
+        "custom_components/my_verisure/core/tests/unit/test_legacy_program_membership.py",
         "custom_components/my_verisure/core/tests/unit/test_routine_settings_state.py",
         "custom_components/my_verisure/tests/test_routine_settings_results.py",
         "custom_components/my_verisure/tests/test_routine_observations.py",
@@ -579,7 +581,9 @@
         "docs/superpowers/plans/2026-12-03-legacy-program-activation.md",
         "docs/validation/2026-12-03-legacy-program-activation.md",
         "docs/superpowers/plans/2026-12-03-legacy-program-edit.md",
-        "docs/validation/2026-12-03-legacy-program-edit.md"
+        "docs/validation/2026-12-03-legacy-program-edit.md",
+        "docs/superpowers/plans/2026-12-03-legacy-program-membership.md",
+        "docs/validation/2026-12-03-legacy-program-membership.md"
       ]
     },
     {

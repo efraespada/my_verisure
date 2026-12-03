@@ -122,12 +122,13 @@ const routineCreation = { expected: "d".repeat(64), conditions: ["TOTAL", "PARCI
 const routineDeletion = { reminder_ref: routineRow.reminder_ref, expected: "e".repeat(64) };
 const smartReview = { routine_ref: "e".repeat(64), routine_state: "f".repeat(64), active: false };
 const weeklyProgram = { ...routineRow, action: "PERI", prenotification: true, program_ref: "e".repeat(64), program_state: "f".repeat(64) };
+const weeklyProgramRoster = { state: "d".repeat(64), actions: ["PERI"] };
 async function routineFixture() {
   const calls = [], payload = { instance_id: "a".repeat(32), sources: {}, notification_preference: {}, reminder_change: {}, smart_activation: {}, program_activation: {}, program_edit: {} };
   let sequence = 0;
   const observe = value => ({ state: "confirmed", value, observed_at: 1000, receipt: ++sequence, last_confirmed: null });
   const selected = id => ({ entries: [{ entry_id: "one", title: "One", ready: true }], selected: id ? {
-    entry_id: id, reason: null, devices: [], actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "set_reminder_schedule", "create_reminder", "delete_reminder", "activate_smart_routine", "set_program_active", "edit_program"],
+    entry_id: id, reason: null, devices: [], actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "set_reminder_schedule", "create_reminder", "delete_reminder", "activate_smart_routine", "set_program_active", "edit_program", "create_program", "delete_program"],
     routine_sources: ["smart", "legacy", "protect_me", "door_lock"], routines: structuredClone(payload),
   } : null });
   const send = async message => {
@@ -139,6 +140,7 @@ async function routineFixture() {
       const items = { protect_me: [{ ...routineRow, deletion: routineDeletion }], legacy: [weeklyProgram] };
       const response = { items: items[source] ?? [], ...(["legacy", "protect_me"].includes(source) ? { legal: true } : {}) };
       if (source === "protect_me") response.creation = routineCreation;
+      if (source === "legacy") response.program_roster = weeklyProgramRoster;
       if (source === "smart") Object.assign(response, { items: [{ active: false, smartRoutineType: "DAY", activation: smartReview }], legal: true });
       payload.sources[source] = observe(response);
       if (source === "legacy") { payload.notification_preference = observe(false); response.notify_only_failures = false; }
@@ -165,6 +167,18 @@ async function routineFixture() {
       const { config_entry_id, expected, ...definition } = values;
       const response = { ...definition, program_state: "b".repeat(64), changed: true };
       payload.program_edit = observe(response);
+      return { response };
+    }
+    if (message.service === "create_program" || message.service === "delete_program") {
+      payload.sources.legacy.state = "stale";
+      if (message.service === "create_program") {
+        const { expected, config_entry_id, ...definition } = values;
+        const response = { ...definition, program_ref: "c".repeat(64), program_state: "b".repeat(64), active: false, created: true };
+        payload.program_creation = observe(response);
+        return { response };
+      }
+      const response = { program_ref: values.program_ref, program_state: values.expected, deleted: true, name: weeklyProgram.description };
+      payload.program_deletion = observe(response);
       return { response };
     }
     payload.sources.protect_me.state = "stale";
@@ -329,6 +343,39 @@ test("weekly program editing sends one complete schedule and reconciles the resu
   assert.equal(controller.routines().programEdit.current.value.time, definition.time);
   await controller.manageRoutine("edit_program", input);
   assert.equal(calls.length, start + 2);
+});
+
+test("weekly program membership requires a fresh review after each dispatched change", async () => {
+  const { controller, calls, payload } = await routineFixture();
+  await controller.manageRoutine("read", { source: "legacy" });
+  const details = { name: "Synthetic creation", mode: "PERI", start_date: "2028-03-01",
+    end_date: null, days: "0010000", time: "09:15" };
+  const input = { ...details, receipt: payload.sources.legacy.receipt, confirm: true, roster: weeklyProgramRoster.state };
+  const before = calls.length;
+  await controller.manageRoutine("create_program", { ...input, confirm: false });
+  assert.equal(calls.length, before);
+  await controller.manageRoutine("create_program", input);
+  assert.deepEqual(calls.slice(before), [
+    { type: "call_service", domain: "my_verisure", service: "create_program", return_response: true,
+      service_data: { config_entry_id: "one", expected: weeklyProgramRoster.state, ...details } },
+    { type: "my_verisure/management/catalog", config_entry_id: "one" },
+  ]);
+  assert.equal(controller.routines().programCreation.current.value.active, false);
+  await controller.manageRoutine("create_program", input);
+  assert.equal(calls.length, before + 2);
+
+  await controller.manageRoutine("read", { source: "legacy" });
+  const remove = { receipt: payload.sources.legacy.receipt, confirm: true, roster: weeklyProgramRoster.state,
+    reference: weeklyProgram.program_ref, expected: weeklyProgram.program_state };
+  const second = calls.length;
+  await controller.manageRoutine("delete_program", remove);
+  assert.deepEqual(calls.slice(second), [
+    { type: "call_service", domain: "my_verisure", service: "delete_program", return_response: true,
+      service_data: { config_entry_id: "one", program_ref: remove.reference, expected: remove.expected, roster: remove.roster } },
+    { type: "my_verisure/management/catalog", config_entry_id: "one" },
+  ]);
+  assert.equal(controller.state.notice, "routine_saved");
+  assert.equal(controller.routines().programDeletion.current.value.name, weeklyProgram.description);
 });
 
 test("routine reads are explicit and edits use current shared receipts without extra provider reads", async () => {
