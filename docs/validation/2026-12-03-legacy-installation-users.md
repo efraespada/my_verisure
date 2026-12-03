@@ -72,3 +72,34 @@ modules.
 Authenticated secondary-account shape, equivalent app/HA timing, owner and
 delegated role variants, and deployment remain open. No household roster,
 SMS, role grant or enrolment was used in this checkpoint.
+
+## Official account-change paths
+
+The public FAST `/users/add-user` component selects one of two transports
+through `fast_create_or_link_user_rollout`. On the fallback, the form calls
+`xSAddSecondUser` with `ADD` for a new account or `LINK` for an existing
+account. The modern branch calls `xSCreateOrLinkUser`, which includes role and
+the operation for each selected installation. Both display only eligible
+installations and omit memberships already linked in the selection. The
+legacy form derives alarm administration, restricted alarm use or billing
+access from its settings. In the modern builder those map to `ADMIN`,
+`RESTRICTED` and `MINIMUM` respectively. The form controls and server effects
+need independent acceptance for each role and operation.
+[FAST add/link component](https://customers.verisure.es/3.9.0/static/js/7677.3e960364.chunk.js) · [Official main](https://customers.verisure.es/3.9.0/static/js/main.92db4f09.js)
+
+The modern mutation returns `res` and an optional `multiprocessId`. When a
+reference exists the app polls `xSCreateOrLinkUserStatus` for per-installation
+processes. Its poll policy treats 200 and 201 as successful and 202 as
+pending. Mixed results can complete with a partial outcome in the official
+client. HA must reconcile the selected installation's process and read the
+roster after an acknowledgement, timeout or lost session. The source also
+routes the mutation through a generic security challenge hook. It supplies no
+household evidence of the effective rollout, challenge method or the
+installation's actual mutation permissions.
+
+The legacy roster's remove control addresses `xSDeleteSecondUser` with the
+selected installation and target login. Its observed cache update concerns
+that installation's list. Membership removal and account-wide deletion need
+separate effect and recovery evidence before any HA control is exposed. The
+anonymous add/link component is 9,917 bytes, SHA-256
+`b1dc22aa90e764e9f59f06a3690df57ced840c5fd4bea749ce88471ab321add5`.
