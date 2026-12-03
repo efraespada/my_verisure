@@ -49,6 +49,7 @@ from ..application.reminders import (
     MAX_REMINDER_ROWS, ReminderCreation, ReminderDeletion, ReminderSchedule, reminder_active, reminder_deletion_state,
     reminder_edit_variables, reminder_members, reminder_name, reminder_reference, reminder_roster_state, reminder_state,
 )
+from ..application.smart_routine_activation import SmartRoutineActivation, smart_routine_groups, smart_routines_consent
 from ..application.private_history import ActivityPage, InboxPage, activity_page, inbox_counts, inbox_page
 from ..application.inbox_read_state import InboxReadRequest, InboxReadScope
 from ..application.private_sms import RequestSmsVerification
@@ -708,6 +709,8 @@ class ManagementClient(BaseClient):
             )
         if action is ManagementAction.LIST_ROUTINES:
             return await self._routines(request, context, RoutineKind(values.get("variant", "legacy")))
+        if action is ManagementAction.ACTIVATE_SMART_ROUTINE:
+            return await self._activate_smart_routine(request, context.installation_id, values)
         if action is ManagementAction.SET_ROUTINE_NOTIFICATIONS:
             return await self._set_routine_notifications(request, values)
         if action is ManagementAction.CREATE_REMINDER:
@@ -917,15 +920,23 @@ class ManagementClient(BaseClient):
         if not context.supports_routines(kind):
             raise ManagementError("The selected routines source is unavailable")
         if kind is RoutineKind.SMART:
-            payload = await request.read(q.ROUTINES)
+            query = q.SMART_ROUTINE_GROUPS if context.supports(ManagementAction.ACTIVATE_SMART_ROUTINE, None) else q.ROUTINES
+            payload = await request.read(query)
+            groups = smart_routine_groups(context.installation_id, payload) if query is q.SMART_ROUTINE_GROUPS else {}
+            reviews = {}
+            for group_reference, group in groups.items():
+                reviews.update(dict.fromkeys(group.positions, group.review(group_reference)))
             items = []
-            for row in _records(payload.get("scheduledTasks")):
+            for position, row in enumerate(_records(payload.get("scheduledTasks"))):
                 item = _fields(row, ("smartRoutineType", "schedulerType", "active"))
                 for key in ("schedulerInfo", "reminderInfo"):
                     if isinstance(info := row.get(key), dict):
                         item[key] = _schedule(info)
+                if position in reviews:
+                    item["activation"] = reviews[position]
                 items.append(item)
-            return {"items": items}
+            consent = smart_routines_consent(payload) if query is q.SMART_ROUTINE_GROUPS else None
+            return {"items": items, **({"legal": consent} if consent is not None else {})}
         query = {
             RoutineKind.LEGACY: q.LEGACY_ROUTINES,
             RoutineKind.REMINDERS: q.REMINDERS,
@@ -967,6 +978,22 @@ class ManagementClient(BaseClient):
         if kind is RoutineKind.LEGACY and type(payload.get("notifOnlyKo")) is bool:
             result["notify_only_failures"] = payload["notifOnlyKo"]
         return result
+
+    async def _activate_smart_routine(
+        self, request: _ManagementRequest, installation_id: str, values: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        intent = SmartRoutineActivation.from_values(values)
+        previous = intent.target(smart_routine_groups(installation_id, await request.read(q.SMART_ROUTINE_GROUPS)))
+        if previous.active:
+            return intent.confirm(previous, previous)
+        await request.read(q.ACTIVATE_SMART_ROUTINE, smartRoutineId=previous.identifier)
+        try:
+            payload = await request.read(q.SMART_ROUTINE_GROUPS)
+        except ManagementVerificationRequired as error:
+            raise ManagementVerificationRequired(
+                sms=error.reason == "sms_verification_required", operation_accepted=True,
+            ) from None
+        return intent.confirm(previous, smart_routine_groups(installation_id, payload).get(intent.reference))
 
     async def _edit_reminder(
         self, request: _ManagementRequest, installation_id: str, action: ManagementAction, values: Mapping[str, Any],

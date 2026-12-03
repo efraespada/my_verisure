@@ -120,12 +120,13 @@ const routineRow = { description: "Synthetic reminder", active: false, action: "
   postponeTime: null, reminder_ref: "a".repeat(64), reminder_state: "b".repeat(64) };
 const routineCreation = { expected: "d".repeat(64), conditions: ["TOTAL", "PARCIAL"] };
 const routineDeletion = { reminder_ref: routineRow.reminder_ref, expected: "e".repeat(64) };
+const smartReview = { routine_ref: "e".repeat(64), routine_state: "f".repeat(64), active: false };
 async function routineFixture() {
-  const calls = [], payload = { instance_id: "a".repeat(32), sources: {}, notification_preference: {}, reminder_change: {} };
+  const calls = [], payload = { instance_id: "a".repeat(32), sources: {}, notification_preference: {}, reminder_change: {}, smart_activation: {} };
   let sequence = 0;
   const observe = value => ({ state: "confirmed", value, observed_at: 1000, receipt: ++sequence, last_confirmed: null });
   const selected = id => ({ entries: [{ entry_id: "one", title: "One", ready: true }], selected: id ? {
-    entry_id: id, reason: null, devices: [], actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "set_reminder_schedule", "create_reminder", "delete_reminder"],
+    entry_id: id, reason: null, devices: [], actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "set_reminder_schedule", "create_reminder", "delete_reminder", "activate_smart_routine"],
     routine_sources: ["smart", "legacy", "protect_me", "door_lock"], routines: structuredClone(payload),
   } : null });
   const send = async message => {
@@ -135,6 +136,7 @@ async function routineFixture() {
     if (message.service === "list_routines") {
       const source = values.variant, response = { items: source === "protect_me" ? [{ ...routineRow, deletion: routineDeletion }] : [], ...(["legacy", "protect_me"].includes(source) ? { legal: true } : {}) };
       if (source === "protect_me") response.creation = routineCreation;
+      if (source === "smart") Object.assign(response, { items: [{ active: false, smartRoutineType: "DAY", activation: smartReview }], legal: true });
       payload.sources[source] = observe(response);
       if (source === "legacy") { payload.notification_preference = observe(false); response.notify_only_failures = false; }
       return { response };
@@ -142,6 +144,12 @@ async function routineFixture() {
     if (message.service === "set_routine_notifications") {
       payload.notification_preference = observe(values.only_failures);
       return { response: { notify_only_failures: values.only_failures, changed: true } };
+    }
+    if (message.service === "activate_smart_routine") {
+      payload.sources.smart.state = "stale";
+      const response = { ...smartReview, routine_state: "e".repeat(64), active: true, changed: true };
+      payload.smart_activation = observe(response);
+      return { response };
     }
     payload.sources.protect_me.state = "stale";
     if (message.service === "delete_reminder") {
@@ -244,6 +252,25 @@ test("reminder deletion dispatches one reviewed service command and checks the n
   assert.equal(controller.state.notice, "routine_saved");
   assert.equal(controller.routines().change.current.value.name, routineRow.description);
   await controller.manageRoutine("delete", input);
+  assert.equal(calls.length, start + 2);
+});
+
+test("Smart Routine activation dispatches once for a current reviewed group", async () => {
+  const { controller, calls, payload } = await routineFixture();
+  await controller.manageRoutine("read", { source: "smart" });
+  const input = { reference: smartReview.routine_ref, expected: smartReview.routine_state, receipt: payload.sources.smart.receipt, confirm: true };
+  const start = calls.length;
+  await controller.manageRoutine("activate_smart", { ...input, confirm: false });
+  assert.equal(calls.length, start);
+  await controller.manageRoutine("activate_smart", input);
+  assert.deepEqual(calls.slice(start), [
+    { type: "call_service", domain: "my_verisure", service: "activate_smart_routine", return_response: true,
+      service_data: { config_entry_id: "one", routine_ref: input.reference, expected: input.expected } },
+    { type: "my_verisure/management/catalog", config_entry_id: "one" },
+  ]);
+  assert.equal(controller.state.notice, "routine_saved");
+  assert.equal(controller.routines().smartActivation.current.value.active, true);
+  await controller.manageRoutine("activate_smart", input);
   assert.equal(calls.length, start + 2);
 });
 

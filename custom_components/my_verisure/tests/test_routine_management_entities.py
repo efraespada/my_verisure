@@ -26,7 +26,7 @@ from custom_components.my_verisure.button import RoutineReadButton
 from custom_components.my_verisure.coordinator import MyVerisureDataUpdateCoordinator
 from custom_components.my_verisure.device import async_setup_device
 from custom_components.my_verisure.switch import RoutineNotificationSwitch
-from custom_components.my_verisure.routine_management_entities import ConectameEditorButton, async_discover_routine_controls
+from custom_components.my_verisure.routine_management_entities import ConectameEditorButton, SmartRoutineEditorButton, async_discover_routine_controls
 from custom_components.my_verisure.core.application.key_rename import KeyRenameVerificationRequired
 from custom_components.my_verisure.core.application.management import ManagementAction as A
 from custom_components.my_verisure.core.const import CONF_AUTOMATION_ACTIONS, DOMAIN
@@ -78,13 +78,18 @@ async def test_no_routine_entitlement_creates_no_controls(hass, installation):
     assert controls(hass, installation) == []
 
 
-@pytest.mark.parametrize("language,label", [("es", "Gestionar avisos de Conéctame"), ("en", "Manage Conéctame reminders")])
-async def test_native_conectame_editor_opens_current_installation_and_requires_admin(
-    hass, installation, admin, monkeypatch, language, label,
+@pytest.mark.parametrize("factory,language,label,anchor", [
+    (ConectameEditorButton, "es", "Gestionar avisos de Conéctame", "conectame-reminders"),
+    (ConectameEditorButton, "en", "Manage Conéctame reminders", "conectame-reminders"),
+    (SmartRoutineEditorButton, "es", "Revisar Smart Routines", "routine-smart"),
+    (SmartRoutineEditorButton, "en", "Review Smart Routines", "routine-smart"),
+])
+async def test_native_routine_editor_opens_current_installation_and_requires_admin(
+    hass, installation, admin, monkeypatch, factory, language, label, anchor,
 ):
     entry, _, coordinator, client = installation
     buttons = []
-    async_discover_routine_controls(hass, entry, buttons.extend, ConectameEditorButton)
+    async_discover_routine_controls(hass, entry, buttons.extend, factory)
     assert not buttons
     grant(coordinator)
     coordinator.async_update_listeners()
@@ -104,7 +109,7 @@ async def test_native_conectame_editor_opens_current_installation_and_requires_a
     notify.assert_not_called()
     button._context = admin
     await button.async_press()
-    assert notify.call_args.args[1] == f"[{label}](/my-verisure?config_entry_id={entry.entry_id}#conectame-reminders)"
+    assert notify.call_args.args[1] == f"[{label}](/my-verisure?config_entry_id={entry.entry_id}#{anchor})"
     assert notify.call_args.kwargs["title"] == label
     coordinator.data["detailed_installation"]["installation"]["role"] = "MEMBER"
     assert not button.available

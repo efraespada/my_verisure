@@ -8,7 +8,7 @@ const row = () => ({ description: "Synthetic [reminder]", active: false, action:
   onFly: false, cancel: false, postpone: false, postponeTime: null, reminder_ref: reference, reminder_state: digest });
 const observed = (value, receipt = 2) => ({ state: "confirmed", value, observed_at: 1000, receipt, last_confirmed: null });
 export function selected() {
-  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "create_reminder", "delete_reminder", "set_reminder_schedule"],
+  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "create_reminder", "delete_reminder", "activate_smart_routine", "set_reminder_schedule"],
     routine_sources: ["smart", "legacy", "protect_me", "door_lock"], routines: { instance_id: instance,
       sources: { legacy: observed({ items: [], legal: true }), protect_me: observed({ items: [row()], legal: true }) },
       notification_preference: observed(false), reminder_change: {} } };
@@ -170,6 +170,63 @@ test("creation success requires a matching scoped receipt and distinct provider 
 });
 
 const deletion = { reminder_ref: reference, expected: "e".repeat(64) };
+
+const smartReview = { routine_ref: reference, routine_state: digest, active: false };
+const smartRow = () => ({ active: false, smartRoutineType: "DAY", schedulerType: "SCHEDULER",
+  schedulerInfo: { description: "Synthetic program", action: "24" }, activation: smartReview });
+
+test("Smart Routine review is complete for one consented group with a single activation state", () => {
+  const view = selected();
+  const set = (items, legal = true) => view.routines.sources.smart = observed({ items, legal });
+  const groups = () => routineModel(view, 1000).smartGroups;
+  const row = smartRow();
+  for (const patch of [{ activation: null }, { activation: { ...smartReview, routine_ref: null } },
+    { activation: { ...smartReview, routine_state: "bad" } }, { activation: { ...smartReview, active: 0 } },
+    { activation: { ...smartReview, extra: "PRIVATE" } }, { smartRoutineType: "USER" }, { active: true }]) {
+    set([{ ...row, ...patch }]);
+    assert.deepEqual(groups(), []);
+  }
+  set([row], false);
+  assert.deepEqual(groups(), []);
+  set([row, { ...row, schedulerInfo: { description: "Second synthetic program" } }]);
+  assert.equal(groups()[0].items.length, 2);
+  for (const conflict of [{ activation: { ...smartReview, routine_state: "e".repeat(64) } },
+    { active: true, activation: { ...smartReview, active: true } }, { smartRoutineType: "NIGHT" }]) {
+    set([row, { ...row, ...conflict }]);
+    assert.deepEqual(groups(), []);
+  }
+});
+
+test("Smart activation is bound to the reviewed group and a newer matching receipt", () => {
+  const view = selected();
+  const row = smartRow();
+  view.routines.sources.smart = observed({ items: [row], legal: true });
+  const input = { reference, expected: digest, receipt: 2, confirm: true };
+  const intent = routineIntent(view, "activate_smart", input, 1000);
+  assert.equal(intent.action, "activate_smart_routine");
+  assert.deepEqual(intent.values, { routine_ref: reference, expected: digest });
+  for (const patch of [{ reference: digest }, { expected: reference }, { receipt: 3 }, { confirm: false }])
+    assert.throws(() => routineIntent(view, "activate_smart", { ...input, ...patch }, 1000), /routine_refresh_required/);
+  assert.throws(() => routineIntent(view, "activate_smart", input, 1300), /routine_refresh_required/);
+  view.routines.sources.smart.value.items = [{ ...row, active: true, activation: { ...smartReview, active: true } }];
+  assert.throws(() => routineIntent(view, "activate_smart", input, 1000), /routine_refresh_required/);
+  view.routines.sources.smart.value.items = [row];
+  const result = { ...smartReview, active: true, changed: true, routine_state: "e".repeat(64) };
+  assert(!routineConfirmed(view, intent, result, 1000));
+  view.routines.smart_activation = observed(result, 1);
+  assert(!routineConfirmed(view, { ...intent, receipt: 1 }, result, 1000));
+  view.routines.smart_activation = observed({ ...result, routine_ref: "f".repeat(64) }, 4);
+  assert(!routineConfirmed(view, intent, result, 1000));
+  view.routines.smart_activation = observed({ ...result, changed: false }, 4);
+  assert(!routineConfirmed(view, intent, result, 1000));
+  view.routines.smart_activation = observed(result, 4);
+  assert(routineConfirmed(view, intent, result, 1000));
+  for (const patch of [{ active: false }, { changed: 0 }, { unexpected: true }, { routine_state: "f".repeat(64) }])
+    assert(!routineConfirmed(view, intent, { ...result, ...patch }, 1000));
+  view.actions = view.actions.filter(action => action !== "activate_smart_routine");
+  assert.throws(() => routineIntent(view, "activate_smart", input, 1000), /routine_unavailable/);
+  assert.equal(routineModel(view, 1000).smartActivation.current, null);
+});
 
 test("deletion admits complete override rows but rejects unreviewable or non-unique targets", () => {
   const view = selected();

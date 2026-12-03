@@ -50,7 +50,7 @@ def reminder_active(value: object) -> bool:
     return value
 
 
-def _calendar_date(value: object) -> date:
+def provider_calendar_date(value: object) -> date:
     """Recognize a calendar date without converting it across time zones."""
     if not isinstance(value, str):
         raise ManagementError(_INCOMPLETE)
@@ -68,8 +68,8 @@ def _wire_date(day: date) -> str:
 
 
 def _definition_dates(row: Mapping[str, Any]) -> tuple[date, date | None]:
-    start = _calendar_date(row.get("startDate"))
-    end = _calendar_date(row["endDate"]) if row["endDate"] is not None else None
+    start = provider_calendar_date(row.get("startDate"))
+    end = provider_calendar_date(row["endDate"]) if row["endDate"] is not None else None
     if end is not None and end < start:
         raise ManagementError(_INCOMPLETE)
     return start, end

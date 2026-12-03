@@ -251,6 +251,18 @@ ROUTINES = Query(
         "reminderInfo { description startDate endDate time repeat prenotification days active action } }"
     ),
 )
+SMART_ROUTINE_GROUPS = Query(
+    "xSSmartRoutines", fields=(
+        "res scheduledTasks { smartRoutineId smartRoutineType schedulerType active "
+        "schedulerInfo { idSch description startDate endDate time repeat prenotification days active alarmType action zones userId partialArmId } "
+        "reminderInfo { idSch description startDate endDate time repeat prenotification days active action partialArmId } } "
+        "additionalInfo { legal }"
+    ),
+)
+ACTIVATE_SMART_ROUTINE = Query(
+    "xSUpdateStateSmartRoutine", f"{_NUMINST}, smartRoutineId: Int!",
+    f"{_NUMINST_ARG}, smartRoutineId: $smartRoutineId", "res msg referenceId", True,
+)
 _SCHEDULE_FIELDS = "scheduleList { description action startDate endDate time repeat prenotification days active onFly cancel postpone postponeTime }"
 LEGACY_ROUTINES = Query("xSScheduler", fields=f"{_SCHEDULE_FIELDS} legal notifOnlyKo")
 ROUTINE_NOTIFICATIONS = Query("xSScheduler", fields="notifOnlyKo")

@@ -18,6 +18,7 @@ from custom_components.my_verisure.core.application.key_rename import KeyRenameV
 from custom_components.my_verisure.core.application.management import ManagementAction, ManagementContext
 from custom_components.my_verisure.core.application.management_access import ManagementVerificationRequired
 from custom_components.my_verisure.core.tests.unit.test_inbox_read_state_client import challenge
+from custom_components.my_verisure.core.tests.unit.test_smart_routine_activation import smart_payload, smart_row
 
 
 @pytest.fixture
@@ -1526,6 +1527,71 @@ async def test_battery_delivery_history_projects_supported_milestones(transport,
         {"status": None},
     ]}
     assert calls[-1] == ("query", "xSDiyGetBatteriesTrackingDetails", {"maintenanceId": "shipment"})
+
+
+@pytest.mark.parametrize("panel,action", [("SDVFAST", "ARMNIGHT"), ("SDVECU", "24")])
+@pytest.mark.parametrize("already_active", [False, True])
+async def test_smart_activation_uses_one_group_write_and_verifies_the_same_definition(transport, panel, action, already_active):
+    client, calls, replies, _ = transport
+    ctx = ManagementContext("installation", panel, "permissions", {"60": {}})
+    program = smart_row(action=action, active=already_active, userId="synthetic-user")
+    reminder = smart_row(kind="REMINDER", active=already_active)
+    original = smart_payload([program, reminder])
+    replies.extend([original, original, {"res": "OK", "referenceId": "synthetic-ref"},
+                    smart_payload([{**reminder, "active": True}, {**program, "active": True}])])
+    listed = await client.execute(ManagementAction.LIST_ROUTINES, ctx, None, {"variant": "smart"})
+    review, other_member_review = [item["activation"] for item in listed["items"]]
+    assert review == other_member_review and "synthetic-user" not in repr(listed) and "smartRoutineId" not in repr(listed)
+    values = {"routine_ref": review["routine_ref"], "expected": review["routine_state"]}
+    result = await client.execute(ManagementAction.ACTIVATE_SMART_ROUTINE, ctx, None, values)
+    assert result["active"] is True and result["changed"] is not already_active
+    assert result["routine_ref"] == review["routine_ref"]
+    assert (result["routine_state"] == review["routine_state"]) is already_active
+    assert [root for _, root, _ in calls] == ["xSSmartRoutines", "xSSmartRoutines"] + ([] if already_active else ["xSUpdateStateSmartRoutine", "xSSmartRoutines"])
+    if not already_active:
+        assert calls[2] == ("mutation", "xSUpdateStateSmartRoutine", {"numinst": "installation", "smartRoutineId": 7})
+
+
+@pytest.mark.parametrize("case", ["consent", "no_group", "stale", "different_definition", "still_off", "wait", "timeout", "mutation_challenge", "readback_challenge"])
+async def test_smart_activation_never_replays_or_claims_ambiguous_activation(transport, case):
+    client, calls, replies, _ = transport
+    ctx = ManagementContext("installation", "SDVFAST", "permissions", {"60": {}})
+    base = smart_payload([smart_row()])
+    review = next(iter(management_client.smart_routine_groups("installation", base).items()))
+    before = {
+        "consent": smart_payload([smart_row()], False), "no_group": smart_payload([]), "stale": smart_payload([smart_row(action="DARM")]),
+    }.get(case, base)
+    receipt = {"res": "WAIT", "referenceId": "synthetic"} if case == "wait" else {"res": "OK"}
+    if case == "timeout":
+        receipt = TimeoutError()
+    elif case == "mutation_challenge":
+        receipt = challenge("xSUpdateStateSmartRoutine")
+    after = {"still_off": base, "different_definition": smart_payload([smart_row(active=True, action="DARM")]),
+             "readback_challenge": challenge("xSSmartRoutines")}.get(case, smart_payload([smart_row(active=True)]))
+    replies.extend([before, receipt, after])
+    values = {"routine_ref": review[0], "expected": review[1].review(review[0])["routine_state"]}
+    if case.endswith("_challenge"):
+        with pytest.raises(ManagementVerificationRequired) as error:
+            await client.execute(ManagementAction.ACTIVATE_SMART_ROUTINE, ctx, None, values)
+        assert error.value.operation_accepted is (case == "readback_challenge")
+    else:
+        with pytest.raises(MyVerisureError):
+            await client.execute(ManagementAction.ACTIVATE_SMART_ROUTINE, ctx, None, values)
+    roots = [root for _, root, _ in calls]
+    assert roots == (["xSSmartRoutines"] if case in {"consent", "no_group", "stale"}
+                     else ["xSSmartRoutines", "xSUpdateStateSmartRoutine"] if case in {"wait", "timeout", "mutation_challenge"}
+                     else ["xSSmartRoutines", "xSUpdateStateSmartRoutine", "xSSmartRoutines"])
+
+
+async def test_reminder_only_entitlement_keeps_existing_smart_read_without_an_activation_offer(transport):
+    client, calls, replies, _ = transport
+    ctx = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    replies.append(smart_payload([smart_row()]))
+    result = await client.execute(ManagementAction.LIST_ROUTINES, ctx, None, {"variant": "smart"})
+    assert set(result) == {"items"} and "activation" not in result["items"][0]
+    with pytest.raises(MyVerisureError):
+        await client.execute(ManagementAction.ACTIVATE_SMART_ROUTINE, ctx, None, {"routine_ref": "a" * 64, "expected": "b" * 64})
+    assert [root for _, root, _ in calls] == ["xSSmartRoutines"]
 
 
 def _reminder(**changes):

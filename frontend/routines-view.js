@@ -25,11 +25,13 @@ const messages = {
     delete_reminder: "Delete reminder", confirm_deletion: "Confirm permanent deletion in Verisure", delete_effect: "Verisure will permanently remove this reminder.",
     deleted: "Reminder deletion verified", historical_deletion: "Last verified reminder deletion",
     prealert: "Pre-alert", on_fly: "One-off override", cancelled: "Cancellation override", postponed: "Postponement override", postponement_value: "Reported postponement", no_value: "No value",
+    activate_group: "Activate group", day_group: "Day", night_group: "Night", group_status: "Group state", confirm_group: "Confirm activation of these Verisure schedules",
+    group_activated: "Smart Routine activation verified", historical_group_activation: "Last verified Smart Routine activation",
     preference: "Routine notifications", preference_note: "This provider setting changes notifications and preserves program activation and schedules.",
     failures: "Notify only failures", all: "Notify all routine results", changed: "Verified reminder name change", historical_change: "Last verified name change",
     weekday: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
     condition_TOTAL: "Alarm differs from total mode", condition_PARCIAL: "Alarm differs from partial mode", condition_PERIMETRAL: "Alarm differs from perimeter mode",
-    arm: "Arm total", partial: "Arm partial", disarm: "Disarm", perimeter: "Arm perimeter", annex: "Arm annex", disarm_perimeter: "Disarm perimeter", disarm_annex: "Disarm annex", mode3: "Arm mode 3", mode4: "Arm mode 4",
+    arm: "Arm total", partial: "Arm partial", arm_day: "Arm day mode", disarm: "Disarm", perimeter: "Arm perimeter", annex: "Arm annex", disarm_perimeter: "Disarm perimeter", disarm_annex: "Disarm annex", mode3: "Arm mode 3", mode4: "Arm mode 4",
   },
   es: {
     title: "Rutinas y avisos", note: "Estos programas se ejecutan en Verisure. La zona horaria no está verificada; no se calcula la próxima ejecución.",
@@ -51,14 +53,22 @@ const messages = {
     delete_reminder: "Eliminar aviso", confirm_deletion: "Confirmar la eliminación definitiva en Verisure", delete_effect: "Verisure eliminará este aviso de forma definitiva.",
     deleted: "Eliminación del aviso verificada", historical_deletion: "Última eliminación de aviso verificada",
     prealert: "Preaviso", on_fly: "Cambio puntual", cancelled: "Cancelación temporal", postponed: "Aplazamiento", postponement_value: "Valor de aplazamiento informado", no_value: "Sin valor",
+    activate_group: "Activar grupo", day_group: "Día", night_group: "Noche", group_status: "Estado del grupo", confirm_group: "Confirmar la activación de estos horarios en Verisure",
+    group_activated: "Activación de Smart Routine verificada", historical_group_activation: "Última activación de Smart Routine verificada",
     preference: "Avisos de rutinas", preference_note: "Esta opción del proveedor cambia los avisos y conserva la activación y los horarios de los programas.",
     failures: "Avisar solo de fallos", all: "Avisar de todos los resultados", changed: "Cambio de nombre del aviso verificado", historical_change: "Último cambio de nombre verificado",
     weekday: ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"],
     condition_TOTAL: "La alarma no está en modo total", condition_PARCIAL: "La alarma no está en modo parcial", condition_PERIMETRAL: "La alarma no está en modo perimetral",
-    arm: "Conectar total", partial: "Conectar parcial", disarm: "Desconectar", perimeter: "Conectar perímetro", annex: "Conectar anexo", disarm_perimeter: "Desconectar perímetro", disarm_annex: "Desconectar anexo", mode3: "Conectar modo 3", mode4: "Conectar modo 4",
+    arm: "Conectar total", partial: "Conectar parcial", arm_day: "Conectar modo día", disarm: "Desconectar", perimeter: "Conectar perímetro", annex: "Conectar anexo", disarm_perimeter: "Desconectar perímetro", disarm_annex: "Desconectar anexo", mode3: "Conectar modo 3", mode4: "Conectar modo 4",
   },
 };
-const actions = { ARM: "arm", DARM: "disarm", ARMNIGHT: "partial", "00": "disarm", "01": "arm", "02": "partial", "03": "mode3", "04": "mode4", "20": "disarm_perimeter", "21": "perimeter", "30": "disarm_annex", "31": "annex" };
+const actions = { ARM: "arm", DARM: "disarm", ARMNIGHT: "partial", ARMDAY: "arm_day", PERI: "perimeter", "00": "disarm", "01": "arm", "02": "partial", "03": "mode3", "04": "mode4", "20": "disarm_perimeter", "21": "perimeter", "30": "disarm_annex", "31": "annex" };
+const combinedActions = {
+  22: ["00", "20"], 23: ["01", "21"], 24: ["02", "21"], 25: ["03", "21"], 26: ["04", "21"],
+  32: ["00", "30"], 33: ["01", "31"], 34: ["02", "31"], 35: ["03", "31"], 36: ["04", "31"],
+  40: ["20", "30"], 41: ["21", "31"], 42: ["00", "20", "30"], 43: ["01", "21", "31"],
+  44: ["02", "21", "31"], 45: ["03", "21", "31"], 46: ["04", "21", "31"],
+};
 
 export function routinesView({ selected, model, language, formatTime, button, onAction, busy, scopeKey }) {
   if (!model.sources.length) return html``;
@@ -66,9 +76,10 @@ export function routinesView({ selected, model, language, formatTime, button, on
   const status = value => value === true ? m.enabled : value === false ? m.disabled : m.unknown;
   const bool = value => value === true ? m.yes : value === false ? m.no : m.unknown;
   const clock = value => typeof value === "string" && /^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$/.test(value) ? value : m.unknown;
-  const details = (info, isReminder) => {
+  const details = (info, isReminder, showPrealert = false) => {
     const days = weekdays(info.days);
-    const action = isReminder ? m["condition_" + info.action] : m[actions[info.action]];
+    const combined = Object.hasOwn(combinedActions, info.action) ? combinedActions[info.action] : null;
+    const action = isReminder ? m["condition_" + info.action] : combined?.map(mode => m[actions[mode]]).join(", ") ?? m[actions[info.action]];
     return html`<dl class="routine-details">
       <dt>${m.status}</dt><dd>${status(info.active)}</dd>
       <dt>${m.action}</dt><dd>${action ?? m.unknown}</dd>
@@ -77,6 +88,7 @@ export function routinesView({ selected, model, language, formatTime, button, on
       <dt>${m.from}</dt><dd>${calendarDate(info.startDate) ?? m.unknown}</dd>
       <dt>${m.until}</dt><dd>${info.endDate === null ? m.indefinite : calendarDate(info.endDate) ?? m.unknown}</dd>
       <dt>${m.repeat}</dt><dd>${bool(info.repeat)}</dd>
+      ${showPrealert ? html`<dt>${m.prealert}</dt><dd>${bool(info.prenotification)}</dd>` : ""}
     </dl>`;
   };
   const receipt = observation => {
@@ -144,6 +156,25 @@ export function routinesView({ selected, model, language, formatTime, button, on
       <my-verisure-button-v1 type="submit" .disabled=${busy} .state=${buttonState({ label: m.delete_reminder, variant: "danger" })}></my-verisure-button-v1>
     </form>
   </details>`;
+  const smartGroupForm = (current, group) => html`<details>
+    <summary>${m.activate_group} · ${group.type === "DAY" ? m.day_group : m.night_group}</summary>
+    ${group.items.map(row => {
+      const schedule = row.schedulerInfo ?? row.reminderInfo;
+      return schedule ? html`<section class="setting" aria-label=${schedule.description ?? m.unnamed}>
+        <h4 class="routine-name">${schedule.description ?? m.unnamed}</h4>
+        ${details(schedule, !row.schedulerInfo, true)}
+      </section>` : "";
+    })}
+    <form class="routine-edit" autocomplete="off" @submit=${event => {
+      event.preventDefault();
+      const form = event.currentTarget, confirm = form.elements.namedItem("confirm").checked;
+      form.reset();
+      onAction("activate_smart", { reference: group.routine_ref, expected: group.routine_state, receipt: current.receipt, confirm });
+    }}>
+      <label><input name="confirm" type="checkbox" required ?disabled=${busy} />${m.confirm_group}</label>
+      <my-verisure-button-v1 type="submit" .disabled=${busy} .state=${buttonState({ label: m.activate_group, variant: "primary" })}></my-verisure-button-v1>
+    </form>
+  </details>`;
   const family = ({ source, observation }) => {
     const current = observation.current, record = current ?? observation.history, data = record?.value;
     return html`<my-verisure-card-v1 id=${source === "protect_me" ? "conectame-reminders" : "routine-" + source}
@@ -153,12 +184,15 @@ export function routinesView({ selected, model, language, formatTime, button, on
       ${record ? receipt(observation) : ""}
       ${data && Object.hasOwn(data, "legal") ? html`<p>${m.consent}: ${data.legal === true ? m.accepted : data.legal === false ? m.review : m.unknown}</p>` : ""}
       ${data && !data.items.length ? html`<p>${m.empty}</p>` : ""}
+      ${source === "smart" && current && selected.actions.includes("activate_smart_routine") ? model.smartGroups.filter(group => !group.active).map(group => keyed(
+        `${scopeKey}:${selected.entry_id}:${model.instance}:${current.receipt}:${group.routine_ref}:${group.routine_state}:activate`, smartGroupForm(current, group),
+      )) : ""}
       ${current?.value.creation && selected.actions.includes("create_reminder") ? keyed(
         `${scopeKey}:${selected.entry_id}:${model.instance}:${current.receipt}:create`, scheduleForm(current),
       ) : ""}
       ${data?.items.map((row, index) => html`<section class="setting" aria-label=${row.description || row.schedulerInfo?.description || row.reminderInfo?.description || m.unnamed + " " + (index + 1)}>
         <h4 class="routine-name">${row.description || row.schedulerInfo?.description || row.reminderInfo?.description || m.unnamed + " " + (index + 1)}</h4>
-        ${source === "smart" ? html`<p>${m.status}: ${status(row.active)}</p>
+        ${source === "smart" ? html`<p>${row.activation ? m.group_status : m.status}: ${status(row.active)}</p>
           ${row.schedulerInfo ? html`<h5>${m.program}</h5>${details(row.schedulerInfo, false)}` : ""}
           ${row.reminderInfo ? html`<h5>${m.reminder}</h5>${details(row.reminderInfo, true)}` : ""}` : details(row, source === "protect_me")}
         ${current && row.reminder_ref && selected.actions.includes("rename_reminder") ? keyed(
@@ -201,6 +235,7 @@ export function routinesView({ selected, model, language, formatTime, button, on
   };
   const preference = model.preference, current = preference.current, previous = current ?? preference.history;
   const changed = model.change.current ?? model.change.history;
+  const smartChanged = model.smartActivation.current ?? model.smartActivation.history;
   const changeType = !changed ? null : changed.value.deleted === true ? "deletion" : changed.value.created === true ? "creation"
     : Object.hasOwn(changed.value, "time") ? "schedule" : Object.hasOwn(changed.value, "active") ? "activation" : "name";
   const changeLabel = {
@@ -234,5 +269,7 @@ export function routinesView({ selected, model, language, formatTime, button, on
         <dt>${m.days}</dt><dd>${weekdays(changed.value.days).map(index => m.weekday[index]).join(", ")}</dd>
       </dl>` : ""}
     </section>` : ""}
+    ${smartChanged ? html`<p class="routine-name" role="status"><strong>${model.smartActivation.current ? m.group_activated : m.historical_group_activation}</strong>
+      · ${m.enabled}${formatTime(smartChanged.observed_at)}</p>` : ""}
   </section>`;
 }

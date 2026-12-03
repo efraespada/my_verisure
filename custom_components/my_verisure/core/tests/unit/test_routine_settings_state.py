@@ -202,6 +202,50 @@ def test_creation_publishes_only_a_matching_receipt_and_blocks_replays(bad):
 
 
 _DELETION = {"reminder_ref": "a" * 64, "expected": "d" * 64}
+_SMART = {"routine_ref": "a" * 64, "routine_state": "e" * 64, "active": False}
+
+
+@pytest.mark.parametrize("legal,review,active", [
+    (True, _SMART, False), (False, _SMART, False), (True, None, False), (True, {**_SMART, "token": "PRIVATE"}, False),
+    (True, {**_SMART, "routine_ref": "bad"}, False), (True, {**_SMART, "routine_state": None}, False),
+    (True, {**_SMART, "active": 0}, False), (True, _SMART, True),
+])
+def test_smart_review_requires_explicit_consent_and_the_observed_state(legal, review, active):
+    state = RoutineSettingsState()
+    data = read(state, "smart", {"items": [{"active": active, "activation": review}], "legal": legal})
+    item = data["sources"]["smart"]["value"]["items"][0]
+    assert ("activation" in item) is (legal is True and review is _SMART and active is False)
+
+
+@pytest.mark.parametrize("failure", ["expired", "changed", "different_group", "ambiguous", "session"])
+def test_smart_activation_requires_a_current_matching_group_in_the_same_session(failure):
+    state = RoutineSettingsState()
+    valid = {"active": False, "activation": _SMART}
+    conflict = {**valid, "activation": {**_SMART, "routine_state": "c" * 64}}
+    read(state, "smart", {"items": [valid, conflict] if failure == "ambiguous" else [valid], "legal": True}, now=1)
+    values = {"routine_ref": "c" * 64 if failure == "different_group" else _SMART["routine_ref"],
+              "expected": "c" * 64 if failure == "changed" else _SMART["routine_state"]}
+    with pytest.raises(ManagementError):
+        state.begin(context(), "other" if failure == "session" else "PRIVATE_SESSION", A.ACTIVATE_SMART_ROUTINE, values,
+                    now=301 if failure == "expired" else 2)
+
+
+@pytest.mark.parametrize("previous", [False, True])
+@pytest.mark.parametrize("bad", [None, {"active": False}, {"changed": 0}, {"routine_ref": "b" * 64}, {"routine_state": None}, {"token": "PRIVATE"}])
+def test_smart_receipt_validates_the_same_group_and_keeps_reminder_receipts_independent(previous, bad):
+    state = RoutineSettingsState()
+    reviewed = {**_SMART, "active": previous}
+    read(state, "smart", {"items": [{"active": previous, "activation": reviewed}], "legal": True}, now=1)
+    token = state.begin(context(), "PRIVATE_SESSION", A.ACTIVATE_SMART_ROUTINE,
+                        {"routine_ref": reviewed["routine_ref"], "expected": reviewed["routine_state"]}, now=2)
+    result = {**reviewed, "active": True, "changed": not previous, **(bad or {})}
+    assert state.confirm(token, result, now=3, observed_at=1003) is (bad is None)
+    snapshot = view(state, now=3)
+    assert snapshot["reminder_change"]["state"] == "unknown"
+    assert snapshot["smart_activation"]["state"] == ("confirmed" if bad is None else "unconfirmed")
+    if bad is None:
+        assert snapshot["smart_activation"]["value"] == result
+        assert snapshot["sources"]["smart"]["state"] == "stale"
 
 
 @pytest.mark.parametrize("failure", ["ok", "legal", "unknown", "extra", "ref", "digest", "duplicate", "invalid"])

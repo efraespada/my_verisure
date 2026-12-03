@@ -250,6 +250,44 @@ async def test_reminder_deletion_service_requires_a_fresh_target_and_its_own_aut
     assert client.execute.await_count == 2
 
 
+@pytest.mark.parametrize("challenge", [False, True])
+async def test_smart_activation_requires_a_consented_roster_and_its_own_automation_grant(hass, installation, admin, challenge):
+    entry, _, coordinator, client = installation
+    grant(coordinator)
+    installation_ref = {"config_entry_id": entry.entry_id}
+    request = {**installation_ref, "routine_ref": "a" * 64, "expected": "b" * 64}
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.ACTIVATE_SMART_ROUTINE, request, admin, response=True)
+    client.execute.assert_not_awaited()
+    review = {"routine_ref": "a" * 64, "routine_state": "b" * 64, "active": False}
+    client.execute.return_value = {"items": [{"active": False, "smartRoutineType": "DAY", "activation": review}], "legal": True}
+    await _call(hass, A.LIST_ROUTINES, {**installation_ref, "variant": "smart"}, admin, response=True)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [A.SET_REMINDER_ACTIVE.value]})
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.ACTIVATE_SMART_ROUTINE, request, response=True)
+    client.execute.assert_awaited_once()
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [A.ACTIVATE_SMART_ROUTINE.value]})
+    accepted = {**review, "routine_state": "c" * 64, "active": True, "changed": True}
+    if challenge:
+        client.execute.side_effect = ManagementVerificationRequired(sms=True, operation_accepted=True)
+    else:
+        client.execute.return_value = accepted
+    response = await _call(hass, A.ACTIVATE_SMART_ROUTINE, request, response=True)
+    assert client.execute.await_args.args[-1] == {"routine_ref": "a" * 64, "expected": "b" * 64}
+    selected = management_catalog(hass, entry.entry_id)["selected"]
+    assert A.ACTIVATE_SMART_ROUTINE.value in selected["actions"]
+    receipt = selected["routines"]["smart_activation"]
+    if challenge:
+        assert response["outcome"] == "intervention_required" and response["operation_accepted"] is True
+        assert receipt["state"] == "unconfirmed"
+    else:
+        assert response == accepted and receipt["value"] == accepted
+        assert selected["routines"]["sources"]["smart"]["state"] == "stale"
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.ACTIVATE_SMART_ROUTINE, request, response=True)
+    assert client.execute.await_count == 2
+
+
 async def test_real_coordinator_cleanup_closes_the_owned_routine_runtime(hass, installation, admin):
     entry, _, coordinator, client = installation; grant(coordinator)
     client.execute.return_value = {"items": [], "legal": True}

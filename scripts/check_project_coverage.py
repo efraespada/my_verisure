@@ -54,6 +54,7 @@ COMPLETE_MODULES = (
     "key_assignment_config_flow.py",
     "key_tracking_config_flow.py",
     "core/application/reminders.py",
+    "core/application/smart_routine_activation.py",
     "core/application/maintenance.py",
     "core/application/protected_visits.py",
     "core/application/visit_dialogue.py",

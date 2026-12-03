@@ -15,7 +15,7 @@ from .device import get_device_info
 from .core.application.management import ManagementAction
 from .management_entities import DeviceManagementEntity, async_discover_controls
 from .panel_management_entities import PanelManagementEntity, async_discover_panel_controls
-from .routine_management_entities import ConectameEditorButton, RoutineManagementEntity, async_discover_routine_controls
+from .routine_management_entities import ConectameEditorButton, RoutineManagementEntity, SmartRoutineEditorButton, async_discover_routine_controls
 from .history_management_entities import async_discover_history_reads
 from .contact_entities import ContactReadButton, async_discover_contact_controls
 from .remote_revision_entities import RemoteRevisionButton, RemoteRevisionReportButton, async_discover_remote_revision
@@ -150,6 +150,7 @@ async def async_setup_entry(
     async_discover_panel_controls(hass, config_entry, async_add_entities, PanelDelayReadButton)
     async_discover_routine_controls(hass, config_entry, async_add_entities, RoutineReadButton)
     async_discover_routine_controls(hass, config_entry, async_add_entities, ConectameEditorButton)
+    async_discover_routine_controls(hass, config_entry, async_add_entities, SmartRoutineEditorButton)
     async_discover_history_reads(hass, config_entry, async_add_entities)
     async_discover_contact_controls(hass, config_entry, async_add_entities, ContactReadButton)
     async_discover_remote_revision(hass, config_entry, async_add_entities, RemoteRevisionButton)

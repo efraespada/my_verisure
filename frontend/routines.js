@@ -72,6 +72,24 @@ function deletionEligible(row) {
     && (postponement === null || Number.isSafeInteger(postponement) && postponement >= 0 && postponement <= 1e12
       || typeof postponement === "string" && providerClock.test(postponement));
 }
+function smartReview(value, confirmation = false) {
+  if (!record(value) || !digest(value.routine_ref) || !digest(value.routine_state)) return null;
+  const keys = Object.keys(value).sort().join();
+  if (confirmation)
+    return keys === "active,changed,routine_ref,routine_state" && value.active === true && typeof value.changed === "boolean" ? { ...value } : null;
+  return keys === "active,routine_ref,routine_state" && typeof value.active === "boolean" ? { ...value } : null;
+}
+function smartGroups(items) {
+  const groups = new Map();
+  for (const row of items) {
+    if (!row.activation) continue;
+    const { routine_ref, routine_state, active } = row.activation;
+    if (!groups.has(routine_ref)) groups.set(routine_ref, { routine_ref, routine_state, active, type: row.smartRoutineType, items: [] });
+    groups.get(routine_ref).items.push(row);
+  }
+  return [...groups.values()].filter(group => group.items.every(row => row.activation.routine_state === group.routine_state
+    && row.activation.active === group.active && row.smartRoutineType === group.type));
+}
 function cleanRow(row, nested = false) {
   const result = {};
   for (const key of strings) if (Object.hasOwn(row, key)) result[key] = text(row[key]);
@@ -102,10 +120,15 @@ function collection(value, source) {
       Object.assign(cleaned, { reminder_ref: row.reminder_ref, reminder_state: row.reminder_state });
     if (source === "protect_me" && legal === true && deletionPreview(row.deletion) && deletions.get(row.deletion.reminder_ref) === 1 && deletionEligible(row))
       cleaned.deletion = { ...row.deletion };
+    if (source === "smart" && legal === true && ["DAY", "NIGHT"].includes(cleaned.smartRoutineType)) {
+      const review = smartReview(row.activation);
+      if (review && review.active === cleaned.active) cleaned.activation = review;
+    }
     return cleaned;
   });
   const creation = source === "protect_me" && legal === true ? creationPreview(value.creation) : null;
-  return { items, ...(["legacy", "protect_me"].includes(source) ? { legal } : {}), ...(creation ? { creation } : {}) };
+  const hasConsent = ["legacy", "protect_me"].includes(source) || source === "smart" && Object.hasOwn(value, "legal");
+  return { items, ...(hasConsent ? { legal } : {}), ...(creation ? { creation } : {}) };
 }
 function change(value) {
   if (!record(value) || !digest(value.reminder_ref)) return null;
@@ -143,11 +166,15 @@ export function routineModel(selected, now) {
   const instance = typeof payload.instance_id === "string" && /^[a-f0-9]{32}$/.test(payload.instance_id) ? payload.instance_id : null;
   const model = { instance, sources: permitted.map(source => ({ source, observation: observation(payload.sources?.[source], value => collection(value, source), now) })),
     preference: observation(permitted.includes("legacy") ? payload.notification_preference : null, value => typeof value === "boolean" ? value : null, now),
-    change: observation(permitted.includes("protect_me") ? payload.reminder_change : null, change, now) };
+    change: observation(permitted.includes("protect_me") ? payload.reminder_change : null, change, now),
+    smartActivation: observation(permitted.includes("smart") && allowed(selected, "activate_smart_routine") ? payload.smart_activation : null,
+      value => smartReview(value, true), now), smartGroups: [] };
   if (!instance) {
     for (const row of model.sources) row.observation = { state: "unknown", current: null, history: null };
-    model.preference = model.change = { state: "unknown", current: null, history: null };
+    model.preference = model.change = model.smartActivation = { state: "unknown", current: null, history: null };
   }
+  const smart = model.sources.find(row => row.source === "smart")?.observation.current;
+  if (smart) model.smartGroups = smartGroups(smart.value.items);
   return model;
 }
 export function routineIntent(selected, operation, input, now) {
@@ -162,6 +189,14 @@ export function routineIntent(selected, operation, input, now) {
     source = "legacy"; action = "set_routine_notifications"; previous = model.preference.current;
     if (typeof input.desired !== "boolean" || !previous || previous.value !== input.expected || previous.receipt !== input.receipt) throw Error("routine_refresh_required");
     values = { only_failures: input.desired, expected: input.expected };
+  } else if (operation === "activate_smart") {
+    source = "smart"; action = "activate_smart_routine";
+    const roster = model.sources.find(row => row.source === source)?.observation.current;
+    if (!roster || roster.receipt !== input.receipt || input.confirm !== true) throw Error("routine_refresh_required");
+    const group = model.smartGroups.find(item => item.routine_ref === input.reference && item.routine_state === input.expected);
+    if (!group || group.active) throw Error("routine_refresh_required");
+    values = { routine_ref: input.reference, expected: input.expected };
+    previous = model.smartActivation.current;
   } else if (operation === "create") {
     source = "protect_me"; action = "create_reminder";
     const roster = model.sources.find(row => row.source === source)?.observation.current;
@@ -219,6 +254,12 @@ export function routineConfirmed(selected, intent, result, now) {
     const current = model.preference.current;
     return !!current && current.receipt > intent.receipt && current.value === intent.values.only_failures && result.notify_only_failures === current.value
       && typeof result.changed === "boolean" && Object.keys(result).sort().join() === "changed,notify_only_failures";
+  }
+  if (intent.action === "activate_smart_routine") {
+    const current = model.smartActivation.current;
+    return !!current && current.receipt > intent.receipt && current.value.routine_ref === intent.values.routine_ref
+      && current.value.changed === true && smartReview(result, true) !== null
+      && Object.keys(current.value).every(key => current.value[key] === result[key]);
   }
   if (intent.action === "create_reminder") {
     const current = model.change.current;

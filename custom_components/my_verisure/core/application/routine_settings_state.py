@@ -23,8 +23,9 @@ from .reminders import (
     REMINDER_CREATION_FIELDS, REMINDER_SCHEDULE_FIELDS, ReminderCreation, ReminderDeletion, ReminderSchedule,
     reminder_active, reminder_deletion_definition, reminder_edit_variables, reminder_name,
 )
+from .smart_routine_activation import SmartRoutineActivation
 
-ROUTINE_ACTIONS = frozenset({A.LIST_ROUTINES, A.SET_ROUTINE_NOTIFICATIONS, *REMINDER_WRITE_ACTIONS})
+ROUTINE_ACTIONS = frozenset({A.LIST_ROUTINES, A.SET_ROUTINE_NOTIFICATIONS, A.ACTIVATE_SMART_ROUTINE, *REMINDER_WRITE_ACTIONS})
 _FLAGS = ("active", "repeat", "prenotification", "onFly", "cancel", "postpone")
 _TEXT = ("description", "startDate", "endDate", "time", "alarmType", "action")
 
@@ -94,13 +95,20 @@ def _deletion_reference(value: object) -> str | None:
     return None
 
 
+def _smart_review(value: object) -> dict[str, Any] | None:
+    if (isinstance(value, Mapping) and set(value) == {"routine_ref", "routine_state", "active"}
+            and _digest(value["routine_ref"]) and _digest(value["routine_state"]) and type(value["active"]) is bool):
+        return dict(value)
+    return None
+
+
 def _reviewed_value(observation: Mapping[str, Any], now: float) -> Mapping[str, Any]:
     return observation["value"] if observation["state"] == "confirmed" and now < observation["expires_at"] else {}
 
 
 def _list(source: str, result: Mapping[str, Any]) -> tuple[dict[str, Any], bool | None]:
     allowed = {"items"}
-    if source in ("legacy", "protect_me"):
+    if source in ("smart", "legacy", "protect_me"):
         allowed.add("legal")
     if source == "legacy":
         allowed.add("notify_only_failures")
@@ -121,6 +129,8 @@ def _list(source: str, result: Mapping[str, Any]) -> tuple[dict[str, Any], bool 
             for key in ("schedulerInfo", "reminderInfo"):
                 if key in row:
                     item[key] = _schedule(row[key]) if isinstance(row[key], Mapping) else None
+            if legal is True and (review := _smart_review(row.get("activation"))) is not None and review["active"] is item.get("active"):
+                item["activation"] = review
         else:
             item = _schedule(row)
             if source == "protect_me" and legal is True and _digest(row.get("reminder_ref")) and _digest(row.get("reminder_state")) and identities[row["reminder_ref"]] == 1:
@@ -139,7 +149,7 @@ def _list(source: str, result: Mapping[str, Any]) -> tuple[dict[str, Any], bool 
                     item["deletion"] = dict(row["deletion"])
         items.append(item)
     data: dict[str, Any] = {"items": items}
-    if source in ("legacy", "protect_me"):
+    if source in ("legacy", "protect_me") or source == "smart" and "legal" in result:
         data["legal"] = legal
     creation = result.get("creation")
     if (source == "protect_me" and legal is True and isinstance(creation, Mapping)
@@ -183,6 +193,7 @@ class RoutineSettingsState:
         self._sources: dict[str, dict[str, Any]] = {}
         self._preference = _empty()
         self._change = _empty()
+        self._smart_change = _empty()
         self._pending: RoutineIntent | None = None
         self.revision = 0
 
@@ -193,6 +204,7 @@ class RoutineSettingsState:
         self._sources.clear()
         self._preference = _empty()
         self._change = _empty()
+        self._smart_change = _empty()
         self._pending = None
 
     def synchronize(self, context: ManagementContext | None, session: object) -> bool:
@@ -207,7 +219,7 @@ class RoutineSettingsState:
             if sources:
                 identity = (context.installation_id, context.panel, context.capabilities, session, sources,
                             context.supports(A.SET_ROUTINE_NOTIFICATIONS, None), context.supports(A.RENAME_REMINDER, None),
-                            context.reminder_conditions())
+                            context.supports(A.ACTIVATE_SMART_ROUTINE, None), context.reminder_conditions())
                 scope = sha256(json.dumps(identity).encode()).hexdigest()
         if scope is None or scope != self._scope:
             self.clear()
@@ -234,6 +246,15 @@ class RoutineSettingsState:
             source = "legacy"
             if set(desired) - {"only_failures", "expected"} or type(desired.get("only_failures")) is not bool or "expected" in desired and type(desired["expected"]) is not bool:
                 raise ManagementError("Read the routine notification preference before editing")
+        elif action is A.ACTIVATE_SMART_ROUTINE:
+            source = "smart"
+            intent = SmartRoutineActivation.from_values(desired)
+            observed = _reviewed_value(self._sources[source], opened)
+            reviews = [row["activation"] for row in observed.get("items", ())
+                       if row.get("activation", {}).get("routine_ref") == intent.reference]
+            if not reviews or reviews[0]["routine_state"] != intent.expected or any(review != reviews[0] for review in reviews):
+                raise ManagementError("Read the current Smart Routine before activating it")
+            desired = {**desired, "previous_active": reviews[0]["active"]}
         elif action is A.CREATE_REMINDER:
             source = "protect_me"
             creation = ReminderCreation.from_values(desired, context.reminder_conditions())
@@ -269,6 +290,8 @@ class RoutineSettingsState:
             self._preference = _empty(self._preference, "pending")
         if action in REMINDER_WRITE_ACTIONS:
             self._change = _empty(self._change, "pending")
+        if action is A.ACTIVATE_SMART_ROUTINE:
+            self._smart_change = _empty(self._smart_change, "pending")
         self._pending = token
         self.revision += 1
         return token
@@ -285,6 +308,8 @@ class RoutineSettingsState:
             self._preference = _empty(self._preference, "unconfirmed")
         if token.action in REMINDER_WRITE_ACTIONS:
             self._change = _empty(self._change, "unconfirmed")
+        if token.action is A.ACTIVATE_SMART_ROUTINE:
+            self._smart_change = _empty(self._smart_change, "unconfirmed")
         self._pending = None
         self.revision += 1
         return True
@@ -306,6 +331,13 @@ class RoutineSettingsState:
                 if set(result) != {"notify_only_failures", "changed"} or result["notify_only_failures"] is not wanted["only_failures"] or type(result["changed"]) is not bool:
                     raise ManagementError("Routine preference was not confirmed")
                 self._preference = _observed(result["notify_only_failures"], self._preference, current, wall, self.revision + 1)
+            elif token.action is A.ACTIVATE_SMART_ROUTINE:
+                if (set(result) != {"routine_ref", "routine_state", "active", "changed"} or result["active"] is not True
+                        or result["routine_ref"] != wanted["routine_ref"] or not _digest(result["routine_state"])
+                        or result["changed"] is not (not wanted["previous_active"])):
+                    raise ManagementError("Smart Routine activation could not be confirmed")
+                self._sources[token.source] = _empty(self._sources[token.source], "stale")
+                self._smart_change = _observed(dict(result), self._smart_change, current, wall, self.revision + 1)
             else:
                 receipt = _reminder_receipt(token.action, wanted, result)
                 self._sources[token.source] = _empty(self._sources[token.source], "stale")
@@ -321,13 +353,13 @@ class RoutineSettingsState:
         current = _clock(now)
         if self._pending is not None and current >= self._pending.deadline:
             self.fail(self._pending)
-        for item in [*self._sources.values(), self._preference, self._change]:
+        for item in [*self._sources.values(), self._preference, self._change, self._smart_change]:
             if item["expires_at"] is not None and current >= item["expires_at"]:
                 item.update(state="stale", value=None, expires_at=None, receipt=None)
                 self.revision += 1
 
     def next_expiry(self) -> float | None:
-        deadlines = [x["expires_at"] for x in [*self._sources.values(), self._preference, self._change] if x["expires_at"] is not None]
+        deadlines = [x["expires_at"] for x in [*self._sources.values(), self._preference, self._change, self._smart_change] if x["expires_at"] is not None]
         if self._pending is not None:
             deadlines.append(self._pending.deadline)
         return min(deadlines) if deadlines else None
@@ -336,4 +368,5 @@ class RoutineSettingsState:
         self.synchronize(context, session)
         self.expire(now=now)
         return {"instance_id": self._instance_id, "sources": {source: _public(value) for source, value in self._sources.items()},
-                "notification_preference": _public(self._preference), "reminder_change": _public(self._change)}
+                "notification_preference": _public(self._preference), "reminder_change": _public(self._change),
+                "smart_activation": _public(self._smart_change)}

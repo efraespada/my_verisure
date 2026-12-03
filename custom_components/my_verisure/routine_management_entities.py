@@ -127,18 +127,22 @@ class RoutineManagementEntity(CoordinatorEntity[MyVerisureDataUpdateCoordinator]
                 self.async_write_ha_state()
 
 
-class ConectameEditorButton(RoutineManagementEntity, ButtonEntity):
-    """Open the same administrator reminder controls from the installation device."""
+class RoutineEditorButton(RoutineManagementEntity, ButtonEntity):
+    """Link an installation device to the authorized routine editor."""
 
-    control_key = "open_conectame_editor"
+    editor_action: ClassVar[A]
+    editor_source: ClassVar[str]
+    anchor: ClassVar[str]
+    labels: ClassVar[tuple[str, str]]
+    notification_key: ClassVar[str]
 
     @property
     def action(self) -> A:
-        return A.SET_REMINDER_ACTIVE
+        return self.editor_action
 
     @classmethod
     def sources(cls, view: dict[str, Any]) -> list[str]:
-        return ["protect_me"] if A.SET_REMINDER_ACTIVE.value in view["actions"] else []
+        return [cls.editor_source] if cls.editor_action.value in view["actions"] else []
 
     @property
     def available(self) -> bool:
@@ -151,11 +155,29 @@ class ConectameEditorButton(RoutineManagementEntity, ButtonEntity):
     async def async_press(self) -> None:
         context = self._context
         if context is None or context.user_id is None or context.parent_id is not None:
-            raise HomeAssistantError("Open Conéctame as a Home Assistant administrator")
+            raise HomeAssistantError("Open routine management as a Home Assistant administrator")
         user = await self.hass.auth.async_get_user(context.user_id)
         if user is None or not user.is_active or not user.is_admin or not self.available:
-            raise HomeAssistantError("Conéctame management is unavailable")
-        path = "/my-verisure?" + urlencode({"config_entry_id": self._entry.entry_id}) + "#conectame-reminders"
+            raise HomeAssistantError("Verisure routine management is unavailable")
+        path = "/my-verisure?" + urlencode({"config_entry_id": self._entry.entry_id}) + self.anchor
         spanish = self.hass.config.language.split("-")[0] == "es"
-        label = "Gestionar avisos de Conéctame" if spanish else "Manage Conéctame reminders"
-        async_create(self.hass, f"[{label}]({path})", title=label, notification_id=f"{DOMAIN}_conectame_{self._entry.entry_id}")
+        label = self.labels[0] if spanish else self.labels[1]
+        async_create(self.hass, f"[{label}]({path})", title=label, notification_id=f"{DOMAIN}_{self.notification_key}_{self._entry.entry_id}")
+
+
+class ConectameEditorButton(RoutineEditorButton):
+    control_key = "open_conectame_editor"
+    editor_action = A.SET_REMINDER_ACTIVE
+    editor_source = "protect_me"
+    anchor = "#conectame-reminders"
+    labels = ("Gestionar avisos de Conéctame", "Manage Conéctame reminders")
+    notification_key = "conectame"
+
+
+class SmartRoutineEditorButton(RoutineEditorButton):
+    control_key = "open_smart_routine_editor"
+    editor_action = A.ACTIVATE_SMART_ROUTINE
+    editor_source = "smart"
+    anchor = "#routine-smart"
+    labels = ("Revisar Smart Routines", "Review Smart Routines")
+    notification_key = "smart_routines"

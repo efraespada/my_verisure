@@ -48,6 +48,7 @@ class ManagementAction(StrEnum):
     GET_BATTERY_DELIVERY = "get_battery_delivery"
     GET_BATTERY_DELIVERY_HISTORY = "get_battery_delivery_history"
     LIST_ROUTINES = "list_routines"
+    ACTIVATE_SMART_ROUTINE = "activate_smart_routine"
     SET_ROUTINE_NOTIFICATIONS = "set_routine_notifications"
     RENAME_REMINDER = "rename_reminder"
     SET_REMINDER_ACTIVE = "set_reminder_active"
@@ -104,7 +105,7 @@ WRITE_ACTIONS = frozenset({
     ManagementAction.SET_PARTITION_DELAYS, ManagementAction.SET_WIFI_CONFIGURATION,
     ManagementAction.SET_COMFORT_THRESHOLDS,
     ManagementAction.SCHEDULE_MAINTENANCE, ManagementAction.CANCEL_MAINTENANCE,
-    *KEY_RENAME_ACTIONS, ManagementAction.SET_ROUTINE_NOTIFICATIONS,
+    *KEY_RENAME_ACTIONS, ManagementAction.SET_ROUTINE_NOTIFICATIONS, ManagementAction.ACTIVATE_SMART_ROUTINE,
     *REMINDER_WRITE_ACTIONS,
 })
 
@@ -205,6 +206,8 @@ class ManagementContext:
             return self.panel in PARTITION_PANELS
         if action in REMINDER_WRITE_ACTIONS:
             return self.panel in LEGACY_PANELS and self.supports_routines(RoutineKind.REMINDERS)
+        if action is ManagementAction.ACTIVATE_SMART_ROUTINE:
+            return self.panel in LEGACY_PANELS | PARTITION_PANELS and "60" in self.services
         if action in (ManagementAction.LIST_ACTIVITY, ManagementAction.LIST_INBOX, ManagementAction.GET_INBOX_COUNTS):
             history_service = "506" if action is ManagementAction.LIST_ACTIVITY else "89"
             return self.panel in LEGACY_PANELS | PARTITION_PANELS and history_service in self.services

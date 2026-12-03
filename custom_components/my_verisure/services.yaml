@@ -458,6 +458,29 @@ list_routines:
             - label: "Door lock"
               value: door_lock
 
+activate_smart_routine:
+  name: Activate a configured Smart Routine
+  description: Activate the reviewed Day or Night group and verify its current definition and state in Verisure.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    routine_ref:
+      name: Group reference
+      description: Copy activation.routine_ref from the selected group in a fresh Smart Routines list.
+      required: true
+      selector:
+        text:
+    expected:
+      name: Observed group state
+      description: Copy activation.routine_state from the same group and read.
+      required: true
+      selector:
+        text:
+
 set_routine_notifications:
   name: "Set routine notifications"
   description: "Choose whether Verisure sends notifications only for failures of scheduled routines."
