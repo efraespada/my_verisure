@@ -8,7 +8,9 @@ from collections.abc import Callable
 from typing import Protocol
 
 from .key_assignment import KeyAssignmentRequest, KeyAssignmentResult, KeyAssignmentReview, KeyAssignmentSms
+from .key_activity import KeyActivityPage
 from .management import ManagementContext
+from typing import Any
 from .protected_key_activation import (
     KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope, KeyActivationSms,
 )
@@ -44,3 +46,6 @@ class ProtectedKeyRepository(Protocol):
     async def key_assignment_verify(self, context: ManagementContext, request: KeyAssignmentRequest,
                                     verification: KeyAssignmentSms, code: object,
                                     guard: Callable[[], None]) -> KeyAssignmentResult: ...
+
+    async def key_activity(self, context: ManagementContext, scope: KeyActivationScope, key_ref: str,
+                           page: KeyActivityPage, guard: Callable[[], None]) -> dict[str, Any]: ...

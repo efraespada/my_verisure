@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: activity-inbox-and-incidents
-- Delivery: Shared private activity/ALARM/EVENT pages, counters, native read buttons and administrator panel implemented in the source candidate. NEWS and inbox mutations remain separate
+- Delivery: Shared private activity/ALARM/EVENT pages, focused key activity, counters, native read buttons and administrator panel implemented in the source candidate. NEWS and inbox mutations remain separate.
 - Last verified: 2026-12-03, pinned HA service/registry tests and compiled synthetic browser; public contract snapshot dated 2026-12-02. No new authenticated household read
 - Owners: My Verisure maintainers
 - Scope: Private historical activity, inbox counters and messages, and incident details
@@ -52,6 +52,7 @@ Expose history by explicit source and range. Sources can share a view while keep
 | Source | Contract and scope |
 |---|---|
 | Activity | `ActV2Timeline` and `ActV2Home` read `xSActV2`. The timeline uses 30-row offset pages and LASTMONTH or BETWEENTIMESTAMPS. Service TIMELINE is 506. `xSGetSignals` belongs to lock operation/state resolution, not general historical activity |
+| Focused key activity | The official legacy Keyring passes the selected key's slot and alias to `xSActV2` with the keys/remotes signal group. Requires Keyring and timeline grants, a fresh key observation and matching returned attribution. Each request shows one page of the last month |
 | Counters | `NotificationsNotifier` exposes category/unread information. Message bodies require a separate source |
 | Inbox | `xSGetNotificationsInbox` reads ALARM/EVENT by category and zero-based page, under MAILBOX service 89. Native `notifications.*` supplies NEWS listing/detail/count/deletion. A rollout flag and `newDesignInbox` metadata select official presentation; neither proves a different transport or permission |
 | Inbox read state | `xSUpdateNotifications` takes READ/UNREAD and notification identities without an installation input. Any future write needs fresh installation/session/resource provenance and explicit confirmation. Reads never invoke it |
@@ -71,6 +72,12 @@ The existing authenticated management port carries bounded activity/inbox operat
 `private_history.py` validates input and revalidates bounded projected results. `private_history_state.py` owns separate activity, ALARM, EVENT and counter observations, five-minute monotonic freshness and one pending intent. `private_history_results.py` adapts its one timer and coalesced notifications to HA. `history_management_entities.py` reuses the installation device and initiating caller context. A private page is never passed to `NotificationHub`. The four new modules are complete executable line/branch coverage gates.
 
 An explicit continuation consumes the current cursor and retains its exact installation/session/filter/source scope. Aggregate collections stop at 200 rows or 20 page receipts. Each page keeps its own observation time; later pages do not re-date earlier records. Overlap deduplicates identified records; contradictory copies fail reconciliation and unidentified records remain distinct/read-only. A service response includes the exact published instance/source/receipt, so the panel cannot borrow another request's newer cache or falsely reject a verified capped page.
+
+The focused route uses `key_activity.py` for target-bound pagination and result
+attribution and `access_keys.py` to resolve the current key. Its focused page is
+a volatile administrator WebSocket response for both surfaces. A fresh Keyring
+read and a timeline read accompany each page. The panel retains the current page
+for up to five minutes. [Focused key activity validation](../docs/validation/2026-12-03-focused-key-activity.md)
 
 ## 9. UI/UX and content contract
 

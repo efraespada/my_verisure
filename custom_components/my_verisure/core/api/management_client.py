@@ -19,6 +19,7 @@ from ..application.exceptions import (
 )
 from ..application.key_rename import KeyRenameChallenge, KeyRenameIntent, KeyRenameVerificationRequired
 from ..application.key_assignment import KeyAssignmentRequest, KeyAssignmentResult, KeyAssignmentReview, KeyAssignmentSms
+from ..application.key_activity import KeyActivityPage, key_activity_available
 from ..application.maintenance import (
     AppointmentIntent, appointment_date, appointment_reference, appointment_revision,
     appointment_slot, battery_reference, maintenance_id, slot_clock,
@@ -35,11 +36,11 @@ from ..application.panel_delay_change import LegacyDelayChange, PartitionDelayEd
 from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference, reminder_state
 from ..application.private_history import ActivityPage, InboxPage, activity_page, inbox_counts, inbox_page
 from ..application.protected_codewords import CodewordRequest, CodewordsScope, CodewordsSnapshot, CodewordVerification, CodewordWriteAccepted
-from ..application.protected_key_activation import KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope, KeyActivationSms, key_activation_available
+from ..application.protected_key_activation import KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope, KeyActivationSms, key_activation_available, key_activation_reference
 from ..application.protected_user_pin import UserPinRequest, UserPinScope, UserPinVerification
 from ..application.protected_user_pin_port import PinProviderResult
 from . import management_queries as q
-from .access_keys import key_alias_input, key_alias_limit, key_inventory_references, key_reference, keyring_inventory
+from .access_keys import key_activity_target, key_alias_input, key_alias_limit, key_inventory_references, key_reference, keyring_inventory
 from .base_client import BaseClient
 from .otp_authorization import OTPAuthorizationPolicy, PreparedOTPData
 from .protected_codewords_client import ProtectedCodewordsClient
@@ -53,7 +54,7 @@ from .protected_visits_client import ProtectedVisitsClient
 from ..application.protected_batteries import BatteryRequest, BatteryScope, BatteryVerification
 from ..application.protected_batteries_port import BatteryResult
 from .protected_batteries_client import ProtectedBatteriesClient
-from .private_operation_response import ordinary_otp_metadata
+from .private_operation_response import ordinary_otp_metadata, private_result
 
 
 _POLL_SECONDS = 5
@@ -135,6 +136,13 @@ def _records(value: object) -> list[dict[str, Any]]:
     ):
         raise ManagementError("Verisure returned an invalid management list")
     return value
+
+
+def _key_rows(snapshot: object) -> list[dict[str, Any]]:
+    rows = snapshot.get("keysList") if isinstance(snapshot, Mapping) else None
+    if not isinstance(rows, list) or len(rows) > _MAX_ROWS or any(not isinstance(row, dict) for row in rows):
+        raise ManagementError("The private key inventory is unavailable")
+    return rows
 
 
 def _scalar(value: object) -> bool:
@@ -246,6 +254,24 @@ class ManagementClient(BaseClient):
                 return await ProtectedKeyClient(wire._fetch_payload).review(scope, key_ref, guard)
         except TimeoutError:
             raise ManagementError(_UNCONFIRMED) from None
+
+    async def key_activity(
+        self, context: ManagementContext, scope: KeyActivationScope, key_ref: str,
+        page: KeyActivityPage, guard: Callable[[], None],
+    ) -> dict[str, Any]:
+        if not key_activity_available(context):
+            raise ManagementError("The private key activity page is unavailable")
+        reference = key_activation_reference(key_ref)
+        wire = self._private_management_wire(context, scope, guard)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                inventory = await wire._read_key_activity_root(q.KEY_ACTIVITY_DETAILS, {}, scope, guard)
+                target = key_activity_target(context.installation_id, _key_rows(inventory), reference)
+                target.require_cursor(scope.binding, page.offset, page.cursor)
+                payload = await wire._read_key_activity_root(q.KEY_ACTIVITY, page.variables(target), scope, guard)
+                return page.project(target, payload, installation=context.installation_id, binding=scope.binding)
+        except TimeoutError:
+            raise ManagementError("The private key activity page is unavailable") from None
 
     async def key_activation_apply(
         self, context: ManagementContext, request: KeyActivationRequest, guard: Callable[[], None],
@@ -540,12 +566,11 @@ class ManagementClient(BaseClient):
             return await self._list_keys(request, context)
         if action is ManagementAction.LIST_KEYRING:
             activation = key_activation_available(context)
-            query = q.KEY_ACTIVATION_DETAILS if activation else q.KEY_DETAILS
+            activity = key_activity_available(context)
+            query = q.KEY_ACTIVATION_DETAILS if activation or activity else q.KEY_DETAILS
             snapshot = await request.read(query, expect_result=False)
-            rows = snapshot.get("keysList")
-            if not isinstance(rows, list) or len(rows) > 256 or any(not isinstance(row, dict) for row in rows):
-                raise ManagementError("The private key inventory is unavailable")
-            return {"items": [item.view() for item in keyring_inventory(context.installation_id, rows, activation=activation)]}
+            rows = _key_rows(snapshot)
+            return {"items": [item.view() for item in keyring_inventory(context.installation_id, rows, activation=activation, activity=activity)]}
         if action in KEY_RENAME_ACTIONS:
             return await self._manage_key_rename(request, action, values)
         if action is ManagementAction.LIST_INSTALLATION_USERS:
@@ -1253,6 +1278,16 @@ class _ManagementRequest:
         """Bind challenges to one installation, panel and authenticated session."""
         assert isinstance(self._token, str)
         return self._context.installation_id, self._context.panel, sha256(self._token.encode()).hexdigest()
+
+    async def _read_key_activity_root(self, query: q.Query, values: Mapping[str, Any],
+                                      scope: KeyActivationScope, guard: Callable[[], None]) -> object:
+        payload = await self._fetch_payload(query, values, deadline=scope.deadline, guard=guard)
+        scope.require_time(monotonic())
+        if isinstance(payload, Mapping):
+            metadata = ordinary_otp_metadata(payload, query.root)
+            if metadata is not None and metadata.get("auth-code") == "10001":
+                raise ManagementVerificationRequired(sms=False)
+        return private_result(payload, query.root, "The private key activity page is unavailable")
 
     async def _fetch_payload(
         self, query: q.Query, values: Mapping[str, Any], *, security: str | None = None,

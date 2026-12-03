@@ -10,6 +10,7 @@ from typing import Any
 
 from ..application.management import ManagementError
 from ..application.key_assignment import AssignmentKey
+from ..application.key_activity import KeyActivityTarget
 from ..application.protected_key_activation import KeyActivationBaseline, KeyActivationScope
 
 
@@ -75,11 +76,13 @@ class KeyringObservation:
     active: bool | None
     can_change_activation: bool
     can_assign: bool
+    can_read_activity: bool
 
     def view(self) -> dict[str, Any]:
         return {"identity": self.identity, "alias": self.alias, "kind": self.kind,
                 "active": self.active, "edit_ref": self.edit_ref,
-                "can_change_activation": self.can_change_activation, "can_assign": self.can_assign}
+                "can_change_activation": self.can_change_activation, "can_assign": self.can_assign,
+                "can_read_activity": self.can_read_activity}
 
 
 def _keyring_identity(installation_id: str, row: Mapping[str, Any], unique_slot: bool) -> str | None:
@@ -98,7 +101,7 @@ def _keyring_identity(installation_id: str, row: Mapping[str, Any], unique_slot:
 
 
 def keyring_inventory(
-    installation_id: str, rows: list[dict[str, Any]], *, activation: bool = False,
+    installation_id: str, rows: list[dict[str, Any]], *, activation: bool = False, activity: bool = False,
 ) -> tuple[KeyringObservation, ...]:
     """Derive stable display identity separately from the fresh alias edit reference."""
     slots = Counter(str(row["lix"]) for row in rows if _wire_id(row.get("lix")))
@@ -106,6 +109,7 @@ def keyring_inventory(
         _keyring_identity(installation_id, row, slots[str(row.get("lix"))] == 1) for row in rows
     ]
     counts = Counter(identities)
+    aliases = Counter(_activity_alias(row) for row in rows) if activity else Counter()
     observations = []
     for row, identity in zip(rows, identities, strict=True):
         if counts[identity] != 1:
@@ -136,8 +140,38 @@ def keyring_inventory(
             kind if isinstance(kind, str) and kind in _KEY_ALIAS_LIMITS else None,
             active if type(active) is bool else None,
             can_change, can_assign,
+            activity and identity is not None and _activity_target(row, identity, slots, aliases) is not None,
         ))
     return tuple(observations)
+
+
+def _activity_alias(row: Mapping[str, Any]) -> str | None:
+    alias = row.get("alias")
+    if isinstance(alias, str) and alias.strip() and len(alias) <= 128 and alias.isprintable():
+        return alias.strip().casefold()
+    return None
+
+
+def _activity_target(row: Mapping[str, Any], reference: str, slots: Counter[str], aliases: Counter[str | None]) -> KeyActivityTarget | None:
+    slot = str(row.get("lix"))
+    alias = _activity_alias(row)
+    if (row.get("activate") is not True or row.get("controlled") is not True or row.get("lostKey") is not False
+            or slots[slot] != 1 or alias is None or aliases[alias] != 1):
+        return None
+    return KeyActivityTarget(reference, slot, row["alias"])
+
+
+def key_activity_target(installation_id: str, rows: list[dict[str, Any]], reference: str) -> KeyActivityTarget:
+    """Resolve the same opaque Keyring member with independent current selectors."""
+    slots = Counter(str(row["lix"]) for row in rows if _wire_id(row.get("lix")))
+    matches = [row for row in rows if _keyring_identity(installation_id, row, slots[str(row.get("lix"))] == 1) == reference]
+    if len(matches) != 1:
+        raise ManagementError("The selected key could not be verified")
+    aliases = Counter(_activity_alias(row) for row in rows)
+    target = _activity_target(matches[0], reference, slots, aliases)
+    if target is None:
+        raise ManagementError("The selected key has no verified private timeline")
+    return target
 
 
 def key_alias_input(row: Mapping[str, Any], alias: str | None) -> dict[str, Any]:

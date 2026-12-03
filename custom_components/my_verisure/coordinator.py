@@ -71,6 +71,7 @@ from .core.application.protected_key_activation import (
 )
 from .core.application.protected_key_activation_port import ProtectedKeyRepository
 from .core.application.key_assignment import KeyAssignmentRequest, KeyAssignmentResult, KeyAssignmentReview, KeyAssignmentSms
+from .core.application.key_activity import KeyActivityPage, key_activity_available
 from .core.application.protected_user_pin import (
     PinProtocol, PinUserCollection, UserPinAuthority, UserPinRequest,
     UserPinScope, UserPinVerification, user_pin_available,
@@ -858,10 +859,12 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         return context
 
     @callback
-    def publish_key_edit_devices(self, activation: frozenset[str], assignment: frozenset[str]) -> None:
+    def publish_key_edit_devices(self, activation: frozenset[str], assignment: frozenset[str],
+                                 activity: frozenset[str] = frozenset()) -> None:
         token = self.get_session_hash()
         binding = hashlib.sha256(token.encode()).digest() if isinstance(token, str) and token else None
-        self._key_edit_devices = (binding, time.monotonic() + 300, {"activation": activation, "assignment": assignment})
+        self._key_edit_devices = (binding, time.monotonic() + 300,
+                                  {"activation": activation, "assignment": assignment, "activity": activity})
 
     @callback
     def key_activation_device_available(self, device_id: object) -> bool:
@@ -871,11 +874,35 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     def key_assignment_device_available(self, device_id: object) -> bool:
         return self._key_edit_device_available(device_id, "assignment")
 
+    @callback
+    def key_activity_device_available(self, device_id: object) -> bool:
+        return self._key_edit_device_available(device_id, "activity")
+
+    @callback
+    def _key_activity_context(self) -> ManagementContext:
+        unavailable = "The private key activity page is unavailable"
+        context = self._private_owner_context(unavailable)
+        if not key_activity_available(context):
+            raise ManagementError(unavailable)
+        return context
+
+    @callback
+    def key_activity_view(self) -> str | None:
+        """Provide only a local display scope marker, independent of next-page cursors."""
+        try:
+            scope = KeyActivationScope.open(self._key_activity_context(), self.get_session_hash(), False, now=time.monotonic())
+        except ManagementError:
+            return None
+        return hashlib.sha256(f"key-activity-view:{scope.binding}".encode()).hexdigest()
+
     def _key_edit_device_available(self, device_id: object, action: str) -> bool:
         if not isinstance(device_id, str):
             return False
         try:
-            self.key_activation_context()
+            if action == "activity":
+                self._key_activity_context()
+            else:
+                self.key_activation_context()
         except ManagementError:
             return False
         record = self.__dict__.get("_key_edit_devices")
@@ -989,6 +1016,30 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 return await repository.key_assignment_apply(context, request, guard)
             assert verification is not None
             return await repository.key_assignment_verify(context, request, verification, value, guard)
+
+    @_entry_operation
+    async def async_key_activity(self, key_ref: str, page: KeyActivityPage,
+                                 target_guard: Callable[[], None]) -> dict[str, Any]:
+        self._key_activity_context()
+        target_guard()
+        state = self._get_operation_state()
+        if state.lock.locked():
+            raise ManagementError("Another panel operation is already in progress")
+        async with state.lock:
+            if not await self.async_login():
+                raise MyVerisureAuthenticationError("Authenticated session unavailable")
+            context = self._key_activity_context()
+            scope = KeyActivationScope.open(context, self.get_session_hash(), False, now=time.monotonic())
+
+            def guard() -> None:
+                target_guard()
+                scope.require_context(self._key_activity_context(), self.get_session_hash())
+                scope.require_time(time.monotonic())
+
+            repository = self.composition_root.get(cast(type[ProtectedKeyRepository], ProtectedKeyRepository))
+            result = await repository.key_activity(context, scope, key_ref, page, guard)
+            guard()
+            return result
 
     @callback
     def codewords_form_context(self) -> ManagementContext:

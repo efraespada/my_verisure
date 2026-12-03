@@ -28,7 +28,7 @@ from .core.const import DOMAIN
 
 _IDENTITY = re.compile(r"[a-f0-9]{64}")
 _DEVICE_ID = re.compile(r"[a-f0-9]{32}")
-KeyAction = Literal["name", "activation", "assignment"]
+KeyAction = Literal["name", "activation", "assignment", "activity"]
 
 
 def _parent_identifier(entry: ConfigEntry) -> tuple[str, str]:
@@ -84,6 +84,7 @@ async def async_sync_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> di
     rows = []
     activation_devices = set()
     assignment_devices = set()
+    activity_devices = set()
     for item in items:
         identity = item["identity"]
         child_id = None
@@ -100,12 +101,15 @@ async def async_sync_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> di
         rows.append({"device_id": child_id, "alias": item["alias"], "kind": item["kind"],
                      "active": item["active"], "can_rename": allow_rename and child_id is not None and item["edit_ref"] is not None,
                      "can_change_activation": child_id is not None and item["can_change_activation"] is True,
-                     "can_assign": child_id is not None and item["can_assign"] is True})
+                     "can_assign": child_id is not None and item["can_assign"] is True,
+                     "can_read_activity": child_id is not None and item["can_read_activity"] is True})
         if child_id is not None and item["can_change_activation"] is True:
             activation_devices.add(child_id)
         if child_id is not None and item["can_assign"] is True:
             assignment_devices.add(child_id)
-    coordinator.publish_key_edit_devices(frozenset(activation_devices), frozenset(assignment_devices))
+        if child_id is not None and item["can_read_activity"] is True:
+            activity_devices.add(child_id)
+    coordinator.publish_key_edit_devices(frozenset(activation_devices), frozenset(assignment_devices), frozenset(activity_devices))
     async_dispatcher_send(hass, _signal(entry))
     return {"entry_id": entry.entry_id, "keyring_id": parent.id, "items": rows}
 
@@ -119,6 +123,12 @@ def key_activation_device_allowed(coordinator: MyVerisureDataUpdateCoordinator, 
 @callback
 def key_assignment_device_allowed(coordinator: MyVerisureDataUpdateCoordinator, device_id: object) -> bool:
     return (coordinator.key_assignment_device_available(device_id)
+            and key_device_identity(coordinator.hass, coordinator.config_entry, device_id) is not None)
+
+
+@callback
+def key_activity_device_allowed(coordinator: MyVerisureDataUpdateCoordinator, device_id: object) -> bool:
+    return (coordinator.key_activity_device_available(device_id)
             and key_device_identity(coordinator.hass, coordinator.config_entry, device_id) is not None)
 
 
@@ -150,6 +160,7 @@ class KeyringActionButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Bu
         "name": ("Name in Verisure", "Nombre en Verisure", "mdi:tag-edit-outline"),
         "activation": ("Activation in Verisure", "Activación en Verisure", "mdi:key-change"),
         "assignment": ("Assign key in Verisure", "Asignar llave en Verisure", "mdi:account-key-outline"),
+        "activity": ("Key activity in Verisure", "Actividad de la llave en Verisure", "mdi:history"),
     }
 
     def __init__(self, coordinator: MyVerisureDataUpdateCoordinator, device: dr.ChildDeviceEntry,
@@ -170,6 +181,8 @@ class KeyringActionButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Bu
             return key_activation_device_allowed(self.coordinator, self._device_id)
         if self._action == "assignment":
             return key_assignment_device_allowed(self.coordinator, self._device_id)
+        if self._action == "activity":
+            return key_activity_device_allowed(self.coordinator, self._device_id)
         try:
             self.coordinator.keyring_form_context(rename=True)
         except ManagementError:
@@ -186,7 +199,10 @@ class KeyringActionButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Bu
         path = key_device_panel_path(self._entry.entry_id, self._device_id)
         spanish = self.hass.config.language.split("-")[0] == "es"
         title = self._labels[self._action][int(spanish)]
-        text = "Abrir el editor privado de la llave" if spanish else "Open the private key editor"
+        if self._action == "activity":
+            text = "Abrir la actividad de la llave" if spanish else "Open key activity"
+        else:
+            text = "Abrir el editor privado de la llave" if spanish else "Open the private key editor"
         async_create(self.hass, f"[{text}]({path})", title=title, notification_id=f"{DOMAIN}_keyring_{self._entry.entry_id}")
 
 
@@ -210,6 +226,7 @@ def async_discover_key_controls(hass: HomeAssistant, entry: ConfigEntry, add: Ad
             actions: tuple[tuple[KeyAction, bool], ...] = (
                 ("name", rename), ("activation", coordinator.key_activation_device_available(device.id)),
                 ("assignment", coordinator.key_assignment_device_available(device.id)),
+                ("activity", coordinator.key_activity_device_available(device.id)),
             )
             for action, allowed in actions:
                 pair = (device.id, action)

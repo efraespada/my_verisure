@@ -31,6 +31,14 @@ ACTIVITY = Query(
     "timeFilter: $timeFilter, singleActivityFilter: $singleActivityFilter, dateFrom: $dateFrom, dateTo: $dateTo}",
     "res reg { idSignal time type signalType alias device deviceName myVerisureUser source img incidenceId }",
 )
+KEY_ACTIVITY = Query(
+    "xSActV2",
+    f"{_NUMINST}, panel: String, offset: Int, numRows: Int, timeFilter: TimeFilter!, "
+    "singleActivityFilter: [Int], alias: String, lix: String",
+    f"{_NUMINST_ARG}, input: {{panel: $panel, offset: $offset, numRows: $numRows, "
+    "timeFilter: $timeFilter, singleActivityFilter: $singleActivityFilter, alias: $alias, lix: $lix}",
+    "reg { idSignal time type signalType alias keyname }",
+)
 INBOX = Query(
     "xSGetNotificationsInbox", f"{_NUMINST}, input: GetNotificationsInboxInput",
     f"{_NUMINST_ARG}, input: $input",
@@ -150,6 +158,7 @@ INSTALLATION_USERS = Query(
 KEY_ASSIGNMENT_USERS = Query("xSUsers", _PANEL, _PANEL_ARG, f"{_PIN_USER} {_USER_MODE_PERMISSIONS}")
 KEY_DETAILS = Query("xSKeys", _PANEL, _PANEL_ARG, f"keysList {{ {_KEY_DETAIL_FIELDS} }}")
 KEY_ACTIVATION_DETAILS = Query("xSKeys", _PANEL, _PANEL_ARG, f"keysList {{ {_KEY_DETAIL_FIELDS} lostKey }}")
+KEY_ACTIVITY_DETAILS = Query("xSKeys", _PANEL, _PANEL_ARG, f"keysList {{ {_KEY_FIELDS} lix lixCu workOrder serialNumber lostKey }}")
 RENAME_KEY = Query(
     "xSUpdateKey", f"{_PANEL}, input: KeyUpdateInput!", f"{_PANEL_ARG}, input: $input", "res referenceId", True,
 )

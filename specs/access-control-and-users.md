@@ -105,6 +105,11 @@ The local HA rename persists a local user label independently. Raw identifiers,
 serials and assignments stay out of device names and notifications. Provider
 alias and activation observations are available in the private panel.
 
+**Key activity in Verisure** opens the same private read from the native card
+and panel for eligible active tracked FAST/FSW keys with services 40 and 506.
+One page is shown at a time. Records must match the key and its signal group
+before their details are displayed. [Focused activity validation](../docs/validation/2026-12-03-focused-key-activity.md)
+
 Activation and deactivation mean changing the key in Verisure, independently of
 disabling an entity or device locally in HA. The native button opens the panel
 link and the explicit review names the current direction. One live review per

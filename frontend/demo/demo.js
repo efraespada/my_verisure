@@ -58,6 +58,7 @@ const receipt = () =>
     `${requests} requests · ${commands} service commands · ${wifiReads} private Wi-Fi reads · ${wifiWrites} private Wi-Fi writes · ${routineReads} routine reads · ${routineWrites} routine writes · ${historyFixture.reads} history reads · ${sms} synthetic SMS · words: ${codewordsFixture.reads} reads / ${codewordsFixture.attempts} attempts / ${codewordsFixture.accepted} accepted / ${codewordsFixture.sends} SMS / ${codewordsFixture.acks} ACK · PIN: ${userPinFixture.reads} reads / ${userPinFixture.writeAttempts} write attempts / ${userPinFixture.accepted} accepted / ${userPinFixture.statusAttempts} status attempts / ${userPinFixture.sends} SMS / ${userPinFixture.acks} ACK / ${userPinFixture.confirmed} confirmed · terminals: ${terminalsFixture.reads} reads / ${terminalsFixture.sends} SMS / ${terminalsFixture.acks} ACK · visits: ${visitsFixture.reads} reads / ${visitsFixture.attempts} attempts / ${visitsFixture.accepted} accepted / ${visitsFixture.sends} SMS / ${visitsFixture.acks} ACK / ${visitsFixture.confirmed} confirmed · batteries: ${batteriesFixture.reads} reads / ${batteriesFixture.sends} SMS / ${batteriesFixture.acks} ACK / ${batteriesFixture.verifiedReads} verified reads`);
 const flows = new Map();
 const demoKeyringId = "1".repeat(32), demoKeyId = "2".repeat(32), demoInactiveKeyId = "3".repeat(32);
+const demoActivityView = "5".repeat(64), demoActivityCursor = "6".repeat(64);
 let demoKeyAlias = "Llave sintética <literal>";
 const partitionedKeyAlias = "Llave particionada de ejemplo", partitionedKeyId = "5".repeat(32);
 let partitionedKeyActive = sessionStorage.getItem("synthetic-key-state") !== "inactive";
@@ -99,15 +100,24 @@ element.hass = {
       if (!enabled) throw Error("Synthetic keyring unavailable");
       if (message.config_entry_id === "synthetic-two") {
         return {entry_id: "synthetic-two", keyring_id: "4".repeat(32), items: [
-          {device_id: partitionedKeyId, alias: partitionedKeyAlias, kind: "1", active: partitionedKeyActive, can_rename: false, can_change_activation: true, can_assign: true},
+          {device_id: partitionedKeyId, alias: partitionedKeyAlias, kind: "1", active: partitionedKeyActive, can_rename: false, can_change_activation: true, can_assign: true, can_read_activity: false},
         ]};
       }
       if (message.config_entry_id !== "synthetic-one") throw Error("Synthetic keyring unavailable");
       return {entry_id: "synthetic-one", keyring_id: demoKeyringId, items: [
-        {device_id: demoKeyId, alias: demoKeyAlias, kind: "1", active: true, can_rename: true, can_change_activation: false, can_assign: false},
-        {device_id: demoInactiveKeyId, alias: "Otra llave sintética", kind: "0", active: false, can_rename: false, can_change_activation: false, can_assign: false},
-        {device_id: null, alias: null, kind: null, active: null, can_rename: false, can_change_activation: false, can_assign: false},
+        {device_id: demoKeyId, alias: demoKeyAlias, kind: "1", active: true, can_rename: true, can_change_activation: false, can_assign: false, can_read_activity: true},
+        {device_id: demoInactiveKeyId, alias: "Otra llave sintética", kind: "0", active: false, can_rename: false, can_change_activation: false, can_assign: false, can_read_activity: false},
+        {device_id: null, alias: null, kind: null, active: null, can_rename: false, can_change_activation: false, can_assign: false, can_read_activity: false},
       ]};
+    }
+    if (message.type === "my_verisure/keyring/activity") {
+      if (!enabled || message.config_entry_id !== "synthetic-one" || message.device_id !== demoKeyId) throw Error("Synthetic key activity unavailable");
+      const offset = message.page.offset ?? 0;
+      if (offset && (offset !== 30 || message.page.cursor !== demoActivityCursor)) throw Error("Synthetic page unavailable");
+      return {entry_id: "synthetic-one", device_id: demoKeyId, scope: demoActivityView, alias: demoKeyAlias, offset,
+        items: [{reference: (offset ? "7" : "8").repeat(64), title: offset ? "Segundo evento de ejemplo" : "Primer evento de ejemplo", kind: 41,
+          signal_type: 41, occurred_at: "2026-03-01 09:00:00"}],
+        unattributed: offset ? 0 : 1, next: offset ? null : {offset: 30, cursor: demoActivityCursor}};
     }
     if (message.type === "my_verisure/keyring/activation") {
       if (!enabled || message.config_entry_id !== "synthetic-two" || message.device_id !== partitionedKeyId) throw Error("Synthetic key unavailable");
@@ -142,7 +152,8 @@ element.hass = {
               history: historyFixture.catalog(id, enabled),
               routine_sources: enabled ? routineSources(id) : [],
               routines: structuredClone(routineObservations[id] ?? {}),
-              private_actions: enabled ? ["set_wifi_configuration", "codewords", "terminals", "visits", "batteries", ...(visitsFixture.canManage() ? ["visits_manage"] : []), ...(id === "synthetic-two" ? ["key_activation", "key_assignment", "user_pin_read", ...(userPinFixture.changes ? ["user_pin_change"] : [])] : [])] : [],
+              private_actions: enabled ? ["set_wifi_configuration", "codewords", "terminals", "visits", "batteries", ...(visitsFixture.canManage() ? ["visits_manage"] : []), ...(id === "synthetic-two" ? ["key_activation", "key_assignment", "user_pin_read", ...(userPinFixture.changes ? ["user_pin_change"] : [])] : ["key_activity"])] : [],
+              key_activity_view: enabled && id === "synthetic-one" ? demoActivityView : null,
               delay_write_options: enabled ? delayChoices(id) : null,
               panel_delays: structuredClone(panelObservations[id] ?? {}),
               devices: [

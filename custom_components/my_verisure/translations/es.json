@@ -808,6 +808,9 @@
       "history_read_counts": {
         "name": "Consultar contadores del buzón"
       },
+      "key_verisure_activity": {
+        "name": "Actividad de la llave en Verisure"
+      },
       "key_verisure_assignment": {
         "name": "Asignar llave en Verisure"
       },

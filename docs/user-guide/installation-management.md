@@ -195,6 +195,12 @@ confirmar. Si Verisure solicita un SMS, el campo privado aparece cuando se
 confirma el envío. El resultado se comprueba con una lectura nueva de las llaves
 y los usuarios. La asignación conserva el estado de activación de la llave.
 
+En FAST/FSW, **Actividad de la llave en Verisure** abre la consulta privada del
+último mes para una llave activa con seguimiento habilitado y acceso al historial.
+Puedes abrirla desde el Llavero o desde la ficha de la llave. La página muestra
+los eventos atribuidos a esa llave y avisa si hay filas sin atribución. Usa
+**Página siguiente** para consultar más resultados.
+
 Para cambiar el nombre de un aviso de Conéctame, ejecuta `list_routines` con
 la fuente `protect_me`. Si el aviso devuelve `reminder_ref`, úsala en
 `rename_reminder` con el nombre deseado. Incluye también su `reminder_state`

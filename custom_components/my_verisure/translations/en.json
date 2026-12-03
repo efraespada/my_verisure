@@ -808,6 +808,9 @@
       "history_read_counts": {
         "name": "Read inbox counters"
       },
+      "key_verisure_activity": {
+        "name": "Key activity in Verisure"
+      },
       "key_verisure_assignment": {
         "name": "Assign key in Verisure"
       },

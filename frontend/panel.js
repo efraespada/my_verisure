@@ -22,6 +22,7 @@ import { entryRoute, keyDeviceRoute } from "./entry-route.js";
 import { Keyring } from "./keyring.js";
 import { KeyActivationFlow } from "./key-activation-flow.js";
 import { KeyAssignmentFlow } from "./key-assignment-flow.js";
+import { KeyActivity, keyActivityAllowed } from "./key-activity.js";
 import { routinesView } from "./routines-view.js";
 import { historyView } from "./history-view.js";
 
@@ -144,6 +145,13 @@ const messages = {
     key_assignment_confirm: "Confirm this assignment in Verisure",
     key_assignment_save: "Save assignment",
     key_assignment_verify_save: "Verify and save assignment",
+    key_activity: "Key activity in Verisure",
+    key_activity_unavailable: "Key activity is unavailable. Read the Keyring again.",
+    key_activity_verification_required: "Open this key in Verisure to complete verification.",
+    key_activity_empty: "This page has no events attributed to the key.",
+    key_activity_unattributed: "Some records on this page could not be attributed to this key.",
+    key_activity_next: "Next page",
+    key_activity_first: "First page",
     key_assignment_saved: "Verisure confirmed the assignment.",
     key_assignment_unavailable: "Assignment is unavailable for this key. Read the Keyring again.",
     key_assignment_no_users: "No identifiable user has a free compatible slot.",
@@ -317,6 +325,13 @@ const messages = {
     key_assignment_confirm: "Confirmar esta asignación en Verisure",
     key_assignment_save: "Guardar asignación",
     key_assignment_verify_save: "Verificar y guardar asignación",
+    key_activity: "Actividad de la llave en Verisure",
+    key_activity_unavailable: "La actividad de esta llave no está disponible. Vuelve a consultar el Llavero.",
+    key_activity_verification_required: "Abre esta llave en Verisure para completar la verificación.",
+    key_activity_empty: "Esta página no contiene eventos atribuidos a la llave.",
+    key_activity_unattributed: "Algunos eventos de esta página no se han podido atribuir a esta llave.",
+    key_activity_next: "Página siguiente",
+    key_activity_first: "Primera página",
     key_assignment_saved: "Verisure ha confirmado la asignación.",
     key_assignment_unavailable: "La asignación no está disponible para esta llave. Vuelve a consultar el Llavero.",
     key_assignment_no_users: "No hay usuarios identificables con un hueco compatible libre.",
@@ -618,6 +633,7 @@ class MyVerisurePanel extends LitElement {
       if (!document.hidden) { this._protected?.tick(); this._wifi?.tick(); this._words?.tick(); this._pins?.tick(); this._terminals?.tick(); this._visits?.tick(); this._batteries?.tick(); this._refresh(); }
     };
     this._routeChanged = () => {
+      this._keyActivity?.clear();
       this._revision++;
       this._controller?.setRoute(window.location.search, this._privateActive());
     };
@@ -652,6 +668,7 @@ class MyVerisurePanel extends LitElement {
     this._visits?.dispose();
     this._batteries?.dispose();
     this._keyring?.clear();
+    this._keyActivity?.clear();
     this._protected = null;
     this._activation = null;
     this._assignment = null;
@@ -662,6 +679,7 @@ class MyVerisurePanel extends LitElement {
     this._visits = null;
     this._batteries = null;
     this._keyring = null;
+    this._keyActivity = null;
     this._privateOpen = false;
     this._controller?.dispose();
     this._controller = null;
@@ -689,6 +707,7 @@ class MyVerisurePanel extends LitElement {
             flow.cancel(action + "_unavailable");
         }
         this._keyring?.reconcile(this._controller?.state.selected);
+        this._keyActivity?.reconcile(selected);
         this._controller?.flushRoute(this._privateActive());
       },
     );
@@ -715,6 +734,7 @@ class MyVerisurePanel extends LitElement {
       privateChanged();
     }, (entry, device) => this.hass.callWS({ type: "my_verisure/keyring/assignment", config_entry_id: entry, device_id: device }));
     this._keyring = new Keyring(msg => this.hass.callWS(msg), () => this._revision++);
+    this._keyActivity = new KeyActivity(msg => this.hass.callWS(msg), () => this._revision++);
     this._wifi = new WifiFlow((...args) => this.hass.callApi(...args), privateChanged);
     this._words = new CodewordsFlow((...args) => this.hass.callApi(...args), privateChanged);
     this._pins = new UserPinFlow((...args) => this.hass.callApi(...args), privateChanged);
@@ -723,7 +743,7 @@ class MyVerisurePanel extends LitElement {
     this._batteries = new BatteriesFlow((...args) => this.hass.callApi(...args), privateChanged);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
-    this._expiryTimer = setInterval(() => { this._protected.tick(); this._activation.tick(); this._assignment.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._keyring.reconcile(this._controller.state.selected); }, 1000);
+    this._expiryTimer = setInterval(() => { this._protected.tick(); this._activation.tick(); this._assignment.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._keyring.reconcile(this._controller.state.selected); this._keyActivity.reconcile(this._controller.state.selected); }, 1000);
     this._timer = setInterval(() => {
       if (!document.hidden) this._refresh();
     }, 15000);
@@ -925,9 +945,16 @@ class MyVerisurePanel extends LitElement {
       && this._keyEditAllowed(state.selected, action) && expectedEntry === state.selected.entry_id)
       (action === "key_activation" ? this._activation : this._assignment).start(expectedEntry, deviceId);
   }
+  _readKeyActivity(deviceId, expectedEntry, next = false) {
+    const state = this._controller.state;
+    if (!this._privateActive() && !state.busy && !state.loading && !this._keyring?.state?.busy
+      && keyActivityAllowed(state.selected) && expectedEntry === state.selected.entry_id)
+      this._keyActivity.read(state.selected, deviceId, next);
+  }
   _keyringView(selected, busy) {
     if (!selected?.actions.includes("list_keys") || selected.reason !== null || !this._keyring) return "";
     const allowRename = selected.actions.includes("rename_key");
+    const allowActivity = keyActivityAllowed(selected);
     const edits = [["key_activation", "can_change_activation"], ["key_assignment", "can_assign"]]
       .filter(([action]) => this._keyEditAllowed(selected, action));
     const state = this._keyring.state;
@@ -940,6 +967,8 @@ class MyVerisurePanel extends LitElement {
         ${allowRename && targeted ? this._button(this._t("keyring_name"), () => this._startKeyRename(targeted, selected.entry_id), busy || state?.busy) : ""}
         ${targeted ? edits.filter(([, field]) => !state?.items || state.items.some(row => row.device_id === targeted && row[field]))
           .map(([action]) => this._button(this._t(action), () => this._startKeyEdit(action, targeted, selected.entry_id), busy || state?.busy)) : ""}
+        ${allowActivity && targeted && (!state?.items || state.items.some(row => row.device_id === targeted && row.can_read_activity))
+          ? this._button(this._t("key_activity"), () => this._readKeyActivity(targeted, selected.entry_id), busy || state?.busy || this._keyActivity?.state?.busy) : ""}
         ${this._button(this._t("keyring_read"), () => this._keyring.read(selected), busy || state?.busy)}
         ${state ? this._button(this._t("cancel"), () => this._keyring.clear()) : ""}
       </div>
@@ -954,8 +983,32 @@ class MyVerisurePanel extends LitElement {
           ${allowRename && row.can_rename ? this._button(this._t("keyring_name"), () => this._startKeyRename(row.device_id, selected.entry_id), busy) : ""}
           ${row.device_id === targeted ? "" : edits.filter(([, field]) => row[field])
             .map(([action]) => this._button(this._t(action), () => this._startKeyEdit(action, row.device_id, selected.entry_id), busy))}
+          ${allowActivity && row.can_read_activity && row.device_id !== targeted
+            ? this._button(this._t("key_activity"), () => this._readKeyActivity(row.device_id, selected.entry_id), busy || this._keyActivity?.state?.busy) : ""}
         </div>
       </my-verisure-card-v1>`)}
+    </section>`;
+  }
+  _keyActivityView(busy) {
+    const state = this._keyActivity?.state;
+    if (!state) return "";
+    const observation = state.result;
+    const disabled = busy || state.busy;
+    return html`<section class="private" aria-label=${this._t("key_activity")}>
+      <h2>${this._t("key_activity")}</h2>
+      ${state.busy ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state.error ? html`<p class="status error" role="alert">${this._t(state.error)}</p>` : ""}
+      ${observation ? html`<my-verisure-card-v1 .state=${cardState({ title: observation.alias, headingLevel: 3 })}>
+        ${observation.items.length ? html`<ul>${observation.items.map(row => html`<li>
+          <strong>${row.title ?? this._t("unknown")}</strong> · ${row.occurred_at ?? this._t("unknown")}
+        </li>`)}</ul>` : html`<p role="status">${this._t("key_activity_empty")}</p>`}
+        ${observation.unattributed ? html`<p role="status">${this._t("key_activity_unattributed")}</p>` : ""}
+        <div class="actions">
+          ${observation.offset ? this._button(this._t("key_activity_first"), () => this._readKeyActivity(state.deviceId, state.entryId), disabled) : ""}
+          ${observation.next ? this._button(this._t("key_activity_next"), () => this._readKeyActivity(state.deviceId, state.entryId, true), disabled) : ""}
+        </div>
+      </my-verisure-card-v1>` : ""}
+      ${this._button(this._t("cancel"), () => this._keyActivity.clear())}
     </section>`;
   }
   _privateSelect(name, label, options, busy) {
@@ -1301,6 +1354,7 @@ class MyVerisurePanel extends LitElement {
           ${this._button(this._t("keys"), () => this._startKeyRename(), busy)}
         </div>` : ""}
         ${this._keyringView(state.selected, busy)}
+        ${this._keyActivityView(busy)}
         ${this._privateForm()}
         ${this._keyActivationForm()}
         ${this._keyAssignmentForm()}
