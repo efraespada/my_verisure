@@ -343,3 +343,42 @@ privado de código aparece después de que Verisure lo confirme. Si exige prueba
 nativa o biométrica, continúa en la app oficial. Esta consulta no autoriza,
 renombra ni elimina terminales. La aceptación en tu cuenta y el despliegue de
 esta entrega se registran por separado de las pruebas sintéticas.
+
+### Visitas técnicas privadas
+
+Abre **Reconfigurar → Visitas técnicas privadas → Consultar visitas**, o usa
+**Consultar visitas** en el panel. Selecciona una visita por su número local.
+Los datos desconocidos y los que Verisure no devuelve se mantienen separados.
+Para gestionar la visita hacen falta el servicio y los datos admitidos; si no
+están disponibles, puedes consultar y cerrar la vista.
+
+Consulta horarios, elige una oferta y revisa el cambio antes de marcar la
+confirmación. Para cancelar, selecciona el motivo y confirma en la revisión.
+Consultar o elegir un horario no reserva una cita. La integración vuelve a
+comprobar la visita y la oferta antes de guardar y lee el resultado después.
+Si la visita cambió, consulta la información actual antes de volver a confirmar.
+
+Si Verisure exige SMS, elige el teléfono enmascarado y solicita el envío. El
+campo de código solo aparece tras su confirmación. Si una lectura previa al
+reintento también exige SMS, el código introducido se descarta. Después de
+confirmar ese nuevo envío, aparecen dos campos privados: el código de la
+lectura actual y el del guardado original. Debes volver a introducir cada uno
+para su solicitud; no se conservan entre pasos.
+
+Un guardado aceptado y su comprobación son resultados distintos. Si la
+comprobación necesita otro SMS o no termina, no repitas el cambio: consulta las
+visitas o comprueba el resultado en la app oficial. La verificación nativa se
+continúa en la app oficial. Los datos se ocultan al cerrar, perder permisos,
+descargar la entrada o caducar el plazo original de cinco minutos.
+
+Las automatizaciones admitidas siguen usando las acciones sin SMS. Un desafío
+termina con `intervention_required` y no envía ningún mensaje ni reintenta la
+operación. `reason` distingue SMS de verificación en la app oficial. Si Verisure
+ya aceptó una reserva o cancelación y el desafío apareció al leer su resultado,
+la respuesta añade `operation_accepted: true`; consulta el estado y no repitas
+el cambio. La ausencia de ese campo no demuestra que una operación ambigua no
+se aplicara.
+
+No se crea un calendario ni se convierten la zona horaria o la unidad de
+duración que Verisure no ha confirmado. La sustitución física de pilas,
+los pedidos y el contacto con soporte conservan sus propios flujos y permisos.

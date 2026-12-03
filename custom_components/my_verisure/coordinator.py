@@ -75,12 +75,18 @@ from .core.application.codewords_dialogue import CodewordsDialogue
 from .core.application.trusted_terminals import TerminalAuthority, TerminalScope, terminals_available
 from .core.application.trusted_terminals_port import TerminalsRepository
 from .core.application.terminal_dialogue import TerminalDialogue
+from .core.application.protected_visits import (
+    VisitAuthority, VisitRequest, VisitScope, visits_available,
+)
+from .core.application.protected_visits_port import VisitRepository
+from .core.application.visit_dialogue import VisitDialogue
 from .core.application.management import (
     DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementContext, ManagementError,
     ManagementRepository,
 )
 from .core.application.management_access import (
     ManagementAccess, ManagementInterventionRequired, ManagementOrigin,
+    ManagementVerificationRequired,
 )
 from .core.application.key_rename import KeyRenameVerificationRequired
 from .core.application.wifi_form import WifiFormScope
@@ -768,7 +774,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                                 raise ManagementError("Verisure confirmed the alias but HA could not publish it") from None
                         results.notify()
                 return response
-            except KeyRenameVerificationRequired:
+            except (KeyRenameVerificationRequired, ManagementVerificationRequired) as verification:
                 if history_results is not None and history_intent is not None:
                     history_results.fail(history_intent)
                 if routine_results is not None and routine_intent is not None:
@@ -778,6 +784,11 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 if panel_results is not None and panel_intent is not None:
                     panel_results.fail(panel_intent)
                 if origin is ManagementOrigin.AUTOMATION:
+                    if isinstance(verification, ManagementVerificationRequired):
+                        raise ManagementInterventionRequired(
+                            action, reason=verification.reason,
+                            operation_accepted=verification.operation_accepted,
+                        ) from None
                     raise ManagementInterventionRequired(action) from None
                 raise
             except BaseException:
@@ -874,6 +885,95 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         except BaseException:
             dialogue.close()
             self.release_terminal_scope(dialogue.scope)
+            raise
+
+    @callback
+    def visit_form_context(self) -> ManagementContext:
+        context = self._private_owner_context("Private maintenance is unavailable")
+        if not visits_available(context):
+            raise ManagementError("Private maintenance is unavailable")
+        return context
+
+    @callback
+    def _visit_authority(self) -> VisitAuthority:
+        authority = self.__dict__.get("_visits_authority")
+        if authority is None:
+            authority = VisitAuthority()
+            self._visits_authority = authority
+        return authority
+
+    @callback
+    def open_visit_scope(self) -> VisitScope:
+        return self._visit_authority().open(
+            self.visit_form_context(), self.get_session_hash(), now=self.hass.loop.time(),
+        )
+
+    @callback
+    def require_visit_scope(self, scope: VisitScope) -> None:
+        self._visit_authority().require(
+            scope, self.visit_form_context(), self.get_session_hash(), now=self.hass.loop.time(),
+        )
+
+    @callback
+    def release_visit_scope(self, scope: VisitScope) -> None:
+        authority = self.__dict__.get("_visits_authority")
+        if authority is not None:
+            authority.release(scope)
+
+    @callback
+    def async_add_visit_scope_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Notify only private visit adapters when a competing intent revokes them."""
+        listeners = self.__dict__.setdefault("_visit_scope_listeners", set())
+        listeners.add(listener)
+
+        @callback
+        def remove() -> None:
+            listeners.discard(listener)
+        return remove
+
+    @callback
+    def _notify_visit_scopes(self) -> None:
+        for listener in tuple(self.__dict__.get("_visit_scope_listeners", ())):
+            listener()
+
+    @_entry_operation
+    async def async_visit_dialogue(self, dialogue: VisitDialogue, command: str, value: object = None) -> None:
+        """One shared lock/login per remote chain; local review performs no login."""
+        if not isinstance(dialogue, VisitDialogue):
+            raise ManagementError("Open a new private maintenance form")
+        state = self._get_operation_state()
+        if state.lock.locked():
+            raise ManagementError("Another panel operation is already in progress")
+        try:
+            self.require_visit_scope(dialogue.scope)
+            async with state.lock:
+                if command not in ("back", "prepare_schedule", "prepare_cancel"):
+                    if not await self.async_login():
+                        raise MyVerisureAuthenticationError("Authenticated session unavailable")
+                context = self.visit_form_context()
+
+                def guard() -> None:
+                    self.require_visit_scope(dialogue.scope)
+                    dialogue.require_live()
+
+                async def before_write(packet: VisitRequest) -> None:
+                    guard()
+                    self._visit_authority().claim(
+                        packet.scope, context, self.get_session_hash(), now=self.hass.loop.time(),
+                    )
+                    self._notify_visit_scopes()
+                    await self._advance_state_generation()
+                    guard()
+
+                guard()
+                repository = self.composition_root.get(cast(type[VisitRepository], VisitRepository))
+                await dialogue.execute(command, context, repository, guard, before_write, value)
+                async with state.publication_lock:
+                    self.require_visit_scope(dialogue.scope)
+        except BaseException:
+            if dialogue.state not in ("unconfirmed", "intervention_required", "closed"):
+                dialogue.close()
+            self.release_visit_scope(dialogue.scope)
             raise
 
     @callback

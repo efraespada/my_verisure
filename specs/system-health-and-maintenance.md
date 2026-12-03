@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: system-health-and-maintenance
-- Delivery: Comfort reads and thresholds, appointment management and battery task/shipment reads implemented on the management branch
-- Last verified: 2026-12-03, public field/DIY/battery contracts and synthetic observed-visit regressions; earlier household matching forecast-only reads and empty appointment/battery lists
+- Delivery: Comfort, private native/panel field visits with phase-owned SMS and confirmed changes, plus existing battery task/shipment services on the management branch
+- Last verified: 2026-12-03, synthetic private visits through actual HA REST and compiled Chrome; earlier household forecast-only reads and empty appointment/battery lists
 - Owners: My Verisure maintainers
 - Scope: Device health, environment, support visits and battery replacement
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -80,6 +80,18 @@ targets and documents. ASCII slot/date validation, exact spelling, unknown
 metadata and missing/null distinctions are covered by the complete critical
 coverage gate. See the [contract and regression report](../docs/validation/2026-12-03-maintenance-and-battery-contracts.md).
 
+Native Reconfigure and the panel now share a private field-visit workflow:
+explicit read, local choice, offers, review, one accepted mutation and independent
+readback. Each failed packet owns its ordinary OTP; write replay refreshes the
+visit and offer first. Nested read proof requires separate current-read and
+original-save password inputs in one uninterrupted continuation. Accepted writes
+never replay because confirmation needs SMS or fails. Native proof ends in
+official-app intervention. Automation never sends SMS and preserves a known
+appointment mutation ACK when confirmation requires intervention. Bounded
+identity leases, per-entry serialization, competing-form cleanup, scope loss
+and original five-minute expiry are exercised synthetically. This is source
+acceptance, not household booking acceptance. [Private visit report](../docs/validation/2026-12-03-private-maintenance-visits.md)
+
 A DIY workflow progresses from eligible to prepared, active and confirmed complete or requiring intervention. Measure closing behavior, attempt limits and panel protection on failure, cancellation, connection loss and restart. Acceptance, receipt, rejection, resend and contingency remain distinct steps. Time passing supplies insufficient proof of restoration.
 
 Public source shows the official tutorial invokes `DIYInit` on mount. HA must
@@ -93,7 +105,13 @@ Current reads and writes require enabled management and relevant entitlement. Pr
 
 ## 8. Clean Architecture design
 
-`management.py` validates thresholds and operation eligibility. `maintenance.py` defines appointment intent and references. `management_client.py` provides provider projections, bounded status and readback. Future semantic ports separate system health, environment, visits and guided replacement. Validate hardware state in application policy and project it in HA entities or forms.
+`management.py` validates thresholds and operation eligibility. `maintenance.py`
+defines legacy appointment intent and observed revisions. `protected_visits.py`
+owns immutable private snapshots, fixed constructors and scope authority;
+`visit_dialogue.py` owns phase/proof/reconciliation transitions. A private semantic
+port uses the existing paced management client. `visits_config_flow.py` and the
+panel share that application boundary. System health, environment and guided
+replacement still need their own validated semantic ports.
 
 ## 9. UI/UX and content contract
 

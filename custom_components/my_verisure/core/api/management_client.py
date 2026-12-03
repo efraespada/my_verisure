@@ -22,6 +22,7 @@ from ..application.maintenance import (
     AppointmentIntent, appointment_date, appointment_reference, appointment_revision,
     appointment_slot, battery_reference, maintenance_id, slot_clock,
 )
+from ..application.management_access import ManagementVerificationRequired
 from ..application.management import (
     APPOINTMENT_ACTIONS, DEVICE_ACTIONS, KEY_RENAME_ACTIONS, LEGACY_PANELS, ManagementAction, ManagementContext,
     ManagementError, RoutineKind,
@@ -43,6 +44,10 @@ from .protected_codewords_client import ProtectedCodewordsClient
 from .protected_user_pin_client import ProtectedUserPinClient
 from ..application.trusted_terminals import TerminalRequest, TerminalScope, TerminalRoster, TerminalVerification
 from .trusted_terminals_client import TrustedTerminalsClient
+from ..application.protected_visits import VisitRequest, VisitScope, VisitVerification
+from ..application.protected_visits_port import VisitProviderResult
+from .protected_visits_client import ProtectedVisitsClient
+from .private_operation_response import ordinary_otp_metadata
 
 
 _POLL_SECONDS = 5
@@ -213,7 +218,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()
@@ -248,6 +253,41 @@ class ManagementClient(BaseClient):
                 return await client.verify(request, verification, value, guard)
         except TimeoutError:
             raise ManagementError("The private terminal inventory is unavailable") from None
+
+    async def visit_request(
+        self, context: ManagementContext, request: VisitRequest, guard: Callable[[], None],
+    ) -> VisitProviderResult:
+        return cast(VisitProviderResult, await self._private_visit(context, request, guard, "request"))
+
+    async def visit_send_sms(
+        self, context: ManagementContext, request: VisitRequest,
+        verification: VisitVerification, choice: object, guard: Callable[[], None],
+    ) -> None:
+        await self._private_visit(context, request, guard, "send", verification, choice)
+
+    async def visit_verify(
+        self, context: ManagementContext, request: VisitRequest,
+        verification: VisitVerification, code: object, guard: Callable[[], None],
+    ) -> VisitProviderResult:
+        return cast(VisitProviderResult, await self._private_visit(context, request, guard, "verify", verification, code))
+
+    async def _private_visit(
+        self, context: ManagementContext, request: VisitRequest, guard: Callable[[], None],
+        step: str, verification: VisitVerification | None = None, value: object = None,
+    ) -> VisitProviderResult | None:
+        wire = self._private_management_wire(context, request.scope, guard)
+        client = ProtectedVisitsClient(wire._fetch_payload)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                if step == "request":
+                    return await client.request(request, guard)
+                assert verification is not None
+                if step == "send":
+                    await client.send_sms(request, verification, value, guard)
+                    return None
+                return await client.verify(request, verification, value, guard)
+        except TimeoutError:
+            raise ManagementError("The private maintenance result requires reconciliation") from None
 
     async def user_pin_request(self, context: ManagementContext, request: UserPinRequest,
                                guard: Callable[[], None]) -> PinProviderResult:
@@ -505,7 +545,7 @@ class ManagementClient(BaseClient):
             appointment_date(row.get("date"))
             appointment_slot(row.get("slot"))
             await request.read(q.CANCEL_MAINTENANCE, maintenanceId=identifier, reason=intent.reason)
-            latest = await request.read(q.MAINTENANCE)
+            latest = await self._appointment_readback(request)
             result = _find_appointment(latest, installation_id, intent.reference)
             if result is not None and not _unscheduled(result[1]):
                 raise ManagementError(_UNCONFIRMED)
@@ -521,11 +561,19 @@ class ManagementClient(BaseClient):
         if not any(item["date"] == intent.date and item["slot"] == intent.slot for item in slots):
             raise ManagementError("The selected appointment slot is no longer available")
         await request.read(q.SCHEDULE_MAINTENANCE, maintenanceId=identifier, date=intent.date, slot=intent.slot)
-        latest = await request.read(q.MAINTENANCE)
+        latest = await self._appointment_readback(request)
         result = _find_appointment(latest, installation_id, intent.reference)
         if result is None or not _same_appointment(result[1], intent):
             raise ManagementError(_UNCONFIRMED)
         return {"scheduled": True, "changed": True, "date": intent.date, "slot": intent.slot}
+
+    async def _appointment_readback(self, request: _ManagementRequest) -> dict[str, Any]:
+        try:
+            return await request.read(q.MAINTENANCE)
+        except ManagementVerificationRequired as error:
+            raise ManagementVerificationRequired(
+                sms=error.reason == "sms_verification_required", operation_accepted=True,
+            ) from None
 
     async def _routines(
         self, request: _ManagementRequest, context: ManagementContext, kind: RoutineKind,
@@ -1089,6 +1137,11 @@ class _ManagementRequest:
         payload = await self._fetch_payload(query, values, security=security, deadline=deadline)
         if query is q.RENAME_KEY and isinstance(payload, dict) and (denial := _key_rename_denial(payload, query.root)):
             raise denial
+        if isinstance(payload, Mapping):
+            metadata = ordinary_otp_metadata(payload, query.root)
+            if metadata is not None and metadata.get("auth-code") == "10001":
+                kind = metadata.get("auth-type")
+                raise ManagementVerificationRequired(sms=isinstance(kind, str) and kind.upper() == "OTP")
         data = payload.get("data") if isinstance(payload, dict) and "errors" not in payload else None
         return data.get(query.root) if isinstance(data, dict) else None
 

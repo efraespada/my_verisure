@@ -40,6 +40,7 @@ from ..application.management import ManagementRepository
 from ..application.protected_codewords_port import CodewordsRepository
 from ..application.protected_user_pin_port import UserPinRepository
 from ..application.trusted_terminals_port import TerminalsRepository
+from ..application.protected_visits_port import VisitRepository
 from ..file_manager import FileManager
 from ..session_manager import SessionManager
 from ..application.auth_session_persistence import AuthSessionPersistence
@@ -148,6 +149,11 @@ class MyVerisureModule(Module):
     def provide_terminals_repository(self, management: ManagementRepository) -> TerminalsRepository:
         """Private terminal reads reuse the existing entry's paced client."""
         return cast(TerminalsRepository, management)
+
+    @singleton
+    @provider
+    def provide_visit_repository(self, management: ManagementRepository) -> VisitRepository:
+        return cast(VisitRepository, management)
 
     @singleton
     @provider

@@ -60,6 +60,7 @@ from .codewords_config_flow import CodewordsConfigFlow
 from . import user_pin_config_flow as pin_forms
 from .user_pin_config_flow import UserPinConfigFlow
 from .terminals_config_flow import TerminalsConfigFlow
+from .visits_config_flow import VisitsConfigFlow
 from .core.application.management_access import (
     AUTOMATION_WRITE_ACTIONS, ManagementAccess, parse_automation_actions,
 )
@@ -121,6 +122,7 @@ class MyVerisureConfigFlowHandler(
         self._codewords_flow: CodewordsConfigFlow | None = None
         self._user_pin_flow: UserPinConfigFlow | None = None
         self._terminals_flow: TerminalsConfigFlow | None = None
+        self._visits_flow: VisitsConfigFlow | None = None
 
     @staticmethod
     def _mask_phone(phone: str) -> str:
@@ -785,6 +787,12 @@ class MyVerisureConfigFlowHandler(
             pass
         else:
             options.append("terminals")
+        try:
+            coordinator.visit_form_context()
+        except ManagementError:
+            pass
+        else:
+            options.append("visits")
         if not options:
             return self.async_abort(reason="management_unavailable")
         return self.async_show_menu(step_id="installation_management", menu_options=options)
@@ -877,6 +885,62 @@ class MyVerisureConfigFlowHandler(
 
     async def async_step_terminals_read_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._terminals_step("verify", user_input)
+
+    async def async_step_visits(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="visits_unavailable")
+        try:
+            coordinator.visit_form_context()
+        except ManagementError:
+            return self.async_abort(reason="visits_unavailable")
+        return self.async_show_menu(step_id="visits", menu_options=["visits_read"])
+
+    @callback
+    def _expire_visits_flow(self) -> None:
+        try:
+            self.hass.config_entries.flow.async_abort(self.flow_id)
+        except UnknownFlow:
+            pass
+
+    async def _visits_step(self, command: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="visits_unavailable")
+        if self._visits_flow is None:
+            self._visits_flow = VisitsConfigFlow(self.hass, coordinator, self.async_show_form, self.async_abort, self._expire_visits_flow)
+        return await self._visits_flow.async_step(coordinator, command, user_input)
+
+    async def async_step_visits_read(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("read", user_input)
+
+    async def async_step_visits_select(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("select", user_input)
+
+    async def async_step_visits_view(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("view", user_input)
+
+    async def async_step_visits_date(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("date", user_input)
+
+    async def async_step_visits_cancel(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("cancel", user_input)
+
+    async def async_step_visits_slots(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("slots", user_input)
+
+    async def async_step_visits_review(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("review", user_input)
+
+    async def async_step_visits_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("send", user_input)
+
+    async def async_step_visits_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("verify", user_input)
+
+    async_step_visits_nested_verify = async_step_visits_verify
+    async_step_visits_readback_phone = async_step_visits_phone
+    async_step_visits_readback_verify = async_step_visits_verify
 
     async def async_step_user_pin(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         coordinator = self._management_coordinator()
@@ -1101,6 +1165,8 @@ class MyVerisureConfigFlowHandler(
             self._user_pin_flow.close()
         if self._terminals_flow is not None:
             self._terminals_flow.close()
+        if self._visits_flow is not None:
+            self._visits_flow.close()
         super().async_remove()
 
     async def async_step_reauth(

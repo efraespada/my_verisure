@@ -25,6 +25,7 @@ from custom_components.my_verisure.core.application.key_rename import (
 )
 from custom_components.my_verisure.core.application.management import ManagementAction, ManagementError
 from custom_components.my_verisure.core.application.management_access import ManagementOrigin
+from custom_components.my_verisure.core.application.management_access import ManagementVerificationRequired
 from custom_components.my_verisure.core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
 from custom_components.my_verisure.device import async_setup_device
 from custom_components.my_verisure.device_inventory import async_track_physical_devices
@@ -419,6 +420,32 @@ async def test_surprise_device_challenge_stops_automation_and_clears_pending_sta
     view = coordinator.management_device_settings(_reference(hass, device_id))
     assert view["alias"]["state"] == "unconfirmed" and view["alias"]["value"] is None
     assert "PRIVATE" not in repr(result) + repr(view)
+    client.execute.assert_awaited_once()
+
+
+@pytest.mark.parametrize("sms", [False, True])
+@pytest.mark.parametrize("accepted", [False, True])
+async def test_visit_automation_challenge_reports_intervention_and_known_acceptance(hass, installation, sms, accepted):
+    entry, _, coordinator, client = installation
+    hass.config_entries.async_update_entry(entry, options={CONF_MANAGEMENT_ENABLED: True, "automation_actions": ["schedule_maintenance"]})
+    coordinator.data["detailed_installation"]["installation"]["services"].append({"id_service": "67", "active": True, "visible": True})
+    client.execute.side_effect = ManagementVerificationRequired(sms=sms, operation_accepted=accepted)
+    result = await _call(hass, ManagementAction.SCHEDULE_MAINTENANCE, {
+        "config_entry_id": entry.entry_id, "appointment_ref": "a" * 64,
+        "date": "2027-01-09", "slot": "9-13", "confirm": True,
+    }, response=True)
+    expected = {"outcome": "intervention_required", "reason": "sms_verification_required" if sms else "official_app_verification_required", "action": "schedule_maintenance"}
+    if accepted:
+        expected["operation_accepted"] = True
+    assert result == expected
+    client.execute.assert_awaited_once()
+
+
+async def test_interactive_visit_service_does_not_handle_or_send_private_proof(hass, installation, admin):
+    entry, _, _, client = installation
+    client.execute.side_effect = ManagementVerificationRequired(sms=False)
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, ManagementAction.LIST_MAINTENANCE, {"config_entry_id": entry.entry_id}, admin, response=True)
     client.execute.assert_awaited_once()
 
 
@@ -830,7 +857,7 @@ async def test_wifi_configuration_uses_private_flow_and_discards_passphrase(
     initial = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id},
     )
-    assert initial["menu_options"] == ["wifi_status", "alarm_wifi"]
+    assert initial["menu_options"] == ["wifi_status", "alarm_wifi", "visits"]
     initial = await hass.config_entries.flow.async_configure(initial["flow_id"], {"next_step_id": "alarm_wifi"})
     assert initial["type"] == "form"
     password_field = next(key for key in initial["data_schema"].schema if key.schema == "wifi_passphrase")
@@ -863,7 +890,7 @@ async def _open_key_rename(hass, coordinator, client, entry, items):
         DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id},
     )
     assert menu["type"] == "menu"
-    assert menu["menu_options"] == ["key_rename"]
+    assert menu["menu_options"] == ["key_rename", "visits"]
     client.execute.assert_not_awaited()
     return await hass.config_entries.flow.async_configure(menu["flow_id"], {"next_step_id": "key_rename"})
 

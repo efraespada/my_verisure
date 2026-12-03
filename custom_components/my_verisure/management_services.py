@@ -174,7 +174,7 @@ async def _handle(
             return error.response()
         raise HomeAssistantError(
             str(error), translation_domain=DOMAIN,
-            translation_key="management_intervention_required",
+            translation_key="management_confirmation_intervention_required" if error.operation_accepted else "management_intervention_required",
         ) from None
     except MyVerisureServiceBlockedError:
         raise HomeAssistantError("Verisure temporarily blocked requests. Wait before retrying.") from None

@@ -65,7 +65,8 @@
           "wifi_status": "Read Wi-Fi network",
           "codewords": "Private codewords",
           "user_pin": "Private users and PIN",
-          "terminals": "Private terminals"
+          "terminals": "Private terminals",
+          "visits": "Private maintenance visits"
         }
       },
       "key_rename": {
@@ -319,6 +320,90 @@
         "data": {
           "otp_code": "SMS code"
         }
+      },
+      "visits": {
+        "title": "Private maintenance visits",
+        "menu_options": {
+          "visits_read": "Read visits"
+        }
+      },
+      "visits_select": {
+        "title": "Private maintenance visits",
+        "description": "Choose a visit. Details are hidden on close or expiry.",
+        "data": {
+          "visit_ref": "Visit"
+        }
+      },
+      "visits_view": {
+        "title": "Private maintenance visits",
+        "description": "Reported by Verisure: {details}. Absent fields were not returned; null means unknown. A duration may have no reported unit.",
+        "data": {
+          "visit_action": "Action"
+        }
+      },
+      "visits_date": {
+        "title": "Private maintenance visits",
+        "description": "Choose the date from which to read available slots. This query does not book a visit.",
+        "data": {
+          "date_from": "From date"
+        }
+      },
+      "visits_cancel": {
+        "title": "Private maintenance visits",
+        "description": "Choose the reason. You will review the cancellation before confirming it.",
+        "data": {
+          "reason": "Reason"
+        }
+      },
+      "visits_slots": {
+        "title": "Private maintenance visits",
+        "description": "Choose an offered slot. Selecting it does not book the visit yet.",
+        "data": {
+          "slot_ref": "Offered date and time window"
+        }
+      },
+      "visits_review": {
+        "title": "Private maintenance visits",
+        "description": "Current visit: {details}. Requested change: {change}. Confirm to submit it to Verisure; we will then verify the result.",
+        "data": {
+          "confirm": "I confirm this change"
+        }
+      },
+      "visits_phone": {
+        "title": "Private maintenance visits",
+        "description": "Verisure requires verification. The SMS has not been sent yet. Choose a masked phone to request it.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "visits_verify": {
+        "title": "Private maintenance visits",
+        "description": "Verisure acknowledged SMS delivery. Enter its code in this private field.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "visits_nested_verify": {
+        "title": "Private maintenance visits",
+        "description": "The verification read also requires SMS and Verisure acknowledged delivery. Enter its code and re-enter the original save code. Each field belongs to its own SMS; codes are not retained between steps.",
+        "data": {
+          "otp_code": "Current read code",
+          "write_otp_code": "Original save code"
+        }
+      },
+      "visits_readback_phone": {
+        "title": "Private maintenance visits",
+        "description": "Verisure accepted the change. It requires another SMS to verify the result; it has not been sent yet. Do not repeat the change.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "visits_readback_verify": {
+        "title": "Private maintenance visits",
+        "description": "Verisure accepted the change and acknowledged the verification SMS. Enter that private code to read the result.",
+        "data": {
+          "otp_code": "Verification SMS code"
+        }
       }
     },
     "error": {
@@ -345,7 +430,8 @@
       "codewords_confirm_required": "Confirm the change to the selected word.",
       "user_pin_input_invalid": "Check the fields for this private step.",
       "user_pin_confirm_required": "Confirm the PIN and its derived duress code.",
-      "terminals_input_invalid": "Check the current form fields."
+      "terminals_input_invalid": "Check the current form fields.",
+      "visits_input_invalid": "Check the current form fields."
     },
     "abort": {
       "already_configured": "[%key:common::config_flow::abort::already_configured_account%]",
@@ -393,7 +479,23 @@
       "terminals_empty": "Verisure returned an empty terminal list.",
       "terminals_unknown": "Verisure did not provide the terminal list.",
       "terminals_closed": "Private query closed.",
-      "terminals_intervention_required": "Continue terminal verification in the official Verisure app."
+      "terminals_intervention_required": "Continue terminal verification in the official Verisure app.",
+      "visits_unavailable": "Maintenance visits are unavailable.",
+      "visits_expired": "The private query expired or lost permission. Open a new read before repeating a change.",
+      "visits_unknown": "Verisure did not provide the visit list.",
+      "visits_empty": "Verisure returned an empty visit list.",
+      "visits_no_slots": "Verisure offered no slots for this query. No visit was booked.",
+      "visits_slots_unknown": "Availability is incomplete. No visit was booked.",
+      "visits_confirmed": "The visit change was confirmed by a fresh Verisure read.",
+      "visits_unchanged": "The visit already matches your request. No change was sent.",
+      "visits_closed": "The private query was closed and its details hidden.",
+      "visits_conflict": "The visit or offer changed. Read the current information before confirming another change.",
+      "visits_unconfirmed": "The operation could not be confirmed. Read current visits before repeating a change.",
+      "visits_readback_unconfirmed": "Verisure accepted the change, but confirmation did not finish. Read current visits; do not repeat the change.",
+      "visits_paused": "Verisure paused requests. Wait before trying another query.",
+      "visits_readback_paused": "Verisure accepted the change and paused confirmation. Wait and read current visits; do not repeat the change.",
+      "visits_intervention_required": "Continue verification in the official Verisure app. No alternative SMS was requested.",
+      "visits_readback_intervention_required": "Verisure accepted the change. Check the result in the official app; do not repeat the change."
     }
   },
   "options": {
@@ -629,13 +731,16 @@
       "message": "Authenticate with Verisure again before requesting a new photo."
     },
     "management_intervention_required": {
-      "message": "Verisure requires SMS verification. Complete the change through Reconfigure."
+      "message": "Verisure requires owner verification. Continue through Reconfigure or the official app. Read the current state before repeating a change."
     },
     "routine_intervention_required": {
       "message": "Verisure requires personal verification. Complete this operation in the official app."
     },
     "history_intervention_required": {
       "message": "Continue verification for this read in the official Verisure app."
+    },
+    "management_confirmation_intervention_required": {
+      "message": "Verisure accepted the operation but requires owner verification to read its result. Read the current state through Reconfigure or the official app; do not repeat the change."
     }
   },
   "selector": {
@@ -659,6 +764,20 @@
         "securitas": "Verisure word",
         "customer": "Your word",
         "coercion": "Duress word"
+      }
+    },
+    "visits_action": {
+      "options": {
+        "slots": "Read available slots",
+        "cancel": "Cancel this visit",
+        "back": "Choose another visit",
+        "close": "Hide and close"
+      }
+    },
+    "visits_cancellation_reason": {
+      "options": {
+        "canNot": "I am unavailable",
+        "dontWant": "I no longer want the visit"
       }
     }
   }

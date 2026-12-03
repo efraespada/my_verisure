@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 from .management import ManagementAction, ManagementError, PRIVATE_ACTIONS, WRITE_ACTIONS
 
@@ -80,17 +81,51 @@ class ManagementAccess:
             raise ManagementError("This action is not enabled for automation in this installation")
 
 
+class ManagementVerificationRequired(ManagementError):
+    """Ordinary services cannot send or continue a private provider challenge."""
+
+    def __init__(self, *, sms: bool, operation_accepted: bool = False) -> None:
+        if type(sms) is not bool or type(operation_accepted) is not bool:
+            raise ManagementError("Use a supported verification outcome")
+        super().__init__(
+            "Verisure accepted this operation. Owner verification is required to read its result; do not repeat it."
+            if operation_accepted
+            else "Verisure requires owner verification in a private form or the official app"
+        )
+        self.reason = "sms_verification_required" if sms else "official_app_verification_required"
+        self.operation_accepted = operation_accepted
+
+
 class ManagementInterventionRequired(ManagementError):
     """An automated intent needs an administrator's separate private workflow."""
 
-    def __init__(self, action: ManagementAction) -> None:
-        super().__init__("Verisure requires SMS verification. Complete the change through Reconfigure.")
+    def __init__(self, action: ManagementAction, *, reason: str = "sms_verification_required",
+                 operation_accepted: bool = False) -> None:
+        if (
+            not isinstance(action, ManagementAction)
+            or reason not in ("sms_verification_required", "official_app_verification_required")
+            or type(operation_accepted) is not bool
+        ):
+            raise ManagementError("Use a supported intervention outcome")
+        message = (
+            "Verisure requires SMS verification. Continue through Reconfigure."
+            if reason == "sms_verification_required"
+            else "Verisure requires owner verification in the official app."
+        )
+        if operation_accepted:
+            message += " Verisure accepted this operation. Read its current state; do not repeat it."
+        super().__init__(message)
         self.action = action
+        self.reason = reason
+        self.operation_accepted = operation_accepted
 
-    def response(self) -> dict[str, str]:
+    def response(self) -> dict[str, Any]:
         """Project operation codes without authorization or resource material."""
-        return {
+        result: dict[str, Any] = {
             "outcome": "intervention_required",
-            "reason": "sms_verification_required",
+            "reason": self.reason,
             "action": self.action.value,
         }
+        if self.operation_accepted:
+            result["operation_accepted"] = True
+        return result

@@ -65,7 +65,8 @@
           "wifi_status": "Consultar red Wi-Fi",
           "codewords": "Palabras clave privadas",
           "user_pin": "Usuarios y PIN privados",
-          "terminals": "Terminales privados"
+          "terminals": "Terminales privados",
+          "visits": "Visitas técnicas privadas"
         }
       },
       "key_rename": {
@@ -319,6 +320,90 @@
         "data": {
           "otp_code": "Código SMS"
         }
+      },
+      "visits": {
+        "title": "Visitas técnicas privadas",
+        "menu_options": {
+          "visits_read": "Consultar visitas"
+        }
+      },
+      "visits_select": {
+        "title": "Visitas técnicas privadas",
+        "description": "Elige una visita. Los datos se ocultan al cerrar o caducar.",
+        "data": {
+          "visit_ref": "Visita"
+        }
+      },
+      "visits_view": {
+        "title": "Visitas técnicas privadas",
+        "description": "Datos comunicados por Verisure: {details}. Los campos ausentes no se han devuelto; null indica un valor desconocido. La duración puede carecer de unidad.",
+        "data": {
+          "visit_action": "Acción"
+        }
+      },
+      "visits_date": {
+        "title": "Visitas técnicas privadas",
+        "description": "Elige la fecha desde la que consultar horarios. Esta consulta no reserva una cita.",
+        "data": {
+          "date_from": "Desde la fecha"
+        }
+      },
+      "visits_cancel": {
+        "title": "Visitas técnicas privadas",
+        "description": "Elige el motivo. Revisarás la cancelación antes de confirmarla.",
+        "data": {
+          "reason": "Motivo"
+        }
+      },
+      "visits_slots": {
+        "title": "Visitas técnicas privadas",
+        "description": "Elige un horario ofrecido. Seleccionarlo todavía no reserva la visita.",
+        "data": {
+          "slot_ref": "Fecha y horario ofrecidos"
+        }
+      },
+      "visits_review": {
+        "title": "Visitas técnicas privadas",
+        "description": "Visita actual: {details}. Cambio solicitado: {change}. Confirma para enviarlo a Verisure; comprobaremos el resultado después.",
+        "data": {
+          "confirm": "Confirmo este cambio"
+        }
+      },
+      "visits_phone": {
+        "title": "Visitas técnicas privadas",
+        "description": "Verisure exige verificación. Todavía no se ha enviado el SMS. Elige un teléfono enmascarado para solicitarlo.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "visits_verify": {
+        "title": "Visitas técnicas privadas",
+        "description": "Verisure ha confirmado el envío. Introduce el código en este campo privado.",
+        "data": {
+          "otp_code": "Código SMS"
+        }
+      },
+      "visits_nested_verify": {
+        "title": "Visitas técnicas privadas",
+        "description": "La lectura de comprobación también exige SMS y Verisure ha confirmado su envío. Introduce su código y vuelve a introducir el del guardado original. Cada campo corresponde a su propio SMS; no conservamos los códigos entre pasos.",
+        "data": {
+          "otp_code": "Código de la lectura actual",
+          "write_otp_code": "Código del guardado original"
+        }
+      },
+      "visits_readback_phone": {
+        "title": "Visitas técnicas privadas",
+        "description": "Verisure aceptó el cambio. Para comprobar el resultado exige otro SMS, que todavía no se ha enviado. No repitas el cambio.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "visits_readback_verify": {
+        "title": "Visitas técnicas privadas",
+        "description": "Verisure aceptó el cambio y confirmó el envío del SMS de comprobación. Introduce ese código privado para leer el resultado.",
+        "data": {
+          "otp_code": "Código SMS de comprobación"
+        }
       }
     },
     "error": {
@@ -345,7 +430,8 @@
       "codewords_confirm_required": "Confirma el cambio de la palabra elegida.",
       "user_pin_input_invalid": "Revisa los campos de este paso privado.",
       "user_pin_confirm_required": "Confirma el PIN y su código de coacción derivado.",
-      "terminals_input_invalid": "Revisa los datos del formulario actual."
+      "terminals_input_invalid": "Revisa los datos del formulario actual.",
+      "visits_input_invalid": "Revisa los datos del formulario actual."
     },
     "abort": {
       "already_configured": "La cuenta ya está configurada",
@@ -393,7 +479,23 @@
       "terminals_empty": "Verisure devolvió una lista de terminales vacía.",
       "terminals_unknown": "Verisure no proporcionó la lista de terminales.",
       "terminals_closed": "Consulta privada cerrada.",
-      "terminals_intervention_required": "Continúa la verificación de terminales en la app oficial de Verisure."
+      "terminals_intervention_required": "Continúa la verificación de terminales en la app oficial de Verisure.",
+      "visits_unavailable": "La gestión de visitas no está disponible.",
+      "visits_expired": "La consulta privada ha caducado o ha perdido sus permisos. Abre otra para consultar el estado antes de repetir un cambio.",
+      "visits_unknown": "Verisure no devolvió la lista de visitas.",
+      "visits_empty": "Verisure devolvió una lista de visitas vacía.",
+      "visits_no_slots": "Verisure no ofreció horarios para esta consulta. No se ha reservado ninguna visita.",
+      "visits_slots_unknown": "La disponibilidad está incompleta. No se ha reservado ninguna visita.",
+      "visits_confirmed": "El cambio de visita se ha confirmado con una lectura nueva de Verisure.",
+      "visits_unchanged": "La visita ya coincide con lo solicitado. No se ha enviado ningún cambio.",
+      "visits_closed": "La consulta privada se ha cerrado y sus datos se han ocultado.",
+      "visits_conflict": "La visita o el horario han cambiado. Consulta la información actual antes de confirmar otro cambio.",
+      "visits_unconfirmed": "No se pudo confirmar la operación. Consulta las visitas antes de repetir un cambio.",
+      "visits_readback_unconfirmed": "Verisure aceptó el cambio, pero su comprobación no terminó. Consulta las visitas; no repitas el cambio.",
+      "visits_paused": "Verisure ha pausado las solicitudes. Respeta la pausa antes de volver a consultar.",
+      "visits_readback_paused": "Verisure aceptó el cambio y pausó la comprobación. Espera y consulta las visitas; no repitas el cambio.",
+      "visits_intervention_required": "Continúa la verificación en la app oficial de Verisure. No se ha solicitado un SMS alternativo.",
+      "visits_readback_intervention_required": "Verisure aceptó el cambio. Comprueba el resultado en la app oficial; no repitas el cambio."
     }
   },
   "options": {
@@ -629,13 +731,16 @@
       "message": "Vuelve a autenticarte en Verisure antes de solicitar una foto nueva."
     },
     "management_intervention_required": {
-      "message": "Verisure exige verificación por SMS. Completa el cambio en Reconfigurar."
+      "message": "Verisure requiere verificación personal. Continúa mediante Reconfigurar o la app oficial. Consulta el estado actual antes de repetir un cambio."
     },
     "routine_intervention_required": {
       "message": "Verisure requiere verificación personal. Completa esta operación en la app oficial."
     },
     "history_intervention_required": {
       "message": "Continúa la verificación de esta lectura en la app oficial de Verisure."
+    },
+    "management_confirmation_intervention_required": {
+      "message": "Verisure aceptó la operación, pero exige verificación personal para leer su resultado. Consulta el estado actual mediante Reconfigurar o la app oficial; no repitas el cambio."
     }
   },
   "selector": {
@@ -659,6 +764,20 @@
         "securitas": "Palabra de Verisure",
         "customer": "Tu palabra",
         "coercion": "Palabra de coacción"
+      }
+    },
+    "visits_action": {
+      "options": {
+        "slots": "Consultar horarios",
+        "cancel": "Cancelar esta visita",
+        "back": "Elegir otra visita",
+        "close": "Ocultar y cerrar"
+      }
+    },
+    "visits_cancellation_reason": {
+      "options": {
+        "canNot": "No puedo asistir",
+        "dontWant": "Ya no quiero la visita"
       }
     }
   }

@@ -122,6 +122,10 @@ class RequestSmsVerification:
         self._stage = "sending"
         return {"recordId": self._choices[int(choice)][0], "otpHash": self._hash}
 
+    def require_request(self, request: PrivateRequest, *, now: float) -> None:
+        """Check identity/lifetime before publishing a private phone selection."""
+        self._require(request, now=now)
+
     def mark_sent(self, request: PrivateRequest, *, now: float) -> None:
         self._require(request, now=now)
         if self._stage != "sending":

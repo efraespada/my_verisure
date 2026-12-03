@@ -250,10 +250,10 @@ async def test_real_private_wifi_rest_transport_uses_no_public_credentials_or_au
     response = await http.post(base, json={"handler": DOMAIN, "entry_id": entry.entry_id})
     assert response.status == 200
     menu = await response.json()
-    assert menu["menu_options"] == ["wifi_status", "alarm_wifi"]
+    assert menu["menu_options"] == ["wifi_status", "alarm_wifi", "visits"]
     client.execute.assert_not_awaited()
     selected = management_catalog(hass, entry.entry_id)["selected"]
-    assert selected["private_actions"] == ["set_wifi_configuration"]
+    assert selected["private_actions"] == ["set_wifi_configuration", "visits"]
     resource = base + "/" + menu["flow_id"]
     response = await http.post(resource, json={"next_step_id": "wifi_status" if mode == "read" else "alarm_wifi"})
     assert response.status == 200
@@ -428,7 +428,7 @@ async def test_native_private_read_clears_its_flow_on_expiry_and_never_populates
     client.execute.reset_mock()
     client.execute.return_value = {"ssid": "Synthetic network"}
     menu = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id})
-    assert menu["menu_options"] == ["wifi_status", "alarm_wifi"]
+    assert menu["menu_options"] == ["wifi_status", "alarm_wifi", "visits"]
     client.execute.assert_not_awaited()
     result = await hass.config_entries.flow.async_configure(menu["flow_id"], {"next_step_id": "wifi_status"})
     assert result["description_placeholders"] == {"ssid": "Synthetic network"}

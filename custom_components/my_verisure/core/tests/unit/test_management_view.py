@@ -182,9 +182,9 @@ def test_partition_catalog_uses_the_same_eligibility(snapshot):
 
 
 def test_wifi_private_actions_require_current_positive_permissions(snapshot):
-    assert project(snapshot)["private_actions"] == []
+    assert project(snapshot)["private_actions"] == ["visits", "visits_manage"]
     snapshot["detailed_installation"]["installation"]["services"].append({"id_service": "509", "active": True, "visible": True})
-    assert project(snapshot)["private_actions"] == ["set_wifi_configuration"]
+    assert project(snapshot)["private_actions"] == ["set_wifi_configuration", "visits", "visits_manage"]
     assert "set_wifi_configuration" not in project(snapshot)["actions"]
     assert project(snapshot, fresh=False)["private_actions"] == []
     assert project(snapshot, enabled=False)["private_actions"] == []

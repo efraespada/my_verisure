@@ -69,18 +69,25 @@ this boundary checkpoint does not complete the workspace or health family.
 
 ## Task 3: Fixed private visit workflow and phase-owned proof
 
-- [ ] Introduce typed bounded visit/offer snapshots and an exact-resource intent;
+- [x] Introduce typed bounded visit/offer snapshots and an exact-resource intent;
   no addresses, technician URLs, signed media or provider messages in states,
   events, diagnostics, options or ordinary traces.
-- [ ] Separate list, capacity, preflight, write and authoritative readback packets.
+- [x] Separate list, capacity, preflight, write and authoritative readback packets.
   Ordinary OTP is bound to the exact failed packet. Phone selection is explicit;
   a code field requires send ACK. Native proof ends with intervention.
-- [ ] Before replaying a challenged write, refresh baseline and offer. A nested
+- [x] Before replaying a challenged write, refresh baseline and offer. A nested
   read challenge drops the entered write code; an accepted write is never retried
   because readback needs SMS or fails. Keep bounded leases, current scope and
   per-entry operation serialization across all authority boundaries.
-- [ ] Verify conflict, expiry, cancellation, reload and ambiguous-result recovery
+- [x] Verify conflict, expiry, cancellation, reload and ambiguous-result recovery
   through actual HA REST, plus two installations and automation challenge behavior.
+
+Task 3 acceptance: the read and original save codes are entered in two separate
+password fields after their respective ACKs, so the final preflight and write
+remain in one call. The extra human-wait counterexample and competing native
+view-erasure regression both failed before their fixes. The private visit native/
+panel part of Task 4 is also implemented and compiled-browser verified; its
+battery-view portion remains open. See `docs/validation/2026-12-03-private-maintenance-visits.md`.
 
 ## Task 4: Native/panel maintenance and private battery observations
 
