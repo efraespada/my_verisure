@@ -15,6 +15,7 @@ from typing import Any, cast
 
 from ..application.device_inventory import InventoryDevice
 from ..application.contact_states import ContactReadScope, contact_states
+from ..application.remote_revision import RemoteRevisionRead, remote_revision
 from ..application.exceptions import (
     MyVerisureAuthenticationError, MyVerisureServiceBlockedError,
 )
@@ -592,6 +593,13 @@ class ManagementClient(BaseClient):
                 raise ManagementError("Current contact status is unavailable")
             scope.require_context(context, token)
             return contact_states(await request.read(q.CONTACT_STATES), scope)
+        if action is ManagementAction.GET_LAST_REMOTE_REVISION:
+            intent = values.get("revision_read")
+            if not isinstance(intent, RemoteRevisionRead) or set(values) != {"revision_read"}:
+                raise ManagementError("Current remote inspection date is unavailable")
+            return remote_revision(await request.read(
+                q.LAST_REMOTE_REVISION, guard=intent.require_current, **intent.scope.variables(context, token),
+            ))
         if action is ManagementAction.LIST_ACTIVITY:
             page = ActivityPage.parse(values)
             return activity_page(await request.read(q.ACTIVITY, **page.variables()), page, context.installation_id)
@@ -1393,9 +1401,9 @@ class _ManagementRequest:
 
     async def _fetch(
         self, query: q.Query, values: Mapping[str, Any], *, security: str | None = None,
-        deadline: float | None = None,
+        deadline: float | None = None, guard: Callable[[], None] | None = None,
     ) -> object:
-        payload = await self._fetch_payload(query, values, security=security, deadline=deadline)
+        payload = await self._fetch_payload(query, values, security=security, deadline=deadline, guard=guard)
         if query is q.RENAME_KEY and isinstance(payload, dict) and (denial := _key_rename_denial(payload, query.root)):
             raise denial
         if isinstance(payload, Mapping):
@@ -1408,9 +1416,9 @@ class _ManagementRequest:
 
     async def _send(
         self, query: q.Query, values: Mapping[str, Any], *, security: str | None = None,
-        deadline: float | None = None,
+        deadline: float | None = None, guard: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
-        result = await self._fetch(query, values, security=security, deadline=deadline)
+        result = await self._fetch(query, values, security=security, deadline=deadline, guard=guard)
         if not isinstance(result, dict):
             raise ManagementError(_UNCONFIRMED)
         return result
@@ -1419,9 +1427,10 @@ class _ManagementRequest:
         return _records(await self._fetch(query, {}))
 
     async def read(
-        self, query: q.Query, *, expect_result: bool = True, deadline: float | None = None, **values: Any,
+        self, query: q.Query, *, expect_result: bool = True, deadline: float | None = None,
+        guard: Callable[[], None] | None = None, **values: Any,
     ) -> dict[str, Any]:
-        payload = await self._send(query, values, deadline=deadline)
+        payload = await self._send(query, values, deadline=deadline, guard=guard)
         if expect_result and payload.get("res") != "OK":
             raise ManagementError(_UNCONFIRMED)
         return payload

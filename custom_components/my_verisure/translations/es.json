@@ -831,6 +831,9 @@
       }
     },
     "sensor": {
+      "last_remote_revision": {
+        "name": "Última revisión remota"
+      },
       "push_last_received": {
         "name": "Último aviso recibido"
       },
@@ -882,6 +885,9 @@
       }
     },
     "button": {
+      "read_last_remote_revision": {
+        "name": "Consultar última revisión remota"
+      },
       "device_read_program": {
         "name": "Leer participación"
       },

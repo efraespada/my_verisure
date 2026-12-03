@@ -831,6 +831,9 @@
       }
     },
     "sensor": {
+      "last_remote_revision": {
+        "name": "Last remote inspection"
+      },
       "push_last_received": {
         "name": "Last notification received"
       },
@@ -882,6 +885,9 @@
       }
     },
     "button": {
+      "read_last_remote_revision": {
+        "name": "Read last remote inspection"
+      },
       "device_read_program": {
         "name": "Read participation"
       },

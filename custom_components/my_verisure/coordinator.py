@@ -58,7 +58,9 @@ from .panel_settings_results import PanelSettingsResults
 from .routine_settings_results import RoutineSettingsResults
 from .private_history_results import InboxReview, PrivateHistoryResults
 from .contact_results import ContactResults
+from .remote_revision_results import RemoteRevisionResults
 from .core.application.contact_states import ContactReadScope, contact_targets
+from .core.application.remote_revision import RemoteRevisionRead, RemoteRevisionScope
 from .core.application.inbox_read_state import InboxReadReceipt, InboxReadRequest, InboxReadScope, InboxReadStateRepository, InboxSelection
 from .core.application.panel_settings_state import DELAY_ACTIONS
 from .core.application.routine_settings_state import ROUTINE_ACTIONS
@@ -754,6 +756,8 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                     self._wifi_form_revision = self.wifi_form_generation() + 1
                 if action is ManagementAction.GET_CONTACT_STATES:
                     response = await self._read_contact_states(repository, context, values)
+                elif action is ManagementAction.GET_LAST_REMOTE_REVISION:
+                    response = await self._read_last_remote_revision(repository, context, values)
                 else:
                     response = await repository.execute(action, context, device, values)
                 if action is ManagementAction.LIST_KEYRING:
@@ -1666,6 +1670,43 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     def management_contacts(self) -> dict[str, Any]:
         return self._contact_results().view()
 
+    def _remote_revision_scope(self) -> RemoteRevisionScope | None:
+        try:
+            context = self._private_owner_context("Current remote inspection date is unavailable")
+            return RemoteRevisionScope.open(context, self.get_session_hash())
+        except ManagementError:
+            return None
+
+    @callback
+    def _remote_revision_results(self) -> RemoteRevisionResults:
+        results = self.__dict__.get("_remote_revision_observation")
+        if results is None:
+            results = RemoteRevisionResults(self.hass, self._remote_revision_scope, self.async_update_listeners)
+            self._remote_revision_observation = results
+        return results
+
+    @callback
+    def management_remote_revision(self) -> dict[str, Any]:
+        return self._remote_revision_results().view()
+
+    async def _read_last_remote_revision(
+        self, repository: ManagementRepository, context: ManagementContext, values: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        if values:
+            raise ManagementError("Remote inspection does not accept a report identifier or changes")
+        results = self._remote_revision_results()
+        scope = results.begin()
+        try:
+            intent = RemoteRevisionRead(scope, self._remote_revision_scope)
+            response = await repository.execute(ManagementAction.GET_LAST_REMOTE_REVISION, context, None, {"revision_read": intent})
+            state = self._get_operation_state()
+            async with state.publication_lock:
+                received = results.confirm(scope, response)
+        except BaseException:
+            results.fail(scope)
+            raise
+        return {**response, "observed_at": received}
+
     async def _read_contact_states(
         self, repository: ManagementRepository, context: ManagementContext, values: Mapping[str, Any],
     ) -> dict[str, Any]:
@@ -2043,6 +2084,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 contacts = self.__dict__.get("_contact_observations")
                 if contacts is not None:
                     contacts.close()
+                remote_revision = self.__dict__.get("_remote_revision_observation")
+                if remote_revision is not None:
+                    remote_revision.close()
                 inbox_review = self.__dict__.get("_inbox_review")
                 if inbox_review is not None:
                     if inbox_review.abort_flow is not None:

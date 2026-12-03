@@ -5,6 +5,7 @@ import { entryRoute } from "./entry-route.js";
 import { routineModel, routineIntent, routineConfirmed } from "./routines.js";
 import { historyModel, historyIntent, historyConfirmed } from "./history.js";
 import { contactReadConfirmed, contactsAllowed } from "./contact-states.js";
+import { REMOTE_REVISION_ACTION, remoteRevisionAllowed, remoteRevisionConfirmed } from "./remote-revision.js";
 
 export class PanelController {
   constructor(send, changed, now = () => performance.now(), wall = () => Date.now() / 1000) {
@@ -268,8 +269,14 @@ export class PanelController {
     await this._executePanelDelay("get_entry_exit_delays", {});
   }
   async readContacts() {
+    await this._readCatalogObservation("get_contact_states", contactsAllowed, contactReadConfirmed, "contacts_read_confirmed");
+  }
+  async readRemoteRevision() {
+    await this._readCatalogObservation(REMOTE_REVISION_ACTION, remoteRevisionAllowed, remoteRevisionConfirmed, "remote_revision_received");
+  }
+  async _readCatalogObservation(service, allowed, confirmed, notice) {
     if (!this.active || this.state.busy || this.state.loading) return;
-    if (!contactsAllowed(this.state.selected)) {
+    if (!allowed(this.state.selected)) {
       this.state.error = "control_unavailable";
       this.changed();
       return;
@@ -281,7 +288,7 @@ export class PanelController {
     this.changed();
     let response;
     try {
-      const result = await this.send({ type: "call_service", domain: "my_verisure", service: "get_contact_states",
+      const result = await this.send({ type: "call_service", domain: "my_verisure", service,
         service_data: { config_entry_id: entry }, return_response: true });
       response = result?.response;
     } catch { /* The refresh exposes the authoritative unknown or unconfirmed state. */ }
@@ -289,10 +296,10 @@ export class PanelController {
     await this.refresh();
     if (!this.active) return;
     const current = this.state.selected?.entry_id === entry;
-    if (current && contactsAllowed(this.state.selected) && response?.outcome === "intervention_required") {
+    if (current && allowed(this.state.selected) && response?.outcome === "intervention_required") {
       this.state.notice = "intervention_required";
-    } else if (current && contactReadConfirmed(this.state.selected, response, this.wall())) {
-      this.state.notice = "contacts_read_confirmed";
+    } else if (current && confirmed(this.state.selected, response, this.wall())) {
+      this.state.notice = notice;
     } else {
       this.state.error = "unconfirmed";
       this.state.notice = "";

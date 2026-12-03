@@ -29,6 +29,7 @@ import { historyView } from "./history-view.js";
 import { inboxSelections } from "./history.js";
 import { InboxReadFlow } from "./inbox-read-flow.js";
 import { contactModel, contactsAllowed } from "./contact-states.js";
+import { remoteRevisionAllowed, remoteRevisionModel } from "./remote-revision.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
 if (!customElements.get("my-verisure-card-v1"))
@@ -41,6 +42,11 @@ const messages = {
     contact_states: "Magnetic contacts",
     read_contact_states: "Read magnetic contacts",
     contacts_read_confirmed: "Contact status received",
+    remote_revision: "Last remote inspection",
+    read_remote_revision: "Read last remote inspection",
+    remote_revision_received: "Remote inspection response received",
+    remote_revision_date: "Date reported by Verisure",
+    remote_revision_missing: "Verisure has no reported date for this read.",
     contact_open: "Open", contact_closed: "Closed", contact_unknown: "Unknown", contact_reported_at: "Reported time",
     installation: "Installation",
     choose: "Choose an installation",
@@ -246,6 +252,11 @@ const messages = {
     contact_states: "Contactos magnéticos",
     read_contact_states: "Consultar contactos magnéticos",
     contacts_read_confirmed: "Estado de los contactos recibido",
+    remote_revision: "Última revisión remota",
+    read_remote_revision: "Consultar última revisión remota",
+    remote_revision_received: "Consulta de revisión remota recibida",
+    remote_revision_date: "Fecha informada por Verisure",
+    remote_revision_missing: "Verisure no ha comunicado una fecha en esta consulta.",
     contact_open: "Abierto", contact_closed: "Cerrado", contact_unknown: "Desconocido", contact_reported_at: "Fecha informada",
     installation: "Instalación",
     choose: "Elige una instalación",
@@ -850,6 +861,8 @@ class MyVerisurePanel extends LitElement {
       ...this._controller.history().sources.map(row => row.observation.current)].filter(Boolean);
     const contacts = contactModel(this._controller.state.selected, now);
     if (contacts.observedAt !== null) current.push({ observed_at: contacts.observedAt });
+    const revision = remoteRevisionModel(this._controller.state.selected, now);
+    if (revision.observedAt !== null) current.push({ observed_at: revision.observedAt });
     if (current.length) this._observationTimer = setTimeout(() => { this._observationTimer = null; this._revision++; }, Math.max(1, (Math.min(...current.map(row => row.observed_at + 300)) - now) * 1000 + 1));
   }
   _routineView(busy) {
@@ -1407,6 +1420,23 @@ class MyVerisurePanel extends LitElement {
       </my-verisure-card-v1>`)}</div>
     </section>`;
   }
+  _remoteRevisionView(busy) {
+    const selected = this._controller?.state.selected;
+    if (!remoteRevisionAllowed(selected)) return "";
+    const model = remoteRevisionModel(selected, this._controller.wall()), entry = selected.entry_id;
+    return html`<section aria-label=${this._t("remote_revision")}>
+      <h2>${this._t("remote_revision")}</h2>
+      ${this._button(this._t("read_remote_revision"), () => {
+        if (!this._privateActive() && this._controller.state.selected?.entry_id === entry) this._controller.readRemoteRevision();
+      }, busy)}
+      ${model.observedAt === null
+        ? html`<p role="status">${model.state === "unknown" ? this._t("unknown") : this._t(model.state + "_state")}</p>`
+        : html`<my-verisure-card-v1 .state=${cardState({ title: this._t("remote_revision_date"), headingLevel: 3 })}>
+          <p>${model.date === null ? this._t("remote_revision_missing") : html`<time datetime=${model.date}>${model.date}</time>`}</p>
+          <p><small>${this._t("query_received")}${this._time(model.observedAt)}</small></p>
+        </my-verisure-card-v1>`}
+    </section>`;
+  }
   _delayView(busy) {
     const selected = this._controller?.state.selected;
     if (!delayAllowed(selected, "get_entry_exit_delays")) return "";
@@ -1527,6 +1557,7 @@ class MyVerisurePanel extends LitElement {
           : ""}
         ${this._comfortView(busy)}
         ${this._contactView(busy)}
+        ${this._remoteRevisionView(busy)}
         ${this._delayView(busy)}
         ${this._routineView(busy)}
         ${this._historyView(busy)}

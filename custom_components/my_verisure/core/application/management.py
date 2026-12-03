@@ -30,6 +30,7 @@ class ManagementAction(StrEnum):
     SET_WIFI_CONFIGURATION = "set_wifi_configuration"
     GET_COMFORT = "get_comfort"
     GET_CONTACT_STATES = "get_contact_states"
+    GET_LAST_REMOTE_REVISION = "get_last_remote_revision"
     GET_COMFORT_THRESHOLDS = "get_comfort_thresholds"
     SET_COMFORT_THRESHOLDS = "set_comfort_thresholds"
     LIST_KEYS = "list_keys"
@@ -110,6 +111,12 @@ PARTITION_PANELS = frozenset({
 })
 
 
+def _revision_identifier(value: object) -> str | None:
+    if isinstance(value, str) and 0 < len(value) <= 128 and value.strip() and value.isprintable():
+        return value
+    return None
+
+
 @dataclass(frozen=True)
 class ManagementContext:
     """Current authorization and capabilities for one installation."""
@@ -118,6 +125,7 @@ class ManagementContext:
     panel: str
     capabilities: str
     services: Mapping[str, Mapping[str, Any]]
+    inst_ibs: str | None = field(default=None, repr=False)
 
     @classmethod
     def from_snapshot(
@@ -142,7 +150,7 @@ class ManagementContext:
                 code = service.get("id_service")
                 if isinstance(code, str) and service.get("active") is True and service.get("visible") is True:
                     active_services[code] = service
-        return cls(installation_id, panel, capabilities, active_services)
+        return cls(installation_id, panel, capabilities, active_services, _revision_identifier(installation.get("instIbs")))
 
     def supports(self, action: ManagementAction, device: InventoryDevice | None) -> bool:
         """Check positive entitlements before using a management operation."""
@@ -169,6 +177,9 @@ class ManagementContext:
             return self.panel in PARTITION_PANELS and "511" in self.services
         if action is ManagementAction.GET_CONTACT_STATES:
             return self.panel in LEGACY_PANELS | PARTITION_PANELS and "531" in self.services
+        if action is ManagementAction.GET_LAST_REMOTE_REVISION:
+            return (self.panel in LEGACY_PANELS | PARTITION_PANELS and "97" in self.services
+                    and bool({"66", "67"} & self.services.keys()) and _revision_identifier(self.inst_ibs) is not None)
         if action is ManagementAction.GET_ENTRY_EXIT_DELAYS:
             return self.panel in LEGACY_PANELS | PARTITION_PANELS and bool(
                 {"403", "511"} & self.services.keys()

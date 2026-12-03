@@ -518,6 +518,18 @@ get_contact_states:
         config_entry:
           integration: my_verisure
 
+get_last_remote_revision:
+  name: Read last remote inspection
+  description: Read the last remote inspection date reported by Verisure for the selected installation.
+  fields:
+    config_entry_id:
+      name: Integration entry
+      description: Home Assistant entry for the selected Verisure installation.
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
 get_comfort:
   name: "Read comfort and climate"
   description: "Read compatible Verisure climate devices and the installation forecast."

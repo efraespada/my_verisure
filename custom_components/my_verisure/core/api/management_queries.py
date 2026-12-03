@@ -46,6 +46,10 @@ INBOX = Query(
 )
 INBOX_COUNTS = Query("xSGetNotificationsNotifier", fields="res categories { category unread }")
 CONTACT_STATES = Query("xSGetDSRDevicesInfo", fields="res devices { zoneId magneticState { value timestamp } }")
+LAST_REMOTE_REVISION = Query(
+    "xSGetLastRemoteRevision", "numinst: String!, instIBS: String!",
+    "numinst: $numinst, instIBS: $instIBS", "res lastRemoteRevision { date }",
+)
 SET_INBOX_READ_STATE = Query(
     "xSUpdateNotifications", "operation: OperationNotifEnum!, notifications: [String!]!",
     "operation: $operation, notifications: $notifications", mutation=True,

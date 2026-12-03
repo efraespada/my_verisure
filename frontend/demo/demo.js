@@ -28,6 +28,7 @@ const contactDevices = [
 ].map((row, i) => ({ ...row, device_id: String(i + 6).repeat(32), active: true, actions: [], settings: {} }));
 const emptyContacts = () => Object.fromEntries(contactDevices.map(row => [row.reference, { open: null, reported_at: null }]));
 let contactReads = 0, contactObservation = { state: "unknown", observed_at: null, contacts: emptyContacts() };
+let revisionReads = 0, revisionObservation = { state: "unknown", observed_at: null, date: null };
 const routineObservations = {}, routineSequences = {};
 let routineConflict = false, routineLegal = true, routineReads = 0, routineWrites = 0;
 const routineSources = id => id === "synthetic-one" ? ["smart", "legacy", "protect_me", "door_lock"] : ["smart", "door_lock"];
@@ -204,8 +205,9 @@ element.hass = {
               reason: enabled ? null : "management_disabled",
               management_enabled: enabled,
               panel: id === "synthetic-one" ? "SDVFAST" : "SDVECU",
-              actions: enabled ? ["get_comfort", "get_wifi_configuration", "get_entry_exit_delays", "list_keys", "list_routines", ...historyFixture.actions(id), ...(id === "synthetic-one" ? ["rename_key", "set_routine_notifications", "rename_reminder", "get_contact_states"] : []), id === "synthetic-one" ? "set_entry_exit_delays" : "set_partition_delays"] : [],
+              actions: enabled ? ["get_comfort", "get_wifi_configuration", "get_entry_exit_delays", "list_keys", "list_routines", ...historyFixture.actions(id), ...(id === "synthetic-one" ? ["rename_key", "set_routine_notifications", "rename_reminder", "get_contact_states", "get_last_remote_revision"] : []), id === "synthetic-one" ? "set_entry_exit_delays" : "set_partition_delays"] : [],
               contact_states: enabled && id === "synthetic-one" ? structuredClone(contactObservation) : {},
+              last_remote_revision: enabled && id === "synthetic-one" ? structuredClone(revisionObservation) : {},
               history: historyFixture.catalog(id, enabled),
               routine_sources: enabled ? routineSources(id) : [],
               routines: structuredClone(routineObservations[id] ?? {}),
@@ -323,6 +325,18 @@ element.hass = {
       contactObservation = { state: "confirmed", observed_at, contacts };
       receipt();
       return { response: { contacts, observed_at } };
+    }
+    if (message.service === "get_last_remote_revision") {
+      if (!enabled || message.service_data.config_entry_id !== "synthetic-one") throw Error("Synthetic inspection scope unavailable");
+      revisionReads++;
+      if (fail) {
+        fail = false;
+        revisionObservation = { state: "unconfirmed", date: null, observed_at: null };
+        throw Error("Synthetic inspection unavailable");
+      }
+      const observed_at = Date.now() / 1000, date = revisionReads === 1 ? "2026-09-10" : null;
+      revisionObservation = { state: "confirmed", date, observed_at };
+      return { response: { date, observed_at } };
     }
     if (message.service === "get_comfort") {
       if (fail) { fail = false; throw Error("Synthetic Comfort unavailable"); }

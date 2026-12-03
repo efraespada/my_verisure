@@ -78,6 +78,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
                                              "panel_delays": coordinator.management_panel_settings(), "routines": coordinator.management_routines(),
                                              "history": coordinator.management_history(),
                                              "contact_states": coordinator.management_contacts() if "get_contact_states" in view["actions"] else {},
+                                             "last_remote_revision": coordinator.management_remote_revision() if "get_last_remote_revision" in view["actions"] else {},
                                              "key_activity_view": coordinator.key_activity_view()}}
 
 

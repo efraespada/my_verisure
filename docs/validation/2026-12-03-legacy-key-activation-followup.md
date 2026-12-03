@@ -66,3 +66,12 @@ household FAST roster returned null CU and serial fields. The synthetic grant
 does not authorize activation of those slots. No household installation,
 physical access change, SMS or deployment was used in this checkpoint.
 Equivalent app and HA timings remain open.
+
+The versioned web Keyring requests `keysList.ident` in addition to the slot,
+CU and serial fields. The inspected consumer supplies no evidence establishing
+that field as a durable physical binding. In the follow-up, the official web
+session required sign-in, the native app returned no accessible window and
+the authorized-domain Proxyman export provided no inventory for analysis.
+Authenticated presence, uniqueness and continuity across both activation
+states are still open. No key operation was submitted.
+[Official Keyring source](https://customers.verisure.es/3.9.0/static/js/7139.d23812a7.chunk.js)
