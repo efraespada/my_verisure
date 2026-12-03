@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: protected-account-administration
-- Delivery: Action-bound SMS for key aliases implemented on the management branch. Other protected operations remain in design
-- Last verified: 2026-12-02, native exchanges, synthetic tests and household HA key-alias SMS cycle with restoration
+- Delivery: Household alias SMS/restoration verified. Private codeword policy, fixed transport and HA admission are in source; interactive codeword forms and readback orchestration remain pending
+- Last verified: 2026-12-03, public administration contracts and synthetic codeword backend tests; earlier household alias evidence remains separate
 - Owners: My Verisure maintainers
 - Scope: Protected configuration, account settings, plans, contact data, trusted devices and private documents
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -19,6 +19,15 @@ Aim for near-complete official app coverage in Home Assistant where authorized a
 The native profile offered trusted-device authorization independently of login. The audit identified secure actions, account data, plans, contacts and invoice documents. The supported key-alias flow at `8e7ad5f` established an action-specific SMS path in synthetic HA tests. Two official app saves produced the challenge, submitted an SMS request and verified the requested alias. Other actions need separate provider evidence and permission checks. [Native and household evidence](../docs/validation/2026-12-01-installation-management-ha.md) · [Key-alias contract](access-control-and-users.md)
 
 The household HA build at `64ec4f3` subsequently completed a temporary alias and its restoration. Each save required a separate SMS, was confirmed by the adapter and was checked through an independently reopened inventory. The management gate returned to its original disabled state. This validates the alias variant only. [HA SMS validation](../docs/validation/2026-12-02-protected-key-alias-ha.md)
+
+Public December 3 lazy modules establish the ES codeword route/service 404,
+private `xSCodeWords` query and single-field `xSUpdateCodeWords` mutation. The
+shared OTP dialog sends `xSSendOtp` and replays the blocked operation with its
+own security header. `mkConfirmSecureAction` belongs to separate subscription
+flows; it is not a universal credential confirmation. Installation-user password,
+personal-account password, PIN/device patches and terminal proof have distinct
+contracts. No real secret or terminal inventory was queried in this campaign.
+[Public administration contracts](../docs/validation/2026-12-03-protected-administration-contracts.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -59,7 +68,7 @@ The owner selected interactive HA support for PIN, codewords, password and trust
 |---|---|
 | Action plans and vacation | `mkActionPlans`, `mkUpdatePlan` and `LongTermPlan`. Resolve exact scope, validity and contact isolation |
 | Account and installation contact | `InstallationFullData` and `CommunicationData` variants. Read privately and confirm supported edits only |
-| Trusted devices and secure intents | `GetTrustedDevices`, `mkConfirmSecureAction` and operation-specific OTP contracts. Verify actual grants, challenges and expiry |
+| Trusted devices and secure intents | `GetTrustedDevices`, `UpdateTrustedDevice`, `DeleteTrustedDevice`, pending authorization and operation-specific proof. `mkConfirmSecureAction` is observed in separate subscription flows, not established for arbitrary credential edits |
 | Credentials | PIN, codeword, duress word and password require operation-specific input policy and protected verification. Authorization for one cannot be reused for another |
 | Documents | `mkInvoiceList`, `mkInvoice`, `ContractInfo` and certification. Retrieve through private on-demand flows |
 | Legal and commercial | Linking, changes to ownership, purchases, payment and contractual or marketing consent follow the official journey |
@@ -73,6 +82,29 @@ The owner selected interactive HA support for PIN, codewords, password and trust
 5. Confirm the result with an authoritative read. Present “Saved and verified” only when the requested value is confirmed. After an ambiguous response, reconcile before offering another submission.
 
 The implemented alias variant allows one SMS send and one confirmation in a five-minute local window. Record each additional action's limits, invalid-code behavior and expiry separately. A verified provider retry policy may allow another explicit user attempt within bounds. Never obtain a code from a background automation.
+
+### Codeword backend checkpoint
+
+`protected_codewords.py` privately bounds the three word fields and weakness
+metadata, normalizes new ASCII words, builds only the selected mutation field,
+rejects changed baselines and compares the selected result plus preserved others.
+It does not publish an HA value. A five-minute scope binds installation, panel,
+capabilities, session and revision. The entry authority registers at most 64
+active scopes; cancellation, expiry or a replacement runtime cannot reuse a
+released or unknown scope. A dispatched write reserves a revision for its own
+dialogue and invalidates older competing forms.
+
+The provider port shares the existing authenticated management client and pacing.
+The current scope is checked before transport, after pacing, after the response
+and at HA delivery. Ordinary service and automation registration do not expose
+this port. Ordinary OTP/code 10001 alone can open a request-bound challenge;
+masked choices expand only as needed for an unambiguous destination. Send and
+confirmation are consumed once; code entry requires delivery acknowledgement.
+Closing or consuming the challenge drops its owned request and verification
+material. A provider write reply produces an **accepted** marker, never a saved
+and verified result. Readback orchestration, native/private forms, panel controls
+and live acceptance are still tracked in the
+[implementation plan](../docs/superpowers/plans/2026-12-03-protected-codewords.md).
 
 ## 7. User-facing configuration
 
@@ -130,6 +162,7 @@ For ADMIN-2, test both a provider-required SMS and a normal authorized write wit
 | Requirements | Ownership and evidence |
 |---|---|
 | ADMIN-2–4, ADMIN-8 for key aliases | `key_rename.py`, management GraphQL adapter and private HA flow. See `test_management_client.py` and `test_management_services.py` |
+| ADMIN-2–4, ADMIN-8 codeword backend | `protected_codewords.py`, private repository port, `protected_codewords_client.py`, shared management transport and coordinator admission; synthetic policy/provider/HA tests. UI/readback/liveness acceptance remains pending |
 | ADMIN-1, ADMIN-5–7 and other protected operations | Proposed semantic account, plan, authorization and document policies. Require per-operation evidence and the acceptance cases in §16 |
 
 ## 18. Implementation or maintenance sequence

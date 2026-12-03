@@ -1,6 +1,6 @@
 # Capability catalog
 
-[Catalog data](catalog.json) follows schema version 1. This page records delivery and evidence as of 2026-12-02. The five baselines describe released behavior. The eleven expansion SDDs remain **Draft** at capability level while individual slices progress from research through implementation and live verification.
+[Catalog data](catalog.json) follows schema version 1. This page records delivery and evidence as of 2026-12-03. The five baselines describe released behavior. The eleven expansion SDDs remain **Draft** at capability level while individual slices progress from research through implementation and live verification.
 
 ## Released capabilities
 
@@ -31,7 +31,7 @@ The verified household runtime is `d0a9d00` on `feature/app-capability-implement
 | [Connected cameras, live video and media settings](connected-camera-media.md) | Published photo baseline. Reported cameras identified as Reolink devices under other HA integrations; Verisure connected media remains in research | Eligible Verisure/Arlo resource and entitlement, streaming lifecycle, codec, gallery, SD and settings |
 | [Smart lock status, actions and settings](smart-lock-management.md) | Branch schedule listing. Reported lock identified as Nuki Smart Lock Ultra under Matter; Verisure lock support remains in research | Eligible Verisure resource and state read, then separately authorized confirmation of supported actions and configuration |
 | [System health, Comfort, maintenance and battery replacement](system-health-and-maintenance.md) | Branch reads, thresholds, visit management and battery task/shipment reads. Matching household HA/native forecast-only reads; welcome-screen weather card verified. Branch panel indoor/weather cards have synthetic acceptance | Eligible indoor Comfort device, confirmed diagnostics, non-empty visit/shipment cases and interactive battery replacement |
-| [Protected installation and account administration](protected-account-administration.md) | Household HA key alias and restoration with action-specific SMS; synthetic expiry, scope and recovery tests. Other protected operations in design | Validate action-specific verification for PIN, codewords, password and trusted devices, plus authorized plans, contact data and private documents |
+| [Protected installation and account administration](protected-account-administration.md) | Household alias/restoration with action-specific SMS. Public protected-flow contracts; private codeword policy, fixed transport and HA admission in source with synthetic scope, cancellation and single-use acceptance | Codeword private forms/panel and readback orchestration, then household acceptance; verified PIN, password and trusted-device flows, plans, contact data and private documents |
 | [Personal protection and native device services](personal-protection-and-native-services.md) | Branch Conéctame reminder list and rename. Native geofencing and personal services in research | Authorized transport, entitlements, consent and freshness for each service. Emergency workflows stay official |
 
 ## Owner decisions and validation sequence

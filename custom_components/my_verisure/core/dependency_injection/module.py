@@ -1,6 +1,7 @@
 """Dependency injection module for My Verisure integration."""
 
 import logging
+from typing import cast
 
 
 from injector import Module, provider, singleton
@@ -36,6 +37,7 @@ from ..log_manager import LogManager
 from ..api.device_manager import DeviceManager
 from ..api.management_client import ManagementClient
 from ..application.management import ManagementRepository
+from ..application.protected_codewords_port import CodewordsRepository
 from ..file_manager import FileManager
 from ..session_manager import SessionManager
 from ..application.auth_session_persistence import AuthSessionPersistence
@@ -132,6 +134,12 @@ class MyVerisureModule(Module):
     ) -> ManagementRepository:
         """Bind the management port to the authenticated provider adapter."""
         return ManagementClient(session_manager, profile)
+
+    @singleton
+    @provider
+    def provide_codewords_repository(self, management: ManagementRepository) -> CodewordsRepository:
+        """Private credentials reuse the exact existing session and request pacing."""
+        return cast(CodewordsRepository, management)
 
     @singleton
     @provider

@@ -38,6 +38,8 @@ COMPLETE_MODULES = (
     "core/application/private_history_state.py",
     "private_history_results.py",
     "history_management_entities.py",
+    "core/application/protected_codewords.py",
+    "core/api/protected_codewords_client.py",
     "core/application/panel_delay_change.py",
     "core/application/wifi_form.py",
     "wifi_config_flow.py",

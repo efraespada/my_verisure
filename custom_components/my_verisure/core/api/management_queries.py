@@ -36,6 +36,11 @@ INBOX = Query(
     "res category pages notifications { notificationId title body creationDate unread }",
 )
 INBOX_COUNTS = Query("xSGetNotificationsNotifier", fields="res categories { category unread }")
+CODEWORDS = Query("xSCodeWords", fields="securitas customer coercion wordsKO")
+SET_CODEWORD = Query(
+    "xSUpdateCodeWords", "numinst: String!, input: CodeWordsInput!",
+    "numinst: $numinst, input: $input", mutation=True,
+)
 _PANEL = f"{_NUMINST}, panel: String!"
 _PANEL_ARG = f"{_NUMINST_ARG}, panel: $panel"
 _USER = f"{_NUMINST}, user: String!"

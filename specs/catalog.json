@@ -632,23 +632,31 @@
       "id": "protected-account-administration",
       "title": "Protected installation and account administration",
       "status": "draft",
-      "scope": "Action-bound key alias SMS and restoration are verified in household HA. Additional interactive SMS verification and sensitive account, plan and document flows remain in design.",
+      "scope": "Household action-bound key alias SMS/restoration verified. Public protected-flow contracts and private codeword policy, fixed provider transport and HA admission are in source with synthetic tests. Codeword UI/readback orchestration, live acceptance and other protected operations remain pending.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-12-02",
+      "lastVerified": "2026-12-03",
       "specs": [
         "specs/protected-account-administration.md"
       ],
       "workflows": [],
       "entrypoints": [
-        "custom_components/my_verisure/config_flow.py"
+        "custom_components/my_verisure/config_flow.py",
+        "custom_components/my_verisure/coordinator.py"
       ],
       "code": [
         "custom_components/my_verisure/core/application/key_rename.py",
-        "custom_components/my_verisure/core/api/management_client.py"
+        "custom_components/my_verisure/core/api/management_client.py",
+        "custom_components/my_verisure/core/application/protected_codewords.py",
+        "custom_components/my_verisure/core/application/protected_codewords_port.py",
+        "custom_components/my_verisure/core/api/protected_codewords_client.py"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
-        "custom_components/my_verisure/tests/test_management_services.py"
+        "custom_components/my_verisure/tests/test_management_services.py",
+        "custom_components/my_verisure/core/tests/unit/test_protected_codewords.py",
+        "custom_components/my_verisure/core/tests/unit/test_protected_codewords_client.py",
+        "custom_components/my_verisure/core/tests/unit/test_codewords_management_transport.py",
+        "custom_components/my_verisure/tests/test_codewords_admission.py"
       ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
@@ -657,14 +665,16 @@
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/validation/2026-12-02-protected-key-alias-ha.md",
         "docs/technical/2026-12-02-management-automation-admission.md",
-        "docs/validation/2026-12-02-management-automation-ha.md"
+        "docs/validation/2026-12-02-management-automation-ha.md",
+        "docs/validation/2026-12-03-protected-administration-contracts.md",
+        "docs/superpowers/plans/2026-12-03-protected-codewords.md"
       ]
     },
     {
       "id": "personal-protection-and-native-services",
       "title": "Personal protection and native device services",
       "status": "draft",
-      "scope": "Management branch supports Conéctame reminder list and rename. Native geofence and personal service observation depend on verified transport, scope and consent.",
+      "scope": "Management branch supports Con\u00e9ctame reminder list and rename. Native geofence and personal service observation depend on verified transport, scope and consent.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-11-24",
       "specs": [

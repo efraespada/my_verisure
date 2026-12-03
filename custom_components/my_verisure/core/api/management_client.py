@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from hashlib import sha256
 import json
 import math
 import re
 from time import monotonic
-from typing import Any
+from typing import Any, cast
 
 from ..application.device_inventory import InventoryDevice
 from ..application.exceptions import (
@@ -32,10 +32,12 @@ from ..application.otp_code_policy import is_valid_otp_code
 from ..application.panel_delay_change import LegacyDelayChange, PartitionDelayEdit
 from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference, reminder_state
 from ..application.private_history import ActivityPage, InboxPage, activity_page, inbox_counts, inbox_page
+from ..application.protected_codewords import CodewordRequest, CodewordsSnapshot, CodewordVerification, CodewordWriteAccepted
 from . import management_queries as q
 from .access_keys import key_alias_input, key_alias_limit, key_inventory_references, key_reference
 from .base_client import BaseClient
 from .otp_authorization import OTPAuthorizationPolicy, PreparedOTPData
+from .protected_codewords_client import ProtectedCodewordsClient
 
 
 _POLL_SECONDS = 5
@@ -178,6 +180,39 @@ class ManagementClient(BaseClient):
     """Own management wire formats and a bounded confirmation workflow."""
 
     _next_management_request = 0.0
+
+    async def codeword_request(self, context: ManagementContext, request: CodewordRequest, guard: Callable[[], None]) -> CodewordsSnapshot | CodewordWriteAccepted:
+        """Execute a fixed private request without implying readback confirmation."""
+        return cast(CodewordsSnapshot | CodewordWriteAccepted, await self._private_codewords(context, request, guard, "request"))
+
+    async def codeword_send_sms(self, context: ManagementContext, request: CodewordRequest, verification: CodewordVerification, choice: object, guard: Callable[[], None]) -> None:
+        """Send the selected challenge once through the same admission gate."""
+        await self._private_codewords(context, request, guard, "send", verification, choice)
+
+    async def codeword_verify(self, context: ManagementContext, request: CodewordRequest, verification: CodewordVerification, code: object, guard: Callable[[], None]) -> CodewordsSnapshot | CodewordWriteAccepted:
+        """Replay only the original blocked request with its private code."""
+        return cast(CodewordsSnapshot | CodewordWriteAccepted, await self._private_codewords(context, request, guard, "verify", verification, code))
+
+    async def _private_codewords(self, context: ManagementContext, request: CodewordRequest, guard: Callable[[], None], step: str, verification: CodewordVerification | None = None, value: object = None) -> CodewordsSnapshot | CodewordWriteAccepted | None:
+        guard()
+        token, session = self._get_current_credentials()
+        if not isinstance(token, str) or not token:
+            raise MyVerisureAuthenticationError("Authenticated session unavailable")
+        headers = self._get_session_headers(session, token)
+        headers.update({"numinst": context.installation_id, "panel": context.panel, "x-capabilities": context.capabilities})
+        wire = _ManagementRequest(self, headers, token, context)
+        client = ProtectedCodewordsClient(wire._fetch_payload)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                if step == "request":
+                    return await client.request(request, guard)
+                assert verification is not None
+                if step == "send":
+                    await client.send_sms(request, verification, value, guard)
+                    return None
+                return await client.verify(request, verification, value, guard)
+        except TimeoutError:
+            raise ManagementError("The private codeword result requires reconciliation") from None
 
     async def execute(
         self, action: ManagementAction, context: ManagementContext,
@@ -936,14 +971,16 @@ class _ManagementRequest:
         assert isinstance(self._token, str)
         return self._context.installation_id, self._context.panel, sha256(self._token.encode()).hexdigest()
 
-    async def _fetch(
+    async def _fetch_payload(
         self, query: q.Query, values: Mapping[str, Any], *, security: str | None = None,
-        deadline: float | None = None,
+        deadline: float | None = None, guard: Callable[[], None] | None = None,
     ) -> object:
         loop = asyncio.get_running_loop()
         remaining = self._client._next_management_request - loop.time()
         if remaining > 0:
             await asyncio.sleep(remaining)
+        if guard is not None:
+            guard()
         if deadline is not None and monotonic() >= deadline:
             raise ManagementError("The key verification has expired")
         if self._client._get_current_credentials()[0] != self._token:
@@ -959,6 +996,15 @@ class _ManagementRequest:
             self._client._next_management_request = loop.time() + _POLL_SECONDS
         if self._client._get_current_credentials()[0] != self._token:
             raise MyVerisureAuthenticationError("Verisure session changed during management")
+        if guard is not None:
+            guard()
+        return payload
+
+    async def _fetch(
+        self, query: q.Query, values: Mapping[str, Any], *, security: str | None = None,
+        deadline: float | None = None,
+    ) -> object:
+        payload = await self._fetch_payload(query, values, security=security, deadline=deadline)
         if query is q.RENAME_KEY and isinstance(payload, dict) and (denial := _key_rename_denial(payload, query.root)):
             raise denial
         data = payload.get("data") if isinstance(payload, dict) and "errors" not in payload else None

@@ -59,6 +59,11 @@ from .private_history_results import PrivateHistoryResults
 from .core.application.panel_settings_state import DELAY_ACTIONS
 from .core.application.routine_settings_state import ROUTINE_ACTIONS
 from .core.application.private_history_state import HISTORY_ACTIONS
+from .core.application.protected_codewords import (
+    CodewordRequest, CodewordsAuthority, CodewordsScope, CodewordsSnapshot,
+    CodewordVerification, CodewordWriteAccepted, codewords_available,
+)
+from .core.application.protected_codewords_port import CodewordsRepository
 from .core.application.management import (
     DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementContext, ManagementError,
     ManagementRepository,
@@ -779,6 +784,83 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     def wifi_form_generation(self) -> int:
         """Entry-owned network intent revision; no credentials or provider call."""
         return self.__dict__.get("_wifi_form_revision", 0)
+
+    @callback
+    def codewords_form_context(self) -> ManagementContext:
+        """Resolve current private scope locally; do not reveal any codeword."""
+        if (
+            getattr(self, "_closing", False) or self.last_update_success is not True
+            or self.config_entry.domain != DOMAIN or self.config_entry.state is not ConfigEntryState.LOADED
+            or getattr(self.config_entry, "runtime_data", None) is not self
+            or self.config_entry.data.get("installation_id") != self.installation_id
+            or self.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True
+        ):
+            raise ManagementError("Private codeword configuration is unavailable")
+        panel, caps = self._panel_capabilities_from_stored_data()
+        context = ManagementContext.from_snapshot(self.data or {}, self.installation_id, panel, caps)
+        if not codewords_available(context):
+            raise ManagementError("Private codeword configuration is unavailable")
+        return context
+
+    @callback
+    def _words_authority(self) -> CodewordsAuthority:
+        authority = self.__dict__.get("_codewords_authority")
+        if authority is None:
+            authority = CodewordsAuthority()
+            self._codewords_authority = authority
+        return authority
+
+    @callback
+    def codewords_form_generation(self) -> int:
+        return self._words_authority().generation
+
+    @callback
+    def open_codewords_scope(self) -> CodewordsScope:
+        return self._words_authority().open(self.codewords_form_context(), self.get_session_hash(), now=self.hass.loop.time())
+
+    @callback
+    def require_codewords_scope(self, scope: CodewordsScope) -> None:
+        self._words_authority().require(scope, self.codewords_form_context(), self.get_session_hash(), now=self.hass.loop.time())
+
+    @callback
+    def release_codewords_scope(self, scope: CodewordsScope) -> None:
+        authority = self.__dict__.get("_codewords_authority")
+        if authority is not None:
+            authority.release(scope)
+
+    @_entry_operation
+    async def async_codeword_call(self, request: CodewordRequest, *, step: str = "request", verification: CodewordVerification | None = None, value: object = None) -> CodewordsSnapshot | CodewordWriteAccepted | None:
+        """The administrator REST flow is the only adapter for this private port."""
+        if not isinstance(request, CodewordRequest) or step not in ("request", "send", "verify") or step != "request" and not isinstance(verification, CodewordVerification):
+            raise ManagementError("Open a new private codeword form")
+        self.require_codewords_scope(request.scope)
+        state = self._get_operation_state()
+        if state.lock.locked():
+            raise ManagementError("Another panel operation is already in progress")
+        async with state.lock:
+            if not await self.async_login():
+                raise MyVerisureAuthenticationError("Authenticated session unavailable")
+            context = self.codewords_form_context()
+            self.require_codewords_scope(request.scope)
+            if request.phase == "write" and step != "send":
+                await self._advance_state_generation()
+                self._words_authority().claim(request.scope, context, self.get_session_hash(), now=self.hass.loop.time())
+            repository = self.composition_root.get(cast(type[CodewordsRepository], CodewordsRepository))
+            guard = lambda: self.require_codewords_scope(request.scope)
+            if step == "request":
+                result = await repository.codeword_request(context, request, guard)
+            elif step == "send":
+                assert verification is not None
+                await repository.codeword_send_sms(context, request, verification, value, guard)
+                result = None
+            else:
+                assert verification is not None
+                result = await repository.codeword_verify(context, request, verification, value, guard)
+            if step != "send" and not isinstance(result, CodewordWriteAccepted if request.phase == "write" else CodewordsSnapshot):
+                raise ManagementError("The private codeword reply is unavailable")
+            async with state.publication_lock:
+                guard()
+                return result
 
     @callback
     def wifi_form_context(self) -> ManagementContext:
