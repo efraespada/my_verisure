@@ -12,12 +12,14 @@ import json
 import re
 from typing import Any
 
-from .management import ManagementError
+from .management import ManagementError, management_reference
 
 
 _CONDITIONS = ("TOTAL", "PARCIAL", "PERIMETRAL")
 _INCOMPLETE = "Verisure returned an incomplete Conéctame reminder"
 _INVALID_SCHEDULE = "Choose valid Conéctame dates, a time and at least one weekday"
+_CLOCK = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?")
+_REVIEW_FLAGS = ("active", "repeat", "prenotification", "onFly", "cancel", "postpone")
 REMINDER_SCHEDULE_FIELDS = frozenset({"start_date", "end_date", "time", "days"})
 REMINDER_CREATION_FIELDS = REMINDER_SCHEDULE_FIELDS | {"name", "condition"}
 MAX_REMINDER_ROWS = 256
@@ -63,6 +65,14 @@ def _calendar_date(value: object) -> date:
 
 def _wire_date(day: date) -> str:
     return f"{day.day:02}-{day.month:02}-{day.year:04}"
+
+
+def _definition_dates(row: Mapping[str, Any]) -> tuple[date, date | None]:
+    start = _calendar_date(row.get("startDate"))
+    end = _calendar_date(row["endDate"]) if row["endDate"] is not None else None
+    if end is not None and end < start:
+        raise ManagementError(_INCOMPLETE)
+    return start, end
 
 
 def _input_date(value: object) -> date:
@@ -117,7 +127,7 @@ class ReminderSchedule:
 
 
 def reminder_members(installation_id: str, payload: Mapping[str, Any]) -> dict[str, Mapping[str, Any]] | None:
-    """Use a complete, uniquely identified and consented roster for creation."""
+    """Use a complete, uniquely identified and consented roster for membership changes."""
     rows = payload.get("scheduleList")
     if payload.get("legal") is not True or not isinstance(rows, list) or len(rows) > MAX_REMINDER_ROWS:
         return None
@@ -184,6 +194,57 @@ class ReminderCreation:
                 "active": definition["active"], "name": self.name, "condition": self.condition, **self.schedule.values()}
 
 
+def reminder_deletion_definition(row: Mapping[str, Any]) -> tuple[Any, ...]:
+    """Bind every field shown when reviewing a reminder for deletion."""
+    name = reminder_name(row.get("description"))
+    condition, time, days, postponement = (row.get(key) for key in ("action", "time", "days", "postponeTime"))
+    flags = tuple(row.get(key) for key in _REVIEW_FLAGS)
+    if (condition not in _CONDITIONS or not isinstance(time, str) or _CLOCK.fullmatch(time) is None
+            or not isinstance(days, str) or re.fullmatch(r"[01]{7}", days) is None
+            or any(type(flag) is not bool for flag in flags) or "endDate" not in row or "postponeTime" not in row):
+        raise ManagementError(_INCOMPLETE)
+    if postponement is not None and not (
+        (type(postponement) is int and 0 <= postponement <= 10**12)
+        or (isinstance(postponement, str) and _CLOCK.fullmatch(postponement) is not None)
+    ):
+        raise ManagementError(_INCOMPLETE)
+    start, end = _definition_dates(row)
+    return (name, condition, time, days, start.isoformat(), end.isoformat() if end is not None else None, flags, postponement)
+
+
+def reminder_deletion_state(installation_id: str, row: Mapping[str, Any]) -> str:
+    reference = reminder_reference(installation_id, row.get("idSch"))
+    if reference is None:
+        raise ManagementError(_INCOMPLETE)
+    return sha256(json.dumps(("protect-me-delete-v1", reference, reminder_deletion_definition(row))).encode()).hexdigest()
+
+
+@dataclass(frozen=True, repr=False)
+class ReminderDeletion:
+    """One reviewed target and the required roster evidence of its removal."""
+
+    reference: str
+    expected: str
+
+    @classmethod
+    def from_values(cls, values: Mapping[str, Any]) -> "ReminderDeletion":
+        if set(values) != {"reminder_ref", "expected"}:
+            raise ManagementError("Read the current Conéctame reminder before deleting it")
+        source = "the current Conéctame deletion review"
+        return cls(management_reference(values["reminder_ref"], source), management_reference(values["expected"], source))
+
+    def target(self, installation_id: str, previous: Mapping[str, Mapping[str, Any]]) -> Mapping[str, Any]:
+        row = previous.get(self.reference)
+        if row is None or reminder_deletion_state(installation_id, row) != self.expected:
+            raise ManagementError("The Conéctame reminder changed; read it again before deleting it")
+        return row
+
+    def confirm(self, previous: Mapping[str, Any], current: Mapping[str, Any], target: Mapping[str, Any]) -> dict[str, Any]:
+        if previous.keys() - current.keys() != {self.reference}:
+            raise ManagementError("The Conéctame reminder deletion could not be confirmed")
+        return {"deleted": True, "reminder_ref": self.reference, "deletion_state": self.expected, "name": target["description"]}
+
+
 def reminder_edit_variables(row: Mapping[str, Any], name: str) -> dict[str, Any]:
     """Preserve the supported fields when editing a Conéctame reminder."""
     if not isinstance(row, Mapping) or reminder_reference("validation", row.get("idSch")) is None:
@@ -199,14 +260,11 @@ def reminder_edit_variables(row: Mapping[str, Any], name: str) -> dict[str, Any]
         or any(row.get(flag) is not False for flag in ("onFly", "cancel", "postpone"))
         or "postponeTime" not in row or row["postponeTime"] is not None
         or not isinstance(days, str) or not re.fullmatch(r"[01]{7}", days) or "1" not in days
-        or not isinstance(time, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?", time)
+        or not isinstance(time, str) or _CLOCK.fullmatch(time) is None
         or "endDate" not in row
     ):
         raise ManagementError(_INCOMPLETE)
-    start = _calendar_date(row.get("startDate"))
-    end = _calendar_date(row["endDate"]) if row["endDate"] is not None else None
-    if end is not None and end < start:
-        raise ManagementError(_INCOMPLETE)
+    start, end = _definition_dates(row)
     return {
         "idSch": row["idSch"], "active": row["active"], "actionSch": row["action"],
         "startDate": _wire_date(start), "timeSch": time, "descSch": name, "daysSch": days,

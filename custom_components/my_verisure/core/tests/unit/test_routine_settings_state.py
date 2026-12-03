@@ -201,6 +201,54 @@ def test_creation_publishes_only_a_matching_receipt_and_blocks_replays(bad):
         assert post["reminder_change"]["state"] == "unconfirmed"
 
 
+_DELETION = {"reminder_ref": "a" * 64, "expected": "d" * 64}
+
+
+@pytest.mark.parametrize("failure", ["ok", "legal", "unknown", "extra", "ref", "digest", "duplicate", "invalid"])
+def test_reminder_deletion_preview_requires_a_complete_and_unique_consent_scoped_row(failure):
+    state = RoutineSettingsState()
+    preview = {"unknown": [], "extra": {**_DELETION, "private": "PRIVATE"}, "ref": {**_DELETION, "reminder_ref": None},
+               "digest": {**_DELETION, "expected": "bad"}}.get(failure, _DELETION)
+    row = reminder(deletion=preview, postpone=True, postponeTime=5)
+    if failure == "invalid":
+        row.pop("postponeTime")
+    result = read(state, "protect_me", {"items": [row, row] if failure == "duplicate" else [row], "legal": failure != "legal"})
+    items = result["sources"]["protect_me"]["value"]["items"]
+    assert all(("deletion" in item) is (failure == "ok") for item in items)
+    assert all("reminder_state" not in item for item in items)
+
+
+@pytest.mark.parametrize("failure", ["missing", "expired", "changed", "wrong_resource", "wrong_session"])
+def test_reminder_deletion_requires_the_exact_current_projection(failure):
+    state = RoutineSettingsState()
+    if failure != "missing":
+        read(state, "protect_me", {"items": [reminder(deletion=_DELETION)], "legal": True}, now=1)
+    desired = {**_DELETION, **{"changed": {"expected": "b" * 64}, "wrong_resource": {"reminder_ref": "b" * 64}}.get(failure, {})}
+    with pytest.raises(ManagementError):
+        state.begin(context(), "other" if failure == "wrong_session" else "PRIVATE_SESSION", A.DELETE_REMINDER, desired,
+                    now=301 if failure == "expired" else 2)
+    assert view(state, now=2)["reminder_change"]["state"] == "unknown"
+
+
+@pytest.mark.parametrize("changes", [{"deleted": 1}, {"name": "Different"}, {"deletion_state": "e" * 64}, {"extra": "PRIVATE"}, None])
+def test_reminder_deletion_receipt_matches_name_and_reference_or_requires_reconciliation(changes):
+    state = RoutineSettingsState()
+    row = reminder(deletion=_DELETION)
+    read(state, "protect_me", {"items": [row], "legal": True}, now=1)
+    token = state.begin(context(), "PRIVATE_SESSION", A.DELETE_REMINDER, _DELETION, now=2)
+    response = {"deleted": True, "reminder_ref": _DELETION["reminder_ref"], "deletion_state": _DELETION["expected"],
+                "name": row["description"], **(changes or {})}
+    assert state.confirm(token, response, now=3, observed_at=1003) is (changes is None)
+    with pytest.raises(ManagementError, match="Read the current"):
+        state.begin(context(), "PRIVATE_SESSION", A.DELETE_REMINDER, _DELETION, now=4)
+    observed = view(state, now=4)
+    if changes is None:
+        assert observed["sources"]["protect_me"]["state"] == "stale"
+        assert observed["reminder_change"]["value"] == response
+    else:
+        assert observed["reminder_change"]["state"] == "unconfirmed"
+
+
 def test_duplicate_pending_failure_expiry_and_recovery_are_single_use():
     state = RoutineSettingsState(); read(state)
     token = state.begin(context(), "PRIVATE_SESSION", A.LIST_ROUTINES, {}, now=10)

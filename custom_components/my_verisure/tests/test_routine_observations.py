@@ -209,6 +209,47 @@ async def test_reminder_creation_service_uses_an_explicit_roster_and_its_own_aut
     assert client.execute.await_count == 2
 
 
+@pytest.mark.parametrize("challenge", [False, True])
+async def test_reminder_deletion_service_requires_a_fresh_target_and_its_own_automation_grant(hass, installation, admin, challenge):
+    entry, _, coordinator, client = installation
+    grant(coordinator)
+    installation_ref = {"config_entry_id": entry.entry_id}
+    review = {"reminder_ref": "a" * 64, "expected": "b" * 64}
+    request = {**installation_ref, **review}
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.DELETE_REMINDER, request, admin, response=True)
+    client.execute.assert_not_awaited()
+    assert A.DELETE_REMINDER.value in management_catalog(hass, entry.entry_id)["selected"]["actions"]
+    row = {"description": "Synthetic reminder", "active": False, "action": "PARCIAL", "repeat": True,
+           "prenotification": False, "startDate": "2028-02-29", "endDate": None, "days": "1000010", "time": "20:30",
+           "onFly": False, "cancel": False, "postpone": True, "postponeTime": 5, "deletion": review}
+    client.execute.return_value = {"items": [row], "legal": True}
+    await _call(hass, A.LIST_ROUTINES, {**installation_ref, "variant": "protect_me"}, admin, response=True)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [A.CREATE_REMINDER.value]})
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.DELETE_REMINDER, request, response=True)
+    client.execute.assert_awaited_once()
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [A.DELETE_REMINDER.value]})
+    accepted = {"deleted": True, "reminder_ref": review["reminder_ref"], "deletion_state": review["expected"], "name": row["description"]}
+    if challenge:
+        client.execute.side_effect = ManagementVerificationRequired(sms=True, operation_accepted=True)
+    else:
+        client.execute.return_value = accepted
+    response = await _call(hass, A.DELETE_REMINDER, request, response=True)
+    assert client.execute.await_args.args[-1] == review
+    selected = management_catalog(hass, entry.entry_id)["selected"]
+    receipt = selected["routines"]["reminder_change"]
+    if challenge:
+        assert response["outcome"] == "intervention_required" and response["operation_accepted"] is True
+        assert receipt["state"] == "unconfirmed"
+    else:
+        assert response == accepted and receipt["value"] == accepted
+        assert selected["routines"]["sources"]["protect_me"]["state"] == "stale"
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.DELETE_REMINDER, request, response=True)
+    assert client.execute.await_count == 2
+
+
 async def test_real_coordinator_cleanup_closes_the_owned_routine_runtime(hass, installation, admin):
     entry, _, coordinator, client = installation; grant(coordinator)
     client.execute.return_value = {"items": [], "legal": True}

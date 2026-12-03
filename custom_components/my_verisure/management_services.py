@@ -95,6 +95,10 @@ _FIELDS: dict[ManagementAction, dict[Any, Any]] = {
         probatio.Required("time"): str,
         probatio.Required("days"): str,
     },
+    ManagementAction.DELETE_REMINDER: {
+        probatio.Required("reminder_ref"): str,
+        probatio.Required("expected"): str,
+    },
     ManagementAction.LIST_ROUTINES: {
         probatio.Optional("variant", default=RoutineKind.LEGACY.value): probatio.In(
             [kind.value for kind in RoutineKind],

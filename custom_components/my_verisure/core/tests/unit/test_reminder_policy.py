@@ -12,7 +12,7 @@ import pytest
 from custom_components.my_verisure.core.api import management_queries as q
 from custom_components.my_verisure.core.application.management import ManagementContext, ManagementError
 from custom_components.my_verisure.core.application.reminders import (
-    ReminderCreation, ReminderSchedule, reminder_edit_variables, reminder_members, reminder_name,
+    ReminderCreation, ReminderDeletion, ReminderSchedule, reminder_deletion_state, reminder_edit_variables, reminder_members, reminder_name,
     reminder_reference, reminder_roster_state, reminder_state,
 )
 
@@ -209,3 +209,54 @@ def test_creation_keeps_provider_activation_authoritative_and_compares_every_rev
     for uncertain in ({"new": new}, {"old": old}, {**current, "extra": new}):
         with pytest.raises(ManagementError, match="one new"):
             intent.confirm("synthetic", previous, uncertain)
+
+
+@pytest.mark.parametrize("change", [
+    {"idSch": "another"}, {"description": "Other"}, {"action": "TOTAL"}, {"time": "20:30:01"},
+    {"days": "0000000"}, {"startDate": "2028-02-28"}, {"endDate": "2028-03-01"},
+    {"active": True}, {"repeat": False}, {"prenotification": True}, {"onFly": True},
+    {"cancel": True}, {"postpone": True}, {"postponeTime": "20:35:00"}, {"postponeTime": 5},
+])
+def test_reminder_deletion_digest_binds_complete_preview_and_existing_provider_overrides(change):
+    expected = reminder_deletion_state("synthetic", ordinary())
+    assert reminder_deletion_state("synthetic", ordinary(**change)) != expected
+    assert reminder_deletion_state("other", ordinary()) != expected
+    assert reminder_deletion_state("synthetic", ordinary(startDate="2028-02-29T00:00:00.000Z")) == expected
+
+
+@pytest.mark.parametrize("change", [{"idSch": None}, {"description": ""}, {"action": "UNKNOWN"},
+    {"days": []}, {"days": "0000123"}, {"time": None}, {"time": "99:99"}, {"active": 1},
+    {"postponeTime": -1}, {"postponeTime": True}, {"postponeTime": 10**12 + 1}, {"postponeTime": "PRIVATE_TEXT"},
+    {"startDate": "invalid"}, {"endDate": "2028-02-28"}])
+def test_reminder_deletion_cannot_review_unknown_definition_fields(change):
+    with pytest.raises(ManagementError):
+        reminder_deletion_state("synthetic", ordinary(**change))
+
+
+@pytest.mark.parametrize("field", ["postponeTime", "endDate", "active", "cancel", "onFly", "prenotification"])
+def test_reminder_deletion_rejects_missing_preview_fields(field):
+    row = ordinary()
+    del row[field]
+    with pytest.raises(ManagementError):
+        reminder_deletion_state("synthetic", row)
+
+
+def test_reminder_deletion_requires_the_same_target_and_preserves_every_other_identity():
+    row = ordinary(postpone=True, postponeTime=5)
+    reference = reminder_reference("synthetic", row["idSch"])
+    expected = reminder_deletion_state("synthetic", row)
+    intent = ReminderDeletion.from_values({"reminder_ref": reference, "expected": expected})
+    before = {reference: row, "other": ordinary(idSch="other")}
+    assert intent.target("synthetic", before) == row
+    assert intent.confirm(before, {"other": before["other"], "new": ordinary(idSch="new")}, row) == {
+        "deleted": True, "reminder_ref": reference, "deletion_state": expected, "name": row["description"],
+    }
+    for changed in ({}, {reference: {**row, "postponeTime": 6}}):
+        with pytest.raises(ManagementError, match="changed"):
+            intent.target("synthetic", changed)
+    for readback in ({}, before):
+        with pytest.raises(ManagementError, match="could not be confirmed"):
+            intent.confirm(before, readback, row)
+    for invalid in ({}, {"reminder_ref": "invalid", "expected": expected}, {"reminder_ref": reference, "expected": None}):
+        with pytest.raises(ManagementError):
+            ReminderDeletion.from_values(invalid)

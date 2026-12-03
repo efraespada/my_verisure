@@ -639,6 +639,29 @@ create_reminder:
       selector:
         text:
 
+delete_reminder:
+  name: Delete Conéctame reminder
+  description: Permanently remove a reviewed Conéctame reminder and verify its absence from the provider roster.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    reminder_ref:
+      name: Reminder reference
+      description: Copy deletion.reminder_ref from the selected reminder in a fresh Conéctame list.
+      required: true
+      selector:
+        text:
+    expected:
+      name: Observed deletion state
+      description: Copy deletion.expected from the same reminder and read.
+      required: true
+      selector:
+        text:
+
 get_contact_states:
   name: Read magnetic contacts
   description: Read reported open or closed states for the installation's eligible magnetic contacts.

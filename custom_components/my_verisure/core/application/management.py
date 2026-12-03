@@ -53,6 +53,7 @@ class ManagementAction(StrEnum):
     SET_REMINDER_ACTIVE = "set_reminder_active"
     SET_REMINDER_SCHEDULE = "set_reminder_schedule"
     CREATE_REMINDER = "create_reminder"
+    DELETE_REMINDER = "delete_reminder"
     LIST_ACTIVITY = "list_activity"
     LIST_INBOX = "list_inbox"
     GET_INBOX_COUNTS = "get_inbox_counts"
@@ -95,7 +96,7 @@ PRIVATE_ACTIONS = frozenset({
 REMINDER_EDIT_ACTIONS = frozenset({
     ManagementAction.RENAME_REMINDER, ManagementAction.SET_REMINDER_ACTIVE, ManagementAction.SET_REMINDER_SCHEDULE,
 })
-REMINDER_WRITE_ACTIONS = REMINDER_EDIT_ACTIONS | {ManagementAction.CREATE_REMINDER}
+REMINDER_WRITE_ACTIONS = REMINDER_EDIT_ACTIONS | {ManagementAction.CREATE_REMINDER, ManagementAction.DELETE_REMINDER}
 
 WRITE_ACTIONS = frozenset({
     ManagementAction.RENAME_DEVICE, ManagementAction.SET_SENSOR_MODES,

@@ -22,6 +22,9 @@ const messages = {
     new_reminder: "New reminder", create_reminder: "Create reminder", confirm_creation: "Confirm creation of this reminder",
     reminder_name: "Reminder name", choose_condition: "Choose a condition", created: "Reminder creation verified", historical_creation: "Last verified reminder creation",
     creation_start: "The start date must be today or later and fall on a selected weekday.",
+    delete_reminder: "Delete reminder", confirm_deletion: "Confirm permanent deletion in Verisure", delete_effect: "Verisure will permanently remove this reminder.",
+    deleted: "Reminder deletion verified", historical_deletion: "Last verified reminder deletion",
+    prealert: "Pre-alert", on_fly: "One-off override", cancelled: "Cancellation override", postponed: "Postponement override", postponement_value: "Reported postponement", no_value: "No value",
     preference: "Routine notifications", preference_note: "This provider setting changes notifications and preserves program activation and schedules.",
     failures: "Notify only failures", all: "Notify all routine results", changed: "Verified reminder name change", historical_change: "Last verified name change",
     weekday: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
@@ -45,6 +48,9 @@ const messages = {
     new_reminder: "Nuevo aviso", create_reminder: "Crear aviso", confirm_creation: "Confirmar la creación de este aviso",
     reminder_name: "Nombre del aviso", choose_condition: "Elige una condición", created: "Creación del aviso verificada", historical_creation: "Última creación de aviso verificada",
     creation_start: "La fecha de inicio debe ser hoy o posterior y coincidir con uno de los días marcados.",
+    delete_reminder: "Eliminar aviso", confirm_deletion: "Confirmar la eliminación definitiva en Verisure", delete_effect: "Verisure eliminará este aviso de forma definitiva.",
+    deleted: "Eliminación del aviso verificada", historical_deletion: "Última eliminación de aviso verificada",
+    prealert: "Preaviso", on_fly: "Cambio puntual", cancelled: "Cancelación temporal", postponed: "Aplazamiento", postponement_value: "Valor de aplazamiento informado", no_value: "Sin valor",
     preference: "Avisos de rutinas", preference_note: "Esta opción del proveedor cambia los avisos y conserva la activación y los horarios de los programas.",
     failures: "Avisar solo de fallos", all: "Avisar de todos los resultados", changed: "Cambio de nombre del aviso verificado", historical_change: "Último cambio de nombre verificado",
     weekday: ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"],
@@ -118,6 +124,26 @@ export function routinesView({ selected, model, language, formatTime, button, on
       </form>
     </details>`;
   };
+  const deletionForm = (current, row) => html`<details>
+    <summary>${m.delete_reminder}</summary>
+    <p>${m.delete_effect}</p>
+    <dl class="routine-details">
+      <dt>${m.prealert}</dt><dd>${bool(row.prenotification)}</dd>
+      <dt>${m.on_fly}</dt><dd>${bool(row.onFly)}</dd>
+      <dt>${m.cancelled}</dt><dd>${bool(row.cancel)}</dd>
+      <dt>${m.postponed}</dt><dd>${bool(row.postpone)}</dd>
+      <dt>${m.postponement_value}</dt><dd>${row.postponeTime ?? m.no_value}</dd>
+    </dl>
+    <form class="routine-edit" autocomplete="off" @submit=${event => {
+      event.preventDefault();
+      const form = event.currentTarget, confirm = form.elements.namedItem("confirm").checked;
+      form.reset();
+      onAction("delete", { reference: row.deletion.reminder_ref, expected: row.deletion.expected, receipt: current.receipt, confirm });
+    }}>
+      <label><input name="confirm" type="checkbox" required ?disabled=${busy} />${m.confirm_deletion} · ${row.description}</label>
+      <my-verisure-button-v1 type="submit" .disabled=${busy} .state=${buttonState({ label: m.delete_reminder, variant: "danger" })}></my-verisure-button-v1>
+    </form>
+  </details>`;
   const family = ({ source, observation }) => {
     const current = observation.current, record = current ?? observation.history, data = record?.value;
     return html`<my-verisure-card-v1 id=${source === "protect_me" ? "conectame-reminders" : "routine-" + source}
@@ -166,14 +192,19 @@ export function routinesView({ selected, model, language, formatTime, button, on
           `${scopeKey}:${selected.entry_id}:${model.instance}:${current.receipt}:${row.reminder_ref}:${row.reminder_state}:schedule`,
           scheduleForm(current, row),
         ) : ""}
+        ${current && row.deletion && selected.actions.includes("delete_reminder") ? keyed(
+          `${scopeKey}:${selected.entry_id}:${model.instance}:${current.receipt}:${row.deletion.reminder_ref}:${row.deletion.expected}:delete`,
+          deletionForm(current, row),
+        ) : ""}
       </section>`)}
     </my-verisure-card-v1>`;
   };
   const preference = model.preference, current = preference.current, previous = current ?? preference.history;
   const changed = model.change.current ?? model.change.history;
-  const changeType = !changed ? null : changed.value.created === true ? "creation"
+  const changeType = !changed ? null : changed.value.deleted === true ? "deletion" : changed.value.created === true ? "creation"
     : Object.hasOwn(changed.value, "time") ? "schedule" : Object.hasOwn(changed.value, "active") ? "activation" : "name";
   const changeLabel = {
+    deletion: model.change.current ? m.deleted : m.historical_deletion,
     creation: model.change.current ? m.created : m.historical_creation,
     schedule: model.change.current ? m.schedule_changed : m.historical_schedule,
     activation: model.change.current ? m.activation_changed : m.historical_activation,

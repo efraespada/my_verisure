@@ -1860,6 +1860,75 @@ async def test_reminder_list_offers_creation_only_with_room_for_confirmable_new_
     assert [root for _, root, _ in calls] == ["xSProtectMe"]
 
 
+@pytest.mark.parametrize("override", [False, True])
+async def test_reminder_deletion_targets_one_raw_identity_and_preserves_every_other_identity(transport, override):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    row = _reminder(idSch="synthetic-deletion", postpone=override, postponeTime=5 if override else None)
+    other, added = _reminder(idSch="other"), _reminder(idSch="unrelated-addition")
+    previous = {"legal": True, "scheduleList": [row, other]}
+    replies.extend([previous, previous, {"res": "OK", "msg": "ack"}, {"legal": True, "scheduleList": [added, other]}])
+    listed = await client.execute(ManagementAction.LIST_ROUTINES, context, None, {"variant": "protect_me"})
+    item = listed["items"][0]
+    review = item["deletion"]
+    assert review == {"reminder_ref": management_client.reminder_reference("installation", row["idSch"]),
+                      "expected": management_client.reminder_deletion_state("installation", row)}
+    assert ("reminder_state" in item) is not override
+    assert await client.execute(ManagementAction.DELETE_REMINDER, context, None, review) == {
+        "deleted": True, "name": row["description"], "reminder_ref": review["reminder_ref"], "deletion_state": review["expected"],
+    }
+    assert [root for _, root, _ in calls] == ["xSProtectMe", "xSProtectMe", "xSDeleteProtectMe", "xSProtectMe"]
+    assert calls[2] == ("mutation", "xSDeleteProtectMe", {"numinst": "installation", "idSch": row["idSch"]})
+
+
+@pytest.mark.parametrize("failure", ["bad_review", "revoked", "before_missing", "duplicate", "changed", "target_absent", "readback_missing",
+    "still_present", "other_missing", "timeout", "mutation_challenge", "readback_challenge"])
+async def test_reminder_deletion_never_replays_or_confirms_an_ambiguous_result(transport, failure):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFSW", "permissions", {} if failure == "revoked" else {"62": {}})
+    row = _reminder(idSch="reviewed", postpone=True, postponeTime=5)
+    other = _reminder(idSch="other")
+    previous = {"legal": True, "scheduleList": {
+        "before_missing": None, "duplicate": [row, row, other], "changed": [{**row, "postponeTime": 6}, other], "target_absent": [other],
+    }.get(failure, [row, other])}
+    current = {"legal": True, "scheduleList": {"readback_missing": None, "still_present": [row, other], "other_missing": []}.get(failure, [other])}
+    replies.extend([
+        previous, TimeoutError() if failure == "timeout" else challenge("xSDeleteProtectMe") if failure == "mutation_challenge" else {"res": "OK"},
+        challenge("xSProtectMe") if failure == "readback_challenge" else current,
+    ])
+    review = {"reminder_ref": management_client.reminder_reference("installation", row["idSch"]),
+              "expected": "invalid" if failure == "bad_review" else management_client.reminder_deletion_state("installation", row)}
+    if failure.endswith("_challenge"):
+        with pytest.raises(ManagementVerificationRequired) as error:
+            await client.execute(ManagementAction.DELETE_REMINDER, context, None, review)
+        assert error.value.operation_accepted is (failure == "readback_challenge")
+    else:
+        with pytest.raises(MyVerisureError):
+            await client.execute(ManagementAction.DELETE_REMINDER, context, None, review)
+    roots = [root for _, root, _ in calls]
+    if failure in {"revoked", "bad_review"}:
+        assert not roots
+    elif failure in {"before_missing", "duplicate", "changed", "target_absent"}:
+        assert roots == ["xSProtectMe"]
+    elif failure in {"timeout", "mutation_challenge"}:
+        assert roots == ["xSProtectMe", "xSDeleteProtectMe"]
+    else:
+        assert roots == ["xSProtectMe", "xSDeleteProtectMe", "xSProtectMe"]
+
+
+@pytest.mark.parametrize("failure", ["pending_consent", "incomplete_definition", "incomplete_roster"])
+async def test_reminder_list_omits_deletion_preview_if_evidence_is_incomplete(transport, failure):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    row = _reminder(postpone=True, postponeTime=None)
+    if failure == "incomplete_definition":
+        row.pop("postponeTime")
+    replies.append({"legal": failure != "pending_consent", "scheduleList": [row, _reminder(idSch=None)] if failure == "incomplete_roster" else [row]})
+    response = await client.execute(ManagementAction.LIST_ROUTINES, context, None, {"variant": "protect_me"})
+    assert "deletion" not in response["items"][0]
+    assert [root for _, root, _ in calls] == ["xSProtectMe"]
+
+
 @pytest.mark.parametrize("changed", [{"postpone": True}, {"onFly": True}, {"cancel": True}, {"postponeTime": "20:35"}])
 async def test_a_post_write_override_cannot_be_reported_as_confirmed(transport, changed):
     client, calls, replies, _ = transport

@@ -280,4 +280,7 @@ CREATE_REMINDER = Query(
     "res msg",
     True,
 )
+DELETE_REMINDER = Query(
+    "xSDeleteProtectMe", f"{_NUMINST}, idSch: String!", f"{_NUMINST_ARG}, idSch: $idSch", "res msg", True,
+)
 DOOR_LOCK_SCHEDULES = Query("xSDoorlockScheduler", fields=_SCHEDULE_FIELDS)

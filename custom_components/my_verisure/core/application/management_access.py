@@ -34,6 +34,7 @@ AUTOMATION_WRITE_ACTIONS = frozenset({
     ManagementAction.SET_REMINDER_ACTIVE,
     ManagementAction.SET_REMINDER_SCHEDULE,
     ManagementAction.CREATE_REMINDER,
+    ManagementAction.DELETE_REMINDER,
     ManagementAction.SCHEDULE_MAINTENANCE,
     ManagementAction.CANCEL_MAINTENANCE,
 })

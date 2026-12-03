@@ -8,7 +8,7 @@ const row = () => ({ description: "Synthetic [reminder]", active: false, action:
   onFly: false, cancel: false, postpone: false, postponeTime: null, reminder_ref: reference, reminder_state: digest });
 const observed = (value, receipt = 2) => ({ state: "confirmed", value, observed_at: 1000, receipt, last_confirmed: null });
 export function selected() {
-  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "create_reminder", "set_reminder_schedule"],
+  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "create_reminder", "delete_reminder", "set_reminder_schedule"],
     routine_sources: ["smart", "legacy", "protect_me", "door_lock"], routines: { instance_id: instance,
       sources: { legacy: observed({ items: [], legal: true }), protect_me: observed({ items: [row()], legal: true }) },
       notification_preference: observed(false), reminder_change: {} } };
@@ -167,6 +167,56 @@ test("creation success requires a matching scoped receipt and distinct provider 
     { reminder_ref: reference }, { active: true }, { unexpected: true }])
     assert(!routineConfirmed(view, intent, { ...response, ...patch }, 1000));
   assert(!routineConfirmed(view, intent, response, 1300));
+});
+
+const deletion = { reminder_ref: reference, expected: "e".repeat(64) };
+
+test("deletion admits complete override rows but rejects unreviewable or non-unique targets", () => {
+  const view = selected();
+  const source = view.routines.sources.protect_me.value;
+  const projected = () => routineModel(view, 1000).sources.find(row => row.source === "protect_me").observation.current.value.items;
+  for (const patch of [{ deletion: null }, { deletion: { ...deletion, extra: true } }, { deletion: { ...deletion, expected: "bad" } },
+    { deletion: { ...deletion, reminder_ref: 5 } }, { time: "25:59" }, { cancel: null }, { postponeTime: undefined }, { postponeTime: -1 },
+    { postponeTime: 10 ** 12 + 1 }, { postponeTime: "unknown" }, { postponeTime: false }]) {
+    source.items = [{ ...row(), deletion, ...patch }];
+    assert(!Object.hasOwn(projected()[0], "deletion"));
+  }
+  for (const postponement of [null, 5, "21:30:01"]) {
+    source.items = [{ ...row(), deletion, postpone: true, repeat: false, days: "0000000", postponeTime: postponement }];
+    assert.deepEqual(projected()[0].deletion, deletion);
+    assert(!Object.hasOwn(projected()[0], "reminder_state"));
+  }
+  source.legal = false;
+  assert(!Object.hasOwn(projected()[0], "deletion"));
+  source.legal = true;
+  source.items.push({ ...row(), deletion });
+  assert(projected().every(item => !Object.hasOwn(item, "deletion")));
+});
+
+test("deletion intent binds the selected review and its named verified receipt", () => {
+  const view = selected();
+  view.routines.sources.protect_me.value.items = [{ ...row(), deletion }, row()];
+  const input = { reference, expected: deletion.expected, receipt: 2, confirm: true };
+  const intent = routineIntent(view, "delete", input, 1000);
+  assert.equal(intent.action, "delete_reminder");
+  assert.deepEqual(intent.values, deletion);
+  assert.equal(intent.reviewedName, row().description);
+  for (const patch of [{ reference: digest }, { expected: digest }, { receipt: 4 }, { confirm: false }])
+    assert.throws(() => routineIntent(view, "delete", { ...input, ...patch }, 1000), /routine_refresh_required/);
+  assert.throws(() => routineIntent(view, "delete", input, 1300), /routine_refresh_required/);
+  const result = { deleted: true, name: row().description, reminder_ref: reference, deletion_state: deletion.expected };
+  assert(!routineConfirmed(view, intent, result, 1000));
+  view.routines.reminder_change = observed(result, 1);
+  assert(!routineConfirmed(view, { ...intent, receipt: 1 }, result, 1000));
+  view.routines.reminder_change = observed(result, 4);
+  assert(routineConfirmed(view, intent, result, 1000));
+  for (const patch of [{ deleted: 1 }, { name: "" }, { deletion_state: "bad" }, { deletion_state: digest },
+    { name: "Different" }, { reminder_ref: digest }, { other: true }])
+    assert(!routineConfirmed(view, intent, { ...result, ...patch }, 1000));
+  view.routines.reminder_change = observed({ ...result, name: "Different" }, 4);
+  assert(!routineConfirmed(view, intent, result, 1000));
+  view.actions = view.actions.filter(action => action !== "delete_reminder");
+  assert.throws(() => routineIntent(view, "delete", input, 1000), /routine_unavailable/);
 });
 
 test("malformed catalogs, scopes and clocks never create current authority", () => {

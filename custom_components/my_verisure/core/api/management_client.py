@@ -46,8 +46,8 @@ from ..application.management import (
 from ..application.otp_code_policy import is_valid_otp_code
 from ..application.panel_delay_change import LegacyDelayChange, PartitionDelayEdit
 from ..application.reminders import (
-    MAX_REMINDER_ROWS, ReminderCreation, ReminderSchedule, reminder_active, reminder_edit_variables, reminder_members,
-    reminder_name, reminder_reference, reminder_roster_state, reminder_state,
+    MAX_REMINDER_ROWS, ReminderCreation, ReminderDeletion, ReminderSchedule, reminder_active, reminder_deletion_state,
+    reminder_edit_variables, reminder_members, reminder_name, reminder_reference, reminder_roster_state, reminder_state,
 )
 from ..application.private_history import ActivityPage, InboxPage, activity_page, inbox_counts, inbox_page
 from ..application.inbox_read_state import InboxReadRequest, InboxReadScope
@@ -712,6 +712,8 @@ class ManagementClient(BaseClient):
             return await self._set_routine_notifications(request, values)
         if action is ManagementAction.CREATE_REMINDER:
             return await self._create_reminder(request, context, values)
+        if action is ManagementAction.DELETE_REMINDER:
+            return await self._delete_reminder(request, context.installation_id, values)
         if action in REMINDER_EDIT_ACTIONS:
             return await self._edit_reminder(request, context.installation_id, action, values)
         if action is ManagementAction.LIST_KEYS:
@@ -934,6 +936,7 @@ class ManagementClient(BaseClient):
         payload = await request.read(query, expect_result=False)
         items = []
         rows = _records(payload.get("scheduleList"))
+        members = reminder_members(context.installation_id, payload) if query is q.REMINDER_DETAILS else None
         identities = Counter(row["idSch"] for row in rows if isinstance(row.get("idSch"), str))
         for row in rows:
             item = _schedule(row)
@@ -947,15 +950,20 @@ class ManagementClient(BaseClient):
                     else:
                         item["reminder_ref"] = reference
                         item["reminder_state"] = state
+                    if members is not None:
+                        try:
+                            deletion_state = reminder_deletion_state(context.installation_id, row)
+                        except ManagementError:
+                            pass
+                        else:
+                            item["deletion"] = {"reminder_ref": reference, "expected": deletion_state}
             items.append(item)
         result: dict[str, Any] = {"items": items}
         if kind in (RoutineKind.LEGACY, RoutineKind.REMINDERS):
             result["legal"] = payload.get("legal") if type(payload.get("legal")) is bool else None
-        if query is q.REMINDER_DETAILS:
-            members = reminder_members(context.installation_id, payload)
-            if members is not None and len(members) < MAX_REMINDER_ROWS:
-                result["creation"] = {"expected": reminder_roster_state(context.installation_id, members),
-                                      "conditions": list(context.reminder_conditions())}
+        if members is not None and len(members) < MAX_REMINDER_ROWS:
+            result["creation"] = {"expected": reminder_roster_state(context.installation_id, members),
+                                  "conditions": list(context.reminder_conditions())}
         if kind is RoutineKind.LEGACY and type(payload.get("notifOnlyKo")) is bool:
             result["notify_only_failures"] = payload["notifOnlyKo"]
         return result
@@ -1013,15 +1021,20 @@ class ManagementClient(BaseClient):
         if previous is None or len(previous) >= MAX_REMINDER_ROWS or reminder_roster_state(installation_id, previous) != intent.expected:
             raise ManagementError("The Conéctame reminder list changed; read it again before creating a reminder")
         await request.read(q.CREATE_REMINDER, **intent.variables())
-        try:
-            current = reminder_members(installation_id, await request.read(q.REMINDER_DETAILS, expect_result=False))
-        except ManagementVerificationRequired as error:
-            raise ManagementVerificationRequired(
-                sms=error.reason == "sms_verification_required", operation_accepted=True,
-            ) from None
-        if current is None:
-            raise ManagementError(_UNCONFIRMED)
+        current = await _confirm_reminder_members(request, installation_id)
         return intent.confirm(installation_id, previous, current)
+
+    async def _delete_reminder(
+        self, request: _ManagementRequest, installation_id: str, values: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        intent = ReminderDeletion.from_values(values)
+        previous = reminder_members(installation_id, await request.read(q.REMINDER_DETAILS, expect_result=False))
+        if previous is None:
+            raise ManagementError("The Conéctame reminder list is unavailable for deletion")
+        target = intent.target(installation_id, previous)
+        await request.read(q.DELETE_REMINDER, idSch=target["idSch"])
+        current = await _confirm_reminder_members(request, installation_id)
+        return intent.confirm(previous, current, target)
 
     async def _set_routine_notifications(self, request: _ManagementRequest, values: Mapping[str, Any]) -> dict[str, Any]:
         only_failures = values.get("only_failures")
@@ -1304,6 +1317,20 @@ async def _find_reminder(
     if len(matches) != 1:
         raise ManagementError("The selected Conéctame reminder is unavailable")
     return matches[0]
+
+
+async def _confirm_reminder_members(
+    request: _ManagementRequest, installation_id: str,
+) -> Mapping[str, Mapping[str, Any]]:
+    try:
+        members = reminder_members(installation_id, await request.read(q.REMINDER_DETAILS, expect_result=False))
+    except ManagementVerificationRequired as error:
+        raise ManagementVerificationRequired(
+            sms=error.reason == "sms_verification_required", operation_accepted=True,
+        ) from None
+    if members is None:
+        raise ManagementError(_UNCONFIRMED)
+    return members
 
 
 def _has_battery_delivery(row: Mapping[str, Any]) -> bool:

@@ -13,6 +13,7 @@ const scalar = value => typeof value === "boolean" || value === null || typeof v
 const scheduleFields = ["start_date", "end_date", "time", "days"];
 const creationFields = ["name", "condition", ...scheduleFields];
 const reminderConditions = ["TOTAL", "PARCIAL", "PERIMETRAL"];
+const providerClock = /^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$/;
 const reminderEdits = new Map([
   ["rename_reminder", ["name"]],
   ["set_reminder_active", ["active"]],
@@ -50,12 +51,26 @@ function creationPreview(value) {
     || !reminderConditions.slice(0, value.conditions.length).every((mode, index) => mode === value.conditions[index])) return null;
   return { expected: value.expected, conditions: [...value.conditions] };
 }
-function eligible(row) {
+function reminderSchedule(row) {
   const start = calendarDate(row.startDate), end = calendarDate(row.endDate);
-  return name(row.description) && typeof row.active === "boolean" && reminderConditions.includes(row.action)
-    && row.repeat === true && ["prenotification", "onFly", "cancel", "postpone"].every(key => row[key] === false)
-    && row.postponeTime === null && typeof row.time === "string" && /^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$/.test(row.time)
-    && weekdays(row.days)?.length > 0 && start !== null && (row.endDate === null || end !== null && end >= start);
+  return name(row.description) && reminderConditions.includes(row.action)
+    && typeof row.time === "string" && providerClock.test(row.time) && weekdays(row.days) !== null
+    && start !== null && (row.endDate === null || end !== null && end >= start);
+}
+function eligible(row) {
+  return reminderSchedule(row) && typeof row.active === "boolean" && row.repeat === true
+    && ["prenotification", "onFly", "cancel", "postpone"].every(key => row[key] === false)
+    && row.postponeTime === null && row.days.includes("1");
+}
+function deletionPreview(value) {
+  return record(value) && Object.keys(value).sort().join() === "expected,reminder_ref"
+    && digest(value.expected) && digest(value.reminder_ref);
+}
+function deletionEligible(row) {
+  const postponement = row.postponeTime;
+  return reminderSchedule(row) && flags.every(key => typeof row[key] === "boolean")
+    && (postponement === null || Number.isSafeInteger(postponement) && postponement >= 0 && postponement <= 1e12
+      || typeof postponement === "string" && providerClock.test(postponement));
 }
 function cleanRow(row, nested = false) {
   const result = {};
@@ -72,20 +87,32 @@ function cleanRow(row, nested = false) {
 function collection(value, source) {
   if (!record(value) || !Array.isArray(value.items) || value.items.length > 256 || value.items.some(row => !record(row))) return null;
   const counts = new Map();
-  for (const row of value.items) if (digest(row.reminder_ref)) counts.set(row.reminder_ref, (counts.get(row.reminder_ref) ?? 0) + 1);
+  const deletions = new Map();
+  for (const row of value.items) {
+    if (digest(row.reminder_ref)) counts.set(row.reminder_ref, (counts.get(row.reminder_ref) ?? 0) + 1);
+    if (deletionPreview(row.deletion)) {
+      const { reminder_ref } = row.deletion;
+      deletions.set(reminder_ref, (deletions.get(reminder_ref) ?? 0) + 1);
+    }
+  }
   const legal = typeof value.legal === "boolean" ? value.legal : null;
   const items = value.items.map(row => {
     const cleaned = cleanRow(row);
     if (source === "protect_me" && legal === true && digest(row.reminder_ref) && digest(row.reminder_state) && counts.get(row.reminder_ref) === 1 && eligible(cleaned))
       Object.assign(cleaned, { reminder_ref: row.reminder_ref, reminder_state: row.reminder_state });
+    if (source === "protect_me" && legal === true && deletionPreview(row.deletion) && deletions.get(row.deletion.reminder_ref) === 1 && deletionEligible(row))
+      cleaned.deletion = { ...row.deletion };
     return cleaned;
   });
   const creation = source === "protect_me" && legal === true ? creationPreview(value.creation) : null;
   return { items, ...(["legacy", "protect_me"].includes(source) ? { legal } : {}), ...(creation ? { creation } : {}) };
 }
 function change(value) {
-  if (!record(value) || !digest(value.reminder_ref) || !digest(value.reminder_state)) return null;
+  if (!record(value) || !digest(value.reminder_ref)) return null;
   const keys = Object.keys(value).sort().join();
+  if (keys === "deleted,deletion_state,name,reminder_ref")
+    return value.deleted === true && digest(value.deletion_state) && name(value.name) ? { ...value } : null;
+  if (!digest(value.reminder_state)) return null;
   if (keys === "active,condition,created,days,end_date,name,reminder_ref,reminder_state,start_date,time") {
     return value.created === true && typeof value.active === "boolean" && name(value.name)
       && reminderConditions.includes(value.condition) && creationSchedule(value) ? { ...value } : null;
@@ -126,7 +153,7 @@ export function routineModel(selected, now) {
 export function routineIntent(selected, operation, input, now) {
   const model = routineModel(selected, now);
   if (!epoch(now) || typeof selected?.entry_id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(selected.entry_id) || !record(input)) throw Error("routine_unavailable");
-  let action, source, values, previous;
+  let action, source, values, previous, reviewedName;
   if (operation === "read") {
     source = input.source; action = "list_routines";
     previous = model.sources.find(row => row.source === source)?.observation.current;
@@ -143,6 +170,15 @@ export function routineIntent(selected, operation, input, now) {
     const timing = creationSchedule(input);
     if (!name(input.name) || !preview.conditions.includes(input.condition) || !timing) throw Error("routine_invalid_creation");
     values = { expected: input.expected, name: input.name, condition: input.condition, ...timing };
+    previous = model.change.current;
+  } else if (operation === "delete") {
+    source = "protect_me"; action = "delete_reminder";
+    const roster = model.sources.find(row => row.source === source)?.observation.current;
+    if (!roster || roster.receipt !== input.receipt || input.confirm !== true) throw Error("routine_refresh_required");
+    const row = roster.value.items.find(row => row.deletion && row.deletion.reminder_ref === input.reference && row.deletion.expected === input.expected);
+    if (!row) throw Error("routine_refresh_required");
+    values = { reminder_ref: input.reference, expected: input.expected };
+    reviewedName = row.description;
     previous = model.change.current;
   } else if (["rename", "activation", "schedule"].includes(operation)) {
     source = "protect_me";
@@ -165,7 +201,8 @@ export function routineIntent(selected, operation, input, now) {
     previous = model.change.current;
   } else throw Error("routine_unavailable");
   if (!allowed(selected, action) || !model.sources.some(row => row.source === source)) throw Error("routine_unavailable");
-  return { entry: selected.entry_id, instance: model.instance, source, action, values, receipt: previous?.receipt ?? 0 };
+  return { entry: selected.entry_id, instance: model.instance, source, action, values, receipt: previous?.receipt ?? 0,
+    ...(reviewedName === undefined ? {} : { reviewedName }) };
 }
 export function routineConfirmed(selected, intent, result, now) {
   if (!record(intent) || !record(result) || !allowed(selected, intent.action) || selected.entry_id !== intent.entry) return false;
@@ -188,6 +225,12 @@ export function routineConfirmed(selected, intent, result, now) {
     return !!current && current.receipt > intent.receipt && current.value.created === true && change(result)?.created === true
       && creationFields.every(field => current.value[field] === intent.values[field])
       && Object.keys(current.value).every(field => current.value[field] === result[field]);
+  }
+  if (intent.action === "delete_reminder") {
+    const current = model.change.current;
+    const expected = { deleted: true, reminder_ref: intent.values.reminder_ref, deletion_state: intent.values.expected, name: intent.reviewedName };
+    return !!current && current.receipt > intent.receipt && change(result)?.deleted === true
+      && Object.entries(expected).every(([key, value]) => current.value[key] === value && result[key] === value);
   }
   const fields = reminderEdits.get(intent.action);
   if (fields) {

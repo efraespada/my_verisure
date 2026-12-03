@@ -19,7 +19,10 @@ from typing import Any
 from uuid import uuid4
 
 from .management import LEGACY_PANELS, PARTITION_PANELS, REMINDER_WRITE_ACTIONS, ManagementAction as A, ManagementContext, ManagementError, RoutineKind
-from .reminders import REMINDER_CREATION_FIELDS, REMINDER_SCHEDULE_FIELDS, ReminderCreation, ReminderSchedule, reminder_active, reminder_edit_variables, reminder_name
+from .reminders import (
+    REMINDER_CREATION_FIELDS, REMINDER_SCHEDULE_FIELDS, ReminderCreation, ReminderDeletion, ReminderSchedule,
+    reminder_active, reminder_deletion_definition, reminder_edit_variables, reminder_name,
+)
 
 ROUTINE_ACTIONS = frozenset({A.LIST_ROUTINES, A.SET_ROUTINE_NOTIFICATIONS, *REMINDER_WRITE_ACTIONS})
 _FLAGS = ("active", "repeat", "prenotification", "onFly", "cancel", "postpone")
@@ -43,6 +46,11 @@ def _edit_fields(action: A) -> frozenset[str]:
 
 
 def _reminder_receipt(action: A, wanted: Mapping[str, Any], result: Mapping[str, Any]) -> dict[str, Any]:
+    if action is A.DELETE_REMINDER:
+        expected = {"deleted": True, "reminder_ref": wanted["reminder_ref"], "deletion_state": wanted["expected"], "name": wanted["name"]}
+        if result.get("deleted") is not True or result != expected:
+            raise ManagementError("Conéctame reminder deletion was not confirmed")
+        return expected
     creating = action is A.CREATE_REMINDER
     fields = REMINDER_CREATION_FIELDS if creating else _edit_fields(action)
     extra = {"created", "reminder_ref", "active"} if creating else {"changed"}
@@ -80,6 +88,16 @@ def _schedule(row: Mapping[str, Any]) -> dict[str, Any]:
     return result
 
 
+def _deletion_reference(value: object) -> str | None:
+    if isinstance(value, Mapping) and set(value) == {"reminder_ref", "expected"} and _digest(value["reminder_ref"]) and _digest(value["expected"]):
+        return value["reminder_ref"]
+    return None
+
+
+def _reviewed_value(observation: Mapping[str, Any], now: float) -> Mapping[str, Any]:
+    return observation["value"] if observation["state"] == "confirmed" and now < observation["expires_at"] else {}
+
+
 def _list(source: str, result: Mapping[str, Any]) -> tuple[dict[str, Any], bool | None]:
     allowed = {"items"}
     if source in ("legacy", "protect_me"):
@@ -92,6 +110,7 @@ def _list(source: str, result: Mapping[str, Any]) -> tuple[dict[str, Any], bool 
         raise ManagementError("Verisure returned an invalid routine list")
     legal = result.get("legal") if type(result.get("legal")) is bool else None
     identities = Counter(row["reminder_ref"] for row in rows if _digest(row.get("reminder_ref")))
+    deletions = Counter(reference for row in rows if (reference := _deletion_reference(row.get("deletion"))) is not None)
     items = []
     for row in rows:
         item: dict[str, Any]
@@ -111,6 +130,13 @@ def _list(source: str, result: Mapping[str, Any]) -> tuple[dict[str, Any], bool 
                     pass
                 else:
                     item.update(reminder_ref=row["reminder_ref"], reminder_state=row["reminder_state"])
+            if source == "protect_me" and legal is True and (reference := _deletion_reference(row.get("deletion"))) is not None and deletions[reference] == 1:
+                try:
+                    reminder_deletion_definition(item)
+                except ManagementError:
+                    pass
+                else:
+                    item["deletion"] = dict(row["deletion"])
         items.append(item)
     data: dict[str, Any] = {"items": items}
     if source in ("legacy", "protect_me"):
@@ -211,11 +237,19 @@ class RoutineSettingsState:
         elif action is A.CREATE_REMINDER:
             source = "protect_me"
             creation = ReminderCreation.from_values(desired, context.reminder_conditions())
-            observation = self._sources[source]
-            if (observation["state"] != "confirmed" or opened >= observation["expires_at"]
-                    or observation["value"].get("creation", {}).get("expected") != creation.expected or today is None):
+            observed = _reviewed_value(self._sources[source], opened)
+            if observed.get("creation", {}).get("expected") != creation.expected or today is None:
                 raise ManagementError("Read the current Conéctame reminder list before creating a reminder")
             creation.require_date(today)
+        elif action is A.DELETE_REMINDER:
+            source = "protect_me"
+            deletion = ReminderDeletion.from_values(desired)
+            observed = _reviewed_value(self._sources[source], opened)
+            review = {"reminder_ref": deletion.reference, "expected": deletion.expected}
+            row = next((item for item in observed.get("items", ()) if item.get("deletion") == review), None)
+            if row is None:
+                raise ManagementError("Read the current Conéctame reminder before deleting it")
+            desired = {**desired, "name": row["description"]}
         else:
             source = "protect_me"
             if (set(desired) - {"reminder_ref", "expected", *_edit_fields(action)} or not _digest(desired.get("reminder_ref"))
