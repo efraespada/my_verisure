@@ -142,6 +142,10 @@ alone proves neither units, timestamp basis nor a physical-device join.
 Do not derive battery percentage, healthy status or an indoor entity from
 those names. Device-category queries are separate observations.
 
+The follow-up identified the official Home Status consumer and exact join for
+MG/MR magnetic states. Other diagnostic fields still need consumer evidence.
+[Magnetic contact validation](2026-12-03-magnetic-contact-state.md)
+
 The owner's supplied welcome-screen crop remains consistent with the separate
 outdoor forecast card, as recorded in the [hardware report](2026-12-02-connected-hardware-readiness.md).
 It does not identify an indoor sensor. Provider locality selection is still

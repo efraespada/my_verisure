@@ -147,6 +147,7 @@ conserva sus reglas de confirmación y recuperación.
 | Tiempos de entrada y salida | `my_verisure.get_entry_exit_delays`, `my_verisure.set_entry_exit_delays`, `my_verisure.set_partition_delays` | Lectura por modo o por partición. En FAST/FSW se editan los cuatro tiempos. En paneles particionados compatibles se elige el ID de la partición y del modo, y se indica el tiempo de entrada, salida o ambos. Consulta las opciones admitidas antes de elegir valores. |
 | Wi-Fi | `my_verisure.get_wifi_configuration` | Red configurada, si el panel la devuelve. Usa **Reconfigurar** en la entrada para añadir o cambiar una red WPA2 con el SSID manual. |
 | Confort y clima | `my_verisure.get_comfort`, `my_verisure.get_comfort_thresholds`, `my_verisure.set_comfort_thresholds` | Lecturas y umbrales de alertas de los dispositivos compatibles. Copia el `device_ref` de la primera acción para usar las otras dos. La previsión exterior aparece en `forecast`. |
+| Contactos magnéticos | `my_verisure.get_contact_states` | Con Gestión habilitada y el servicio de estado del hogar, consulta los contactos MG/MR identificados en el inventario compatible. |
 | Llaves y mandos | `my_verisure.list_keys`, `my_verisure.rename_key` | Alias, tipo, activación y seguimiento cuando el proveedor los devuelve. Puedes cambiar el alias en FAST/FSW si la llave o mando tiene `key_ref` y `alias_max_length`. |
 | Usuarios y permisos | `my_verisure.list_installation_users` | En paneles particionados compatibles, consulta alias, rol, acceso a la app, existencia de PIN y permisos por partición y modo cuando están disponibles. |
 | Mantenimientos | `my_verisure.list_maintenance`, `my_verisure.list_maintenance_history`, `my_verisure.list_maintenance_slots`, `my_verisure.schedule_maintenance`, `my_verisure.cancel_maintenance` | Citas, historial y disponibilidad según servicio. Para gestionar una visita técnica, usa la referencia que devuelve el listado. Reservar o cancelar requiere confirmación. |
@@ -335,6 +336,22 @@ La hora corresponde a la recepción de la consulta; no acredita la hora de
 medición del sensor. A los cinco minutos, o si falla una nueva lectura, los
 datos anteriores quedan en una última consulta fechada, sin reintento automático.
 Estas tarjetas tienen validación sintética y todavía no están instaladas en casa.
+
+## Contactos magnéticos en la rama de desarrollo
+
+Elige **Consultar contactos magnéticos** en el panel de My Verisure o en la
+ficha del contacto en **Ajustes → Dispositivos y servicios → My Verisure**.
+El botón también está disponible en la ficha de la instalación compatible.
+Una sola consulta actualiza los contactos admitidos. Cada ficha tiene un
+diagnóstico de apertura y el panel muestra **Abierto**, **Cerrado** o
+**Desconocido**. La fecha informada por Verisure y la hora de recepción en HA
+aparecen por separado.
+
+El resultado es actual durante cinco minutos. Si falla la consulta, se pierde
+el permiso o caduca el resultado, el estado vuelve a desconocido. Si Verisure
+pide una verificación, el resultado de la acción indica que requiere
+intervención. La rama tiene validación sintética con HA y Chrome.
+[Prueba de contactos magnéticos](../validation/2026-12-03-magnetic-contact-state.md)
 
 ## Palabras clave privadas en la rama de desarrollo
 

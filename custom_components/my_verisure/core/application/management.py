@@ -29,6 +29,7 @@ class ManagementAction(StrEnum):
     GET_WIFI_CONFIGURATION = "get_wifi_configuration"
     SET_WIFI_CONFIGURATION = "set_wifi_configuration"
     GET_COMFORT = "get_comfort"
+    GET_CONTACT_STATES = "get_contact_states"
     GET_COMFORT_THRESHOLDS = "get_comfort_thresholds"
     SET_COMFORT_THRESHOLDS = "set_comfort_thresholds"
     LIST_KEYS = "list_keys"
@@ -166,6 +167,8 @@ class ManagementContext:
             return self.panel in LEGACY_PANELS and "511" in self.services
         if action is ManagementAction.SET_PARTITION_DELAYS:
             return self.panel in PARTITION_PANELS and "511" in self.services
+        if action is ManagementAction.GET_CONTACT_STATES:
+            return self.panel in LEGACY_PANELS | PARTITION_PANELS and "531" in self.services
         if action is ManagementAction.GET_ENTRY_EXIT_DELAYS:
             return self.panel in LEGACY_PANELS | PARTITION_PANELS and bool(
                 {"403", "511"} & self.services.keys()

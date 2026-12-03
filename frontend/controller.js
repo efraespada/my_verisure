@@ -4,6 +4,7 @@ import { panelDelays, delayAllowed, delayChange, delayConfirmed } from "./delays
 import { entryRoute } from "./entry-route.js";
 import { routineModel, routineIntent, routineConfirmed } from "./routines.js";
 import { historyModel, historyIntent, historyConfirmed } from "./history.js";
+import { contactReadConfirmed, contactsAllowed } from "./contact-states.js";
 
 export class PanelController {
   constructor(send, changed, now = () => performance.now(), wall = () => Date.now() / 1000) {
@@ -265,6 +266,39 @@ export class PanelController {
       return;
     }
     await this._executePanelDelay("get_entry_exit_delays", {});
+  }
+  async readContacts() {
+    if (!this.active || this.state.busy || this.state.loading) return;
+    if (!contactsAllowed(this.state.selected)) {
+      this.state.error = "control_unavailable";
+      this.changed();
+      return;
+    }
+    const entry = this.selection;
+    this.state.busy = true;
+    this.state.error = "";
+    this.state.notice = "pending";
+    this.changed();
+    let response;
+    try {
+      const result = await this.send({ type: "call_service", domain: "my_verisure", service: "get_contact_states",
+        service_data: { config_entry_id: entry }, return_response: true });
+      response = result?.response;
+    } catch { /* The refresh exposes the authoritative unknown or unconfirmed state. */ }
+    if (!this.active) return;
+    await this.refresh();
+    if (!this.active) return;
+    const current = this.state.selected?.entry_id === entry;
+    if (current && contactsAllowed(this.state.selected) && response?.outcome === "intervention_required") {
+      this.state.notice = "intervention_required";
+    } else if (current && contactReadConfirmed(this.state.selected, response, this.wall())) {
+      this.state.notice = "contacts_read_confirmed";
+    } else {
+      this.state.error = "unconfirmed";
+      this.state.notice = "";
+    }
+    this.state.busy = false;
+    this.changed();
   }
   async editPanelDelay(reference, field, option, expected) {
     if (!this.active || this.state.busy || this.state.loading) return;

@@ -842,6 +842,9 @@
     "binary_sensor": {
       "push_connected": {
         "name": "Conexión de notificaciones"
+      },
+      "reported_contact_state": {
+        "name": "Estado del contacto"
       }
     },
     "text": {
@@ -911,6 +914,9 @@
       },
       "history_read_inbox_review": {
         "name": "Estado de lectura del buzón"
+      },
+      "read_contact_states": {
+        "name": "Consultar contactos magnéticos"
       }
     },
     "select": {

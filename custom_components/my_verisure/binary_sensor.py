@@ -16,6 +16,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .core.application.alarm_state import AlarmState, analyze_alarm_state
 from .core.const import ENTITY_NAMES
 from .coordinator import MyVerisureDataUpdateCoordinator
+from .contact_entities import ContactStatusSensor, async_discover_contact_controls
 from .device import get_device_info
 
 
@@ -68,6 +69,7 @@ async def async_setup_entry(
     if getattr(coordinator, "notification_hub", None) is not None:
         entities.append(MyVerisurePushConnectivitySensor(coordinator, config_entry))
     async_add_entities(entities)
+    async_discover_contact_controls(hass, config_entry, async_add_entities, ContactStatusSensor)
 
 
 class MyVerisurePushConnectivitySensor(BinarySensorEntity):

@@ -21,6 +21,13 @@ let wifiReads = 0, wifiWrites = 0;
 const networks = { "synthetic-one": "Synthetic [network]", "synthetic-two": "Other synthetic network" };
 const observations = {};
 const panelObservations = {};
+const contactDevices = [
+  { reference: "physical_" + "1".repeat(64), alias: "Contacto sintético · Entrada", family: "MG" },
+  { reference: "physical_" + "2".repeat(64), alias: "Contacto sintético · Ventana", family: "MR" },
+  { reference: "physical_" + "3".repeat(64), alias: "Contacto sintético · Sin lectura", family: "MG" },
+].map((row, i) => ({ ...row, device_id: String(i + 6).repeat(32), active: true, actions: [], settings: {} }));
+const emptyContacts = () => Object.fromEntries(contactDevices.map(row => [row.reference, { open: null, reported_at: null }]));
+let contactReads = 0, contactObservation = { state: "unknown", observed_at: null, contacts: emptyContacts() };
 const routineObservations = {}, routineSequences = {};
 let routineConflict = false, routineLegal = true, routineReads = 0, routineWrites = 0;
 const routineSources = id => id === "synthetic-one" ? ["smart", "legacy", "protect_me", "door_lock"] : ["smart", "door_lock"];
@@ -55,7 +62,7 @@ const names = {
 };
 const receipt = () =>
   (document.querySelector("#receipt").textContent =
-    `${requests} requests · ${commands} service commands · ${wifiReads} private Wi-Fi reads · ${wifiWrites} private Wi-Fi writes · ${routineReads} routine reads · ${routineWrites} routine writes · ${historyFixture.reads} history reads · ${historyFixture.writes} inbox writes · ${sms} synthetic SMS · words: ${codewordsFixture.reads} reads / ${codewordsFixture.attempts} attempts / ${codewordsFixture.accepted} accepted / ${codewordsFixture.sends} SMS / ${codewordsFixture.acks} ACK · PIN: ${userPinFixture.reads} reads / ${userPinFixture.writeAttempts} write attempts / ${userPinFixture.accepted} accepted / ${userPinFixture.statusAttempts} status attempts / ${userPinFixture.sends} SMS / ${userPinFixture.acks} ACK / ${userPinFixture.confirmed} confirmed · terminals: ${terminalsFixture.reads} reads / ${terminalsFixture.sends} SMS / ${terminalsFixture.acks} ACK · visits: ${visitsFixture.reads} reads / ${visitsFixture.attempts} attempts / ${visitsFixture.accepted} accepted / ${visitsFixture.sends} SMS / ${visitsFixture.acks} ACK / ${visitsFixture.confirmed} confirmed · batteries: ${batteriesFixture.reads} reads / ${batteriesFixture.sends} SMS / ${batteriesFixture.acks} ACK / ${batteriesFixture.verifiedReads} verified reads`);
+    `${requests} requests · ${commands} service commands · ${wifiReads} private Wi-Fi reads · ${wifiWrites} private Wi-Fi writes · ${routineReads} routine reads · ${routineWrites} routine writes · ${historyFixture.reads} history reads · ${contactReads} contact reads · ${historyFixture.writes} inbox writes · ${sms} synthetic SMS · words: ${codewordsFixture.reads} reads / ${codewordsFixture.attempts} attempts / ${codewordsFixture.accepted} accepted / ${codewordsFixture.sends} SMS / ${codewordsFixture.acks} ACK · PIN: ${userPinFixture.reads} reads / ${userPinFixture.writeAttempts} write attempts / ${userPinFixture.accepted} accepted / ${userPinFixture.statusAttempts} status attempts / ${userPinFixture.sends} SMS / ${userPinFixture.acks} ACK / ${userPinFixture.confirmed} confirmed · terminals: ${terminalsFixture.reads} reads / ${terminalsFixture.sends} SMS / ${terminalsFixture.acks} ACK · visits: ${visitsFixture.reads} reads / ${visitsFixture.attempts} attempts / ${visitsFixture.accepted} accepted / ${visitsFixture.sends} SMS / ${visitsFixture.acks} ACK / ${visitsFixture.confirmed} confirmed · batteries: ${batteriesFixture.reads} reads / ${batteriesFixture.sends} SMS / ${batteriesFixture.acks} ACK / ${batteriesFixture.verifiedReads} verified reads`);
 const flows = new Map();
 const demoKeyringId = "1".repeat(32), demoKeyId = "2".repeat(32), demoInactiveKeyId = "3".repeat(32);
 const demoActivityView = "5".repeat(64), demoActivityCursor = "6".repeat(64);
@@ -190,7 +197,8 @@ element.hass = {
               reason: enabled ? null : "management_disabled",
               management_enabled: enabled,
               panel: id === "synthetic-one" ? "SDVFAST" : "SDVECU",
-              actions: enabled ? ["get_comfort", "get_wifi_configuration", "get_entry_exit_delays", "list_keys", "list_routines", ...historyFixture.actions(id), ...(id === "synthetic-one" ? ["rename_key", "set_routine_notifications", "rename_reminder"] : []), id === "synthetic-one" ? "set_entry_exit_delays" : "set_partition_delays"] : [],
+              actions: enabled ? ["get_comfort", "get_wifi_configuration", "get_entry_exit_delays", "list_keys", "list_routines", ...historyFixture.actions(id), ...(id === "synthetic-one" ? ["rename_key", "set_routine_notifications", "rename_reminder", "get_contact_states"] : []), id === "synthetic-one" ? "set_entry_exit_delays" : "set_partition_delays"] : [],
+              contact_states: enabled && id === "synthetic-one" ? structuredClone(contactObservation) : {},
               history: historyFixture.catalog(id, enabled),
               routine_sources: enabled ? routineSources(id) : [],
               routines: structuredClone(routineObservations[id] ?? {}),
@@ -210,6 +218,7 @@ element.hass = {
                     : [],
                   settings: structuredClone(observations[id] ?? {}),
                 },
+                ...(id === "synthetic-one" ? contactDevices : []),
               ],
             }
           : null,
@@ -290,6 +299,23 @@ element.hass = {
         : message.service === "get_entry_exit_delays" ? { partitions: [{ id: "P1", modes: [] }], write_options: delayChoices(id) }
         : { partition_id: "P1", mode_id: values.mode_id, ...partitionPrograms[Number(values.mode_id.slice(1)) - 1] };
       return { response };
+    }
+    if (message.service === "get_contact_states") {
+      if (!enabled || message.service_data.config_entry_id !== "synthetic-one") throw Error("Synthetic contact scope unavailable");
+      contactReads++;
+      const contacts = emptyContacts();
+      if (fail) {
+        fail = false;
+        contactObservation = { state: "unconfirmed", observed_at: null, contacts };
+        receipt();
+        throw Error("Synthetic contact read unconfirmed");
+      }
+      contacts[contactDevices[0].reference] = { open: true, reported_at: "2026-12-03 14:10:00" };
+      contacts[contactDevices[1].reference] = { open: false, reported_at: "2026-12-03 14:11:00" };
+      const observed_at = Date.now() / 1000;
+      contactObservation = { state: "confirmed", observed_at, contacts };
+      receipt();
+      return { response: { contacts, observed_at } };
     }
     if (message.service === "get_comfort") {
       if (fail) { fail = false; throw Error("Synthetic Comfort unavailable"); }

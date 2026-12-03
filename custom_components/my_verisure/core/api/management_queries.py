@@ -45,6 +45,7 @@ INBOX = Query(
     "res category pages notifications { notificationId title body creationDate unread }",
 )
 INBOX_COUNTS = Query("xSGetNotificationsNotifier", fields="res categories { category unread }")
+CONTACT_STATES = Query("xSGetDSRDevicesInfo", fields="res devices { zoneId magneticState { value timestamp } }")
 SET_INBOX_READ_STATE = Query(
     "xSUpdateNotifications", "operation: OperationNotifEnum!, notifications: [String!]!",
     "operation: $operation, notifications: $notifications", mutation=True,

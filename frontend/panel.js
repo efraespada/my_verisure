@@ -28,6 +28,7 @@ import { routinesView } from "./routines-view.js";
 import { historyView } from "./history-view.js";
 import { inboxSelections } from "./history.js";
 import { InboxReadFlow } from "./inbox-read-flow.js";
+import { contactModel, contactsAllowed } from "./contact-states.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
 if (!customElements.get("my-verisure-card-v1"))
@@ -37,6 +38,10 @@ if (!customElements.get("my-verisure-button-v1"))
 
 const messages = {
   en: {
+    contact_states: "Magnetic contacts",
+    read_contact_states: "Read magnetic contacts",
+    contacts_read_confirmed: "Contact status received",
+    contact_open: "Open", contact_closed: "Closed", contact_unknown: "Unknown", contact_reported_at: "Reported time",
     installation: "Installation",
     choose: "Choose an installation",
     refresh: "Refresh view",
@@ -233,6 +238,10 @@ const messages = {
     history_intervention_required: "Continue verification for this read in the official Verisure app.",
   },
   es: {
+    contact_states: "Contactos magnéticos",
+    read_contact_states: "Consultar contactos magnéticos",
+    contacts_read_confirmed: "Estado de los contactos recibido",
+    contact_open: "Abierto", contact_closed: "Cerrado", contact_unknown: "Desconocido", contact_reported_at: "Fecha informada",
     installation: "Instalación",
     choose: "Elige una instalación",
     refresh: "Actualizar vista",
@@ -829,6 +838,8 @@ class MyVerisurePanel extends LitElement {
     const model = this._controller.routines(), now = this._controller.wall();
     const current = [...model.sources.map(row => row.observation.current), model.preference.current, model.change.current,
       ...this._controller.history().sources.map(row => row.observation.current)].filter(Boolean);
+    const contacts = contactModel(this._controller.state.selected, now);
+    if (contacts.observedAt !== null) current.push({ observed_at: contacts.observedAt });
     if (current.length) this._observationTimer = setTimeout(() => { this._observationTimer = null; this._revision++; }, Math.max(1, (Math.min(...current.map(row => row.observed_at + 300)) - now) * 1000 + 1));
   }
   _routineView(busy) {
@@ -1362,6 +1373,26 @@ class MyVerisurePanel extends LitElement {
       </div>` : ""}
     </section>`;
   }
+  _contactView(busy) {
+    const selected = this._controller?.state.selected;
+    if (!contactsAllowed(selected)) return "";
+    const model = contactModel(selected, this._controller.wall()), entry = selected.entry_id;
+    return html`<section aria-label=${this._t("contact_states")}>
+      <h2>${this._t("contact_states")}</h2>
+      ${this._button(this._t("read_contact_states"), () => {
+        if (!this._privateActive() && this._controller.state.selected?.entry_id === entry) this._controller.readContacts();
+      }, busy)}
+      ${model.observedAt === null
+        ? html`<p role="status">${model.state === "unknown" ? this._t("unknown") : this._t(model.state + "_state")}</p>`
+        : html`<p><small>${this._t("query_received")}${this._time(model.observedAt)}</small></p>`}
+      <div class="grid">${model.rows.map(row => html`<my-verisure-card-v1 .state=${cardState({
+        title: row.alias || this._t("contact_states"), headingLevel: 3,
+      })}>
+        <p>${this._t(row.open === true ? "contact_open" : row.open === false ? "contact_closed" : model.state === "unknown" ? "unknown" : "contact_unknown")}</p>
+        ${row.reportedAt === null ? "" : html`<p><small>${this._t("contact_reported_at")} · ${row.reportedAt}</small></p>`}
+      </my-verisure-card-v1>`)}</div>
+    </section>`;
+  }
   _delayView(busy) {
     const selected = this._controller?.state.selected;
     if (!delayAllowed(selected, "get_entry_exit_delays")) return "";
@@ -1481,6 +1512,7 @@ class MyVerisurePanel extends LitElement {
             </p>`
           : ""}
         ${this._comfortView(busy)}
+        ${this._contactView(busy)}
         ${this._delayView(busy)}
         ${this._routineView(busy)}
         ${this._historyView(busy)}

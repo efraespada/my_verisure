@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import time
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
 from contextlib import asynccontextmanager
 from functools import wraps
 from typing import Any, Concatenate, Dict, ParamSpec, TypeVar, cast
@@ -57,6 +57,8 @@ from .management_results import ManagementResults
 from .panel_settings_results import PanelSettingsResults
 from .routine_settings_results import RoutineSettingsResults
 from .private_history_results import InboxReview, PrivateHistoryResults
+from .contact_results import ContactResults
+from .core.application.contact_states import ContactReadScope, contact_targets
 from .core.application.inbox_read_state import InboxReadReceipt, InboxReadRequest, InboxReadScope, InboxReadStateRepository, InboxSelection
 from .core.application.panel_settings_state import DELAY_ACTIONS
 from .core.application.routine_settings_state import ROUTINE_ACTIONS
@@ -749,7 +751,10 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                     # Invalidate other open Wi-Fi forms even if this dispatched
                     # attempt later ends ambiguously. No unrelated action ages it.
                     self._wifi_form_revision = self.wifi_form_generation() + 1
-                response = await repository.execute(action, context, device, values)
+                if action is ManagementAction.GET_CONTACT_STATES:
+                    response = await self._read_contact_states(repository, context, values)
+                else:
+                    response = await repository.execute(action, context, device, values)
                 if action is ManagementAction.LIST_KEYRING:
                     current = self.keyring_form_context()
                     if (current.panel, current.capabilities) != (context.panel, context.capabilities):
@@ -1637,6 +1642,44 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         results = self.__dict__.get("_private_history_results")
         return results.view() if results is not None else {}
 
+    def _contact_scope(self) -> ContactReadScope | None:
+        try:
+            context = self._private_owner_context("Current contact status is unavailable")
+            records = physical_inventory(self.data, self.installation_id)
+            targets = contact_targets(self.config_entry.entry_id, self.installation_id, records)
+            return ContactReadScope.open(context, self.get_session_hash(), targets)
+        except ManagementError:
+            return None
+
+    @callback
+    def _contact_results(self) -> ContactResults:
+        results = self.__dict__.get("_contact_observations")
+        if results is None:
+            results = ContactResults(self.hass, self._contact_scope, self.async_update_listeners)
+            self._contact_observations = results
+        return results
+
+    @callback
+    def management_contacts(self) -> dict[str, Any]:
+        return self._contact_results().view()
+
+    async def _read_contact_states(
+        self, repository: ManagementRepository, context: ManagementContext, values: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        if values:
+            raise ManagementError("Contact status does not accept a device or changes")
+        results = self._contact_results()
+        scope = results.begin()
+        try:
+            response = await repository.execute(ManagementAction.GET_CONTACT_STATES, context, None, {"contact_scope": scope})
+            state = self._get_operation_state()
+            async with state.publication_lock:
+                received = results.confirm(scope, response)
+        except BaseException:
+            results.fail(scope)
+            raise
+        return {**response, "observed_at": received}
+
     @callback
     def inbox_review_available(self) -> bool:
         context, session = self._private_history_scope()
@@ -1994,6 +2037,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 history_results = self.__dict__.get("_private_history_results")
                 if history_results is not None:
                     history_results.close()
+                contacts = self.__dict__.get("_contact_observations")
+                if contacts is not None:
+                    contacts.close()
                 inbox_review = self.__dict__.get("_inbox_review")
                 if inbox_review is not None:
                     if inbox_review.abort_flow is not None:

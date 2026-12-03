@@ -3,12 +3,12 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: system-health-and-maintenance
-- Delivery: Comfort, private native/panel field visits with phase-owned SMS and confirmed changes, plus existing battery task/shipment services on the management branch
-- Last verified: 2026-12-03, synthetic private visits through actual HA REST and compiled Chrome; earlier household forecast-only reads and empty appointment/battery lists
+- Delivery: On-demand magnetic contact diagnostics, Comfort, private native/panel field visits with phase-owned SMS and confirmed changes, and battery task/shipment observations on the management branch
+- Last verified: 2026-12-03, synthetic contact diagnostics and private visits in HA and compiled Chrome, plus earlier household forecast-only reads and empty appointment/battery lists
 - Owners: My Verisure maintainers
 - Scope: Device health, environment, support visits and battery replacement
 - Required review gates: behavior, architecture, testing, documentation, security/operations
-- Open decisions blocking readiness: Additional telemetry sources and measurement timestamps, DSR semantics, live Comfort validation, eligible appointment and battery cases, protection restoration through DIY
+- Open decisions blocking readiness: Authenticated Home Status entitlement and contact timing, additional telemetry and timestamp semantics, live Comfort validation, eligible appointment and battery cases, protection restoration through DIY
 
 ## 1. Executive summary
 
@@ -25,6 +25,11 @@ The owner's native welcome-screen crop shows the outdoor-weather card. Its local
 The branch panel now exposes this existing read on demand, with separate indoor and outdoor cards, bounded values, explicit unknown/empty states and five-minute current-observation expiry with dated history. The inspected official module formats the implemented temperature and humidity fields as °C and %. The UI reports query receipt time, not an unverified sensor measurement time. Synthetic transport, scope, revocation, failure, desktop/mobile and keyboard acceptance are recorded in the [Comfort panel report](../docs/validation/2026-12-02-comfort-panel.md). Household deployment/read, non-empty hardware and native device mapping remain open.
 
 The inspected app showed system health, Comfort and climate, device information, maintenance and guided battery replacement. The health detail did not finish loading. The official battery flow can temporarily alter protection while the physical detector is serviced. [Screen audit](../docs/technical/2026-11-24-configuration-screen-audit.md)
+
+The public Home Status consumer supplies the magnetic state and reported
+timestamp contract for active, unambiguously matched MG and MR contacts.
+The HA panel and device diagnostics share one on-demand observation.
+[Magnetic contact validation](../docs/validation/2026-12-03-magnetic-contact-state.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -58,7 +63,8 @@ The implemented branch reads supported fields on demand and validates an explici
 
 | Area | Contract and evidence |
 |---|---|
-| System health | Candidate `xSGetDSRDevicesInfo` and review/report operations. Validate each per-device source and status |
+| Magnetic contacts | With service 531 and a compatible panel, one `xSGetDSRDevicesInfo` query reads the exact MG/MR magnetic projection. HA distinguishes open, closed and unknown and expires current observations at five minutes |
+| Additional system health | Independently validate the remaining DSR and review/report semantics before exposing them |
 | Comfort | `xSComfort` and `xSComfortConfig` with service 68 and a selected resource. Confirm all four thresholds by readback |
 | Appointments | `xSListAppointment`, `xSAppointmentCapacity`, `xSScheduleAppointment` and `xSCancelAppointment`. Validate slots or reason and confirm the resulting visit list |
 | Battery tasks | `xSDiyList` may return remaining days, media type, written steps and counts of non-digital tasks. Empty results indicate no current tasks in that source |
@@ -114,7 +120,12 @@ physical steps remain unavailable until restoration and recovery are verified.
 
 ## 7. User-facing configuration
 
-Current reads and writes require enabled management and relevant entitlement. Propose read-only calendar and diagnostic entities only for proven fields. Future guided replacement is opt-in and interactive. Keep shipping details private and administrative actions separate from sensor automations.
+Current reads and writes require enabled management and relevant entitlement.
+The compatible installation and contact cards have a read button and compatible
+contacts have a read-only opening diagnostic. The panel and the opt-in read
+action use the same permission and transport. Future guided replacement is
+opt-in and interactive. Keep shipping details private and administrative actions
+separate from sensor automations.
 
 ## 8. Clean Architecture design
 
@@ -123,8 +134,11 @@ defines legacy appointment intent and observed revisions. `protected_visits.py`
 owns immutable private snapshots, fixed constructors and scope authority;
 `visit_dialogue.py` owns phase/proof/reconciliation transitions. A private semantic
 port uses the existing paced management client. `visits_config_flow.py` and the
-panel share that application boundary. System health, environment and guided
-replacement still need their own validated semantic ports.
+panel share that application boundary. `contact_states.py` projects known
+inventory and interprets the bounded DSR response. The fixed paced management
+query owns transport. The HA entry publishes a volatile, scope-bound result
+through native entities and the panel catalog. Other system health, environment
+and guided replacement still need their own validated semantic ports.
 
 ## 9. UI/UX and content contract
 
@@ -132,7 +146,11 @@ Show “Forecast”, “Indoor measurement unavailable”, “Available slot”,
 
 ## 10. Failure, recovery and cleanup
 
-Retain previous health and visit observations with timestamps and surface stale or partial data. Reconcile a possible appointment change after timeout. On restart during DIY, read the current authorized panel state and surface unfinished work. Avoid restarting or extending physical steps automatically. Clean incomplete local downloads.
+Clear the current magnetic contact projection on expiry, failure, scope loss
+or reload. Preserve timestamps where the observation is still valid. Reconcile a
+possible appointment change after timeout. On restart during DIY, read the current
+authorized panel state and surface unfinished work. Avoid restarting or extending
+physical steps automatically. Clean incomplete local downloads.
 
 ## 11. Security, permissions and privacy
 
@@ -158,7 +176,7 @@ Document supported Comfort sources, visit permissions, valid shipment states and
 
 | Requirement | Given / When / Then |
 |---|---|
-| HEALTH-1 | An omitted device stays unknown instead of reporting healthy |
+| HEALTH-1 | One authorized read updates the panel and eligible device cards. An omitted or duplicate contact stays unknown. Failed, stale or revoked observations lose their current value |
 | HEALTH-2 | Forecast-only data produces no indoor sensor observation |
 | HEALTH-3 | A low-battery hint never establishes a battery percentage or clears tamper |
 | HEALTH-4 | Opening HA sends no DIY initialization or protection change |
@@ -171,11 +189,17 @@ Document supported Comfort sources, visit permissions, valid shipment states and
 | Requirements | Ownership and evidence |
 |---|---|
 | HEALTH-2, HEALTH-5–6 | Management client, typed thresholds and appointment intent. See `test_management_client.py`, `test_management_services.py` and the household receipt |
-| HEALTH-1, HEALTH-3–4, HEALTH-7 | Proposed health and replacement policies, tested against the §14 and §16 cases as contracts are collected |
+| HEALTH-1 (magnetic state) | `contact_states.py`, `contact_results.py`, `contact_entities.py`, and the panel. Pure policy, native HA, browser and coverage evidence in the magnetic contact report |
+| HEALTH-1 (other diagnostics), HEALTH-3–4, HEALTH-7 | Proposed health and replacement policies, tested against the §14 and §16 cases as contracts are collected |
 
 ## 18. Implementation or maintenance sequence
 
-Verify an eligible Comfort device with read-only observation when available, followed by an authorized reversible setting. Confirm DSR and diagnostic fields independently. Exercise non-empty visit and shipment workflows when eligible cases exist. Establish DIY protection restoration before implementation of its interactive steps.
+Verify Home Status on an entitled installation with eligible hardware and
+measure an equivalent read in both apps. Verify an eligible Comfort device with
+read-only observation when available, followed by an authorized reversible
+setting. Confirm further diagnostic fields independently. Exercise non-empty
+visit and shipment workflows when eligible cases exist. Establish DIY
+protection restoration before implementation of its interactive steps.
 
 ## 19. Definition of Done
 

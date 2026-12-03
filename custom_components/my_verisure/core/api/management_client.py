@@ -14,6 +14,7 @@ from time import monotonic
 from typing import Any, cast
 
 from ..application.device_inventory import InventoryDevice
+from ..application.contact_states import ContactReadScope, contact_states
 from ..application.exceptions import (
     MyVerisureAuthenticationError, MyVerisureServiceBlockedError,
 )
@@ -585,6 +586,12 @@ class ManagementClient(BaseClient):
         headers: dict[str, str], token: str | None, user: str,
     ) -> dict[str, Any]:
         request = _ManagementRequest(self, headers, token, context)
+        if action is ManagementAction.GET_CONTACT_STATES:
+            scope = values.get("contact_scope")
+            if not isinstance(scope, ContactReadScope) or set(values) != {"contact_scope"}:
+                raise ManagementError("Current contact status is unavailable")
+            scope.require_context(context, token)
+            return contact_states(await request.read(q.CONTACT_STATES), scope)
         if action is ManagementAction.LIST_ACTIVITY:
             page = ActivityPage.parse(values)
             return activity_page(await request.read(q.ACTIVITY, **page.variables()), page, context.installation_id)

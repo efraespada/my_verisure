@@ -12,6 +12,7 @@ import re
 from typing import Any
 
 from .device_inventory import physical_inventory, physical_reference
+from .contact_states import contact_targets
 from .management import (
     DEVICE_ACTIONS, LEGACY_PANELS, PARTITION_PANELS, PRIVATE_ACTIONS,
     ManagementAction, ManagementContext, ManagementError, RoutineKind,
@@ -84,6 +85,7 @@ def management_view(
         installation_actions = sorted(
             action.value for action in ManagementAction
             if action not in DEVICE_ACTIONS | PRIVATE_ACTIONS and context.supports(action, None)
+            and (action is not ManagementAction.GET_CONTACT_STATES or contact_targets(entry_id, installation_id, records))
         )
     return {
         "management_enabled": enabled is True,

@@ -670,9 +670,9 @@
       "id": "system-health-and-maintenance",
       "title": "System health, Comfort, maintenance and battery replacement",
       "status": "draft",
-      "scope": "Management branch implements Comfort, appointment and battery management slices. HA/native forecast-only reads and the native welcome-screen weather card are verified. Eligible indoor devices, non-empty cases and guided replacement need further verification. On-demand panel Comfort and outdoor weather cards have synthetic acceptance, including explicit unknown/empty/zero states, scope, revocation and expiry; household panel acceptance and indoor hardware remain open.",
+      "scope": "Management branch implements Comfort, appointment and battery management slices. HA/native forecast-only reads and the native welcome-screen weather card are verified. On-demand panel Comfort and outdoor weather have synthetic acceptance. The panel and native MG/MR device cards share one on-demand, service-531 magnetic contact read with distinct provider-reported and HA receipt times. Open, closed, unknown, expiry, failure and scope revocation have official source and synthetic HA/Chrome evidence. Authenticated contact hardware and timing, other diagnostics, eligible indoor devices, non-empty cases and guided replacement remain open.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-12-02",
+      "lastVerified": "2026-12-03",
       "specs": [
         "specs/system-health-and-maintenance.md"
       ],
@@ -684,11 +684,18 @@
         "custom_components/my_verisure/core/application/management.py",
         "custom_components/my_verisure/core/api/management_client.py",
         "custom_components/my_verisure/core/application/maintenance.py",
+        "custom_components/my_verisure/core/application/contact_states.py",
+        "custom_components/my_verisure/contact_results.py",
+        "custom_components/my_verisure/contact_entities.py",
+        "frontend/contact-states.js",
         "frontend/comfort.js"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
         "custom_components/my_verisure/tests/test_management_services.py",
+        "custom_components/my_verisure/core/tests/unit/test_contact_states.py",
+        "custom_components/my_verisure/tests/test_contact_states_ha.py",
+        "frontend/contact-states.test.js",
         "frontend/comfort.test.js",
         "frontend/controller.test.js"
       ],
@@ -702,7 +709,8 @@
         "docs/user-guide/installation-management.md",
         "docs/validation/2026-12-01-installation-management-ha.md",
         "docs/validation/2026-12-02-connected-hardware-readiness.md",
-        "docs/validation/2026-12-02-comfort-panel.md"
+        "docs/validation/2026-12-02-comfort-panel.md",
+        "docs/validation/2026-12-03-magnetic-contact-state.md"
       ]
     },
     {
