@@ -14,3 +14,18 @@
    concurrent changes, cancellation, privacy and recovery using synthetic rows.
 5. Connect native and panel controls to verified rollout admission, gather
    authenticated and household evidence, and compare equivalent operation times.
+
+## Home Assistant surface checkpoint
+
+- Project independent tracking, email and push observations from the existing
+  Keyring inventory. Use the same child-device admission and scope for the native
+  action and the panel.
+- Admit channel edits on partitioned panels when the key is active, assigned and
+  tracked. Keep the legacy edit gated by an established rollout decision and
+  exercise both legacy paths with invented evidence.
+- Reuse the entry-owned key review and paced operation lock. Keep primary and
+  follow-up verifications separate in HA and in the embedded panel. Present a
+  distinct result when the primary write was accepted and the follow-up remains
+  uncertain.
+- Verify permissions, cancellation, both SMS stages, timeouts, sensitive-field
+  privacy and the distributed bundle, then publish the verified checkpoint.

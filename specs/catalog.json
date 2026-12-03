@@ -313,7 +313,7 @@
       "id": "access-control-and-users",
       "title": "Keys, remotes, users and access permissions",
       "status": "draft",
-      "scope": "Household FAST key inventory and reversible aliases with separate SMS challenges are verified. Native Keyring children, their shared single-key alias route and partitioned Keyring inventory have synthetic coverage, as do eligible partitioned user reads. Partitioned activation is available in the staged native and panel private review. It has synthetic verification for directed mutation, exact-request SMS, status and independent readback. The partitioned assignment flow verifies first assignment and transfer to a free compatible slot with invented data through the native and panel route and independent key and user readback. Live assignment, displacement, live activation and restoration, legacy rollout admission, tracking HA controls and role changes remain open. Embedded key-alias private REST forms have synthetic UI and HA transport acceptance. Household inline-form acceptance remains open. Private PIN default/modern constructors, typed transport, exact-request SMS and serialized preflight/status/preservation workflow have synthetic verification with native/panel private reads and a prepared edit/review/SMS/status/readback path tested only in enabled synthetic fixtures. Production PIN changes remain gated by the pending owner confirmation-level choice. Real change enablement, authenticated schema/rollout acceptance and eligible hardware remain pending. Focused key activity through eligible FAST/FSW Keyring child cards and the panel has synthetic native and browser acceptance. The private tracking and channel adapter has synthetic coverage for both write paths and stage-specific verification.",
+      "scope": "Household FAST key inventory and reversible aliases with separate SMS challenges are verified. Native Keyring children, their shared single-key alias route and partitioned Keyring inventory have synthetic coverage, as do eligible partitioned user reads. Partitioned activation is available in the staged native and panel private review. It has synthetic verification for directed mutation, exact-request SMS, status and independent readback. The partitioned assignment flow verifies first assignment and transfer to a free compatible slot with invented data through the native and panel route and independent key and user readback. Live assignment, displacement, live activation and restoration, legacy rollout admission, live tracking and channel acceptance and role changes remain open. Embedded key-alias private REST forms have synthetic UI and HA transport acceptance. Household inline-form acceptance remains open. Private PIN default/modern constructors, typed transport, exact-request SMS and serialized preflight/status/preservation workflow have synthetic verification with native/panel private reads and a prepared edit/review/SMS/status/readback path tested only in enabled synthetic fixtures. Production PIN changes remain gated by the pending owner confirmation-level choice. Real change enablement, authenticated schema/rollout acceptance and eligible hardware remain pending. Focused key activity through eligible FAST/FSW Keyring child cards and the panel has synthetic native and browser acceptance. The private tracking and channel adapter has synthetic coverage for both write paths and stage-specific verification. The shared Keyring and native-card review has synthetic HA, private REST and compiled acceptance. It exposes separate on/off/unknown observations and admits email and push editing on compatible partitioned panels for eligible tracked keys.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-03",
       "specs": [
@@ -350,7 +350,9 @@
         "frontend/private-rest-flow.js",
         "frontend/user-pin-flow.js",
         "frontend/user-pin-view.js",
-        "custom_components/my_verisure/core/application/key_tracking.py"
+        "custom_components/my_verisure/core/application/key_tracking.py",
+        "custom_components/my_verisure/key_tracking_config_flow.py",
+        "frontend/key-tracking-flow.js"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -375,7 +377,9 @@
         "custom_components/my_verisure/tests/test_user_pin_admission.py",
         "custom_components/my_verisure/tests/test_user_pin_config_flow.py",
         "frontend/user-pin-flow.test.js",
-        "custom_components/my_verisure/core/tests/unit/test_key_tracking.py"
+        "custom_components/my_verisure/core/tests/unit/test_key_tracking.py",
+        "custom_components/my_verisure/tests/test_key_tracking_config_flow.py",
+        "frontend/key-tracking-flow.test.js"
       ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
@@ -403,7 +407,8 @@
         "docs/validation/2026-12-03-private-user-pin-forms.md",
         "docs/validation/2026-12-03-focused-key-activity.md",
         "docs/superpowers/plans/2026-12-03-protected-key-tracking.md",
-        "docs/validation/2026-12-03-protected-key-tracking.md"
+        "docs/validation/2026-12-03-protected-key-tracking.md",
+        "docs/validation/2026-12-03-key-tracking-ha.md"
       ]
     },
     {

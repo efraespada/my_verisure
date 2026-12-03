@@ -72,6 +72,8 @@ from .core.application.protected_key_activation import (
 from .core.application.protected_key_activation_port import ProtectedKeyRepository
 from .core.application.key_assignment import KeyAssignmentRequest, KeyAssignmentResult, KeyAssignmentReview, KeyAssignmentSms
 from .core.application.key_activity import KeyActivityPage, key_activity_available
+from .core.application import key_tracking as key_tracking_policy
+from .core.application.key_tracking import KeyTrackingBaseline, KeyTrackingRequest, KeyTrackingResult, KeyTrackingSms
 from .core.application.protected_user_pin import (
     PinProtocol, PinUserCollection, UserPinAuthority, UserPinRequest,
     UserPinScope, UserPinVerification, user_pin_available,
@@ -860,11 +862,11 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
 
     @callback
     def publish_key_edit_devices(self, activation: frozenset[str], assignment: frozenset[str],
-                                 activity: frozenset[str] = frozenset()) -> None:
+                                 activity: frozenset[str] = frozenset(), tracking: frozenset[str] = frozenset()) -> None:
         token = self.get_session_hash()
         binding = hashlib.sha256(token.encode()).digest() if isinstance(token, str) and token else None
         self._key_edit_devices = (binding, time.monotonic() + 300,
-                                  {"activation": activation, "assignment": assignment, "activity": activity})
+                                  {"activation": activation, "assignment": assignment, "activity": activity, "tracking": tracking})
 
     @callback
     def key_activation_device_available(self, device_id: object) -> bool:
@@ -877,6 +879,19 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     @callback
     def key_activity_device_available(self, device_id: object) -> bool:
         return self._key_edit_device_available(device_id, "activity")
+
+    @callback
+    def key_tracking_device_available(self, device_id: object) -> bool:
+        return self._key_edit_device_available(device_id, "tracking")
+
+    @callback
+    def key_tracking_context(self) -> tuple[ManagementContext, bool]:
+        unavailable = "The private key tracking change is unavailable"
+        context = self._private_owner_context(unavailable)
+        rollout = key_tracking_policy.key_tracking_followup(context)
+        if rollout is None:
+            raise ManagementError(unavailable)
+        return context, rollout
 
     @callback
     def _key_activity_context(self) -> ManagementContext:
@@ -901,6 +916,8 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         try:
             if action == "activity":
                 self._key_activity_context()
+            elif action == "tracking":
+                self.key_tracking_context()
             else:
                 self.key_activation_context()
         except ManagementError:
@@ -913,7 +930,15 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
 
     @callback
     def open_key_activation_scope(self) -> KeyActivationScope:
-        context, token = self.key_activation_context(), self.get_session_hash()
+        return self._open_key_edit_scope(self.key_activation_context(), False, tracking=False)
+
+    @callback
+    def open_key_tracking_scope(self) -> KeyActivationScope:
+        context, rollout = self.key_tracking_context()
+        return self._open_key_edit_scope(context, rollout, tracking=True)
+
+    def _open_key_edit_scope(self, context: ManagementContext, rollout: bool, *, tracking: bool) -> KeyActivationScope:
+        token = self.get_session_hash()
         now = time.monotonic()
         previous = self.__dict__.get("_key_activation_scope")
         if previous is not None:
@@ -924,28 +949,41 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 pass
             else:
                 raise ManagementError("Close the existing private key review")
-        scope = KeyActivationScope.open(context, token, False, now=now)
+        scope = KeyActivationScope.open(context, token, rollout, now=now)
         self._key_activation_scope = scope
+        self._key_scope_tracking = tracking
         return scope
 
     @callback
     def release_key_activation_scope(self, scope: KeyActivationScope) -> None:
         if self.__dict__.get("_key_activation_scope") is scope:
             self.__dict__.pop("_key_activation_scope", None)
+            self.__dict__.pop("_key_scope_tracking", None)
 
     @callback
     def require_key_activation_scope(self, scope: KeyActivationScope) -> None:
-        if self.__dict__.get("_key_activation_scope") is not scope:
-            raise ManagementError("Open a new private key activation review")
-        scope.require_context(self.key_activation_context(), self.get_session_hash())
+        self._require_key_edit_scope(scope, tracking=False)
+
+    @callback
+    def require_key_tracking_scope(self, scope: KeyActivationScope) -> None:
+        self._require_key_edit_scope(scope, tracking=True)
+
+    def _require_key_edit_scope(self, scope: KeyActivationScope, *, tracking: bool) -> ManagementContext:
+        if self.__dict__.get("_key_activation_scope") is not scope or self.__dict__.get("_key_scope_tracking") != tracking:
+            raise ManagementError("Open a new private key review")
+        context, rollout = self.key_tracking_context() if tracking else (self.key_activation_context(), False)
+        if scope.legacy_tracking is not rollout:
+            raise ManagementError("The key tracking rollout changed. Open a new review")
+        scope.require_context(context, self.get_session_hash())
         scope.require_time(time.monotonic())
+        return context
 
     @asynccontextmanager
     async def _key_edit_admission(
-        self, scope: KeyActivationScope, target_guard: Callable[[], None],
+        self, scope: KeyActivationScope, target_guard: Callable[[], None], *, tracking: bool = False,
     ) -> AsyncIterator[tuple[ManagementContext, ProtectedKeyRepository, Callable[[], None]]]:
         def guard() -> None:
-            self.require_key_activation_scope(scope)
+            self._require_key_edit_scope(scope, tracking=tracking)
             target_guard()
 
         guard()
@@ -955,8 +993,8 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         async with state.lock:
             if not await self.async_login():
                 raise MyVerisureAuthenticationError("Authenticated session unavailable")
-            guard()
-            context = self.key_activation_context()
+            context = self._require_key_edit_scope(scope, tracking=tracking)
+            target_guard()
             repository = self.composition_root.get(cast(type[ProtectedKeyRepository], ProtectedKeyRepository))
             yield context, repository, guard
             guard()
@@ -1016,6 +1054,32 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 return await repository.key_assignment_apply(context, request, guard)
             assert verification is not None
             return await repository.key_assignment_verify(context, request, verification, value, guard)
+
+    @_entry_operation
+    async def async_key_tracking_review(self, scope: KeyActivationScope, key_ref: str,
+                                        target_guard: Callable[[], None]) -> KeyTrackingBaseline:
+        async with self._key_edit_admission(scope, target_guard, tracking=True) as (context, repository, guard):
+            return await repository.key_tracking_review(context, scope, key_ref, guard)
+
+    @_entry_operation
+    async def async_key_tracking_step(
+        self, request: KeyTrackingRequest, step: str, target_guard: Callable[[], None],
+        proof: KeyTrackingSms | None = None, value: object = None,
+    ) -> KeyTrackingResult | None:
+        if step not in ("apply", "send", "verify") or step != "apply" and not isinstance(proof, KeyTrackingSms):
+            raise ManagementError("Open a new private key tracking review")
+        async with self._key_edit_admission(request.scope, target_guard, tracking=True) as (context, repository, guard):
+            if step == "send":
+                assert proof is not None
+                await repository.key_tracking_send_sms(context, request, proof, value, guard)
+                return None
+            await self._advance_state_generation()
+            guard()
+            self.publish_key_edit_devices(frozenset(), frozenset())
+            if step == "apply":
+                return await repository.key_tracking_apply(context, request, guard)
+            assert proof is not None
+            return await repository.key_tracking_verify(context, request, proof, value, guard)
 
     @_entry_operation
     async def async_key_activity(self, key_ref: str, page: KeyActivityPage,

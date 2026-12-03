@@ -87,8 +87,9 @@ the explicit legacy tracking direction and compatible partitioned channel
 changes, with no tracking direction change on partitioned panels. The two-stage
 legacy contract distinguishes the original acknowledgement from verification of
 the follow-up and a fresh final observation. A valid challenge uses proof tied
-to the challenged stage. HA configuration and authenticated rollout admission
-remain open. [Tracking transport validation](../docs/validation/2026-12-03-protected-key-tracking.md)
+to the challenged stage. The simulated HA workflow covers both stages.
+Installation-specific legacy rollout and live acceptance remain open.
+[Tracking transport validation](../docs/validation/2026-12-03-protected-key-tracking.md)
 
 ### Owner-selected key device journey (2026-12-03)
 
@@ -118,6 +119,16 @@ alias and activation observations are available in the private panel.
 and panel for eligible active tracked FAST/FSW keys with services 40 and 506.
 One page is shown at a time. Records must match the key and its signal group
 before their details are displayed. [Focused activity validation](../docs/validation/2026-12-03-focused-key-activity.md)
+
+**Key tracking and notifications** uses the same private review from the native
+card and panel. The Keyring lists tracking, email and push independently as on,
+off or unknown. On supported partitioned installations, the review edits email
+and push for an active, assigned and already tracked key with complete hardware
+identity and observed settings. FAST/FSW channel and tracking edits require
+installation-specific rollout evidence. The review takes a fresh baseline.
+Every SMS is sent to a selected masked destination and verified in a private
+field for that stage before a new inventory confirms the saved settings.
+[Tracking HA validation](../docs/validation/2026-12-03-key-tracking-ha.md)
 
 Activation and deactivation mean changing the key in Verisure, independently of
 disabling an entity or device locally in HA. The native button opens the panel
@@ -182,7 +193,7 @@ household eligible hardware and equivalent provider timings remain open in the
 
 ## 7. User-facing configuration
 
-Enable entry management to use administrator actions. Use `list_keys` for opaque references and provider-supported alias length. `rename_key` supports eligible changes without SMS. Use private reconfiguration when Verisure requires SMS. The Keyring opens a targeted review for eligible activation, deactivation and assignment. Tracking and role changes still need target-specific HA controls and confirmation.
+Enable entry management to use administrator actions. Use `list_keys` for opaque references and provider-supported alias length. `rename_key` supports eligible changes without SMS. Use private reconfiguration when Verisure requires SMS. The Keyring opens a targeted review for eligible activation, deactivation, assignment and notification settings. The tracking and notifications review is interactive. Role changes still need target-specific HA controls and confirmation.
 
 ## 8. Clean Architecture design
 

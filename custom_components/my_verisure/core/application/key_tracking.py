@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
-from .management import ManagementError
+from .management import ManagementAction, ManagementContext, ManagementError, PARTITION_PANELS
 from .private_sms import PrivateRequest, RequestSmsVerification
 from .protected_key_activation import KeyActivationScope
 
@@ -19,6 +19,13 @@ _CHANGED = "The selected key or its tracking settings changed. Open a new review
 _UNAVAILABLE = "The private key tracking change is unavailable"
 Stage = Literal["primary", "followup"]
 Followup = Literal["not_required", "unconfirmed", "verification_required", "acknowledged"]
+
+
+def key_tracking_followup(context: ManagementContext) -> bool | None:
+    """Resolve only the rollout-independent partitioned path until legacy evidence is available."""
+    if context.panel in PARTITION_PANELS and context.supports(ManagementAction.LIST_KEYRING, None):
+        return False
+    return None
 
 
 @dataclass(frozen=True)

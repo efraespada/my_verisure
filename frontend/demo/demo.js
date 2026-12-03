@@ -59,6 +59,11 @@ const receipt = () =>
 const flows = new Map();
 const demoKeyringId = "1".repeat(32), demoKeyId = "2".repeat(32), demoInactiveKeyId = "3".repeat(32);
 const demoActivityView = "5".repeat(64), demoActivityCursor = "6".repeat(64);
+const trackingSettings = {
+  "synthetic-one": {controlled: true, email: false, push: true},
+  "synthetic-two": {controlled: true, email: false, push: true},
+};
+const unknownTracking = {controlled: null, email: null, push: null};
 let demoKeyAlias = "Llave sintética <literal>";
 const partitionedKeyAlias = "Llave particionada de ejemplo", partitionedKeyId = "5".repeat(32);
 let partitionedKeyActive = sessionStorage.getItem("synthetic-key-state") !== "inactive";
@@ -69,11 +74,22 @@ const assignmentUsers = [
 ];
 let comfortVariant = 0;
 let flowSequence = 0;
+const trackingAlias = id => flows.get(id)?.entryId === "synthetic-two" ? partitionedKeyAlias : demoKeyAlias;
+const trackingSnapshot = id => Object.values(trackingSettings[flows.get(id)?.entryId ?? "synthetic-one"]);
+const trackingReview = id => {
+  const entry = flows.get(id)?.entryId ?? "synthetic-one";
+  const keys = entry === "synthetic-one" ? ["controlled", "email", "push"] : ["email", "push"];
+  return [...keys.map(name => ({name, type:"boolean", default:trackingSettings[entry][name]})),
+    {name:"tracking_confirm", type:"boolean", default:false}];
+};
+const demoTrackingPhone = () => ({name:"phone_id", selector:{select:{options:[{value:"0",label:"••••18"}]}}});
+const demoTrackingCode = () => ({name:"otp_code", selector:{text:{type:"password"}}});
 const privateForm = (id, step) => ({
   type: "form", handler: "my_verisure", flow_id: id, step_id: step,
   errors: {},
   description_placeholders: {key_alias: JSON.stringify(partitionedKeyAlias),
-    assignment: JSON.stringify([partitionedKeyAlias, keyHolder, flows.get(id)?.destination ?? null])},
+    assignment: JSON.stringify([partitionedKeyAlias, keyHolder, flows.get(id)?.destination ?? null]),
+    snapshot: JSON.stringify([trackingAlias(id), ...trackingSnapshot(id)])},
   data_schema: {
     key_rename: [{ name: "key_ref", options: [["demo-key", demoKeyAlias]] }, { name: "key_alias" }, { name: "key_confirm" }],
     key_rename_phone: [{ name: "phone_id", options: [["0", "••••08"], ["1", "••••19"]] }],
@@ -86,6 +102,11 @@ const privateForm = (id, step) => ({
     key_assignment_review: [{ name: "assignment_confirm", type: "boolean" }],
     key_assignment_phone: [{ name: "phone_id", selector: {select: {options: [{value: "0", label: "••••18"}]}} }],
     key_assignment_verify: [{ name: "otp_code", selector: {text: {type: "password"}} }],
+    key_tracking_review: trackingReview(id),
+    key_tracking_phone: [demoTrackingPhone()],
+    key_tracking_verify: [demoTrackingCode()],
+    key_tracking_followup_phone: [demoTrackingPhone()],
+    key_tracking_followup_verify: [demoTrackingCode()],
     alarm_wifi: [{ name: "wifi_ssid" }, { name: "wifi_passphrase", selector: { text: { type: "password" } } }, { name: "wifi_confirm" }],
     wifi_status: [],
   }[step],
@@ -100,14 +121,14 @@ element.hass = {
       if (!enabled) throw Error("Synthetic keyring unavailable");
       if (message.config_entry_id === "synthetic-two") {
         return {entry_id: "synthetic-two", keyring_id: "4".repeat(32), items: [
-          {device_id: partitionedKeyId, alias: partitionedKeyAlias, kind: "1", active: partitionedKeyActive, can_rename: false, can_change_activation: true, can_assign: true, can_read_activity: false},
+          {device_id: partitionedKeyId, alias: partitionedKeyAlias, kind: "1", active: partitionedKeyActive, can_rename: false, can_change_activation: true, can_assign: true, can_read_activity: false, tracking: {...trackingSettings["synthetic-two"]}, can_change_tracking: partitionedKeyActive},
         ]};
       }
       if (message.config_entry_id !== "synthetic-one") throw Error("Synthetic keyring unavailable");
       return {entry_id: "synthetic-one", keyring_id: demoKeyringId, items: [
-        {device_id: demoKeyId, alias: demoKeyAlias, kind: "1", active: true, can_rename: true, can_change_activation: false, can_assign: false, can_read_activity: true},
-        {device_id: demoInactiveKeyId, alias: "Otra llave sintética", kind: "0", active: false, can_rename: false, can_change_activation: false, can_assign: false, can_read_activity: false},
-        {device_id: null, alias: null, kind: null, active: null, can_rename: false, can_change_activation: false, can_assign: false, can_read_activity: false},
+        {device_id: demoKeyId, alias: demoKeyAlias, kind: "1", active: true, can_rename: true, can_change_activation: false, can_assign: false, can_read_activity: trackingSettings["synthetic-one"].controlled, tracking: {...trackingSettings["synthetic-one"]}, can_change_tracking: true},
+        {device_id: demoInactiveKeyId, alias: "Otra llave sintética", kind: "0", active: false, can_rename: false, can_change_activation: false, can_assign: false, can_read_activity: false, tracking: unknownTracking, can_change_tracking: false},
+        {device_id: null, alias: null, kind: null, active: null, can_rename: false, can_change_activation: false, can_assign: false, can_read_activity: false, tracking: unknownTracking, can_change_tracking: false},
       ]};
     }
     if (message.type === "my_verisure/keyring/activity") {
@@ -132,6 +153,14 @@ element.hass = {
       flows.set(id, {step: "key_assignment_user", entryId: "synthetic-two", targeted: true});
       return {type: "form", handler: "my_verisure", flow_id: id};
     }
+    if (message.type === "my_verisure/keyring/tracking") {
+      const expected = message.config_entry_id === "synthetic-one" ? demoKeyId : partitionedKeyId;
+      if (!enabled || !Object.hasOwn(trackingSettings, message.config_entry_id) || message.device_id !== expected
+        || expected === partitionedKeyId && !partitionedKeyActive) throw Error("Synthetic tracking unavailable");
+      const id = "demo-flow-" + ++flowSequence;
+      flows.set(id, {step:"key_tracking_review", entryId: message.config_entry_id, targeted:true});
+      return {type:"form", handler:"my_verisure", flow_id:id};
+    }
     if (message.type === "my_verisure/keyring/rename") {
       if (!enabled || message.config_entry_id !== "synthetic-one" || message.device_id !== demoKeyId) throw Error("Synthetic key unavailable");
       const id = "demo-flow-" + ++flowSequence;
@@ -152,7 +181,7 @@ element.hass = {
               history: historyFixture.catalog(id, enabled),
               routine_sources: enabled ? routineSources(id) : [],
               routines: structuredClone(routineObservations[id] ?? {}),
-              private_actions: enabled ? ["set_wifi_configuration", "codewords", "terminals", "visits", "batteries", ...(visitsFixture.canManage() ? ["visits_manage"] : []), ...(id === "synthetic-two" ? ["key_activation", "key_assignment", "user_pin_read", ...(userPinFixture.changes ? ["user_pin_change"] : [])] : ["key_activity"])] : [],
+              private_actions: enabled ? ["set_wifi_configuration", "codewords", "terminals", "visits", "batteries", "key_tracking", ...(visitsFixture.canManage() ? ["visits_manage"] : []), ...(id === "synthetic-two" ? ["key_activation", "key_assignment", "user_pin_read", ...(userPinFixture.changes ? ["user_pin_change"] : [])] : ["key_activity"])] : [],
               key_activity_view: enabled && id === "synthetic-one" ? demoActivityView : null,
               delay_write_options: enabled ? delayChoices(id) : null,
               panel_delays: structuredClone(panelObservations[id] ?? {}),
@@ -378,6 +407,29 @@ element.hass = {
       keyHolder = flow.destination;
       flows.delete(id);
       return {type: "abort", handler: "my_verisure", flow_id: id, reason: "key_assignment_saved"};
+    }
+    if (step === "key_tracking_review") {
+      const {tracking_confirm: confirmed, ...settings} = values;
+      if (confirmed !== true) throw Error("Synthetic confirmation required");
+      flow.tracking = {...trackingSettings[flow.entryId], ...settings};
+      flow.step = "key_tracking_phone";
+      return privateForm(id, flow.step);
+    }
+    if (step === "key_tracking_phone" || step === "key_tracking_followup_phone") {
+      if (values.phone_id !== "0") throw Error("Synthetic phone unavailable");
+      sms++; receipt();
+      flow.step = step === "key_tracking_phone" ? "key_tracking_verify" : "key_tracking_followup_verify";
+      return privateForm(id, flow.step);
+    }
+    if (step === "key_tracking_verify" || step === "key_tracking_followup_verify") {
+      if (!/^\d{6}$/.test(values.otp_code)) throw Error("Synthetic code unavailable");
+      if (step === "key_tracking_verify" && flow.entryId === "synthetic-one") {
+        flow.step = "key_tracking_followup_phone";
+        return privateForm(id, flow.step);
+      }
+      trackingSettings[flow.entryId] = flow.tracking;
+      flows.delete(id);
+      return {type:"abort", handler:"my_verisure", flow_id:id, reason:"key_tracking_saved"};
     }
     if (step.startsWith("batteries")) {
       const result = batteriesFixture.step(id, flow, values);

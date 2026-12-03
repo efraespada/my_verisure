@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.js",
     "check": "node build.js --check",
-    "test": "node --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test controller.test.js protected-flow.test.js comfort.test.js delays.test.js wifi-flow.test.js entry-route.test.js routines.test.js history.test.js codewords-flow.test.js user-pin-flow.test.js terminals-flow.test.js visits-flow.test.js batteries-flow.test.js keyring.test.js key-activation-flow.test.js key-assignment-flow.test.js key-activity.test.js"
+    "test": "node --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test controller.test.js protected-flow.test.js comfort.test.js delays.test.js wifi-flow.test.js entry-route.test.js routines.test.js history.test.js codewords-flow.test.js user-pin-flow.test.js terminals-flow.test.js visits-flow.test.js batteries-flow.test.js keyring.test.js key-activation-flow.test.js key-assignment-flow.test.js key-activity.test.js key-tracking-flow.test.js"
   },
   "dependencies": {
     "@vypdev/ha-ui": "0.1.0-next.5",

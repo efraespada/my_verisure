@@ -37,13 +37,17 @@ export class Keyring {
         || !Array.isArray(result.items) || result.items.length > 256) throw Error("keyring_result");
       const identifiers = new Set();
       for (const row of result.items) {
-        if (!exact(row, ["device_id", "alias", "kind", "active", "can_rename", "can_change_activation", "can_assign", "can_read_activity"])
+        if (!exact(row, ["device_id", "alias", "kind", "active", "can_rename", "can_change_activation", "can_assign", "can_read_activity", "tracking", "can_change_tracking"])
           || row.device_id !== null && (!deviceId(row.device_id) || identifiers.has(row.device_id) || row.device_id === result.keyring_id)
           || row.alias !== null && (typeof row.alias !== "string" || row.alias.length > 256)
           || ![null, "0", "1"].includes(row.kind) || row.active !== null && typeof row.active !== "boolean"
           || typeof row.can_rename !== "boolean" || typeof row.can_change_activation !== "boolean" || typeof row.can_assign !== "boolean"
           || typeof row.can_read_activity !== "boolean"
-          || (row.can_rename || row.can_change_activation || row.can_assign || row.can_read_activity) && row.device_id === null
+          || !exact(row.tracking, ["controlled", "email", "push"])
+          || Object.values(row.tracking).some(value => value !== null && typeof value !== "boolean")
+          || typeof row.can_change_tracking !== "boolean"
+          || (row.can_rename || row.can_change_activation || row.can_assign || row.can_read_activity || row.can_change_tracking) && row.device_id === null
+          || row.can_change_tracking && (row.active !== true || Object.values(row.tracking).includes(null))
           || row.can_read_activity && row.active !== true
           || (row.can_change_activation || row.can_assign) && row.active === null) throw Error("keyring_row");
         if (row.device_id !== null) identifiers.add(row.device_id);

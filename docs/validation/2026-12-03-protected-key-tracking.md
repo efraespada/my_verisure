@@ -61,6 +61,8 @@ real second-stage verification and elapsed timings against the official app are
 open. There was no private Verisure session, real SMS or household deployment in
 this increment. The previously verified household alias and its restoration form
 separate evidence. [Household alias validation](2026-12-02-protected-key-alias-ha.md)
+The subsequent [HA configuration checkpoint](2026-12-03-key-tracking-ha.md)
+records synthetic verification of the private forms and rollout admission.
 
 ## Release checks
 

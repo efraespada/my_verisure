@@ -20,6 +20,7 @@ from .protected_codewords import codewords_available
 from .protected_user_pin import user_pin_available
 from .protected_key_activation import key_activation_available
 from .key_activity import key_activity_available
+from . import key_tracking as key_tracking_policy
 from .trusted_terminals import terminals_available
 from .protected_visits import visits_available
 from .protected_batteries import batteries_available
@@ -96,6 +97,7 @@ def management_view(
             + (["user_pin_read"] if reason is None and user_pin_available(context) else [])
             + (["key_activation", "key_assignment"] if reason is None and context is not None and key_activation_available(context) else [])
             + (["key_activity"] if reason is None and context is not None and key_activity_available(context) else [])
+            + (["key_tracking"] if reason is None and context is not None and key_tracking_policy.key_tracking_followup(context) is not None else [])
             + (["terminals"] if reason is None and terminals_available(context) else [])
             + (["visits"] if reason is None and visits_available(context) else [])
             + (["batteries"] if reason is None and batteries_available(context) else [])

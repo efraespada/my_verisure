@@ -21,6 +21,7 @@ from ..application.key_rename import KeyRenameChallenge, KeyRenameIntent, KeyRen
 from ..application.key_assignment import KeyAssignmentRequest, KeyAssignmentResult, KeyAssignmentReview, KeyAssignmentSms
 from ..application.key_activity import KeyActivityPage, key_activity_available
 from ..application.key_tracking import KeyTrackingBaseline, KeyTrackingRequest, KeyTrackingResult, KeyTrackingSms
+from ..application import key_tracking as key_tracking_policy
 from ..application.maintenance import (
     AppointmentIntent, appointment_date, appointment_reference, appointment_revision,
     appointment_slot, battery_reference, maintenance_id, slot_clock,
@@ -619,7 +620,7 @@ class ManagementClient(BaseClient):
         if action is ManagementAction.LIST_KEYRING:
             activation = key_activation_available(context)
             activity = key_activity_available(context)
-            query = q.KEY_ACTIVATION_DETAILS if activation or activity else q.KEY_DETAILS
+            query = q.KEY_ACTIVATION_DETAILS if activation or activity or key_tracking_policy.key_tracking_followup(context) is not None else q.KEY_DETAILS
             snapshot = await request.read(query, expect_result=False)
             rows = _key_rows(snapshot)
             return {"items": [item.view() for item in keyring_inventory(context.installation_id, rows, activation=activation, activity=activity)]}

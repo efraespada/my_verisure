@@ -39,6 +39,7 @@ COMPLETE_MODULES = (
     "keyring.py",
     "key_activation_config_flow.py",
     "key_assignment_config_flow.py",
+    "key_tracking_config_flow.py",
     "core/application/reminders.py",
     "core/application/maintenance.py",
     "core/application/protected_visits.py",

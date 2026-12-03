@@ -166,8 +166,9 @@ SMS, abre **Reconfigurar**. Cuando un panel FAST/FSW identifica una llave
 activa sólo por su posición, la referencia incluye el alias actual. Vuelve a
 ejecutar `list_keys` después de un cambio para obtener la referencia actualizada.
 
-En el panel, **Llavero → Consultar llaves y mandos** muestra el nombre y la
-activación comunicados por Verisure. La primera consulta crea el dispositivo
+En el panel, **Llavero → Consultar llaves y mandos** muestra el nombre, la
+activación, el seguimiento y los avisos por correo y push comunicados por
+Verisure. Cada dato de seguimiento puede aparecer como desconocido. La primera consulta crea el dispositivo
 **Llavero** y una ficha hija por llave o mando que se pueda identificar de
 forma inequívoca. Las fichas aparecen en **Ajustes → Dispositivos y servicios →
 My Verisure**. La consulta está disponible en paneles FAST/FSW y particionados
@@ -200,6 +201,15 @@ En FAST/FSW, **Actividad de la llave en Verisure** abre la consulta privada del
 Puedes abrirla desde el Llavero o desde la ficha de la llave. La página muestra
 los eventos atribuidos a esa llave y avisa si hay filas sin atribución. Usa
 **Página siguiente** para consultar más resultados.
+
+En un panel particionado compatible, **Seguimiento y avisos de la llave**
+permite editar el correo y las notificaciones push de una llave activa,
+asignada y con el seguimiento habilitado. Puedes abrir el formulario desde el
+Llavero y desde la ficha de la llave. Si Verisure solicita un SMS, selecciona un
+teléfono enmascarado y espera a que se confirme el envío. El guardado correcto
+se comprueba con una lectura nueva. FAST/FSW muestra los tres estados
+disponibles. Su edición está pendiente de validar la variante de guardado para
+la instalación.
 
 Para cambiar el nombre de un aviso de Conéctame, ejecuta `list_routines` con
 la fuente `protect_me`. Si el aviso devuelve `reminder_ref`, úsala en

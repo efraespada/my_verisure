@@ -78,12 +78,16 @@ class KeyringObservation:
     can_change_activation: bool
     can_assign: bool
     can_read_activity: bool
+    tracking: KeyTrackingSettings
+    tracking_candidate: bool
 
     def view(self) -> dict[str, Any]:
         return {"identity": self.identity, "alias": self.alias, "kind": self.kind,
                 "active": self.active, "edit_ref": self.edit_ref,
                 "can_change_activation": self.can_change_activation, "can_assign": self.can_assign,
-                "can_read_activity": self.can_read_activity}
+                "can_read_activity": self.can_read_activity,
+                "tracking": {"controlled": self.tracking.controlled, "email": self.tracking.email, "push": self.tracking.push},
+                "tracking_candidate": self.tracking_candidate}
 
 
 def _keyring_identity(installation_id: str, row: Mapping[str, Any], unique_slot: bool) -> str | None:
@@ -126,6 +130,7 @@ def keyring_inventory(
         alias = row.get("alias")
         kind = row.get("keyType")
         active = row.get("activate")
+        tracking = KeyTrackingSettings.observe(row)
         can_change = can_assign = False
         if activation and identity is not None and _keyring_identity(installation_id, row, False) == identity:
             try:
@@ -142,6 +147,7 @@ def keyring_inventory(
             active if type(active) is bool else None,
             can_change, can_assign,
             activity and identity is not None and _activity_target(row, identity, slots, aliases) is not None,
+            tracking, _tracking_candidate(installation_id, row, rows, identity, slots, activation, tracking),
         ))
     return tuple(observations)
 
@@ -241,6 +247,23 @@ def key_tracking_observation(
     if len(matches) != 1 or slots[str(matches[0]["lix"])] != 1:
         raise ManagementError("The selected key does not have an unambiguous tracking address")
     row = matches[0]
+    patch = _tracking_key_fields(scope.installation_id, row, rows, scope.partitioned)
+    fields = json.dumps(patch, sort_keys=True)
+    return KeyTrackingBaseline(scope, reference, patch["alias"], KeyTrackingSettings.observe(row), sha256(fields.encode()).hexdigest()), patch
+
+
+def _tracking_candidate(installation_id: str, row: dict[str, Any], rows: list[dict[str, Any]], reference: str | None,
+                        slots: Counter[str], partitioned: bool, settings: KeyTrackingSettings) -> bool:
+    if reference is None or slots[str(row["lix"])] != 1 or not settings.known or partitioned and not settings.controlled:
+        return False
+    try:
+        _tracking_key_fields(installation_id, row, rows, partitioned)
+    except ManagementError:
+        return False
+    return True
+
+
+def _tracking_key_fields(installation_id: str, row: dict[str, Any], rows: list[dict[str, Any]], partitioned: bool) -> dict[str, Any]:
     if row.get("activate") is not True or row.get("lostKey") is not False:
         raise ManagementError("Tracking requires an active key with a verified lost-key status")
     alias = row.get("alias")
@@ -248,13 +271,12 @@ def key_tracking_observation(
         raise ManagementError("The selected key alias is unavailable")
     if row["lixCu"] is not None:
         _require_unique_hardware(row, rows)
-    elif scope.partitioned or key_reference(scope.installation_id, row, unique_slot=True) is None:
+    elif partitioned or key_reference(installation_id, row, unique_slot=True) is None:
         raise ManagementError("The selected key does not have a verified legacy slot")
     patch = _preserved_key_input(row, alias)
-    if scope.partitioned and patch["oldUserId"] is None:
+    if partitioned and patch["oldUserId"] is None:
         raise ManagementError("The selected key has no verified user assignment")
-    fields = json.dumps(patch, sort_keys=True)
-    return KeyTrackingBaseline(scope, reference, alias, KeyTrackingSettings.observe(row), sha256(fields.encode()).hexdigest()), patch
+    return patch
 
 
 def key_tracking_input(preserved: Mapping[str, Any], request: KeyTrackingRequest) -> dict[str, Any]:

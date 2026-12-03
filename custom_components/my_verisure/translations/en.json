@@ -98,6 +98,44 @@
           "otp_code": "SMS code"
         }
       },
+      "key_tracking_review": {
+        "title": "Key tracking and alerts",
+        "description": "**Key** {key}\n\nReview the new settings before saving. Email and push changes require tracking to be enabled.",
+        "data": {
+          "controlled": "Tracking",
+          "email": "Email alerts",
+          "push": "Push alerts",
+          "tracking_confirm": "Confirm this change in Verisure"
+        }
+      },
+      "key_tracking_phone": {
+        "title": "Send verification SMS",
+        "description": "Choose a masked phone for this change.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "key_tracking_verify": {
+        "title": "Verify and save",
+        "description": "Verisure acknowledged the SMS. Enter the six-digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "key_tracking_followup_phone": {
+        "title": "Verify the additional save",
+        "description": "Verisure accepted the initial change and requires verification for the additional save. Choose a masked phone.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "key_tracking_followup_verify": {
+        "title": "Complete the additional save",
+        "description": "Verisure acknowledged the SMS for the additional save. Enter the six-digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
       "key_activation_enable": {
         "title": "Activate key",
         "description": "Confirm that you want to activate {key_alias_markdown} in Verisure.",
@@ -527,6 +565,9 @@
       }
     },
     "error": {
+      "key_tracking_busy": "The review is already being submitted.",
+      "key_tracking_confirm_required": "Confirm the reviewed change.",
+      "key_tracking_invalid_settings": "Choose an available change to the key settings.",
       "key_assignment_busy": "The review is already being submitted.",
       "key_assignment_user_invalid": "Choose a user from the list.",
       "key_assignment_confirm_required": "Confirm the reviewed change.",
@@ -573,6 +614,13 @@
       "key_rename_sms_unconfirmed": "Verisure did not confirm delivery. Wait before requesting another code.",
       "key_assignment_unavailable": "Assignment is unavailable for this key.",
       "key_assignment_no_users": "No identifiable user has a free compatible slot.",
+      "key_tracking_unavailable": "Tracking and alert editing is unavailable for this key.",
+      "key_tracking_expired": "Read the key again and open a new review.",
+      "key_tracking_paused": "Verisure has paused requests.",
+      "key_tracking_sms_unconfirmed": "Verisure did not confirm the SMS send.",
+      "key_tracking_saved": "Verisure confirmed the key settings.",
+      "key_tracking_unconfirmed": "Read the current key settings before repeating the change.",
+      "key_tracking_partial": "Verisure accepted the initial change. Read the current key settings before taking further action.",
       "key_assignment_expired": "Read the key again and open a new review.",
       "key_assignment_paused": "Verisure has paused requests.",
       "key_assignment_sms_unconfirmed": "Verisure did not confirm the SMS send.",
@@ -810,6 +858,9 @@
       },
       "key_verisure_activity": {
         "name": "Key activity in Verisure"
+      },
+      "key_verisure_tracking": {
+        "name": "Key tracking and alerts"
       },
       "key_verisure_assignment": {
         "name": "Assign key in Verisure"
