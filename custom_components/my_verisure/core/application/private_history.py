@@ -166,24 +166,33 @@ def activity_page(payload: object, request: ActivityPage, installation: object) 
     return {"items": merge_history_items(items), "offset": request.offset, "limit": request.limit, "more_possible": len(rows) == request.limit}
 
 
-def inbox_page(payload: object, request: InboxPage, installation: object) -> dict[str, Any]:
-    """Observe body/read state without marking, following or deleting anything."""
-    scope = _scope(installation)
+def inbox_rows(payload: object, request: InboxPage) -> tuple[int, list[Mapping[str, Any]]]:
+    """Validate the bounded provider page before reading or resolving a message."""
     rows = _rows(payload, "notifications", 200)
     assert isinstance(payload, Mapping)
     pages = payload.get("pages")
     if (payload.get("category") != request.category or not _integer(pages, 10000)
         or pages == 0 and (request.page != 0 or bool(rows)) or pages != 0 and request.page >= pages):
         raise ManagementError(_INVALID)
-    items = []
-    for row in rows:
-        identity = _identity(row.get("notificationId"))
-        items.append({
-            "reference": _reference(scope, "inbox_" + request.category, identity) if identity is not None else None,
-            "title": _text(row.get("title"), 256), "body": _text(row.get("body"), 8192, multiline=True),
-            "occurred_at": _text(row.get("creationDate"), 64),
-            "unread": row["unread"] if type(row.get("unread")) is bool else None,
-        })
+    return pages, rows
+
+
+def inbox_message(row: Mapping[str, Any], category: str, installation: str) -> dict[str, Any]:
+    """Project one literal inbox message without its provider identity."""
+    identity = _identity(row.get("notificationId"))
+    return {
+        "reference": _reference(installation, "inbox_" + category, identity) if identity is not None else None,
+        "title": _text(row.get("title"), 256), "body": _text(row.get("body"), 8192, multiline=True),
+        "occurred_at": _text(row.get("creationDate"), 64),
+        "unread": row["unread"] if type(row.get("unread")) is bool else None,
+    }
+
+
+def inbox_page(payload: object, request: InboxPage, installation: object) -> dict[str, Any]:
+    """Observe body/read state without marking, following or deleting anything."""
+    scope = _scope(installation)
+    pages, rows = inbox_rows(payload, request)
+    items = [inbox_message(row, request.category, scope) for row in rows]
     return {"category": request.category, "page": request.page, "pages": pages, "items": merge_history_items(items)}
 
 

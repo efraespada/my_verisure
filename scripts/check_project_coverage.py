@@ -54,6 +54,8 @@ COMPLETE_MODULES = (
     "routine_settings_results.py",
     "routine_management_entities.py",
     "core/application/private_history.py",
+    "core/application/inbox_read_state.py",
+    "core/api/inbox_read_state_client.py",
     "core/application/private_history_state.py",
     "private_history_results.py",
     "history_management_entities.py",

@@ -37,6 +37,7 @@ from ..application.otp_code_policy import is_valid_otp_code
 from ..application.panel_delay_change import LegacyDelayChange, PartitionDelayEdit
 from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference, reminder_state
 from ..application.private_history import ActivityPage, InboxPage, activity_page, inbox_counts, inbox_page
+from ..application.inbox_read_state import InboxReadRequest, InboxReadScope
 from ..application.private_sms import RequestSmsVerification
 from ..application.protected_codewords import CodewordRequest, CodewordsScope, CodewordsSnapshot, CodewordVerification, CodewordWriteAccepted
 from ..application.protected_key_activation import KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope, KeyActivationSms, key_activation_available, key_activation_reference
@@ -45,6 +46,7 @@ from ..application.protected_user_pin_port import PinProviderResult
 from . import management_queries as q
 from .access_keys import key_activity_target, key_alias_input, key_alias_limit, key_inventory_references, key_reference, keyring_inventory
 from .base_client import BaseClient
+from .inbox_read_state_client import InboxReadStateClient
 from .otp_authorization import OTPAuthorizationPolicy, PreparedOTPData
 from .protected_codewords_client import ProtectedCodewordsClient
 from .protected_key_activation_client import ProtectedKeyClient
@@ -235,7 +237,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()
@@ -246,6 +248,13 @@ class ManagementClient(BaseClient):
         headers = self._get_session_headers(session, token)
         headers.update({"numinst": context.installation_id, "panel": context.panel, "x-capabilities": context.capabilities})
         return _ManagementRequest(self, headers, token, context)
+
+    def inbox_read_state_client(
+        self, context: ManagementContext, request: InboxReadRequest, guard: Callable[[], None],
+    ) -> InboxReadStateClient:
+        """Bind the private change to the live account and paced installation wire."""
+        wire = self._private_management_wire(context, request.scope, guard)
+        return InboxReadStateClient(wire._fetch_payload, request, guard)
 
     async def key_activation_review(
         self, context: ManagementContext, scope: KeyActivationScope, key_ref: object, guard: Callable[[], None],

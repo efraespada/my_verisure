@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: activity-inbox-and-incidents
-- Delivery: Shared private activity/ALARM/EVENT pages, focused key activity, counters, native read buttons and administrator panel implemented in the source candidate. NEWS and inbox mutations remain separate.
+- Delivery: Shared private activity/ALARM/EVENT pages, focused key activity, counters, native read buttons and administrator panel implemented in the source candidate. A private inbox read-state adapter has synthetic transport verification. Native NEWS and read-state controls remain open.
 - Last verified: 2026-12-03, pinned HA service/registry tests and compiled synthetic browser; public contract snapshot dated 2026-12-02. No new authenticated household read
 - Owners: My Verisure maintainers
 - Scope: Private historical activity, inbox counters and messages, and incident details
@@ -55,7 +55,7 @@ Expose history by explicit source and range. Sources can share a view while keep
 | Focused key activity | The official legacy Keyring passes the selected key's slot and alias to `xSActV2` with the keys/remotes signal group. Requires Keyring and timeline grants, a fresh key observation and matching returned attribution. Each request shows one page of the last month |
 | Counters | `NotificationsNotifier` exposes category/unread information. Message bodies require a separate source |
 | Inbox | `xSGetNotificationsInbox` reads ALARM/EVENT by category and zero-based page, under MAILBOX service 89. Native `notifications.*` supplies NEWS listing/detail/count/deletion. A rollout flag and `newDesignInbox` metadata select official presentation; neither proves a different transport or permission |
-| Inbox read state | `xSUpdateNotifications` takes READ/UNREAD and notification identities without an installation input. Any future write needs fresh installation/session/resource provenance and explicit confirmation. Reads never invoke it |
+| Inbox read state | `xSUpdateNotifications` takes READ/UNREAD and notification identities without an installation argument. The private adapter re-resolves a single displayed message on its exact scoped page before the write or SMS replay. Independent readback confirms the requested state. Explicit confirmation and HA surface admission remain in the implementation plan. Reads never invoke this mutation |
 | Incidents | `xSSmartNotificationsOpenIncidenceList` supports existing authorized open-incident reconciliation. Additional reports need scope checks |
 | Prompts | `xSGetPromptList` identifies informational prompts with their own lifetime |
 
@@ -78,6 +78,15 @@ attribution and `access_keys.py` to resolve the current key. Its focused page is
 a volatile administrator WebSocket response for both surfaces. A fresh Keyring
 read and a timeline read accompany each page. The panel retains the current page
 for up to five minutes. [Focused key activity validation](../docs/validation/2026-12-03-focused-key-activity.md)
+
+The private read-state transport keeps the provider ID inside the exact mutation
+packet. It requires a reviewed projected reference, creation date and Boolean
+state. The preflight resolves one current provider string ID on the exact
+category/page and compares the reviewed content and state. A well-formed ordinary
+mutation challenge is bound to the same request and consumes one code after
+acknowledged delivery. A final same-page observation distinguishes confirmation
+from an accepted change that needs reconciliation.
+[Inbox read-state evidence](../docs/validation/2026-12-03-inbox-read-state.md)
 
 ## 9. UI/UX and content contract
 
