@@ -72,6 +72,9 @@ from .core.application.protected_user_pin_port import PinProviderResult, UserPin
 from .core.application.user_pin import PinStatus, UserPinDispatch
 from .core.application.user_pin_dialogue import UserPinDialogue
 from .core.application.codewords_dialogue import CodewordsDialogue
+from .core.application.trusted_terminals import TerminalAuthority, TerminalScope, terminals_available
+from .core.application.trusted_terminals_port import TerminalsRepository
+from .core.application.terminal_dialogue import TerminalDialogue
 from .core.application.management import (
     DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementContext, ManagementError,
     ManagementRepository,
@@ -814,6 +817,64 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         if not codewords_available(context):
             raise ManagementError("Private codeword configuration is unavailable")
         return context
+
+    @callback
+    def terminals_form_context(self) -> ManagementContext:
+        context = self._private_owner_context("Private terminal inventory is unavailable")
+        if not terminals_available(context):
+            raise ManagementError("Private terminal inventory is unavailable")
+        return context
+
+    @callback
+    def _terminal_authority(self) -> TerminalAuthority:
+        authority = self.__dict__.get("_terminals_authority")
+        if authority is None:
+            authority = TerminalAuthority()
+            self._terminals_authority = authority
+        return authority
+
+    @callback
+    def open_terminal_scope(self) -> TerminalScope:
+        return self._terminal_authority().open(self.terminals_form_context(), self.get_session_hash(), now=self.hass.loop.time())
+
+    @callback
+    def require_terminal_scope(self, scope: TerminalScope) -> None:
+        self._terminal_authority().require(scope, self.terminals_form_context(), self.get_session_hash(), now=self.hass.loop.time())
+
+    @callback
+    def release_terminal_scope(self, scope: TerminalScope) -> None:
+        authority = self.__dict__.get("_terminals_authority")
+        if authority is not None:
+            authority.release(scope)
+
+    @_entry_operation
+    async def async_terminal_dialogue(self, dialogue: TerminalDialogue, command: str, value: object = None) -> None:
+        """One read/SMS step, sharing the installation lock without a background poll."""
+        if not isinstance(dialogue, TerminalDialogue):
+            raise ManagementError("Open a new private terminal form")
+        state = self._get_operation_state()
+        if state.lock.locked():
+            raise ManagementError("Another panel operation is already in progress")
+        try:
+            self.require_terminal_scope(dialogue.scope)
+            async with state.lock:
+                if not await self.async_login():
+                    raise MyVerisureAuthenticationError("Authenticated session unavailable")
+                context = self.terminals_form_context()
+
+                def guard() -> None:
+                    self.require_terminal_scope(dialogue.scope)
+                    dialogue.require_live()
+
+                guard()
+                repository = self.composition_root.get(cast(type[TerminalsRepository], TerminalsRepository))
+                await dialogue.execute(command, context, repository, guard, value)
+                async with state.publication_lock:
+                    guard()
+        except BaseException:
+            dialogue.close()
+            self.release_terminal_scope(dialogue.scope)
+            raise
 
     @callback
     def user_pin_form_context(self) -> ManagementContext:

@@ -202,3 +202,8 @@ the broad capability goal. The pending PIN confirmation decision and inline-key
 household read question remain pending. No new household deployment, private
 account access, SMS, credential change, terminal grant, arming action or merge
 is implied by this contract checkpoint.
+
+The subsequent [private terminal inventory delivery](2026-12-03-private-terminal-inventory.md)
+implements the independent native/panel read, private ordinary OTP and explicit
+native-proof intervention. The public-source checkpoint above remains historical;
+trust-changing terminal actions and password recovery retain their separate gates.

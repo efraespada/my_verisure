@@ -319,3 +319,18 @@ cinco minutos y el servidor descarta sus datos al cerrar, perder el alcance o
 descargar la integración. Los cambios de PIN no están habilitados actualmente.
 La [validación sintética](../validation/2026-12-03-private-user-pin-forms.md)
 distingue esta consulta del flujo de cambio preparado y de su aceptación real.
+
+## Consulta privada de terminales
+
+Con Gestión de la instalación habilitada y el servicio disponible, abre
+**Terminales privados → Consultar terminales** desde Reconfigurar o desde el panel.
+Elige un terminal por su número; se conservan los alias duplicados y los datos
+desconocidos. El estado y las fechas comunicados no confirman por sí solos la
+vigencia de la autorización. Cierra la consulta para ocultarlos; también caduca
+a los cinco minutos o al perder los permisos.
+
+Si Verisure pide SMS, elige un teléfono enmascarado y solicita el envío. El campo
+privado de código aparece después de que Verisure lo confirme. Si exige prueba
+nativa o biométrica, continúa en la app oficial. Esta consulta no autoriza,
+renombra ni elimina terminales. La aceptación en tu cuenta y el despliegue de
+esta entrega se registran por separado de las pruebas sintéticas.

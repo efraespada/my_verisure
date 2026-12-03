@@ -11,6 +11,8 @@ import { WifiFlow } from "./wifi-flow.js";
 import { CodewordsFlow } from "./codewords-flow.js";
 import { UserPinFlow } from "./user-pin-flow.js";
 import { userPinView } from "./user-pin-view.js";
+import { TerminalsFlow } from "./terminals-flow.js";
+import { terminalsView } from "./terminals-view.js";
 import { codewordsView } from "./codewords-view.js";
 import { entryRoute } from "./entry-route.js";
 import { routinesView } from "./routines-view.js";
@@ -515,13 +517,14 @@ class MyVerisurePanel extends LitElement {
     this._wifi = null;
     this._words = null;
     this._pins = null;
+    this._terminals = null;
     this._privateOpen = false;
     this._routineEpoch = 0;
     this._observationTimer = null;
     this._expiryTimer = null;
     this._timer = null;
     this._visibility = () => {
-      if (!document.hidden) { this._protected?.tick(); this._wifi?.tick(); this._words?.tick(); this._pins?.tick(); this._refresh(); }
+      if (!document.hidden) { this._protected?.tick(); this._wifi?.tick(); this._words?.tick(); this._pins?.tick(); this._terminals?.tick(); this._refresh(); }
     };
     this._routeChanged = () => this._controller?.setRoute(window.location.search, this._privateActive());
   }
@@ -549,10 +552,12 @@ class MyVerisurePanel extends LitElement {
     this._wifi?.dispose();
     this._words?.dispose();
     this._pins?.dispose();
+    this._terminals?.dispose();
     this._protected = null;
     this._wifi = null;
     this._words = null;
     this._pins = null;
+    this._terminals = null;
     this._privateOpen = false;
     this._controller?.dispose();
     this._controller = null;
@@ -571,6 +576,7 @@ class MyVerisurePanel extends LitElement {
       () => {
         this._revision++;
         this._pins?.reconcile(this._controller?.state.selected);
+        this._terminals?.reconcile(this._controller?.state.selected);
         this._controller?.flushRoute(this._privateActive());
       },
     );
@@ -586,9 +592,10 @@ class MyVerisurePanel extends LitElement {
     this._wifi = new WifiFlow((...args) => this.hass.callApi(...args), privateChanged);
     this._words = new CodewordsFlow((...args) => this.hass.callApi(...args), privateChanged);
     this._pins = new UserPinFlow((...args) => this.hass.callApi(...args), privateChanged);
+    this._terminals = new TerminalsFlow((...args) => this.hass.callApi(...args), privateChanged);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
-    this._expiryTimer = setInterval(() => { this._protected.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); }, 1000);
+    this._expiryTimer = setInterval(() => { this._protected.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); }, 1000);
     this._timer = setInterval(() => {
       if (!document.hidden) this._refresh();
     }, 15000);
@@ -608,7 +615,7 @@ class MyVerisurePanel extends LitElement {
       messages[this.hass?.language?.startsWith("es") ? "es" : "en"][key] ?? key
     );
   }
-  _privateActive() { return !!this._protected?.state.entryId || !!this._wifi?.state.entryId || !!this._words?.state.entryId || !!this._pins?.state.entryId; }
+  _privateActive() { return !!this._protected?.state.entryId || !!this._wifi?.state.entryId || !!this._words?.state.entryId || !!this._pins?.state.entryId || !!this._terminals?.state.entryId; }
   _scheduleObservationExpiry() {
     clearTimeout(this._observationTimer); this._observationTimer = null;
     if (!this.isConnected || !this._controller) return;
@@ -886,6 +893,21 @@ class MyVerisurePanel extends LitElement {
       onSubmit: (values, expected) => { if (this.isConnected && this._pins === flow) flow.submit(values, expected); },
       onCancel: () => { if (this._pins === flow && flow.generation === generation && flow.state.entryId === entry) flow.cancel(); } });
   }
+  _startTerminals(mode, expectedEntry) {
+    const state = this._controller?.state, selected = state?.selected;
+    if (!this.isConnected || this._privateActive() || state?.busy || state?.loading || selected?.reason !== null
+      || selected.entry_id !== expectedEntry || this._controller.selection !== expectedEntry) return;
+    if (Array.isArray(selected.private_actions) && selected.private_actions.includes("terminals")) this._terminals.start(expectedEntry, mode);
+  }
+  _terminalsView(busy) {
+    if (!this._terminals) return "";
+    const flow = this._terminals, generation = flow.generation, entry = flow.state.entryId;
+    return terminalsView({ selected: this._controller?.state.selected, state: flow.state,
+      generation, busy, language: this.hass?.language, button: (...args) => this._button(...args),
+      onStart: (mode, expectedEntry) => { if (this._terminals === flow && flow.generation === generation) this._startTerminals(mode, expectedEntry); },
+      onSubmit: (values, expected) => { if (this.isConnected && this._terminals === flow) flow.submit(values, expected); },
+      onCancel: () => { if (this._terminals === flow && flow.generation === generation && flow.state.entryId === entry) flow.cancel(); } });
+  }
   _comfortView(busy) {
     if (!this._controller?.state.selected?.actions.includes("get_comfort")) return "";
     const observation = this._controller.comfortObservation();
@@ -1020,6 +1042,7 @@ class MyVerisurePanel extends LitElement {
         ${this._wifiForm()}
         ${this._codewordsView(busy)}
         ${this._userPinView(busy)}
+        ${this._terminalsView(busy)}
         ${state.error
           ? html`<p class="status error" role="alert">
               ${this._t(state.error)}

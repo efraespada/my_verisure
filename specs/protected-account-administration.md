@@ -185,6 +185,18 @@ can proceed independently. The public password expression does not enforce its
 apparent 128-character total-string ceiling; input bounds require explicit policy
 and actual provider validation rather than an inferred parity claim.
 
+The private service-93 terminal roster now has native Reconfigure and panel
+delivery. One fixed read uses the existing paced client and current administrator,
+owner, entry/session and service gates. Registered five-minute leases, bounded
+literal snapshots and local ordinal selection keep UUIDs and the full roster
+private. Null/empty/zero/false and unknown dates/status remain distinct without
+inferring trust. Ordinary OTP is exact-request and acknowledged before code input;
+native device/biometric proof ends with explicit official-app intervention.
+No terminal mutation, pending-grant query, ordinary service or new poll is exposed.
+The [implementation evidence](../docs/validation/2026-12-03-private-terminal-inventory.md)
+separates complete critical synthetic verification and compiled observation from
+pending household entitlement/schema, effective proof lifetime and rollout.
+
 ## 7. User-facing configuration
 
 Sensitive administration is opt-in. From the My Verisure panel, use private route-specific forms, a masked destination selector, explicit message delivery, code input and a visible cancel action. Support read-only private views where useful. Proposed document limits are 32 MiB/120 seconds with a 15-minute private access window, subject to the actual format.

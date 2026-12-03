@@ -59,6 +59,7 @@ from .wifi_config_flow import WifiConfigFlow
 from .codewords_config_flow import CodewordsConfigFlow
 from . import user_pin_config_flow as pin_forms
 from .user_pin_config_flow import UserPinConfigFlow
+from .terminals_config_flow import TerminalsConfigFlow
 from .core.application.management_access import (
     AUTOMATION_WRITE_ACTIONS, ManagementAccess, parse_automation_actions,
 )
@@ -119,6 +120,7 @@ class MyVerisureConfigFlowHandler(
         self._wifi_flow: WifiConfigFlow | None = None
         self._codewords_flow: CodewordsConfigFlow | None = None
         self._user_pin_flow: UserPinConfigFlow | None = None
+        self._terminals_flow: TerminalsConfigFlow | None = None
 
     @staticmethod
     def _mask_phone(phone: str) -> str:
@@ -777,6 +779,12 @@ class MyVerisureConfigFlowHandler(
             pass
         else:
             options.append("user_pin")
+        try:
+            coordinator.terminals_form_context()
+        except ManagementError:
+            pass
+        else:
+            options.append("terminals")
         if not options:
             return self.async_abort(reason="management_unavailable")
         return self.async_show_menu(step_id="installation_management", menu_options=options)
@@ -829,6 +837,46 @@ class MyVerisureConfigFlowHandler(
     async_step_codewords_write_verify = async_step_codewords_read_verify
     async_step_codewords_readback_verify = async_step_codewords_read_verify
     async_step_codewords_write_resume = async_step_codewords_read_verify
+
+    async def async_step_terminals(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="terminals_unavailable")
+        try:
+            coordinator.terminals_form_context()
+        except ManagementError:
+            return self.async_abort(reason="terminals_unavailable")
+        return self.async_show_menu(step_id="terminals", menu_options=["terminals_read"])
+
+    @callback
+    def _expire_terminals_flow(self) -> None:
+        try:
+            self.hass.config_entries.flow.async_abort(self.flow_id)
+        except UnknownFlow:
+            pass
+
+    async def _terminals_step(self, command: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="terminals_unavailable")
+        if self._terminals_flow is None:
+            self._terminals_flow = TerminalsConfigFlow(self.hass, coordinator, self.async_show_form, self.async_abort, self._expire_terminals_flow)
+        return await self._terminals_flow.async_step(coordinator, command, user_input)
+
+    async def async_step_terminals_read(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._terminals_step("read", user_input)
+
+    async def async_step_terminals_select(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._terminals_step("select", user_input)
+
+    async def async_step_terminals_view(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._terminals_step("view", user_input)
+
+    async def async_step_terminals_read_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._terminals_step("send", user_input)
+
+    async def async_step_terminals_read_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._terminals_step("verify", user_input)
 
     async def async_step_user_pin(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         coordinator = self._management_coordinator()
@@ -1051,6 +1099,8 @@ class MyVerisureConfigFlowHandler(
             self._codewords_flow.close()
         if self._user_pin_flow is not None:
             self._user_pin_flow.close()
+        if self._terminals_flow is not None:
+            self._terminals_flow.close()
         super().async_remove()
 
     async def async_step_reauth(

@@ -22,6 +22,7 @@ class Query:
 
 _NUMINST = "numinst: String!"
 _NUMINST_ARG = "numinst: $numinst"
+TRUSTED_TERMINALS = Query("xSGetTrustedDevices", fields="res devices { uuid alias name brand OSVersion status biometric timeStampLastAccess authorizationDate expirationDate }")
 ACTIVITY = Query(
     "xSActV2",
     f"{_NUMINST}, panel: String, offset: Int!, numRows: Int!, timeFilter: TimeFilter!, "

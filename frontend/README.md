@@ -114,3 +114,12 @@ only in explicitly enabled invented fixtures; production changes stay disabled
 pending the owner's confirmation-level decision. Submission clears the private
 client fields before waiting. Normal coordinator updates revoke backend forms
 without another provider query. See [private PIN acceptance](../docs/validation/2026-12-03-private-user-pin-forms.md).
+
+Private terminal inventory now uses native Reconfigure and the same panel REST
+flow. Service 93/current owner and HA administrator gates precede an explicit read;
+selection uses local ordinals, UUIDs stay private and reported dates/status do not
+infer trust. Ordinary OTP requires delivery ACK; native device/biometric proof
+ends with official-app intervention. The independent `terminals-fixture.js` has
+ordinary/SMS/empty/unknown/native-proof/send-failure/read-failure scenarios. No
+terminal mutation, background poll or provider connection belongs to this fixture.
+See [terminal evidence](../docs/validation/2026-12-03-private-terminal-inventory.md).

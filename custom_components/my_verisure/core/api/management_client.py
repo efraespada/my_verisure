@@ -41,6 +41,8 @@ from .base_client import BaseClient
 from .otp_authorization import OTPAuthorizationPolicy, PreparedOTPData
 from .protected_codewords_client import ProtectedCodewordsClient
 from .protected_user_pin_client import ProtectedUserPinClient
+from ..application.trusted_terminals import TerminalRequest, TerminalScope, TerminalRoster, TerminalVerification
+from .trusted_terminals_client import TrustedTerminalsClient
 
 
 _POLL_SECONDS = 5
@@ -211,7 +213,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()
@@ -222,6 +224,30 @@ class ManagementClient(BaseClient):
         headers = self._get_session_headers(session, token)
         headers.update({"numinst": context.installation_id, "panel": context.panel, "x-capabilities": context.capabilities})
         return _ManagementRequest(self, headers, token, context)
+
+    async def terminal_request(self, context: ManagementContext, request: TerminalRequest, guard: Callable[[], None]) -> TerminalRoster:
+        return cast(TerminalRoster, await self._private_terminals(context, request, guard, "request"))
+
+    async def terminal_send_sms(self, context: ManagementContext, request: TerminalRequest, verification: TerminalVerification, choice: object, guard: Callable[[], None]) -> None:
+        await self._private_terminals(context, request, guard, "send", verification, choice)
+
+    async def terminal_verify(self, context: ManagementContext, request: TerminalRequest, verification: TerminalVerification, code: object, guard: Callable[[], None]) -> TerminalRoster:
+        return cast(TerminalRoster, await self._private_terminals(context, request, guard, "verify", verification, code))
+
+    async def _private_terminals(self, context: ManagementContext, request: TerminalRequest, guard: Callable[[], None], step: str, verification: TerminalVerification | None = None, value: object = None) -> TerminalRoster | None:
+        wire = self._private_management_wire(context, request.scope, guard)
+        client = TrustedTerminalsClient(wire._fetch_payload)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                if step == "request":
+                    return await client.request(request, guard)
+                assert verification is not None
+                if step == "send":
+                    await client.send_sms(request, verification, value, guard)
+                    return None
+                return await client.verify(request, verification, value, guard)
+        except TimeoutError:
+            raise ManagementError("The private terminal inventory is unavailable") from None
 
     async def user_pin_request(self, context: ManagementContext, request: UserPinRequest,
                                guard: Callable[[], None]) -> PinProviderResult:

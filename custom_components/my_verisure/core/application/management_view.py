@@ -18,6 +18,7 @@ from .management import (
 )
 from .protected_codewords import codewords_available
 from .protected_user_pin import user_pin_available
+from .trusted_terminals import terminals_available
 
 
 def _context(
@@ -88,7 +89,8 @@ def management_view(
         "private_actions": (["set_wifi_configuration"] if reason is None and context is not None
             and context.supports(ManagementAction.SET_WIFI_CONFIGURATION, None) else [])
             + (["codewords"] if reason is None and codewords_available(context) else [])
-            + (["user_pin_read"] if reason is None and user_pin_available(context) else []),
+            + (["user_pin_read"] if reason is None and user_pin_available(context) else [])
+            + (["terminals"] if reason is None and terminals_available(context) else []),
         "delay_write_options": context.delay_options() if context is not None and (
             "set_entry_exit_delays" in installation_actions or "set_partition_delays" in installation_actions
         ) else None,

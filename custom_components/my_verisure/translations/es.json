@@ -64,7 +64,8 @@
           "key_rename": "Renombrar una llave o mando",
           "wifi_status": "Consultar red Wi-Fi",
           "codewords": "Palabras clave privadas",
-          "user_pin": "Usuarios y PIN privados"
+          "user_pin": "Usuarios y PIN privados",
+          "terminals": "Terminales privados"
         }
       },
       "key_rename": {
@@ -287,6 +288,37 @@
         "data": {
           "otp_code": "Código del SMS"
         }
+      },
+      "terminals": {
+        "title": "Terminales privados",
+        "menu_options": {
+          "terminals_read": "Consultar terminales"
+        }
+      },
+      "terminals_select": {
+        "title": "Terminales privados",
+        "description": "Elige un terminal. Los datos se ocultarán al cerrar o caducar la consulta.",
+        "data": {
+          "terminal_ref": "Terminal"
+        }
+      },
+      "terminals_view": {
+        "title": "Terminales privados",
+        "description": "Alias: {alias}\n\nModelo: {name}\n\nMarca: {brand}\n\nVersión del sistema: {OSVersion}\n\nEstado comunicado: {status}\n\nBiometría comunicada: {biometric}\n\nÚltimo acceso comunicado: {timeStampLastAccess}\n\nFecha de autorización comunicada: {authorizationDate}\n\nFecha de caducidad comunicada: {expirationDate}\n\nValores comunicados por Verisure; las fechas no confirman por sí solas la vigencia de la autorización. Cierra la consulta para ocultarlos."
+      },
+      "terminals_read_phone": {
+        "title": "Verificación SMS de Verisure",
+        "description": "Elige un teléfono para solicitar un SMS y consultar los terminales.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "terminals_read_verify": {
+        "title": "Verificación SMS de Verisure",
+        "description": "Verisure ha confirmado el envío. Introduce el código recibido para esta consulta.",
+        "data": {
+          "otp_code": "Código SMS"
+        }
       }
     },
     "error": {
@@ -312,7 +344,8 @@
       "codewords_input_invalid": "Revisa la palabra, su repetición o el código de este paso.",
       "codewords_confirm_required": "Confirma el cambio de la palabra elegida.",
       "user_pin_input_invalid": "Revisa los campos de este paso privado.",
-      "user_pin_confirm_required": "Confirma el PIN y su código de coacción derivado."
+      "user_pin_confirm_required": "Confirma el PIN y su código de coacción derivado.",
+      "terminals_input_invalid": "Revisa los datos del formulario actual."
     },
     "abort": {
       "already_configured": "La cuenta ya está configurada",
@@ -352,7 +385,15 @@
       "user_pin_readback_unconfirmed": "Verisure completó la operación, pero la lectura posterior del usuario no quedó confirmada. Consulta el resultado actual sin repetir el cambio.",
       "user_pin_operation_unconfirmed": "Verisure aceptó el cambio, pero su finalización no quedó confirmada. Consulta el resultado actual sin repetir el cambio.",
       "user_pin_paused": "Verisure ha pausado las peticiones. Espera antes de otra consulta.",
-      "user_pin_paused_after_write": "Verisure aceptó el cambio y pausó la comprobación. Espera y consulta el resultado sin repetir el cambio."
+      "user_pin_paused_after_write": "Verisure aceptó el cambio y pausó la comprobación. Espera y consulta el resultado sin repetir el cambio.",
+      "terminals_unavailable": "La consulta de terminales no está disponible.",
+      "terminals_expired": "La consulta ha caducado. Abre otra.",
+      "terminals_unconfirmed": "No se pudo completar la consulta.",
+      "terminals_paused": "Verisure ha pausado las consultas. Respeta la pausa antes de intentarlo de nuevo.",
+      "terminals_empty": "Verisure devolvió una lista de terminales vacía.",
+      "terminals_unknown": "Verisure no proporcionó la lista de terminales.",
+      "terminals_closed": "Consulta privada cerrada.",
+      "terminals_intervention_required": "Continúa la verificación de terminales en la app oficial de Verisure."
     }
   },
   "options": {

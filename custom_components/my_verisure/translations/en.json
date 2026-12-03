@@ -64,7 +64,8 @@
           "key_rename": "Rename a key or remote",
           "wifi_status": "Read Wi-Fi network",
           "codewords": "Private codewords",
-          "user_pin": "Private users and PIN"
+          "user_pin": "Private users and PIN",
+          "terminals": "Private terminals"
         }
       },
       "key_rename": {
@@ -287,6 +288,37 @@
         "data": {
           "otp_code": "SMS code"
         }
+      },
+      "terminals": {
+        "title": "Private terminals",
+        "menu_options": {
+          "terminals_read": "Read terminals"
+        }
+      },
+      "terminals_select": {
+        "title": "Private terminals",
+        "description": "Choose a terminal. Details are hidden when this query closes or expires.",
+        "data": {
+          "terminal_ref": "Terminal"
+        }
+      },
+      "terminals_view": {
+        "title": "Private terminals",
+        "description": "Alias: {alias}\n\nModel: {name}\n\nBrand: {brand}\n\nOS version: {OSVersion}\n\nReported status: {status}\n\nReported biometrics: {biometric}\n\nReported last access: {timeStampLastAccess}\n\nReported authorization date: {authorizationDate}\n\nReported expiry date: {expirationDate}\n\nValues reported by Verisure; dates alone do not confirm current authorization. Close this query to hide them."
+      },
+      "terminals_read_phone": {
+        "title": "Verisure SMS verification",
+        "description": "Choose a phone to request an SMS for this terminal query.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "terminals_read_verify": {
+        "title": "Verisure SMS verification",
+        "description": "Verisure acknowledged delivery. Enter the code received for this query.",
+        "data": {
+          "otp_code": "SMS code"
+        }
       }
     },
     "error": {
@@ -312,7 +344,8 @@
       "codewords_input_invalid": "Check the word, its repetition or the code for this step.",
       "codewords_confirm_required": "Confirm the change to the selected word.",
       "user_pin_input_invalid": "Check the fields for this private step.",
-      "user_pin_confirm_required": "Confirm the PIN and its derived duress code."
+      "user_pin_confirm_required": "Confirm the PIN and its derived duress code.",
+      "terminals_input_invalid": "Check the current form fields."
     },
     "abort": {
       "already_configured": "Account is already configured",
@@ -352,7 +385,15 @@
       "user_pin_readback_unconfirmed": "Verisure completed the operation, but its user readback was not confirmed. Read the current result without repeating the change.",
       "user_pin_operation_unconfirmed": "Verisure accepted the change, but completion was not confirmed. Read the current result without repeating the change.",
       "user_pin_paused": "Verisure paused requests. Wait before another query.",
-      "user_pin_paused_after_write": "Verisure accepted the change and paused verification. Wait and read the result without repeating the change."
+      "user_pin_paused_after_write": "Verisure accepted the change and paused verification. Wait and read the result without repeating the change.",
+      "terminals_unavailable": "Terminal inventory is unavailable.",
+      "terminals_expired": "This query expired. Open a new one.",
+      "terminals_unconfirmed": "The terminal query could not be completed.",
+      "terminals_paused": "Verisure paused requests. Wait for the pause before trying again.",
+      "terminals_empty": "Verisure returned an empty terminal list.",
+      "terminals_unknown": "Verisure did not provide the terminal list.",
+      "terminals_closed": "Private query closed.",
+      "terminals_intervention_required": "Continue terminal verification in the official Verisure app."
     }
   },
   "options": {

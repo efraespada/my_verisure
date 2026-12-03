@@ -656,7 +656,7 @@
       "id": "protected-account-administration",
       "title": "Protected installation and account administration",
       "status": "draft",
-      "scope": "Household action-bound key alias SMS/restoration verified. Public protected-flow contracts and private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and panel with synthetic HA/REST and compiled UI acceptance. Household codeword acceptance, provider challenge concurrency/expiry and other protected operations remain pending. Private PIN default/modern constructors, typed transport, exact-request SMS and serialized preflight/status/preservation workflow have synthetic verification with native/panel private reads and a prepared edit/review/SMS/status/readback path tested only in enabled synthetic fixtures. Production changes remain gated by the pending owner confirmation-level choice. Real change enablement, authenticated schema/rollout acceptance and eligible hardware remain pending. Password/terminal public-source follow-up distinguishes workspace-header account scope, reauthentication recovery and trust-changing terminal edits; 153 isolated invented-input cases and two static assertions verified. Private terminal inventory implementation and authenticated password/terminal operation contracts remain pending.",
+      "scope": "Household action-bound key alias SMS/restoration verified. Public protected-flow contracts and private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and panel with synthetic HA/REST and compiled UI acceptance. Household codeword acceptance, provider challenge concurrency/expiry and other protected operations remain pending. Private PIN default/modern constructors, typed transport, exact-request SMS and serialized preflight/status/preservation workflow have synthetic verification with native/panel private reads and a prepared edit/review/SMS/status/readback path tested only in enabled synthetic fixtures. Production changes remain gated by the pending owner confirmation-level choice. Real change enablement, authenticated schema/rollout acceptance and eligible hardware remain pending. Password/terminal public-source follow-up distinguishes workspace-header account scope, reauthentication recovery and trust-changing terminal edits; 153 isolated invented-input cases and two static assertions verified. Private terminal inventory implementation and authenticated password/terminal operation contracts remain pending. Private service-93 terminal inventory is implemented in native Reconfigure and the panel, with request-bound acknowledged OTP and explicit native-proof intervention. Synthetic HA/REST, wire and compiled acceptance are recorded separately from pending household entitlement/schema and trust-changing operations.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-03",
       "specs": [
@@ -687,7 +687,14 @@
         "custom_components/my_verisure/user_pin_config_flow.py",
         "frontend/private-rest-flow.js",
         "frontend/user-pin-flow.js",
-        "frontend/user-pin-view.js"
+        "frontend/user-pin-view.js",
+        "custom_components/my_verisure/core/application/trusted_terminals.py",
+        "custom_components/my_verisure/core/application/trusted_terminals_port.py",
+        "custom_components/my_verisure/core/application/terminal_dialogue.py",
+        "custom_components/my_verisure/core/api/trusted_terminals_client.py",
+        "custom_components/my_verisure/terminals_config_flow.py",
+        "frontend/terminals-flow.js",
+        "frontend/terminals-view.js"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -708,7 +715,14 @@
         "custom_components/my_verisure/core/tests/unit/test_user_pin_dialogue.py",
         "custom_components/my_verisure/tests/test_user_pin_admission.py",
         "custom_components/my_verisure/tests/test_user_pin_config_flow.py",
-        "frontend/user-pin-flow.test.js"
+        "frontend/user-pin-flow.test.js",
+        "custom_components/my_verisure/core/tests/unit/test_trusted_terminals.py",
+        "custom_components/my_verisure/core/tests/unit/test_trusted_terminals_client.py",
+        "custom_components/my_verisure/core/tests/unit/test_terminal_dialogue.py",
+        "custom_components/my_verisure/core/tests/unit/test_terminals_management_transport.py",
+        "custom_components/my_verisure/tests/test_terminal_admission.py",
+        "custom_components/my_verisure/tests/test_terminals_config_flow.py",
+        "frontend/terminals-flow.test.js"
       ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
@@ -725,7 +739,9 @@
         "docs/validation/2026-12-03-user-pin-contracts.md",
         "docs/superpowers/plans/2026-12-03-protected-user-pin.md",
         "docs/validation/2026-12-03-private-user-pin-forms.md",
-        "docs/validation/2026-12-03-password-and-trusted-terminal-contracts.md"
+        "docs/validation/2026-12-03-password-and-trusted-terminal-contracts.md",
+        "docs/validation/2026-12-03-private-terminal-inventory.md",
+        "docs/superpowers/plans/2026-12-03-private-trusted-terminals.md"
       ]
     },
     {
