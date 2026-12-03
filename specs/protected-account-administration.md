@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: protected-account-administration
-- Delivery: Household alias SMS/restoration verified. Private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and the panel; household codeword acceptance remains pending
-- Last verified: 2026-12-03, public contracts, synthetic HA/REST tests and compiled codeword UI; earlier household alias evidence remains separate
+- Delivery: Household alias SMS/restoration verified. Private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and the panel. The installation action plan overview is available through the panel and installation device. Their household acceptance remains pending
+- Last verified: 2026-12-04, public action plan contract and synthetic HA/REST and compiled UI verification. Earlier household alias evidence remains separate
 - Owners: My Verisure maintainers
 - Scope: Protected configuration, account settings, plans, contact data, trusted devices and private documents
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -66,12 +66,30 @@ The owner selected interactive HA support for PIN, codewords, password and trust
 
 | Resource | Candidate contract and acceptance gate |
 |---|---|
-| Action plans and vacation | `mkActionPlans`, `mkUpdatePlan` and `LongTermPlan`. Resolve exact scope, validity and contact isolation. The separate long-term schedule read uses only `xSLongTermSchedule` |
+| Action plans and vacation | A private installation `xSPlans` projection gives general and vacation presence and the provider's recorded vacation flag and civil fields. `mkUpdatePlan`, the personal workspace, contacts and long-term plans have separate gates. The long-term schedule read uses `xSLongTermSchedule` |
 | Account and installation contact | `InstallationFullData` and `CommunicationData` variants. Read privately and confirm supported edits only |
 | Trusted devices and secure intents | `GetTrustedDevices`, `UpdateTrustedDevice`, `DeleteTrustedDevice`, pending authorization and operation-specific proof. `mkConfirmSecureAction` is observed in separate subscription flows, not established for arbitrary credential edits |
 | Credentials | PIN, codeword, duress word and password require operation-specific input policy and protected verification. Authorization for one cannot be reused for another |
 | Documents | `mkInvoiceList`, `mkInvoice`, `ContractInfo` and certification. Retrieve through private on-demand flows |
 | Legal and commercial | Linking, changes to ownership, purchases, payment and contractual or marketing consent follow the official journey |
+
+### Installation action plan overview
+
+Service 45 must be active and visible in a fresh Verisure owner snapshot for a
+loaded, enabled installation. The installation device and the My Verisure panel
+share administrator admission. One explicit `no-store` read sends the selected
+installation to `xSPlans` and requests plan IDs and vacation metadata. The
+projection uses the general and vacation IDs only for classification and omits
+IDs, contacts, names and unrecognized plan types from the response. A missing
+plan, a present plan without details and an unknown recorded flag are distinct.
+The recorded flag and civil fields do not establish which plan is currently
+effective. The panel retains the result for at most five minutes and clears it
+on hide, changed entry, lost scope or an administrator change.
+
+A provider challenge ends this read with the official-app verification option.
+Personal protection workspaces, contacts, writes and legal acceptance each
+require their own verified scope and consent. The plan overview makes no
+automatic requests. [Public and synthetic evidence](../docs/validation/2026-12-04-action-plan-overview.md)
 
 ### SMS-protected configuration
 

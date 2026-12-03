@@ -894,6 +894,9 @@
       "open_legacy_installation_users": {
         "name": "Open Verisure secondary accounts"
       },
+      "open_action_plans": {
+        "name": "Open action plans"
+      },
       "open_long_term_schedule": {
         "name": "Open long-term connection schedule"
       },

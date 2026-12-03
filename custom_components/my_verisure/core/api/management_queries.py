@@ -267,6 +267,9 @@ _WEEKLY_FIELDS = "description action startDate endDate time repeat prenotificati
 _SCHEDULE_FIELDS = f"scheduleList {{ {_WEEKLY_FIELDS} }}"
 LEGACY_ROUTINES = Query("xSScheduler", fields=f"{_SCHEDULE_FIELDS} legal notifOnlyKo")
 LEGACY_PROGRAMS = Query("xSScheduler", fields=f"scheduleList {{ idSch {_WEEKLY_FIELDS} }} legal notifOnlyKo")
+ACTION_PLAN_OVERVIEW = Query(
+    "xSPlans", fields="plans { id vacationPlan { activated startDate endDate startTime endTime } }",
+)
 LONG_TERM_SCHEDULE = Query(
     "xSLongTermSchedule", fields="res schedule { id startDate endDate startHour endHour interior exterior }",
 )

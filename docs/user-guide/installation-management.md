@@ -326,6 +326,16 @@ conservan únicamente el acceso. Los horarios se muestran en la vista privada
 durante un máximo de cinco minutos y se pueden ocultar antes.
 [Evidencia de la consulta de larga duración](../validation/2026-12-03-long-term-schedule-read.md)
 
+En una instalación con **Planes de actuación**, puedes abrir esa sección desde
+el panel de My Verisure o desde **Abrir planes de actuación** en la ficha de
+la instalación. Pulsa **Consultar resumen de planes** para ver si Verisure
+informa del plan general y del plan de vacaciones. Si hay detalles de vacaciones,
+verás el ajuste guardado y las fechas y horas comunicadas. Para que aparezca
+el acceso, necesitas Gestión de la instalación habilitada, una cuenta Verisure
+propietaria y un usuario administrador de Home Assistant. El resumen se borra
+al ocultarlo o tras cinco minutos. Los contactos y sus ajustes se gestionan
+en la app oficial. [Evidencia de la consulta](../validation/2026-12-04-action-plan-overview.md)
+
 Tras consultar las rutinas del panel, el interruptor de configuración y los
 botones del panel permiten cambiar la preferencia de avisos si su valor está
 confirmado. En los avisos ordinarios de Conéctame puedes editar el nombre o el

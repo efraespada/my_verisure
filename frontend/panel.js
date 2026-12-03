@@ -31,6 +31,7 @@ import { InboxReadFlow } from "./inbox-read-flow.js";
 import { contactModel, contactsAllowed } from "./contact-states.js";
 import { remoteRevisionAllowed, remoteRevisionModel, remoteRevisionReport } from "./remote-revision.js";
 import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
+import { ActionPlans, actionPlanScope } from "./action-plans.js";
 import { LongTermSchedule, longTermScheduleScope } from "./long-term-schedule.js";
 import { IncidentHistory, incidentHistoryScope } from "./incident-history.js";
 
@@ -62,6 +63,19 @@ const messages = {
     legacy_users_unavailable: "The secondary accounts could not be read.",
     legacy_users_intervention: "Open the official Verisure app to verify access to these accounts.",
     legacy_users_hide: "Hide secondary accounts",
+    action_plans: "Action plans",
+    action_plans_read: "Read plan overview",
+    action_plans_hide: "Hide overview",
+    action_plans_general: "General plan",
+    action_plans_vacation: "Vacation plan",
+    action_plans_present: "Reported by Verisure",
+    action_plans_absent: "Not reported by Verisure",
+    action_plans_enabled: "Recorded vacation setting",
+    action_plans_on: "Enabled",
+    action_plans_off: "Disabled",
+    action_plans_unavailable: "The action plan overview could not be read.",
+    action_plans_intervention: "Open the official Verisure app to verify access to action plans.",
+    action_plans_paused: "Verisure is temporarily limiting requests.",
     long_term_schedule: "Long-term connection schedule",
     long_term_schedule_read: "Read schedule",
     long_term_schedule_hide: "Hide schedule",
@@ -339,6 +353,19 @@ const messages = {
     legacy_users_unavailable: "No se pudieron consultar las cuentas secundarias.",
     legacy_users_intervention: "Verifica el acceso a estas cuentas en la app oficial de Verisure.",
     legacy_users_hide: "Ocultar cuentas secundarias",
+    action_plans: "Planes de actuación",
+    action_plans_read: "Consultar resumen de planes",
+    action_plans_hide: "Ocultar resumen",
+    action_plans_general: "Plan general",
+    action_plans_vacation: "Plan de vacaciones",
+    action_plans_present: "Informado por Verisure",
+    action_plans_absent: "Sin constancia en Verisure",
+    action_plans_enabled: "Ajuste de vacaciones registrado",
+    action_plans_on: "Habilitado",
+    action_plans_off: "Deshabilitado",
+    action_plans_unavailable: "No se pudo consultar el resumen de los planes de actuación.",
+    action_plans_intervention: "Verifica el acceso a los planes de actuación en la app oficial de Verisure.",
+    action_plans_paused: "Verisure está limitando temporalmente las consultas.",
     long_term_schedule: "Programación de larga duración",
     long_term_schedule_read: "Consultar programación",
     long_term_schedule_hide: "Ocultar programación",
@@ -911,6 +938,7 @@ class MyVerisurePanel extends LitElement {
     this._keyActivity = null;
     this._legacyUsers = null;
     this._longTermSchedule = null;
+    this._actionPlans = null;
     this._incidents = null;
     this._privateOpen = false;
     this._controller?.dispose();
@@ -934,7 +962,7 @@ class MyVerisurePanel extends LitElement {
     }
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
-    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
+    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1002,6 +1030,7 @@ class MyVerisurePanel extends LitElement {
       (entry, selection) => this.hass.callWS({ type: "my_verisure/inbox/read_state", config_entry_id: entry, selection }));
     this._legacyUsers = new LegacyUsers((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._longTermSchedule = new LongTermSchedule((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._actionPlans = new ActionPlans((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._incidents = new IncidentHistory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
@@ -1029,11 +1058,13 @@ class MyVerisurePanel extends LitElement {
   _clearInstallationReads() {
     this._legacyUsers?.clear();
     this._longTermSchedule?.clear();
+    this._actionPlans?.clear();
     this._incidents?.clear();
   }
   _reconcileInstallationReads(selected) {
     this._legacyUsers?.reconcile(selected);
     this._longTermSchedule?.reconcile(selected);
+    this._actionPlans?.reconcile(selected);
     this._incidents?.reconcile(selected);
   }
   _scheduleObservationExpiry() {
@@ -1641,6 +1672,37 @@ class MyVerisurePanel extends LitElement {
       ${rows?.omitted ? html`<p role="status">${this._t("legacy_users_partial")} (${rows.omitted})</p>` : ""}
     </section>`;
   }
+  _actionPlansView(selected, busy) {
+    const scope = actionPlanScope(selected);
+    if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
+    const current = this._actionPlans?.state;
+    const state = current?.scope === scope && current.entry === selected.entry_id ? current : null;
+    const overview = state?.rows?.overview;
+    const presence = exists => this._t(exists ? "action_plans_present" : "action_plans_absent");
+    const enabled = value => this._t(value === null ? "unknown_state" : value ? "action_plans_on" : "action_plans_off");
+    const civilTime = (day, time) => {
+      const value = day && time ? `${day}T${time}` : day ?? time;
+      return value ? html`<time datetime=${value}>${value.replace("T", " · ")}</time>` : this._t("unknown_state");
+    };
+    const vacation = overview?.vacation;
+    return html`<section id="action-plans" aria-label=${this._t("action_plans")}>
+      <h2>${this._t("action_plans")}</h2>
+      ${this._button(this._t("action_plans_read"), () => {
+        if (!this._privateActive() && this._controller.state.selected === selected) this._actionPlans.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("action_plans_hide"), () => this._actionPlans.clear(), false) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${overview ? html`<dl class="routine-details" aria-live="polite">
+        <dt>${this._t("action_plans_general")}</dt><dd>${presence(overview.general_present)}</dd>
+        <dt>${this._t("action_plans_vacation")}</dt><dd>${presence(overview.vacation_present)}</dd>
+        ${vacation ? html`
+          <dt>${this._t("action_plans_enabled")}</dt><dd>${enabled(vacation.enabled)}</dd>
+          <dt>${this._t("long_term_schedule_start")}</dt><dd>${civilTime(vacation.start_date, vacation.start_time)}</dd>
+          <dt>${this._t("long_term_schedule_end")}</dt><dd>${civilTime(vacation.end_date, vacation.end_time)}</dd>` : ""}
+      </dl>` : ""}
+    </section>`;
+  }
   _longTermScheduleView(selected, busy) {
     const scope = longTermScheduleScope(selected);
     if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
@@ -1785,7 +1847,7 @@ class MyVerisurePanel extends LitElement {
       notice: "",
     };
     const privateOpen = this._privateActive();
-    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending
+    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending || !!this._actionPlans?.state?.pending
       || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
       || !!this._incidents?.state?.detail?.photos?.pending;
     return html`<header>
@@ -1840,6 +1902,7 @@ class MyVerisurePanel extends LitElement {
         ${this._keyActivityView(busy)}
         ${this._legacyUsersView(state.selected, busy)}
         ${this._longTermScheduleView(state.selected, busy)}
+        ${this._actionPlansView(state.selected, busy)}
         ${this._incidentHistoryView(state.selected, busy)}
         ${this._privateForm()}
         ${this._keyActivationForm()}

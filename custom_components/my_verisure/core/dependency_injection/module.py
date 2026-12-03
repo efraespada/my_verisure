@@ -38,6 +38,7 @@ from ..api.device_manager import DeviceManager
 from ..api.management_client import ManagementClient
 from ..application.management import ManagementRepository
 from ..application.legacy_installation_users import LegacyUsersRepository
+from ..application.action_plan_overview import ActionPlanRepository
 from ..application.long_term_schedule import LongTermScheduleRepository
 from ..application.incident_history import IncidentHistoryRepository
 from ..application.remote_revision import RemoteRevisionReportRepository
@@ -149,6 +150,11 @@ class MyVerisureModule(Module):
     @provider
     def provide_legacy_users_repository(self, management: ManagementRepository) -> LegacyUsersRepository:
         return cast(LegacyUsersRepository, management)
+
+    @singleton
+    @provider
+    def provide_action_plan_repository(self, management: ManagementRepository) -> ActionPlanRepository:
+        return cast(ActionPlanRepository, management)
 
     @singleton
     @provider

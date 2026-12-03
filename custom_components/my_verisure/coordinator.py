@@ -55,6 +55,9 @@ from .core.application.device_inventory import physical_inventory
 from .core.application.legacy_installation_users import (
     LEGACY_USERS_UNAVAILABLE, LegacyUsersRepository, LegacyUsersScope, LegacyUsersView,
 )
+from .core.application.action_plan_overview import (
+    ACTION_PLAN_UNAVAILABLE, ActionPlanOverview, ActionPlanRepository, ActionPlanScope,
+)
 from .core.application.long_term_schedule import (
     LONG_TERM_SCHEDULE_UNAVAILABLE, LongTermPeriod, LongTermScheduleRepository, LongTermScheduleScope,
 )
@@ -892,6 +895,30 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         async def read() -> LegacyUsersView:
             repository = self.composition_root.get(cast(type[LegacyUsersRepository], LegacyUsersRepository))
             return await repository.legacy_users(self._private_installation_context(LEGACY_USERS_UNAVAILABLE), scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def action_plan_scope(self) -> ActionPlanScope | None:
+        try:
+            return ActionPlanScope.open(self._private_installation_context(ACTION_PLAN_UNAVAILABLE), self.get_session_hash())
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_read_action_plan_overview(self, binding: str, user_allowed: Callable[[], bool]) -> ActionPlanOverview:
+        """Recheck private installation authority around one paced plan read."""
+        scope = self.action_plan_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(ACTION_PLAN_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.action_plan_scope() != scope:
+                raise ManagementError(ACTION_PLAN_UNAVAILABLE)
+
+        async def read() -> ActionPlanOverview:
+            repository = self.composition_root.get(cast(type[ActionPlanRepository], ActionPlanRepository))
+            return await repository.action_plan_overview(self._private_installation_context(ACTION_PLAN_UNAVAILABLE), scope, guard)
 
         return await self._async_read_private_installation(guard, read)
 

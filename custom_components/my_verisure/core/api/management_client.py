@@ -22,6 +22,9 @@ from ..application.legacy_program_membership import (
     MAX_WEEKLY_PROGRAMS, LegacyProgramCreation, LegacyProgramDeletion, legacy_program_members,
     legacy_program_roster_state, reviewed_program_members,
 )
+from ..application.action_plan_overview import (
+    ACTION_PLAN_UNAVAILABLE, ActionPlanOverview, ActionPlanScope, action_plan_overview,
+)
 from ..application.long_term_schedule import (
     LONG_TERM_SCHEDULE_UNAVAILABLE, LongTermPeriod, LongTermScheduleScope, long_term_period,
 )
@@ -281,6 +284,17 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError(LEGACY_USERS_UNAVAILABLE) from None
 
+    async def action_plan_overview(
+        self, context: ManagementContext, scope: ActionPlanScope, guard: Callable[[], None],
+    ) -> ActionPlanOverview:
+        wire = self._private_management_wire(context, scope, guard)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                result = await wire.read(q.ACTION_PLAN_OVERVIEW, expect_result=False, guard=guard)
+                return action_plan_overview(result)
+        except TimeoutError:
+            raise ManagementError(ACTION_PLAN_UNAVAILABLE) from None
+
     async def long_term_schedule(
         self, context: ManagementContext, scope: LongTermScheduleScope, guard: Callable[[], None],
     ) -> LongTermPeriod | None:
@@ -333,7 +347,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()
