@@ -34,6 +34,7 @@ from ..application.panel_delay_change import LegacyDelayChange, PartitionDelayEd
 from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference, reminder_state
 from ..application.private_history import ActivityPage, InboxPage, activity_page, inbox_counts, inbox_page
 from ..application.protected_codewords import CodewordRequest, CodewordsScope, CodewordsSnapshot, CodewordVerification, CodewordWriteAccepted
+from ..application.protected_key_activation import KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope, KeyActivationSms
 from ..application.protected_user_pin import UserPinRequest, UserPinScope, UserPinVerification
 from ..application.protected_user_pin_port import PinProviderResult
 from . import management_queries as q
@@ -41,6 +42,7 @@ from .access_keys import key_alias_input, key_alias_limit, key_inventory_referen
 from .base_client import BaseClient
 from .otp_authorization import OTPAuthorizationPolicy, PreparedOTPData
 from .protected_codewords_client import ProtectedCodewordsClient
+from .protected_key_activation_client import ProtectedKeyActivationClient
 from .protected_user_pin_client import ProtectedUserPinClient
 from ..application.trusted_terminals import TerminalRequest, TerminalScope, TerminalRoster, TerminalVerification
 from .trusted_terminals_client import TrustedTerminalsClient
@@ -221,7 +223,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()
@@ -232,6 +234,68 @@ class ManagementClient(BaseClient):
         headers = self._get_session_headers(session, token)
         headers.update({"numinst": context.installation_id, "panel": context.panel, "x-capabilities": context.capabilities})
         return _ManagementRequest(self, headers, token, context)
+
+    async def key_activation_review(
+        self, context: ManagementContext, scope: KeyActivationScope, key_ref: object, guard: Callable[[], None],
+    ) -> KeyActivationBaseline:
+        """Resolve one target through the privately admitted current roster."""
+        wire = self._private_management_wire(context, scope, guard)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                return await ProtectedKeyActivationClient(wire._fetch_payload).review(scope, key_ref, guard)
+        except TimeoutError:
+            raise ManagementError(_UNCONFIRMED) from None
+
+    async def key_activation_apply(
+        self, context: ManagementContext, request: KeyActivationRequest, guard: Callable[[], None],
+    ) -> KeyActivationResult:
+        return await self._key_activation(context, request, guard)
+
+    async def key_activation_send_sms(
+        self, context: ManagementContext, request: KeyActivationRequest, verification: KeyActivationSms,
+        choice: object, guard: Callable[[], None],
+    ) -> None:
+        request.require_verification(verification)
+        wire = self._key_activation_wire(context, request.scope, guard, verification)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                await ProtectedKeyActivationClient(wire._fetch_payload).send_sms(request, verification, choice, guard)
+        except TimeoutError:
+            raise ManagementError("Verisure did not confirm the key activation SMS send") from None
+
+    async def key_activation_verify(
+        self, context: ManagementContext, request: KeyActivationRequest, verification: KeyActivationSms,
+        code: object, guard: Callable[[], None],
+    ) -> KeyActivationResult:
+        request.require_verification(verification)
+        return await self._key_activation(context, request, guard, verification, code)
+
+    def _key_activation_wire(
+        self, context: ManagementContext, scope: KeyActivationScope, guard: Callable[[], None],
+        verification: KeyActivationSms | None,
+    ) -> _ManagementRequest:
+        try:
+            return self._private_management_wire(context, scope, guard)
+        except BaseException:
+            if verification is not None:
+                verification.close()
+            raise
+
+    async def _key_activation(
+        self, context: ManagementContext, request: KeyActivationRequest, guard: Callable[[], None],
+        verification: KeyActivationSms | None = None, code: object = None,
+    ) -> KeyActivationResult:
+        wire = self._key_activation_wire(context, request.scope, guard, verification)
+        client = ProtectedKeyActivationClient(wire._fetch_payload)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                if verification is not None:
+                    return await client.verify(request, verification, code, guard)
+                return await client.apply(request, guard)
+        except TimeoutError:
+            if request.known_result is not None:
+                return request.known_result
+            raise ManagementError(_UNCONFIRMED) from None
 
     async def battery_request(self, context: ManagementContext, request: BatteryRequest, guard: Callable[[], None]) -> BatteryResult:
         return cast(BatteryResult, await self._private_battery(context, request, guard, 'request'))

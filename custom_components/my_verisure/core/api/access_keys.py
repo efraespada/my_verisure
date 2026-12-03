@@ -4,10 +4,12 @@ from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from hashlib import sha256
+import json
 import re
 from typing import Any
 
 from ..application.management import ManagementError
+from ..application.protected_key_activation import KeyActivationBaseline, KeyActivationScope
 
 
 _KEY_ALIAS_LIMITS = {"0": 11, "1": 25}
@@ -122,7 +124,7 @@ def keyring_inventory(installation_id: str, rows: list[dict[str, Any]]) -> tuple
     return tuple(observations)
 
 
-def key_alias_input(row: Mapping[str, Any], alias: str) -> dict[str, Any]:
+def key_alias_input(row: Mapping[str, Any], alias: str | None) -> dict[str, Any]:
     """Construct an alias-only edit after validating all preserved settings."""
     if (
         not all(field in row for field in ("workOrder", "armType", "user", "alias"))
@@ -152,3 +154,29 @@ def key_alias_input(row: Mapping[str, Any], alias: str) -> dict[str, Any]:
     if user is not None:
         result.update(oldUserId=user["idUser"], newUserId=user["idUser"])
     return result
+
+
+def key_activation_observation(
+    scope: KeyActivationScope, rows: list[dict[str, Any]], reference: str,
+) -> tuple[KeyActivationBaseline, dict[str, Any]]:
+    """Resolve an exact hardware Keyring ID and build its preserved wire fields."""
+    unavailable = "The selected key does not have an unambiguous hardware binding"
+    matches = [row for row in rows if _keyring_identity(scope.installation_id, row, False) == reference]
+    if len(matches) != 1:
+        raise ManagementError(unavailable)
+    row = matches[0]
+    if (
+        any(str(row[field]) == "0" for field in ("lixCu", "serialNumber"))
+        or any(sum(str(other.get(field)) == str(row[field]) for other in rows) != 1
+               for field in ("lix", "lixCu", "serialNumber"))
+    ):
+        raise ManagementError(unavailable)
+    # Validate all preserved fields before instantiating the reviewed state.
+    patch = key_alias_input(row, row.get("alias"))
+    alias = patch["alias"]
+    if row.get("lostKey") is not False or alias is not None and (len(alias) > 128 or bool(alias) and not alias.isprintable()):
+        raise ManagementError("Verisure did not confirm a complete key activation baseline")
+    fields = json.dumps([patch, row["controlled"]], sort_keys=True)
+    baseline = KeyActivationBaseline(scope, reference, alias, row["activate"], row["user"] is not None,
+                                     sha256(fields.encode()).hexdigest())
+    return baseline, patch

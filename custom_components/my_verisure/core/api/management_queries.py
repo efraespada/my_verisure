@@ -140,15 +140,14 @@ SET_WIFI_CU_STATUS = _status("xSUpdateWifiCuConnectionStatus")
 SET_WIFI_LEGACY = Query("xSUpdateWifiFastConnection", _WIFI_INPUT, _WIFI_INPUT_ARG, "res referenceId", True)
 SET_WIFI_LEGACY_STATUS = _status("xSUpdateWifiFastConnectionStatus")
 _KEY_FIELDS = "alias keyType activate controlled"
+_KEY_DETAIL_FIELDS = f"{_KEY_FIELDS} lix lixCu armType serialNumber workOrder sendEmail sendPush user {{ idUser }}"
 KEYS = Query("xSKeys", _PANEL, _PANEL_ARG, f"keysList {{ {_KEY_FIELDS} }}")
 INSTALLATION_USERS = Query(
     "xSUsers", _PANEL, _PANEL_ARG,
     "alias role appAccess hasPin armModesPermissions { id armModes { id userPermissions { leaveState enterState } } }",
 )
-KEY_DETAILS = Query(
-    "xSKeys", _PANEL, _PANEL_ARG,
-    f"keysList {{ {_KEY_FIELDS} lix lixCu armType serialNumber workOrder sendEmail sendPush user {{ idUser }} }}",
-)
+KEY_DETAILS = Query("xSKeys", _PANEL, _PANEL_ARG, f"keysList {{ {_KEY_DETAIL_FIELDS} }}")
+KEY_ACTIVATION_DETAILS = Query("xSKeys", _PANEL, _PANEL_ARG, f"keysList {{ {_KEY_DETAIL_FIELDS} lostKey }}")
 RENAME_KEY = Query(
     "xSUpdateKey", f"{_PANEL}, input: KeyUpdateInput!", f"{_PANEL_ARG}, input: $input", "res referenceId", True,
 )
@@ -158,6 +157,10 @@ RENAME_KEY_STATUS = Query(
 )
 SEND_KEY_RENAME_SMS = Query(
     "xSSendOtp", "recordId: Int!, otpHash: String!", "recordId: $recordId, otpHash: $otpHash", "res msg", True,
+)
+KEY_TRACKING_UPDATE = Query(
+    "xSUpdateKeyTrackingStatus", f"{_NUMINST}, input: KeyUpdateTrackingStatusInput!",
+    f"{_NUMINST_ARG}, input: $input", "res", True,
 )
 MAINTENANCE = Query("xSListAppointment", fields="res maintenances { id date slot duration type suspended }")
 MAINTENANCE_HISTORY = Query("xSGetMaintenanceHistory", fields="res maintenances { date callType }")

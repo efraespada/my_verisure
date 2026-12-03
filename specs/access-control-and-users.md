@@ -53,6 +53,17 @@ flowchart LR
 
 The alias flow reads the target before submission and after the provider confirms. Activation, assignment and permissions need their own typed intents, confirmation and readback.
 
+The prepared activation transport binds an explicit direction to a five-minute
+owner scope, a complete physical identity and a reviewed settings fingerprint.
+It uses the same fixed initial update and status documents as the alias
+transport, with activation-specific values and proof. It checks the original
+state just before writing and independently verifies the same hardware and
+preserved settings after acknowledgement. A legacy tracking follow-up requires
+a second slot-to-hardware check and retains separate acknowledgement and
+readback outcomes. The current controls still provide activation as a read.
+The exact transport is tested with invented hardware. See the
+[activation transport evidence](../docs/validation/2026-12-03-protected-key-activation.md).
+
 ### Owner-selected key device journey (2026-12-03)
 
 The first explicit administrator **Read keys and remotes** request creates a
@@ -190,7 +201,7 @@ Document supported panels, masked SMS confirmation and how to obtain a new legac
 | Requirements | Ownership and evidence |
 |---|---|
 | ACCESS-1, ACCESS-3, ACCESS-6–8 | `access_keys.py`, `key_rename.py`, `management_client.py` and HA reconfiguration. See `test_management_client.py` and `test_management_services.py` |
-| ACCESS-2, ACCESS-4–5 | Proposed access and user policies. Validate partial outcomes, flags and roles against §16 |
+| ACCESS-2, ACCESS-4–5 | `protected_key_activation.py`, `protected_key_activation_client.py` and `access_keys.py` verify the prepared direction, assignments, targets and legacy partial outcomes with invented hardware. Validate UI admission and live roles against §16 |
 
 ## 18. Implementation or maintenance sequence
 

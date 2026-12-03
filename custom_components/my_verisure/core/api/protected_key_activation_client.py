@@ -1,0 +1,171 @@
+"""Fixed paced packets for a reviewed physical key activation change.
+
+Generated with ha-integration@aurora-smart-home v1.1.0
+https://github.com/tonylofgren/aurora-smart-home
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable, Mapping
+from time import monotonic
+from typing import Any
+
+from ..application.exceptions import MyVerisureAuthenticationError, MyVerisureServiceBlockedError
+from ..application.management import ManagementError
+from ..application.otp_code_policy import is_valid_otp_code
+from ..application.protected_key_activation import (
+    KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope,
+    KeyActivationSms, KeyActivationVerificationRequired, TrackingResult, key_activation_reference,
+)
+from . import management_queries as q
+from .access_keys import key_activation_observation
+from .private_operation_response import ordinary_otp_metadata, private_result
+
+_UNCONFIRMED = "The key activation requires reconciliation. Read the current key state before repeating it."
+
+
+class ProtectedKeyActivationClient:
+    """Use exact scoped writes followed by independent observation."""
+
+    def __init__(self, wire: Callable[..., Awaitable[object]], clock: Callable[[], float] = monotonic) -> None:
+        self._wire = wire
+        self._clock = clock
+
+    async def _call(
+        self, scope: KeyActivationScope, query: q.Query, values: Mapping[str, Any],
+        guard: Callable[[], None], security: str | None = None,
+    ) -> object:
+        try:
+            scope.require_time(self._clock())
+            guard()
+            value = await self._wire(query, values, security=security, deadline=scope.deadline, guard=guard)
+            scope.require_time(self._clock())
+            guard()
+            return value
+        except (ManagementError, MyVerisureAuthenticationError, MyVerisureServiceBlockedError, asyncio.CancelledError):
+            raise
+        except Exception:
+            raise ManagementError(_UNCONFIRMED) from None
+
+    @staticmethod
+    def _result(payload: object, query: q.Query) -> Mapping[str, Any]:
+        result = private_result(payload, query.root, _UNCONFIRMED)
+        if not isinstance(result, Mapping):
+            raise ManagementError(_UNCONFIRMED)
+        return result
+
+    async def _read(
+        self, scope: KeyActivationScope, key_ref: str, guard: Callable[[], None],
+    ) -> tuple[KeyActivationBaseline, dict[str, Any]]:
+        result = self._result(await self._call(scope, q.KEY_ACTIVATION_DETAILS, {}, guard), q.KEY_ACTIVATION_DETAILS)
+        rows = result.get("keysList")
+        if not isinstance(rows, list) or len(rows) > 256 or any(not isinstance(row, dict) for row in rows):
+            raise ManagementError("Verisure returned an invalid key inventory")
+        return key_activation_observation(scope, rows, key_ref)
+
+    async def review(self, scope: KeyActivationScope, key_ref: object, guard: Callable[[], None]) -> KeyActivationBaseline:
+        observed, _ = await self._read(scope, key_activation_reference(key_ref), guard)
+        return observed
+
+    async def apply(self, request: KeyActivationRequest, guard: Callable[[], None]) -> KeyActivationResult:
+        request.begin()
+        return await self._dispatch(request, guard)
+
+    async def send_sms(
+        self, request: KeyActivationRequest, verification: KeyActivationSms, choice: object, guard: Callable[[], None],
+    ) -> None:
+        request.require_verification(verification)
+        values = verification.start_send(request, choice, now=self._clock())
+        try:
+            query = q.SEND_KEY_RENAME_SMS
+            if self._result(await self._call(request.scope, query, values, guard), query).get("res") != "OK":
+                raise ManagementError("Verisure did not confirm the key activation SMS send")
+            verification.mark_sent(request, now=self._clock())
+        except BaseException:
+            verification.close()
+            raise
+
+    async def verify(
+        self, request: KeyActivationRequest, verification: KeyActivationSms, code: object, guard: Callable[[], None],
+    ) -> KeyActivationResult:
+        if not is_valid_otp_code(code):
+            raise ManagementError("Enter the current six-digit code for this key activation")
+        request.require_verification(verification)
+        security: str | None = verification.start_confirmation(request, code, now=self._clock())
+        try:
+            return await self._dispatch(request, guard, security)
+        finally:
+            security = None
+            verification.close()
+
+    async def _dispatch(
+        self, request: KeyActivationRequest, guard: Callable[[], None], security: str | None = None,
+    ) -> KeyActivationResult:
+        scope, key_ref = request.scope, request.baseline.key_ref
+        fresh, preserved = await self._read(scope, key_ref, guard)
+        request.require_baseline(fresh)
+        query = q.RENAME_KEY
+        desired = {**preserved, "activate": 1 if request.desired_active else 2}
+        packet = await self._call(scope, query, {"input": desired}, guard, security)
+        if security is None and isinstance(packet, Mapping):
+            metadata = ordinary_otp_metadata(packet, query.root)
+            if metadata is not None and packet["errors"][0].get("path") == [query.root]:
+                raise KeyActivationVerificationRequired(request.open_verification(metadata, now=self._clock()))
+        initial = self._result(packet, query)
+        reference = initial.get("referenceId")
+        if initial.get("res") != "OK" or reference is not None:
+            if (initial.get("res") not in ("OK", "WAIT") or not isinstance(reference, str)
+                    or not 1 <= len(reference) <= 256 or not reference.strip() or not reference.isprintable()):
+                raise ManagementError(_UNCONFIRMED)
+        tracking: TrackingResult = "unconfirmed" if scope.legacy_tracking else "not_required"
+        accepted = request.retain_result(KeyActivationResult(None, tracking, False))
+        try:
+            if isinstance(reference, str):
+                await self._poll(scope, reference, preserved, guard)
+        except ManagementError:
+            return accepted
+        active = await self._confirm_state(request, guard)
+        if active is None:
+            return accepted
+        if not scope.legacy_tracking:
+            return request.retain_result(KeyActivationResult(active, "not_required", True))
+        # The tracking operation addresses a slot only. Reaching it requires a
+        # fresh post-activation roster that still identifies the same hardware.
+        request.retain_result(KeyActivationResult(active, tracking, False))
+        tracking = await self._tracking(scope, preserved, guard)
+        request.retain_result(KeyActivationResult(active, tracking, False))
+        settings_preserved = await self._confirm_state(request, guard) is not None
+        return request.retain_result(KeyActivationResult(active, tracking, settings_preserved))
+
+    async def _confirm_state(self, request: KeyActivationRequest, guard: Callable[[], None]) -> bool | None:
+        try:
+            observed, _ = await self._read(request.scope, request.baseline.key_ref, guard)
+        except ManagementError:
+            return None
+        return observed.active if request.confirmed_by(observed) else None
+
+    async def _poll(
+        self, scope: KeyActivationScope, reference: str, preserved: Mapping[str, Any], guard: Callable[[], None],
+    ) -> None:
+        selector = {key: preserved[key] for key in ("lixCu", "keyType", "serialNumber")}
+        query = q.RENAME_KEY_STATUS
+        for counter in range(1, 13):
+            values = {"referenceId": reference, "counter": counter, "input": {"activate": 1, **selector}}
+            status = self._result(await self._call(scope, query, values, guard), query).get("res")
+            if status == "OK":
+                return
+            if status != "WAIT":
+                break
+        raise ManagementError(_UNCONFIRMED)
+
+    async def _tracking(
+        self, scope: KeyActivationScope, preserved: Mapping[str, Any], guard: Callable[[], None],
+    ) -> TrackingResult:
+        query = q.KEY_TRACKING_UPDATE
+        fields = {key: preserved[key] for key in ("lix", "sendEmail", "sendPush", "controlled")}
+        try:
+            result = self._result(await self._call(scope, query, {"input": fields}, guard), query)
+        except ManagementError:
+            return "unconfirmed"
+        return "acknowledged" if result.get("res") == "OK" else "unconfirmed"
