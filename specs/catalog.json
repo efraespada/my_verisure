@@ -313,7 +313,7 @@
       "id": "access-control-and-users",
       "title": "Keys, remotes, users and access permissions",
       "status": "draft",
-      "scope": "Household FAST key inventory and reversible aliases with separate SMS challenges are verified. Eligible partitioned user reads have synthetic coverage. Additional panels and roles, activation, tracking, assignment and role changes remain open. Embedded key-alias private REST forms have synthetic UI and HA transport acceptance; household inline-form acceptance remains open. Private PIN default/modern constructors, typed transport, exact-request SMS and serialized preflight/status/preservation workflow have synthetic verification without an exposed edit action. Owner confirmation-level decision, native/REST/panel delivery, authenticated schema/rollout acceptance and eligible hardware remain pending.",
+      "scope": "Household FAST key inventory and reversible aliases with separate SMS challenges are verified. Eligible partitioned user reads have synthetic coverage. Additional panels and roles, activation, tracking, assignment and role changes remain open. Embedded key-alias private REST forms have synthetic UI and HA transport acceptance; household inline-form acceptance remains open. Private PIN default/modern constructors, typed transport, exact-request SMS and serialized preflight/status/preservation workflow have synthetic verification with native/panel private reads and a prepared edit/review/SMS/status/readback path tested only in enabled synthetic fixtures. Production changes remain gated by the pending owner confirmation-level choice. Real change enablement, authenticated schema/rollout acceptance and eligible hardware remain pending.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-03",
       "specs": [
@@ -336,7 +336,11 @@
         "custom_components/my_verisure/core/application/protected_user_pin.py",
         "custom_components/my_verisure/core/application/protected_user_pin_port.py",
         "custom_components/my_verisure/core/application/user_pin_dialogue.py",
-        "custom_components/my_verisure/core/api/protected_user_pin_client.py"
+        "custom_components/my_verisure/core/api/protected_user_pin_client.py",
+        "custom_components/my_verisure/user_pin_config_flow.py",
+        "frontend/private-rest-flow.js",
+        "frontend/user-pin-flow.js",
+        "frontend/user-pin-view.js"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -349,7 +353,9 @@
         "custom_components/my_verisure/core/tests/unit/test_protected_user_pin_client.py",
         "custom_components/my_verisure/core/tests/unit/test_user_pin_management_transport.py",
         "custom_components/my_verisure/core/tests/unit/test_user_pin_dialogue.py",
-        "custom_components/my_verisure/tests/test_user_pin_admission.py"
+        "custom_components/my_verisure/tests/test_user_pin_admission.py",
+        "custom_components/my_verisure/tests/test_user_pin_config_flow.py",
+        "frontend/user-pin-flow.test.js"
       ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
@@ -366,7 +372,8 @@
         "docs/validation/2026-12-02-inline-key-alias.md",
         "docs/validation/2026-12-02-inline-key-alias-ha.md",
         "docs/validation/2026-12-03-user-pin-contracts.md",
-        "docs/superpowers/plans/2026-12-03-protected-user-pin.md"
+        "docs/superpowers/plans/2026-12-03-protected-user-pin.md",
+        "docs/validation/2026-12-03-private-user-pin-forms.md"
       ]
     },
     {
@@ -649,7 +656,7 @@
       "id": "protected-account-administration",
       "title": "Protected installation and account administration",
       "status": "draft",
-      "scope": "Household action-bound key alias SMS/restoration verified. Public protected-flow contracts and private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and panel with synthetic HA/REST and compiled UI acceptance. Household codeword acceptance, provider challenge concurrency/expiry and other protected operations remain pending. Private PIN default/modern constructors, typed transport, exact-request SMS and serialized preflight/status/preservation workflow have synthetic verification without an exposed edit action. Owner confirmation-level decision, native/REST/panel delivery, authenticated schema/rollout acceptance and eligible hardware remain pending.",
+      "scope": "Household action-bound key alias SMS/restoration verified. Public protected-flow contracts and private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and panel with synthetic HA/REST and compiled UI acceptance. Household codeword acceptance, provider challenge concurrency/expiry and other protected operations remain pending. Private PIN default/modern constructors, typed transport, exact-request SMS and serialized preflight/status/preservation workflow have synthetic verification with native/panel private reads and a prepared edit/review/SMS/status/readback path tested only in enabled synthetic fixtures. Production changes remain gated by the pending owner confirmation-level choice. Real change enablement, authenticated schema/rollout acceptance and eligible hardware remain pending.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-03",
       "specs": [
@@ -676,7 +683,11 @@
         "custom_components/my_verisure/core/application/protected_user_pin.py",
         "custom_components/my_verisure/core/application/protected_user_pin_port.py",
         "custom_components/my_verisure/core/application/user_pin_dialogue.py",
-        "custom_components/my_verisure/core/api/protected_user_pin_client.py"
+        "custom_components/my_verisure/core/api/protected_user_pin_client.py",
+        "custom_components/my_verisure/user_pin_config_flow.py",
+        "frontend/private-rest-flow.js",
+        "frontend/user-pin-flow.js",
+        "frontend/user-pin-view.js"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -695,7 +706,9 @@
         "custom_components/my_verisure/core/tests/unit/test_protected_user_pin_client.py",
         "custom_components/my_verisure/core/tests/unit/test_user_pin_management_transport.py",
         "custom_components/my_verisure/core/tests/unit/test_user_pin_dialogue.py",
-        "custom_components/my_verisure/tests/test_user_pin_admission.py"
+        "custom_components/my_verisure/tests/test_user_pin_admission.py",
+        "custom_components/my_verisure/tests/test_user_pin_config_flow.py",
+        "frontend/user-pin-flow.test.js"
       ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
@@ -710,7 +723,8 @@
         "docs/validation/2026-12-03-private-codeword-forms.md",
         "docs/user-guide/installation-management.md",
         "docs/validation/2026-12-03-user-pin-contracts.md",
-        "docs/superpowers/plans/2026-12-03-protected-user-pin.md"
+        "docs/superpowers/plans/2026-12-03-protected-user-pin.md",
+        "docs/validation/2026-12-03-private-user-pin-forms.md"
       ]
     },
     {

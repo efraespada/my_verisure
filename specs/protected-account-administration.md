@@ -146,9 +146,13 @@ operation lock/login; SMS releases that lock. An accepted write never replays.
 Complete executable line/branch coverage is required for these critical modules.
 
 Operation completion and presence/preservation remain distinct from comparing
-the unreadable saved secret. No ordinary PIN service or native/panel PIN action
-is exposed. The pending owner confirmation-level decision, private REST/native/
-panel presentation, authenticated default schema and actual rollout acceptance,
+the unreadable saved secret. Native Reconfigure and the panel now expose the
+same private read/select view. Their prepared password/review/SMS/status/readback
+change path is tested with invented enabled fixtures; production change admission
+remains closed until the pending owner confirmation-level decision. No ordinary
+PIN service is exposed. [Native/REST and compiled evidence](../docs/validation/2026-12-03-private-user-pin-forms.md)
+records current scope cleanup, private state and input/error checks. The pending
+owner choice, enabling change presentation, authenticated default schema and actual rollout acceptance,
 household eligible hardware and equivalent provider timings remain open in the
 [implementation plan](../docs/superpowers/plans/2026-12-03-protected-user-pin.md).
 

@@ -57,6 +57,8 @@ from .core.application.key_rename import KeyRenameChallenge, KeyRenameVerificati
 from .core.application.management import ManagementAction, ManagementError, validate_key_alias
 from .wifi_config_flow import WifiConfigFlow
 from .codewords_config_flow import CodewordsConfigFlow
+from . import user_pin_config_flow as pin_forms
+from .user_pin_config_flow import UserPinConfigFlow
 from .core.application.management_access import (
     AUTOMATION_WRITE_ACTIONS, ManagementAccess, parse_automation_actions,
 )
@@ -116,6 +118,7 @@ class MyVerisureConfigFlowHandler(
         self._key_rename_expiry: asyncio.TimerHandle | None = None
         self._wifi_flow: WifiConfigFlow | None = None
         self._codewords_flow: CodewordsConfigFlow | None = None
+        self._user_pin_flow: UserPinConfigFlow | None = None
 
     @staticmethod
     def _mask_phone(phone: str) -> str:
@@ -768,6 +771,12 @@ class MyVerisureConfigFlowHandler(
             pass
         else:
             options.append("codewords")
+        try:
+            coordinator.user_pin_form_context()
+        except ManagementError:
+            pass
+        else:
+            options.append("user_pin")
         if not options:
             return self.async_abort(reason="management_unavailable")
         return self.async_show_menu(step_id="installation_management", menu_options=options)
@@ -820,6 +829,70 @@ class MyVerisureConfigFlowHandler(
     async_step_codewords_write_verify = async_step_codewords_read_verify
     async_step_codewords_readback_verify = async_step_codewords_read_verify
     async_step_codewords_write_resume = async_step_codewords_read_verify
+
+    async def async_step_user_pin(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="user_pin_unavailable")
+        try:
+            coordinator.user_pin_form_context()
+        except ManagementError:
+            return self.async_abort(reason="user_pin_unavailable")
+        options = ["user_pin_read"]
+        if pin_forms.PIN_CHANGE_CONFIRMATION_APPROVED is True:
+            options.append("user_pin_change")
+        return self.async_show_menu(step_id="user_pin", menu_options=options)
+
+    @callback
+    def _expire_user_pin_flow(self) -> None:
+        try:
+            self.hass.config_entries.flow.async_abort(self.flow_id)
+        except UnknownFlow:
+            pass
+
+    async def _user_pin_step(self, command: str, user_input: dict[str, Any] | None, mode: str | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="user_pin_unavailable")
+        if self._user_pin_flow is None:
+            self._user_pin_flow = UserPinConfigFlow(self.hass, coordinator, self.async_show_form, self.async_abort,
+                self._expire_user_pin_flow, lambda: pin_forms.PIN_CHANGE_CONFIRMATION_APPROVED)
+        return await self._user_pin_flow.async_step(coordinator, command, user_input, mode=mode)
+
+    async def async_step_user_pin_read(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("read", user_input, "read")
+
+    async def async_step_user_pin_change(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("change", user_input, "change")
+
+    async def async_step_user_pin_select(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("select", user_input)
+
+    async def async_step_user_pin_view(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("view", user_input)
+
+    async def async_step_user_pin_edit(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("edit", user_input)
+
+    async def async_step_user_pin_review(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("review", user_input)
+
+    async def async_step_user_pin_read_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("send", user_input)
+
+    async_step_user_pin_preflight_phone = async_step_user_pin_read_phone
+    async_step_user_pin_write_phone = async_step_user_pin_read_phone
+    async_step_user_pin_status_phone = async_step_user_pin_read_phone
+    async_step_user_pin_readback_phone = async_step_user_pin_read_phone
+
+    async def async_step_user_pin_read_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("verify", user_input)
+
+    async_step_user_pin_preflight_verify = async_step_user_pin_read_verify
+    async_step_user_pin_write_verify = async_step_user_pin_read_verify
+    async_step_user_pin_status_verify = async_step_user_pin_read_verify
+    async_step_user_pin_readback_verify = async_step_user_pin_read_verify
+    async_step_user_pin_write_resume = async_step_user_pin_read_verify
 
     def _wifi_private_flow(self) -> WifiConfigFlow:
         if self._wifi_flow is None:
@@ -976,6 +1049,8 @@ class MyVerisureConfigFlowHandler(
             self._wifi_flow.close()
         if self._codewords_flow is not None:
             self._codewords_flow.close()
+        if self._user_pin_flow is not None:
+            self._user_pin_flow.close()
         super().async_remove()
 
     async def async_step_reauth(

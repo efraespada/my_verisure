@@ -7,6 +7,7 @@ https://github.com/tonylofgren/aurora-smart-home
 from __future__ import annotations
 
 from typing import Any
+from . import user_pin_config_flow as pin_forms
 
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -57,6 +58,8 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
         enabled=entry.options.get(CONF_MANAGEMENT_ENABLED), fresh=coordinator.last_update_success,
     )
     registry = dr.async_get(hass)
+    if "user_pin_read" in view["private_actions"] and pin_forms.PIN_CHANGE_CONFIRMATION_APPROVED is True:
+        view["private_actions"].append("user_pin_change")
     devices = []
     for row in view["devices"]:
         device = registry.async_get_device_by_identifier((DOMAIN, row["reference"]), entry.entry_id)

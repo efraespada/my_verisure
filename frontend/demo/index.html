@@ -76,7 +76,11 @@
     ><a href="/?config_entry_id=synthetic-one">Ficha nativa · Instalación de prueba</a
     ><a href="/?config_entry_id=synthetic-two">Ficha nativa · Segunda instalación</a
     ><a href="/?config_entry_id=invalid%20entry">Probar enlace inválido</a
-    ><span id="receipt" role="status">0 requests · 0 commands</span>
+    ><button id="expirePin">Simular caducidad de PIN</button>
+    <label><input id="pinChanges" type="checkbox"/> Habilitar cambio de PIN solo en esta fixture</label>
+    <button id="pinRevoke">Revocar PIN y publicar catálogo</button>
+    <label>PIN sintético <select id="pinScenario"><option value="standard">SMS por fases</option><option value="all_sms">Todas las fases con SMS</option><option value="nested">Lectura previa con SMS anidado</option><option value="no_sms">Sin SMS</option><option value="empty">Lista vacía</option><option value="conflict">Conflicto previo</option><option value="send_failure">Fallo de envío</option><option value="status_failure">Estado sin confirmar</option><option value="readback_failure">Lectura posterior fallida</option></select></label>
+    <span id="receipt" role="status">0 requests · 0 commands</span>
   </aside>
   <my-verisure-panel></my-verisure-panel>
   <script type="module" src="./demo.js"></script>

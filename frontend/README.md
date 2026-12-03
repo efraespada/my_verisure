@@ -105,3 +105,12 @@ Queued routine/history callbacks also bind the clicked entry/runtime. The shared
 presentation timer ages these observations without provider calls. The synthetic
 demo now includes `history-fixture.js`, an independent invented page/count
 transport. See [private history acceptance](../docs/validation/2026-12-03-private-history-surfaces.md).
+
+
+Private users/PIN now share an owned REST lifetime with codewords. Native and panel
+read/select views use the same entry owner gate and local numbered selections.
+The prepared password/review/derived-duress/SMS/status/readback path is exercised
+only in explicitly enabled invented fixtures; production changes stay disabled
+pending the owner's confirmation-level decision. Submission clears the private
+client fields before waiting. Normal coordinator updates revoke backend forms
+without another provider query. See [private PIN acceptance](../docs/validation/2026-12-03-private-user-pin-forms.md).

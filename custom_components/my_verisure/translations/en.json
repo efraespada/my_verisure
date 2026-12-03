@@ -63,7 +63,8 @@
           "alarm_wifi": "Alarm Wi-Fi",
           "key_rename": "Rename a key or remote",
           "wifi_status": "Read Wi-Fi network",
-          "codewords": "Private codewords"
+          "codewords": "Private codewords",
+          "user_pin": "Private users and PIN"
         }
       },
       "key_rename": {
@@ -176,6 +177,116 @@
         "data": {
           "otp_code": "Change SMS code"
         }
+      },
+      "user_pin": {
+        "title": "Private users and PIN",
+        "menu_options": {
+          "user_pin_read": "Read users and PIN presence",
+          "user_pin_change": "Change one user PIN"
+        }
+      },
+      "user_pin_select": {
+        "title": "Select an installation user",
+        "description": "Choose the numbered user. The saved PIN value cannot be read.",
+        "data": {
+          "user_ref": "User"
+        }
+      },
+      "user_pin_view": {
+        "title": "Private user details",
+        "description": "Alias: {alias}\n\nRole: {role}\n\nPIN configured: {has_pin}\n\nApp access: {app_access}\n\nAssigned access devices: {assignments}\n\nThe saved PIN is private and cannot be read. Close this query to hide the details."
+      },
+      "user_pin_edit": {
+        "title": "Enter a new PIN",
+        "description": "Use four eligible digits. The duress code is derived together with the PIN and will be reviewed next.",
+        "data": {
+          "pin_value": "New PIN",
+          "pin_repeat": "Repeat new PIN"
+        }
+      },
+      "user_pin_review": {
+        "title": "Review the PIN change",
+        "description": "User: {alias}\n\nDerived duress code: {duress}\n\nThe PIN you entered and this duress code will be submitted together. Verisure may request SMS for each read or change. Completion will confirm the operation and reread PIN presence and unchanged user details; the saved PIN value cannot be compared.",
+        "data": {
+          "pin_confirm": "Apply this PIN and its derived duress code"
+        }
+      },
+      "user_pin_write_resume": {
+        "title": "Resume PIN confirmation",
+        "description": "The preflight read is now verified. Re-enter the earlier SMS code for the PIN change, which differs from the read code. The previously entered code was discarded.",
+        "data": {
+          "otp_code": "Change SMS code"
+        }
+      },
+      "user_pin_read_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to read the users. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "user_pin_read_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to read the users. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "user_pin_preflight_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to check the current user before changing it. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "user_pin_preflight_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to check the current user before changing it. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "user_pin_write_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to change the selected PIN. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "user_pin_write_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to change the selected PIN. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "user_pin_status_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to check completion of the PIN operation. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "user_pin_status_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to check completion of the PIN operation. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "user_pin_readback_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to check PIN presence and preserved user details. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "user_pin_readback_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to check PIN presence and preserved user details. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
       }
     },
     "error": {
@@ -199,7 +310,9 @@
       "key_alias_invalid": "Enter a valid alias of 1 to 25 characters.",
       "key_confirm_required": "Confirm that you want to save the alias.",
       "codewords_input_invalid": "Check the word, its repetition or the code for this step.",
-      "codewords_confirm_required": "Confirm the change to the selected word."
+      "codewords_confirm_required": "Confirm the change to the selected word.",
+      "user_pin_input_invalid": "Check the fields for this private step.",
+      "user_pin_confirm_required": "Confirm the PIN and its derived duress code."
     },
     "abort": {
       "already_configured": "Account is already configured",
@@ -227,7 +340,19 @@
       "codewords_conflict": "The words changed during this operation. Read their current state before another change.",
       "codewords_readback_unconfirmed": "Verisure accepted the change, but its readback was not confirmed. Check the result through a new query; the write will not be repeated.",
       "codewords_paused": "Verisure paused requests. Wait before starting another query.",
-      "codewords_paused_after_write": "Verisure accepted the change and paused verification. Wait and read the result without repeating the write."
+      "codewords_paused_after_write": "Verisure accepted the change and paused verification. Wait and read the result without repeating the write.",
+      "user_pin_closed": "Private user query closed.",
+      "user_pin_empty": "Verisure returned an empty user list.",
+      "user_pin_operation_confirmed": "Verisure confirmed the PIN operation. A new read confirmed PIN presence and preserved user details. The saved PIN value is not readable.",
+      "user_pin_expired": "This private form is no longer current. Open a new one.",
+      "user_pin_unavailable": "Private user and PIN management is unavailable.",
+      "user_pin_changes_unavailable": "PIN changes are currently unavailable. You can read the users and PIN presence.",
+      "user_pin_unconfirmed": "The result could not be confirmed. Read the current user before repeating.",
+      "user_pin_conflict": "The user changed during this operation. Read the current details before another change.",
+      "user_pin_readback_unconfirmed": "Verisure completed the operation, but its user readback was not confirmed. Read the current result without repeating the change.",
+      "user_pin_operation_unconfirmed": "Verisure accepted the change, but completion was not confirmed. Read the current result without repeating the change.",
+      "user_pin_paused": "Verisure paused requests. Wait before another query.",
+      "user_pin_paused_after_write": "Verisure accepted the change and paused verification. Wait and read the result without repeating the change."
     }
   },
   "options": {

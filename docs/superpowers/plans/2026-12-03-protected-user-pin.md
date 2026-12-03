@@ -64,21 +64,23 @@ surface based on elapsed time or the preselected answer.
   protocol; no public service or automated PIN change. Do not add a provider poll.
 - [x] Serialize an uninterrupted logical chain with one login and release the lock
   for interactive SMS; recheck every authority boundary on resumption/publication.
-- [ ] Own a five-minute timer and cleanup listener. Discard roster, intent, PIN,
+- [x] Own a five-minute timer and cleanup listener. Discard roster, intent, PIN,
   duress and OTP on close, cancellation, scope loss, timeout, unload and restart.
 - [ ] Native administrator-only Reconfigure offers explicit read/select/change,
   private password fields, derived-duress review, masked phone and acknowledged
   delivery before code input. Explain the exact confirmation level selected above.
-- [ ] Exercise actual HA REST permissions, two entries, unchanged runtime/registry,
+  The full native/panel path is prepared and tested with enabled invented fixtures;
+  production exposes read/select only until that decision enables changes.
+- [x] Exercise actual HA REST permissions, two entries, unchanged runtime/registry,
   every phase, private cleanup and absence from options/states/events/diagnostics.
 
 ## Task 4: Panel and independent compiled acceptance
 
-- [ ] Route native and panel inputs through the same private HA flow. Preserve
+- [x] Route native and panel inputs through the same private HA flow. Preserve
   entry/generation/form-receipt ownership and disable competing actions.
-- [ ] Render names and presence literally, PIN/duress/codes only privately; reset
+- [x] Render names and presence literally, PIN/duress/codes only privately; reset
   on send, cancellation, selection, disconnect and expiry. No service/WS secrets.
-- [ ] Use pinned ha-ui components where they fit and an independent invented
+- [x] Use pinned ha-ui components where they fit and an independent invented
   fixture, including duplicate labels, leading zero, unknown presence/assignment,
   phase challenges, accepted/status/readback outcomes and recovery.
 - [ ] Verify keyboard, mobile, light/dark, literal rendering, real five-minute
@@ -107,10 +109,12 @@ surface based on elapsed time or the preselected answer.
 The [contract report](../../validation/2026-12-03-user-pin-contracts.md) records
 the fixed modern and default constructors, exact-request shared OTP, private
 provider port, transport-context guard, entry leases and serialized application
-workflow. All **3,502 HA tests** pass; **44 critical modules**, **4,572 statements**
-and **1,592 branches** have complete executable coverage. The independent oracles
+workflow. All **3,566 HA tests** pass; **45 critical modules**, **4,780 statements**
+and **1,676 branches** have complete executable coverage. The independent oracles
 cover 10,000 PIN candidates and 1,008 default-normalizer combinations, including
-252 blocked contradictory baselines. No authenticated PIN query/change or new
-PIN UI is claimed. Native/REST/panel lifetime and presentation, the owner's
-confirmation-level choice, actual schema/rollout acceptance, eligible household
-hardware and equivalent provider timings remain required for the full delivery.
+252 blocked contradictory baselines. Private native/panel reads and prepared
+change/review/SMS/status/readback presentation now have synthetic acceptance;
+production changes stay disabled. The [form report](../../validation/2026-12-03-private-user-pin-forms.md)
+records separate SDK/REST, compiled consumer and household boundaries. The owner's
+confirmation-level choice, actual change enablement/schema/rollout acceptance,
+eligible household hardware and equivalent provider timings remain required.

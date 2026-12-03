@@ -80,7 +80,9 @@ It rejects `MINIMUM`, unknown roles, unknown PIN presence or an assigned device
 without an identity. It rechecks the complete observed baseline before building
 exactly `userId` and the two-field PIN input. The private application and HA adapters now bind actor freshness, installation,
 session, panel/capabilities, protocol, baseline and request identity.
-No service, native action or panel control exposes this constructor yet.
+No ordinary PIN service exposes these constructors. Private native/panel reads
+and the separately gated prepared edit are recorded in the
+[form acceptance report](2026-12-03-private-user-pin-forms.md).
 
 ## Operation completion and readable evidence differ
 
@@ -193,7 +195,8 @@ rechecked before each wire step and publication. Results distinguish acceptance,
 operation completion and preservation checks. `operation_confirmed` means only
 those last two proofs; the saved secret value remains unreadable.
 
-Native/private REST/panel PIN presentation, the owner's confirmation decision,
+The [prepared native/private REST/panel presentation](2026-12-03-private-user-pin-forms.md)
+now has synthetic acceptance with read-only production admission. The owner's confirmation decision,
 authenticated schema/rollout acceptance, household validation and equivalent
 provider timings remain in the
 [implementation plan](../superpowers/plans/2026-12-03-protected-user-pin.md).

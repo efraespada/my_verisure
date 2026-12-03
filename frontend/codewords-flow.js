@@ -1,8 +1,5 @@
+import { PrivateRestFlow, record, exact } from "./private-rest-flow.js";
 // Private REST presentation. HA owns words, scope, OTP and authoritative readback.
-const root = "config/config_entries/flow";
-const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
-const exact = (value, keys) => record(value) && Object.keys(value).sort().join() === [...keys].sort().join();
-const safeId = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const kinds = ["coercion", "customer", "securitas"];
 const fields = ["word_confirm", "word_kind", "word_repeat", "word_value"];
 const phone = step => /^codewords_(read|preflight|write|readback)_phone$/.test(step);
@@ -19,51 +16,9 @@ function word(value) {
   return parsed;
 }
 
-export class CodewordsFlow {
-  constructor(request, changed, now = () => performance.now()) {
-    this.request = request; this.changed = changed; this.now = now;
-    this.active = true; this.generation = 0; this.revision = 0; this.id = null; this.deadline = 0;
-    this.state = this._empty();
-  }
+export class CodewordsFlow extends PrivateRestFlow {
+  constructor(request, changed, now = () => performance.now()) { super(request, changed, now, "codewords"); }
   _empty() { return { entryId: null, mode: null, step: null, receipt: 0, busy: false, options: [], words: null, error: "", notice: "" }; }
-  _current(generation) { return this.active && generation === this.generation; }
-  async _delete(id) {
-    if (!safeId(id)) return;
-    try { await this.request("DELETE", root + "/" + id); } catch { /* No retry or provider effect. */ }
-  }
-  async cancel(error = "") {
-    const id = this.id; this.generation++; this.id = null;
-    this.state = { ...this._empty(), error }; this.changed(); await this._delete(id);
-  }
-  async dispose() { this.active = false; await this.cancel(); }
-  async tick() {
-    if (this.state.entryId && this.now() >= this.deadline) { await this.cancel("codewords_expired"); return true; }
-    return false;
-  }
-  _adopt(result) {
-    if (!record(result) || result.handler !== "my_verisure" || !safeId(result.flow_id) || this.id !== null && result.flow_id !== this.id) throw Error("word_scope");
-    this.id = result.flow_id;
-  }
-  async start(entryId, mode) {
-    if (!this.active || this.state.entryId || !safeId(entryId) || !["read", "change"].includes(mode)) return;
-    const generation = ++this.generation;
-    this.deadline = this.now() + 300000;
-    this.state = { ...this._empty(), entryId, mode, busy: true }; this.changed();
-    try {
-      let result = await this.request("POST", root, { handler: "my_verisure", entry_id: entryId });
-      if (!this._current(generation)) { await this._delete(result?.flow_id); return; }
-      if (safeId(result?.flow_id)) this.id = result.flow_id;
-      this._adopt(result);
-      for (const [step, choice] of [["installation_management", "codewords"], ["codewords", "codewords_" + mode]]) {
-        if (result.type !== "menu" || result.step_id !== step || !Array.isArray(result.menu_options) || !result.menu_options.includes(choice)) throw Error("word_menu");
-        result = await this.request("POST", root + "/" + this.id, { next_step_id: choice });
-        if (!this._current(generation)) return;
-        this._adopt(result);
-      }
-      this._receive(result, "open");
-    } catch { if (this._current(generation)) await this.cancel("codewords_unconfirmed"); }
-    finally { if (this._current(generation)) { this.state.busy = false; this.changed(); } }
-  }
   _allowed(previous, next) {
     const transitions = {
       open: ["codewords_read_phone", this.state.mode === "read" ? "codewords_view" : "codewords_change"],
@@ -120,20 +75,5 @@ export class CodewordsFlow {
       && values.word_repeat === values.word_value && values.word_confirm === true;
     if (phone(step)) return exact(values, ["phone_id"]) && this.state.options.some(([id]) => id === values.phone_id);
     return code(step) && exact(values, ["otp_code"]) && typeof values.otp_code === "string" && /^[0-9]{6,8}$/.test(values.otp_code);
-  }
-  async submit(values, expected = null) {
-    if (!this.active || this.state.busy || !this.state.step) return;
-    if (expected && (expected.entry !== this.state.entryId || expected.generation !== this.generation || expected.receipt !== this.state.receipt || expected.step !== this.state.step)) return;
-    if (this.now() >= this.deadline) { await this.tick(); return; }
-    if (!this._valid(values)) { this.state.error = "codewords_input_invalid"; this.changed(); return; }
-    const generation = this.generation, previous = this.state.step;
-    this.state.busy = true; this.state.error = ""; this.changed();
-    try {
-      const pending = this.request("POST", root + "/" + this.id, values); values = null;
-      const result = await pending;
-      if (!this._current(generation)) return;
-      this._receive(result, previous);
-    } catch { if (this._current(generation)) await this.cancel("codewords_unconfirmed"); }
-    finally { if (this._current(generation)) { this.state.busy = false; this.changed(); } }
   }
 }

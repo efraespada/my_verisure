@@ -42,6 +42,7 @@ COMPLETE_MODULES = (
     "core/api/protected_codewords_client.py",
     "core/application/codewords_dialogue.py",
     "codewords_config_flow.py",
+    "user_pin_config_flow.py",
     "core/application/user_pin.py",
     "core/application/legacy_user_pin.py",
     "core/application/private_sms.py",

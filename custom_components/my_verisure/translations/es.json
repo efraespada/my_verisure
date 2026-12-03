@@ -63,7 +63,8 @@
           "alarm_wifi": "Conexión Wi-Fi",
           "key_rename": "Renombrar una llave o mando",
           "wifi_status": "Consultar red Wi-Fi",
-          "codewords": "Palabras clave privadas"
+          "codewords": "Palabras clave privadas",
+          "user_pin": "Usuarios y PIN privados"
         }
       },
       "key_rename": {
@@ -176,6 +177,116 @@
         "data": {
           "otp_code": "Código del SMS del cambio"
         }
+      },
+      "user_pin": {
+        "title": "Usuarios y PIN privados",
+        "menu_options": {
+          "user_pin_read": "Consultar usuarios y presencia de PIN",
+          "user_pin_change": "Cambiar el PIN de un usuario"
+        }
+      },
+      "user_pin_select": {
+        "title": "Selecciona un usuario de la instalación",
+        "description": "Elige el usuario numerado. No se puede consultar el valor del PIN guardado.",
+        "data": {
+          "user_ref": "Usuario"
+        }
+      },
+      "user_pin_view": {
+        "title": "Datos privados del usuario",
+        "description": "Alias: {alias}\n\nRol: {role}\n\nPIN configurado: {has_pin}\n\nAcceso a la app: {app_access}\n\nDispositivos de acceso asignados: {assignments}\n\nEl PIN guardado es privado y no se puede consultar. Cierra esta consulta para ocultar los datos."
+      },
+      "user_pin_edit": {
+        "title": "Introduce un PIN nuevo",
+        "description": "Usa cuatro dígitos admitidos. El código de coacción se deriva junto con el PIN y se revisará en el siguiente paso.",
+        "data": {
+          "pin_value": "PIN nuevo",
+          "pin_repeat": "Repite el PIN nuevo"
+        }
+      },
+      "user_pin_review": {
+        "title": "Revisa el cambio de PIN",
+        "description": "Usuario: {alias}\n\nCódigo de coacción derivado: {duress}\n\nSe enviarán juntos el PIN introducido y este código de coacción. Verisure puede pedir SMS para cada consulta o cambio. Al finalizar se confirmará la operación y se releerán la presencia de PIN y los datos conservados; no se puede comparar el valor del PIN guardado.",
+        "data": {
+          "pin_confirm": "Aplicar este PIN y su código de coacción derivado"
+        }
+      },
+      "user_pin_write_resume": {
+        "title": "Retoma la confirmación del PIN",
+        "description": "La lectura previa ya está verificada. Vuelve a introducir el SMS anterior del cambio de PIN, distinto del código de lectura. El código introducido anteriormente se descartó.",
+        "data": {
+          "otp_code": "SMS del cambio"
+        }
+      },
+      "user_pin_read_phone": {
+        "title": "Solicita la verificación por SMS",
+        "description": "Elige un teléfono para consultar los usuarios. Continúa para solicitar el SMS.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "user_pin_read_verify": {
+        "title": "Introduce el código privado",
+        "description": "Verisure confirmó el envío del SMS para consultar los usuarios. Introduce sus 6–8 dígitos.",
+        "data": {
+          "otp_code": "Código del SMS"
+        }
+      },
+      "user_pin_preflight_phone": {
+        "title": "Solicita la verificación por SMS",
+        "description": "Elige un teléfono para comprobar el usuario antes del cambio. Continúa para solicitar el SMS.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "user_pin_preflight_verify": {
+        "title": "Introduce el código privado",
+        "description": "Verisure confirmó el envío del SMS para comprobar el usuario antes del cambio. Introduce sus 6–8 dígitos.",
+        "data": {
+          "otp_code": "Código del SMS"
+        }
+      },
+      "user_pin_write_phone": {
+        "title": "Solicita la verificación por SMS",
+        "description": "Elige un teléfono para cambiar el PIN seleccionado. Continúa para solicitar el SMS.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "user_pin_write_verify": {
+        "title": "Introduce el código privado",
+        "description": "Verisure confirmó el envío del SMS para cambiar el PIN seleccionado. Introduce sus 6–8 dígitos.",
+        "data": {
+          "otp_code": "Código del SMS"
+        }
+      },
+      "user_pin_status_phone": {
+        "title": "Solicita la verificación por SMS",
+        "description": "Elige un teléfono para comprobar la finalización de la operación de PIN. Continúa para solicitar el SMS.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "user_pin_status_verify": {
+        "title": "Introduce el código privado",
+        "description": "Verisure confirmó el envío del SMS para comprobar la finalización de la operación de PIN. Introduce sus 6–8 dígitos.",
+        "data": {
+          "otp_code": "Código del SMS"
+        }
+      },
+      "user_pin_readback_phone": {
+        "title": "Solicita la verificación por SMS",
+        "description": "Elige un teléfono para comprobar la presencia de PIN y los datos conservados. Continúa para solicitar el SMS.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "user_pin_readback_verify": {
+        "title": "Introduce el código privado",
+        "description": "Verisure confirmó el envío del SMS para comprobar la presencia de PIN y los datos conservados. Introduce sus 6–8 dígitos.",
+        "data": {
+          "otp_code": "Código del SMS"
+        }
       }
     },
     "error": {
@@ -199,7 +310,9 @@
       "key_alias_invalid": "Introduce un alias válido de 1 a 25 caracteres.",
       "key_confirm_required": "Confirma que quieres guardar el alias.",
       "codewords_input_invalid": "Revisa la palabra, su repetición o el código de este paso.",
-      "codewords_confirm_required": "Confirma el cambio de la palabra elegida."
+      "codewords_confirm_required": "Confirma el cambio de la palabra elegida.",
+      "user_pin_input_invalid": "Revisa los campos de este paso privado.",
+      "user_pin_confirm_required": "Confirma el PIN y su código de coacción derivado."
     },
     "abort": {
       "already_configured": "La cuenta ya está configurada",
@@ -227,7 +340,19 @@
       "codewords_conflict": "Las palabras cambiaron durante la operación. Consulta su estado antes de intentar otro cambio.",
       "codewords_readback_unconfirmed": "Verisure aceptó el cambio, pero su lectura posterior no quedó confirmada. Comprueba el resultado en una nueva consulta; no se repetirá la escritura.",
       "codewords_paused": "Verisure ha pausado las peticiones. Espera antes de iniciar otra consulta.",
-      "codewords_paused_after_write": "Verisure aceptó el cambio y pausó la comprobación. Espera y consulta el resultado sin repetir la escritura."
+      "codewords_paused_after_write": "Verisure aceptó el cambio y pausó la comprobación. Espera y consulta el resultado sin repetir la escritura.",
+      "user_pin_closed": "Consulta privada del usuario cerrada.",
+      "user_pin_empty": "Verisure devolvió una lista de usuarios vacía.",
+      "user_pin_operation_confirmed": "Verisure confirmó la operación de PIN. Una lectura nueva confirmó la presencia de PIN y los datos conservados. No se puede leer el valor del PIN guardado.",
+      "user_pin_expired": "Este formulario privado ya no está vigente. Abre uno nuevo.",
+      "user_pin_unavailable": "La gestión privada de usuarios y PIN no está disponible.",
+      "user_pin_changes_unavailable": "Los cambios de PIN no están disponibles actualmente. Puedes consultar los usuarios y la presencia de PIN.",
+      "user_pin_unconfirmed": "No se pudo confirmar el resultado. Consulta el usuario actual antes de repetir.",
+      "user_pin_conflict": "El usuario cambió durante esta operación. Consulta sus datos actuales antes de otro cambio.",
+      "user_pin_readback_unconfirmed": "Verisure completó la operación, pero la lectura posterior del usuario no quedó confirmada. Consulta el resultado actual sin repetir el cambio.",
+      "user_pin_operation_unconfirmed": "Verisure aceptó el cambio, pero su finalización no quedó confirmada. Consulta el resultado actual sin repetir el cambio.",
+      "user_pin_paused": "Verisure ha pausado las peticiones. Espera antes de otra consulta.",
+      "user_pin_paused_after_write": "Verisure aceptó el cambio y pausó la comprobación. Espera y consulta el resultado sin repetir el cambio."
     }
   },
   "options": {

@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: access-control-and-users
-- Delivery: Key inventory, aliases and selected user reads implemented; private PIN transport and operation workflow are implemented without an exposed edit action
-- Last verified: 2026-12-03, public PIN contracts and exhaustive synthetic construction; earlier household alias evidence remains separate
+- Delivery: Key inventory, aliases and selected user reads implemented; private user/PIN reads and prepared private change forms are implemented; production changes remain gated
+- Last verified: 2026-12-03, public PIN contracts, synthetic native/REST forms and compiled panel checks; earlier household alias evidence remains separate
 - Owners: My Verisure maintainers
 - Scope: Physical access credentials, installation users, access modes and tracking
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -88,9 +88,13 @@ operation lock/login; SMS releases that lock. An accepted write never replays.
 Complete executable line/branch coverage is required for these critical modules.
 
 Operation completion and presence/preservation remain distinct from comparing
-the unreadable saved secret. No ordinary PIN service or native/panel PIN action
-is exposed. The pending owner confirmation-level decision, private REST/native/
-panel presentation, authenticated default schema and actual rollout acceptance,
+the unreadable saved secret. Native Reconfigure and the panel now expose the
+same private read/select view. Their prepared password/review/SMS/status/readback
+change path is tested with invented enabled fixtures; production change admission
+remains closed until the pending owner confirmation-level decision. No ordinary
+PIN service is exposed. [Native/REST and compiled evidence](../docs/validation/2026-12-03-private-user-pin-forms.md)
+records current scope cleanup, private state and input/error checks. The pending
+owner choice, enabling change presentation, authenticated default schema and actual rollout acceptance,
 household eligible hardware and equivalent provider timings remain open in the
 [implementation plan](../docs/superpowers/plans/2026-12-03-protected-user-pin.md).
 

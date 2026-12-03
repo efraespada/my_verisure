@@ -300,3 +300,22 @@ códigos nunca se solicitan desde automatizaciones.
 Estas superficies tienen [validación sintética con HA y Chrome](../validation/2026-12-03-private-codeword-forms.md).
 La aceptación doméstica de palabras clave, la concurrencia de desafíos del
 proveedor y los flujos de PIN, contraseña y terminales siguen pendientes.
+
+
+### Consulta privada de usuarios y PIN
+
+En instalaciones propietarias con un panel particionado compatible, abre
+**Usuarios y PIN privados** desde el panel de My Verisure o desde
+**Reconfigurar → Gestión de la instalación**. La apertura del menú no consulta
+Verisure. Elige consultar y selecciona el usuario numerado; los números permiten
+distinguir alias repetidos. Se muestran el alias, el rol, la presencia de PIN,
+el acceso a la app y el número de dispositivos de acceso asignados. Los valores
+no disponibles permanecen separados de «No» y cero. No se puede leer el PIN guardado.
+
+Verisure puede pedir un SMS para esa consulta. Elige un destino enmascarado y
+solicita el envío; el campo privado de código aparece cuando Verisure confirma
+el envío. Cierra la consulta para ocultar los datos. El formulario caduca a los
+cinco minutos y el servidor descarta sus datos al cerrar, perder el alcance o
+descargar la integración. Los cambios de PIN no están habilitados actualmente.
+La [validación sintética](../validation/2026-12-03-private-user-pin-forms.md)
+distingue esta consulta del flujo de cambio preparado y de su aceptación real.
