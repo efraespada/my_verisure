@@ -318,6 +318,14 @@ programas semanales** y aporta `program_ref`, `program_state` como
 `expected` y `program_roster.state` como `roster`, todos de la misma lectura.
 [Evidencia de altas y bajas de programas](../validation/2026-12-03-legacy-program-membership.md)
 
+Si tu instalación tiene **Programación de larga duración**, abre esa sección
+en My Verisure o desde **Abrir programación de larga duración** en la ficha
+de la instalación. Pulsa **Consultar programación** para ver el inicio, el
+fin y los modos previstos que comunica Verisure. La ficha y el catálogo
+conservan únicamente el acceso. Los horarios se muestran en la vista privada
+durante un máximo de cinco minutos y se pueden ocultar antes.
+[Evidencia de la consulta de larga duración](../validation/2026-12-03-long-term-schedule-read.md)
+
 Tras consultar las rutinas del panel, el interruptor de configuración y los
 botones del panel permiten cambiar la preferencia de avisos si su valor está
 confirmado. En los avisos ordinarios de Conéctame puedes editar el nombre o el

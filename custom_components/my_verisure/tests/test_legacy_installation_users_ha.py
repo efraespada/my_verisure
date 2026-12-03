@@ -72,7 +72,7 @@ async def test_exact_provider_read_from_private_catalog_and_native_installation_
     assert len(scope) == 64 and not calls
     hass.config.language = language
     notify = Mock()
-    monkeypatch.setattr("custom_components.my_verisure.legacy_users_entities.async_create", notify)
+    monkeypatch.setattr("custom_components.my_verisure.private_installation_entities.async_create", notify)
     buttons = []
     async_discover_legacy_users(entry, buttons.extend)
     [button] = buttons
@@ -117,7 +117,7 @@ async def test_admin_only_strict_fields_and_revoked_entry(hass, hass_client, has
     [button] = buttons
     button.hass = hass
     notice = Mock()
-    monkeypatch.setattr("custom_components.my_verisure.legacy_users_entities.async_create", notice)
+    monkeypatch.setattr("custom_components.my_verisure.private_installation_entities.async_create", notice)
     for ctx in (None, Context(), Context(parent_id="child", user_id=admin.user_id), Context(user_id="absent"), Context(user_id=hass_read_only_user.id)):
         button._context = ctx
         with pytest.raises(HomeAssistantError):

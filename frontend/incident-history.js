@@ -19,7 +19,7 @@ export class IncidentHistory extends PrivateInstallationRead {
     super(send, changed, now, {
       scope: incidentHistoryScope,
       path: "incident_history",
-      fields: ["incidents"],
+      fields: ["incidents", "omitted"],
       errors,
       project({ incidents, omitted }) {
         if (!Array.isArray(incidents) || incidents.length + omitted > 256) throw Error("incidents_unavailable");

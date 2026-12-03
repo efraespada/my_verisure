@@ -9,7 +9,7 @@ export class LegacyUsers extends PrivateInstallationRead {
     super(send, changed, now, {
       scope: legacyUsersScope,
       path: "legacy_users",
-      fields: ["users"],
+      fields: ["users", "omitted"],
       errors: { 409: "legacy_users_intervention", unavailable: "legacy_users_unavailable" },
       project({ users, omitted }) {
         if (!Array.isArray(users) || users.length + omitted > 256

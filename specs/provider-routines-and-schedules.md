@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: provider-routines-and-schedules
-- Delivery: Shared four-family observations, native read/preference controls, reviewed activation of configured Day/Night Smart Routines, creation, deletion, activation and definition edits of eligible FAST/FSW weekly programs, and administrator Conéctame controls implemented in source. Household adoption remains open
+- Delivery: Shared four-family observations, native read/preference controls, reviewed activation of configured Day/Night Smart Routines, creation, deletion, activation and definition edits of eligible FAST/FSW weekly programs, administrator Conéctame controls and private long-term connection schedule reads implemented in source. Household adoption remains open
 - Last verified: 2026-12-03, synthetic scope, freshness, consent and conflict checks; household legacy preference read and same-value no-op remain dated 2026-12-01
 - Owners: My Verisure maintainers
 - Scope: Provider routines, reminders, calendar, vacation periods and hardware schedules
@@ -85,6 +85,14 @@ Both operations retain the other identities. The panel and installation link
 offer the same explicit confirmation, with separate automation grants.
 [Weekly program membership evidence](../docs/validation/2026-12-03-legacy-program-membership.md)
 
+The private long-term connection read requires active visible service 505 in
+addition to administrator, current owner and installation scope. It projects
+one period or an explicit absence from `xSLongTermSchedule`. Dates and times
+remain provider civil values. A configured period does not imply a verified
+current alarm state. Provider conditions and alarm behavior are open gates
+for mutations.
+[Long-term connection evidence](../docs/validation/2026-12-03-long-term-schedule-read.md)
+
 The official `ProtectMe` query also reports `onFly`, `cancel`, `postpone` and `postponeTime`; its name-edit mutation does not carry those fields. Eligible name edits now require all three flags explicitly false and a reported null postponement time. Missing/active override state is readable but not editable through this bounded form; preservation of those variants remains unverified. Duplicate provider identities have no edit reference. An eligible list row includes `reminder_state`, a digest of its complete supported definition scoped to the installation. Supplying it as `expected` compares against a new read before either mutation or a same-name no-op. A successful response includes the resulting digest. The notification setter likewise accepts an optional exact boolean `expected` before mutation or no-op. Existing explicit callers without a baseline remain supported. [Contract regression evidence](../docs/validation/2026-12-02-routine-contract-guards.md)
 
 The source candidate presents four independently dated family reads, observed consent, a separate notification preference and the last verified reminder change. It discovers native read buttons and a nullable preference switch on the existing installation device from cached positive entitlements. The device link opens the same administrator panel and eligible reminder controls. Definitions stay in the administrator catalog, outside HA entity states, recorder and browser storage. The state model, HA expiry wrapper and native controls are complete executable line/branch coverage gates. [Surface acceptance evidence](../docs/validation/2026-12-02-routine-surfaces.md)
@@ -130,7 +138,7 @@ Each explicit read publishes a bounded five-minute observation. An unknown value
 | Conéctame creation | `xSAddProtectMe` creates a weekly reminder with pre-alert disabled. A new complete definition and one unambiguous addition to the prior roster are required to report success |
 | Conéctame deletion | `xSDeleteProtectMe` receives the reviewed schedule identity. The next complete consented roster must omit only the selected prior identity |
 | Legacy notification preference | `notifOnlyKo` is read from `xSScheduler` and `SetSchedulerNotification` writes through `xSNotifyScheduler` |
-| Vacation and long periods | `LongTermSchedule` and its add, update and delete variants. Contact data belongs to the protected plan |
+| Vacation and long periods | One private `xSLongTermSchedule` read projects a single period and known alarm modes. Contact data belongs to the protected plan. Add, update and delete have separate evidence and confirmation gates |
 | Lock and sensor schedules | `DoorlockScheduler`, `AddDoorlockScheduler`, `UpdateDoorlockScheduler`, `DelDoorlockProgram` and `DeviceScheduler`. Require verified hardware capabilities |
 | Pet mode | `xSGetPetMode`, `xSCreatePetMode` and `xSUpdatePetMode`. Verify whether the effect is scheduling or protection configuration |
 
@@ -160,6 +168,12 @@ subsequent change.
 immediate activation. **Delete program** names the selected row and states
 that removal is permanent. Both bind confirmation to the current roster.
 
+**Open long-term connection schedule** on the installation device links to
+the panel's private schedule section. The administrator selects **Read schedule**
+after opening either surface. Neither opening the view nor the normal
+catalog refresh reads the schedule. The panel keeps the result for at most
+five minutes and offers an explicit hide control.
+
 ## 8. Clean Architecture design
 
 `management.py` and `management_client.py` own current eligibility and fixed provider access. `reminders.py`, `smart_routine_activation.py`, `legacy_program_activation.py` and `legacy_program_membership.py` handle intent validation, canonical reviewed definitions and result confirmation. `routine_settings_state.py` owns bounded volatile observations, intent identity, receipts and monotonic expiry. `routine_settings_results.py` adapts its single timer and listeners to HA. `routine_management_entities.py` reuses service handlers and original caller context. `frontend/routines.js` validates presentation, baselines and results for the Lit/ha-ui renderer. Future recurrence and time-zone policy belong to the application layer.
@@ -176,6 +190,13 @@ After an ambiguous create or toggle, read current definitions before offering an
 
 Require active provider permission and HA administrative context. Keep calendar projections to consented fields and omit vacation contacts. A legal prompt prevents activation until the owner completes the official step. Apply shared operation and retention rules.
 
+The long-term schedule is delivered only by authenticated, uncacheable
+administrator HTTP. Recent installation authority and the owner session are
+checked before dispatch and before delivery. The catalog contains an opaque
+resource scope. Schedule dates are excluded from entity state, recorder,
+automation outputs and logs. Calendar export and availability of an explicit
+automation consent grant are open.
+
 Automation writes require the exact action opt-in in addition to provider authority. A recognized verification challenge ends as intervention required without sending SMS or retrying. Routine-specific interactive SMS transport is unverified; panel/native guidance leads to the official app. Existing key/Wi-Fi private flows do not authorize a routine challenge. A reminder condition or displayed arm-mode description never dispatches an alarm command.
 
 ## 12. Observability and operations
@@ -188,7 +209,9 @@ Weekly program operations use three requests on immediate acknowledgement.
 Creation, activation and definition edits add only the bounded status checks
 required by a configuration reference.
 A validated no-op uses one read. Record sanitized duration, result and local
-reason. Actual HA/app elapsed-time comparison remains pending.
+reason. An explicit long-term read takes one schedule-only provider request.
+The official page co-queries its plan and schedule in one request. Actual
+HA/app elapsed-time comparison remains pending.
 
 ## 13. Compatibility, migration, rollout and rollback
 
@@ -196,7 +219,7 @@ Roll out reads before edits by panel and schedule family. Preserve remotely conf
 
 ## 14. Testing strategy and numeric budget
 
-Current tests cover adapter-to-model projections, independent freshness, consent, nullable flags, displayed baselines, duplicate and concurrent calls, cancellation, session and role revocation, unload and recovery, two HA entries, native registry overrides, automation opt-in and intervention, and compiled synthetic forms. The full pinned suite passes 5,429 cases. The Smart Routine activation, legacy program and reminder policies, routine observation policy and management query builder and client cover every executable line and branch. The frontend passes 250 Node tests with complete line, branch and function coverage in the measured modules. Remaining recurrence, DST and live provider writes have their own acceptance gates.
+Current tests cover adapter-to-model projections, independent freshness, consent, nullable flags, displayed baselines, duplicate and concurrent calls, cancellation, session and role revocation, unload and recovery, two HA entries, native registry overrides, automation opt-in and intervention, and compiled synthetic forms. The full pinned suite passes 5,477 cases. The Smart Routine activation, legacy program, reminder and private long-term schedule policies, routine observation policy and management query builder and client cover every executable line and branch. The frontend passes 255 Node tests with complete line, branch and function coverage in the measured modules. Remaining recurrence, DST and live provider writes have their own acceptance gates.
 
 ## 15. Documentation and discoverability
 
@@ -212,6 +235,7 @@ Document each source selector, the provider failure-only preference and differen
 | SCHED-4 | Restart restores observations without creating or changing remote schedules |
 | SCHED-5 | CI simulates total with a fake repository and never contacts the household |
 | SCHED-6 | A calendar request uses schedule-only data and omits vacation contacts |
+| SCHED-6 read | An entitled owner explicitly reads one vacation period. HA displays validated civil dates and modes only on the private panel, and removes the result on scope loss |
 | SCHED-7 | Pending legal terms prevent activation and a reminder emits no arm command |
 | SCHED-8 | A preference change preserves existing program schedules and HA filters |
 | SCHED-9 | An eligible ordinary reminder accepts a reviewed calendar and weekday change and reports success only after matching the complete provider definition |
@@ -237,6 +261,7 @@ Document each source selector, the provider failure-only preference and differen
 | SCHED-13 | Legacy program definition and mutation policies, authenticated adapter order and call budget, HA receipt/native discovery, compiled activation/restoration and synthetic uncertainty cases |
 | SCHED-14 | Legacy program edit policy and complete readback, shared HA receipt and editor, independent automation consent, compiled definition edit/restoration and no-op |
 | SCHED-15, SCHED-16 | Legacy program membership policy, fixed creation and deletion packets, approved mode selection, scoped HA receipts and compiled synthetic creation/deletion |
+| SCHED-6 read | Long-term schedule scope and projection, schedule-only GraphQL selection, authenticated admin response and native/panel acceptance |
 
 ## 18. Implementation or maintenance sequence
 

@@ -518,7 +518,7 @@
       "id": "provider-routines-and-schedules",
       "title": "Provider routines, reminders and schedules",
       "status": "draft",
-      "scope": "Shared four-family observations, native read/preference controls, configured Day/Night Smart Routine activation, and creation, deletion, activation and definition edits for FAST/FSW weekly partial or perimeter programs. Conéctame creation, name, activation, schedule and deletion controls share panel and installation-device entry points. Synthetic scope, freshness, consent and definition or roster readback. Older household preference read and no-op. Household adoption, changed writes, atomic external conflict semantics, individual Smart Routine card changes, other program modes and broader scheduling remain open.",
+      "scope": "Shared four-family observations, native read/preference controls, configured Day/Night Smart Routine activation, and creation, deletion, activation and definition edits for FAST/FSW weekly partial or perimeter programs. Conéctame controls and the private schedule-only long-term connection read share panel and installation-device entry points. Synthetic scope, freshness, consent and definition or roster readback. Older household preference read and no-op. Household adoption, changed writes, atomic external conflict semantics, individual Smart Routine card changes, other program modes, vacation writes and contacts, and broader scheduling remain open.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-03",
       "specs": [
@@ -529,6 +529,8 @@
         "custom_components/my_verisure/management_services.py",
         "custom_components/my_verisure/management_websocket.py",
         "custom_components/my_verisure/routine_management_entities.py",
+        "custom_components/my_verisure/long_term_schedule_entities.py",
+        "custom_components/my_verisure/long_term_schedule_read.py",
         "frontend/routines-view.js"
       ],
       "code": [
@@ -538,9 +540,11 @@
         "custom_components/my_verisure/core/application/smart_routine_activation.py",
         "custom_components/my_verisure/core/application/legacy_program_activation.py",
         "custom_components/my_verisure/core/application/legacy_program_membership.py",
+        "custom_components/my_verisure/core/application/long_term_schedule.py",
         "custom_components/my_verisure/core/application/routine_settings_state.py",
         "custom_components/my_verisure/routine_settings_results.py",
-        "frontend/routines.js"
+        "frontend/routines.js",
+        "frontend/long-term-schedule.js"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -549,12 +553,15 @@
         "custom_components/my_verisure/core/tests/unit/test_smart_routine_activation.py",
         "custom_components/my_verisure/core/tests/unit/test_legacy_program_activation.py",
         "custom_components/my_verisure/core/tests/unit/test_legacy_program_membership.py",
+        "custom_components/my_verisure/core/tests/unit/test_long_term_schedule.py",
+        "custom_components/my_verisure/tests/test_long_term_schedule_ha.py",
         "custom_components/my_verisure/core/tests/unit/test_routine_settings_state.py",
         "custom_components/my_verisure/tests/test_routine_settings_results.py",
         "custom_components/my_verisure/tests/test_routine_observations.py",
         "custom_components/my_verisure/tests/test_routine_management_entities.py",
         "frontend/routines.test.js",
-        "frontend/controller.test.js"
+        "frontend/controller.test.js",
+        "frontend/long-term-schedule.test.js"
       ],
       "documentation": [
         "docs/technical/2026-11-24-configuration-screen-audit.md",
@@ -583,7 +590,9 @@
         "docs/superpowers/plans/2026-12-03-legacy-program-edit.md",
         "docs/validation/2026-12-03-legacy-program-edit.md",
         "docs/superpowers/plans/2026-12-03-legacy-program-membership.md",
-        "docs/validation/2026-12-03-legacy-program-membership.md"
+        "docs/validation/2026-12-03-legacy-program-membership.md",
+        "docs/superpowers/plans/2026-12-03-long-term-schedule-read.md",
+        "docs/validation/2026-12-03-long-term-schedule-read.md"
       ]
     },
     {

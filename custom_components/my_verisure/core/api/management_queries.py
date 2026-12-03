@@ -267,6 +267,9 @@ _WEEKLY_FIELDS = "description action startDate endDate time repeat prenotificati
 _SCHEDULE_FIELDS = f"scheduleList {{ {_WEEKLY_FIELDS} }}"
 LEGACY_ROUTINES = Query("xSScheduler", fields=f"{_SCHEDULE_FIELDS} legal notifOnlyKo")
 LEGACY_PROGRAMS = Query("xSScheduler", fields=f"scheduleList {{ idSch {_WEEKLY_FIELDS} }} legal notifOnlyKo")
+LONG_TERM_SCHEDULE = Query(
+    "xSLongTermSchedule", fields="res schedule { id startDate endDate startHour endHour interior exterior }",
+)
 _PROGRAM_TIMING = "actionSch: String!, startDate: Datetime!, endDate: Datetime, timeSch: Time!, descSch: String!, daysSch: String!"
 _PROGRAM_INPUT = ("{actionSch: $actionSch, startDate: $startDate, repeat: true, endDate: $endDate, "
                   "prenotification: true, timeSch: $timeSch, descSch: $descSch, daysSch: $daysSch}")

@@ -55,6 +55,9 @@ from .core.application.device_inventory import physical_inventory
 from .core.application.legacy_installation_users import (
     LEGACY_USERS_UNAVAILABLE, LegacyUsersRepository, LegacyUsersScope, LegacyUsersView,
 )
+from .core.application.long_term_schedule import (
+    LONG_TERM_SCHEDULE_UNAVAILABLE, LongTermPeriod, LongTermScheduleRepository, LongTermScheduleScope,
+)
 from .core.application.incident_history import (
     INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailObservation, IncidentDetailView, IncidentHistoryObservation,
     IncidentHistoryRepository, IncidentHistoryScope, IncidentHistoryView, IncidentImage, IncidentSelections,
@@ -889,6 +892,34 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         async def read() -> LegacyUsersView:
             repository = self.composition_root.get(cast(type[LegacyUsersRepository], LegacyUsersRepository))
             return await repository.legacy_users(self._private_installation_context(LEGACY_USERS_UNAVAILABLE), scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def long_term_schedule_scope(self) -> LongTermScheduleScope | None:
+        try:
+            return LongTermScheduleScope.open(
+                self._private_installation_context(LONG_TERM_SCHEDULE_UNAVAILABLE), self.get_session_hash(),
+            )
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_read_long_term_schedule(self, binding: str, user_allowed: Callable[[], bool]) -> LongTermPeriod | None:
+        """Check live authority around one private schedule-only read."""
+        scope = self.long_term_schedule_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(LONG_TERM_SCHEDULE_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.long_term_schedule_scope() != scope:
+                raise ManagementError(LONG_TERM_SCHEDULE_UNAVAILABLE)
+
+        async def read() -> LongTermPeriod | None:
+            repository = self.composition_root.get(cast(type[LongTermScheduleRepository], LongTermScheduleRepository))
+            return await repository.long_term_schedule(
+                self._private_installation_context(LONG_TERM_SCHEDULE_UNAVAILABLE), scope, guard,
+            )
 
         return await self._async_read_private_installation(guard, read)
 

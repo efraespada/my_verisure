@@ -31,6 +31,7 @@ import { InboxReadFlow } from "./inbox-read-flow.js";
 import { contactModel, contactsAllowed } from "./contact-states.js";
 import { remoteRevisionAllowed, remoteRevisionModel, remoteRevisionReport } from "./remote-revision.js";
 import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
+import { LongTermSchedule, longTermScheduleScope } from "./long-term-schedule.js";
 import { IncidentHistory, incidentHistoryScope } from "./incident-history.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
@@ -61,6 +62,25 @@ const messages = {
     legacy_users_unavailable: "The secondary accounts could not be read.",
     legacy_users_intervention: "Open the official Verisure app to verify access to these accounts.",
     legacy_users_hide: "Hide secondary accounts",
+    long_term_schedule: "Long-term connection schedule",
+    long_term_schedule_read: "Read schedule",
+    long_term_schedule_hide: "Hide schedule",
+    long_term_schedule_empty: "Verisure has no long-term connection scheduled.",
+    long_term_schedule_unavailable: "The long-term schedule could not be read.",
+    long_term_schedule_intervention: "Open the official Verisure app to verify access to this schedule.",
+    long_term_schedule_paused: "Verisure is temporarily limiting requests.",
+    long_term_schedule_start: "Start",
+    long_term_schedule_end: "End",
+    long_term_schedule_interior: "Scheduled interior mode",
+    long_term_schedule_exterior: "Scheduled perimeter mode",
+    long_term_schedule_clock: "Times are shown as reported by Verisure. The time zone is unverified.",
+    long_term_mode_UNKNOWN: "No mode specified",
+    long_term_mode_DISARM: "Disarm",
+    long_term_mode_ARM_DAY: "Arm partial day",
+    long_term_mode_ARM_NIGHT: "Arm partial night",
+    long_term_mode_ARM_TOTAL: "Arm total",
+    long_term_mode_DISARM_PERIMETER: "Disarm perimeter",
+    long_term_mode_ARM_PERIMETER: "Arm perimeter",
     incidents: "Verisure incident history",
     incidents_read: "Read incidents",
     incidents_hide: "Hide incidents",
@@ -319,6 +339,25 @@ const messages = {
     legacy_users_unavailable: "No se pudieron consultar las cuentas secundarias.",
     legacy_users_intervention: "Verifica el acceso a estas cuentas en la app oficial de Verisure.",
     legacy_users_hide: "Ocultar cuentas secundarias",
+    long_term_schedule: "Programación de larga duración",
+    long_term_schedule_read: "Consultar programación",
+    long_term_schedule_hide: "Ocultar programación",
+    long_term_schedule_empty: "Verisure no tiene programada una conexión de larga duración.",
+    long_term_schedule_unavailable: "No se pudo consultar la programación de larga duración.",
+    long_term_schedule_intervention: "Verifica el acceso a esta programación en la app oficial de Verisure.",
+    long_term_schedule_paused: "Verisure está limitando temporalmente las consultas.",
+    long_term_schedule_start: "Inicio",
+    long_term_schedule_end: "Fin",
+    long_term_schedule_interior: "Modo interior programado",
+    long_term_schedule_exterior: "Modo perimetral programado",
+    long_term_schedule_clock: "Las horas se muestran tal como las comunica Verisure. La zona horaria está por verificar.",
+    long_term_mode_UNKNOWN: "Sin modo indicado",
+    long_term_mode_DISARM: "Desconectar",
+    long_term_mode_ARM_DAY: "Conectar parcial de día",
+    long_term_mode_ARM_NIGHT: "Conectar parcial de noche",
+    long_term_mode_ARM_TOTAL: "Conectar total",
+    long_term_mode_DISARM_PERIMETER: "Desconectar perímetro",
+    long_term_mode_ARM_PERIMETER: "Conectar perímetro",
     incidents: "Historial de incidencias de Verisure",
     incidents_read: "Consultar incidencias",
     incidents_hide: "Ocultar incidencias",
@@ -871,6 +910,7 @@ class MyVerisurePanel extends LitElement {
     this._keyring = null;
     this._keyActivity = null;
     this._legacyUsers = null;
+    this._longTermSchedule = null;
     this._incidents = null;
     this._privateOpen = false;
     this._controller?.dispose();
@@ -894,7 +934,7 @@ class MyVerisurePanel extends LitElement {
     }
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
-    if (["#remote-inspection", "#secondary-accounts", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
+    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -961,6 +1001,7 @@ class MyVerisurePanel extends LitElement {
     this._inboxRead = new InboxReadFlow((...args) => this.hass.callApi(...args), privateChanged,
       (entry, selection) => this.hass.callWS({ type: "my_verisure/inbox/read_state", config_entry_id: entry, selection }));
     this._legacyUsers = new LegacyUsers((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._longTermSchedule = new LongTermSchedule((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._incidents = new IncidentHistory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
@@ -987,10 +1028,12 @@ class MyVerisurePanel extends LitElement {
   _privateActive() { return !!this._protected?.state.entryId || !!this._activation?.state.entryId || !!this._assignment?.state.entryId || !!this._tracking?.state.entryId || !!this._wifi?.state.entryId || !!this._words?.state.entryId || !!this._pins?.state.entryId || !!this._terminals?.state.entryId || !!this._visits?.state.entryId || !!this._batteries?.state.entryId || !!this._inboxRead?.state.entryId; }
   _clearInstallationReads() {
     this._legacyUsers?.clear();
+    this._longTermSchedule?.clear();
     this._incidents?.clear();
   }
   _reconcileInstallationReads(selected) {
     this._legacyUsers?.reconcile(selected);
+    this._longTermSchedule?.reconcile(selected);
     this._incidents?.reconcile(selected);
   }
   _scheduleObservationExpiry() {
@@ -1598,6 +1641,34 @@ class MyVerisurePanel extends LitElement {
       ${rows?.omitted ? html`<p role="status">${this._t("legacy_users_partial")} (${rows.omitted})</p>` : ""}
     </section>`;
   }
+  _longTermScheduleView(selected, busy) {
+    const scope = longTermScheduleScope(selected);
+    if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
+    const current = this._longTermSchedule?.state;
+    const state = current?.scope === scope && current.entry === selected.entry_id ? current : null;
+    const period = state?.rows?.schedule;
+    const mode = value => value === null ? this._t("unknown") : this._t("long_term_mode_" + value);
+    const wallClock = (day, time) => html`<time datetime=${day + "T" + time}>${day} · ${time}</time>`;
+    return html`<section id="long-term-schedule" aria-label=${this._t("long_term_schedule")}>
+      <h2>${this._t("long_term_schedule")}</h2>
+      ${this._button(this._t("long_term_schedule_read"), () => {
+        if (!this._privateActive() && this._controller.state.selected === selected) this._longTermSchedule.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("long_term_schedule_hide"), () => this._longTermSchedule.clear(), false) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${period === null ? html`<p role="status">${this._t("long_term_schedule_empty")}</p>` : ""}
+      ${period ? html`<div class="setting">
+        <dl class="routine-details">
+          <dt>${this._t("long_term_schedule_start")}</dt><dd>${wallClock(period.start_date, period.start_time)}</dd>
+          <dt>${this._t("long_term_schedule_end")}</dt><dd>${wallClock(period.end_date, period.end_time)}</dd>
+          <dt>${this._t("long_term_schedule_interior")}</dt><dd>${mode(period.interior)}</dd>
+          <dt>${this._t("long_term_schedule_exterior")}</dt><dd>${mode(period.exterior)}</dd>
+        </dl>
+        <p>${this._t("long_term_schedule_clock")}</p>
+      </div>` : ""}
+    </section>`;
+  }
   _incidentHistoryView(selected, busy) {
     const scope = incidentHistoryScope(selected);
     if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
@@ -1714,7 +1785,7 @@ class MyVerisurePanel extends LitElement {
       notice: "",
     };
     const privateOpen = this._privateActive();
-    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending
+    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending
       || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
       || !!this._incidents?.state?.detail?.photos?.pending;
     return html`<header>
@@ -1768,6 +1839,7 @@ class MyVerisurePanel extends LitElement {
         ${this._keyringView(state.selected, busy)}
         ${this._keyActivityView(busy)}
         ${this._legacyUsersView(state.selected, busy)}
+        ${this._longTermScheduleView(state.selected, busy)}
         ${this._incidentHistoryView(state.selected, busy)}
         ${this._privateForm()}
         ${this._keyActivationForm()}

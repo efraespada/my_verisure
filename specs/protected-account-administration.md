@@ -66,7 +66,7 @@ The owner selected interactive HA support for PIN, codewords, password and trust
 
 | Resource | Candidate contract and acceptance gate |
 |---|---|
-| Action plans and vacation | `mkActionPlans`, `mkUpdatePlan` and `LongTermPlan`. Resolve exact scope, validity and contact isolation |
+| Action plans and vacation | `mkActionPlans`, `mkUpdatePlan` and `LongTermPlan`. Resolve exact scope, validity and contact isolation. The separate long-term schedule read uses only `xSLongTermSchedule` |
 | Account and installation contact | `InstallationFullData` and `CommunicationData` variants. Read privately and confirm supported edits only |
 | Trusted devices and secure intents | `GetTrustedDevices`, `UpdateTrustedDevice`, `DeleteTrustedDevice`, pending authorization and operation-specific proof. `mkConfirmSecureAction` is observed in separate subscription flows, not established for arbitrary credential edits |
 | Credentials | PIN, codeword, duress word and password require operation-specific input policy and protected verification. Authorization for one cannot be reused for another |

@@ -894,6 +894,9 @@
       "open_legacy_installation_users": {
         "name": "Abrir cuentas secundarias de Verisure"
       },
+      "open_long_term_schedule": {
+        "name": "Abrir programación de larga duración"
+      },
       "device_read_program": {
         "name": "Leer participación"
       },

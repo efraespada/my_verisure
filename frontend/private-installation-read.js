@@ -53,8 +53,8 @@ export class PrivateInstallationRead {
       const result = await response.json();
       if (generation !== this.generation) return;
       if (this.now() >= expiry) { this.clear(); return; }
-      if (!exact(result, ["entry_id", "scope", "omitted", ...fields]) || result.entry_id !== entry || result.scope !== scope
-        || !Number.isInteger(result.omitted) || result.omitted < 0 || result.omitted > 256) throw Error(errors.unavailable);
+      if (!exact(result, ["entry_id", "scope", ...fields]) || result.entry_id !== entry || result.scope !== scope) throw Error(errors.unavailable);
+      if (fields.includes("omitted") && (!Number.isInteger(result.omitted) || result.omitted < 0 || result.omitted > 256)) throw Error(errors.unavailable);
       this.state.rows = project(result);
     } catch {
       if (generation === this.generation) this.state.error = errors.unavailable;
