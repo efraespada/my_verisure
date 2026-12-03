@@ -41,6 +41,33 @@ SET_CODEWORD = Query(
     "xSUpdateCodeWords", "numinst: String!, input: CodeWordsInput!",
     "numinst: $numinst, input: $input", mutation=True,
 )
+_PIN_USER = "idUser role alias hasPin appAccess tag { lixCu } keyFob { lixCu } ngsTag { lixCu } ngsSticker { lixCu }"
+_PIN_HARDWARE = "alias color lixCu physicalTechnology security mechanics"
+PIN_USERS = Query("xSUsers", "numinst: String!, panel: String!",
+                  "numinst: $numinst, panel: $panel", _PIN_USER)
+LEGACY_PIN_USERS = Query(
+    "xSUsers", "numinst: String!, panel: String!", "numinst: $numinst, panel: $panel",
+    "idUser role alias login email phone pushNotifications emailNotifications tracking "
+    "armModesPermissions { id armModes { id userPermissions { leaveState enterState } } } "
+    f"tag {{ {_PIN_HARDWARE} }} ngsTag {{ {_PIN_HARDWARE} }} ngsSticker {{ {_PIN_HARDWARE} }} "
+    "keyFob { alias color lixCu } hasPin appAccess periods { day from to }",
+)
+SET_USER_PIN = Query(
+    "xSUpdateUserDevices", "numinst: String!, userId: String!, input: UserDevicesInput!",
+    "numinst: $numinst, userId: $userId, input: $input", "res msg referenceId", True,
+)
+SET_LEGACY_USER_PIN = Query(
+    "xSEditUser", "numinst: String!, panel: String!, input: UserInput!, dataToUpdate: [String], alias: String, userToOperate: String",
+    "numinst: $numinst, panel: $panel, input: $input, dataToUpdate: $dataToUpdate, alias: $alias, userToOperate: $userToOperate",
+    "res msg referenceId", True,
+)
+USER_PIN_STATUS = Query(
+    "xSUpdateUserDevicesStatus", "referenceId: String!", "referenceId: $referenceId", "res msg",
+)
+LEGACY_USER_PIN_STATUS = Query(
+    "xSEditUserStatus", "referenceId: String!, counter: Int!",
+    "referenceId: $referenceId, counter: $counter", "res msg",
+)
 _PANEL = f"{_NUMINST}, panel: String!"
 _PANEL_ARG = f"{_NUMINST_ARG}, panel: $panel"
 _USER = f"{_NUMINST}, user: String!"

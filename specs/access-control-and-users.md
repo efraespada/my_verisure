@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: access-control-and-users
-- Delivery: Key inventory, aliases and selected user reads implemented; PIN contract and private construction policy are in progress without an exposed edit action
+- Delivery: Key inventory, aliases and selected user reads implemented; private PIN transport and operation workflow are implemented without an exposed edit action
 - Last verified: 2026-12-03, public PIN contracts and exhaustive synthetic construction; earlier household alias evidence remains separate
 - Owners: My Verisure maintainers
 - Scope: Physical access credentials, installation users, access modes and tracking
@@ -69,21 +69,29 @@ FAST can return null `lixCu` and `serialNumber` and a shared `workOrder`. A uniq
 
 Bind the SMS challenge to installation, panel, session, resource, desired alias and current settings. Mask destinations. Allow one send and one confirmation within a five-minute local window. Re-read before confirmation and stop on a conflicting change. A generic denial supplies insufficient information for the SMS flow.
 
-### PIN construction checkpoint
+### Private PIN operation workflow
 
-The [PIN contract report](../docs/validation/2026-12-03-user-pin-contracts.md)
-records four-digit validation, derived duress, owner/target predicates, separate
-modern/default status roots and the `update_users_devices_rollout` distinction.
-`user_pin.py` bounds requested private metadata and builds a modern PIN-only
-intent from a fresh matching baseline, excluding device/access changes. Its
-constructor requires a positive protocol selection; this is not actor permission.
-All 10,000 four-digit cases match isolated official pure functions. The module
-has complete executable line/branch coverage and exposes no ordinary action.
+The [contract report](../docs/validation/2026-12-03-user-pin-contracts.md)
+records separate modern/default protocols, four-digit validation and derived
+duress, owner/target predicates, reference status and unreadable saved PIN values.
+The default full-input builder preserves the fixed requested baseline and selects
+only PIN/duress; contradictory conventional/NGS tags are readable but not editable.
+Independent official-expression comparisons cover all 10,000 PIN candidates and
+1,008 default-normalizer combinations, including 252 unsafe baselines rejected.
 
-Operation-reference completion and a fresh presence/preservation read must stay
-distinct from comparing an unreadable saved PIN. The owner's presentation
-decision, legacy input schema, runtime rollout source and scoped interactive
-transport/native/panel delivery remain open in the
+The private typed port, shared exact-request OTP policy, entry/session/protocol
+leases and HA chain admission are implemented. The dialogue performs fresh
+preflight, one write, at most 24 actual status queries including SMS replays,
+65 seconds of active polling and independent preservation readback. Human waits
+remain bounded by the original five-minute scope. Uninterrupted work shares one
+operation lock/login; SMS releases that lock. An accepted write never replays.
+Complete executable line/branch coverage is required for these critical modules.
+
+Operation completion and presence/preservation remain distinct from comparing
+the unreadable saved secret. No ordinary PIN service or native/panel PIN action
+is exposed. The pending owner confirmation-level decision, private REST/native/
+panel presentation, authenticated default schema and actual rollout acceptance,
+household eligible hardware and equivalent provider timings remain open in the
 [implementation plan](../docs/superpowers/plans/2026-12-03-protected-user-pin.md).
 
 ## 7. User-facing configuration

@@ -1,4 +1,4 @@
-# Installation-user PIN contracts and construction checkpoint
+# Installation-user PIN contracts and private operation workflow
 
 ## Evidence boundary
 
@@ -41,12 +41,21 @@ other new origin was queried, and no flag was inferred from panel identity.
 | Other/default rollout | Main 65739 generic user editor; main 87294 `mkEditUser` → `xSEditUser(numinst, panel, input: UserInput!, dataToUpdate, alias, userToOperate)` | Main 40858 `xSEditUserStatus(referenceId, counter)`; its input and target contract differ from the modern path |
 
 The legacy caller passes a filtered full user object, changed-field names, the
-original alias and original login. Main 46827's general diff can also remove
-hardware, digital access, notification flags or personal-service invitations.
-The required `UserInput` fields and a safe minimal PIN-only legacy payload have
-not been established by a sanitized authenticated exchange or schema. Do not
-guess a sparse payload, send a broad unvalidated object, or substitute one status
-document for the other. The modern builder is not offered for an unknown rollout.
+original alias and original login. Main 46827's normalizer/diff establishes the
+default PIN-only projection: preserve all requested contact/access/notification
+and schedule fields, project assigned hardware metadata, supply the new `pin`
+and `codeDuress`, and select exactly those names in `dataToUpdate`. It also
+supplies an empty `password` outside the changed selectors. This is a static
+client contract, not authenticated schema/server acceptance.
+
+The typed default builder accepts only that bounded fixed projection and a fresh
+equal original. An independent counterexample found that conventional `tag` and
+`ngsTag` together make the official generic normalizer add an incidental hardware
+removal. That contradictory baseline stays readable but cannot be edited through
+this builder. A PIN-only intent never inherits that removal. The modern minimal
+two-field builder remains distinct, without automatic protocol fallback. The
+trusted application can explicitly select the observed default contract; this
+does not claim HA has retrieved the account's actual rollout flag.
 
 ## PIN and duress are one explicit intent
 
@@ -69,8 +78,8 @@ keeps unknown presence/assignment distinct from absence, rejects duplicate user
 IDs and requires a positively selected modern protocol for its constructor.
 It rejects `MINIMUM`, unknown roles, unknown PIN presence or an assigned device
 without an identity. It rechecks the complete observed baseline before building
-exactly `userId` and the two-field PIN input. The surrounding HA scope/actor,
-session, protocol and SMS lifetime still need their own adapter implementation.
+exactly `userId` and the two-field PIN input. The private application and HA adapters now bind actor freshness, installation,
+session, panel/capabilities, protocol, baseline and request identity.
 No service, native action or panel control exposes this constructor yet.
 
 ## Operation completion and readable evidence differ
@@ -95,13 +104,13 @@ ten 1-second, eight 2.5-second and six 5-second intervals, with a bound constant
 of 24. The generic hook checks the bound after transport, so that constant must
 not be claimed as an observed server retry policy. The proposed HA pure policy
 caps requests locally at 24 and requires a separate operation deadline; transport
-pacing/cooldowns and interactive expiry are not implemented by a delay function.
+pacing/cooldowns still apply independently of application delays.
 No real provider/app latency comparison is available for this operation.
 
 ## Executed independent construction verification
 
-The focused policy suite passes **59 cases**, measuring all **120 executable
-statements and 36 branches** with no exclusions. It covers malformed/unknown
+The original modern-policy checkpoint passed **59 cases**, measuring its then
+**120 executable statements and 36 branches** with no exclusions. It covers malformed/unknown
 resources, duplicate targets, immutable construction, direct attempts to forge
 completion, stale baselines, preserved assignments and private representations.
 Empty labels, unavailable values and unsupported roles remain distinguishable.
@@ -119,20 +128,80 @@ The owning local receipt retains expression/source identities and reproduction
 inputs. These are exhaustive synthetic construction checks, not PIN hardware
 acceptance or an authenticated provider exchange.
 
-Full integration/REST/compiled UI, legacy schema and rollout selection, scoped
-SMS/status/readback orchestration, the owner's confirmation decision, household
-acceptance and equivalent provider timings remain in the
+## Default-constructor independent evidence
+
+The new invented fixture and isolated exact official normalizer were compared
+across **1,008 combinations** of hardware, PIN presence, app access, notification
+flags and candidate PINs. **756** safe projections match byte-equivalent parsed
+wire objects; **252** contradictory dual-tag cases are rejected before mutation.
+The ordered result SHA256 is
+`74067413f5fd286555ba0049eed86ae68c4a032ebddbcbbe59d230e61d50a6fe`.
+The case corpus SHA256 is
+`adf645bd510af49771a0dd28c53e8204f8fe0031dc913c30dbae4c201f05bc88`.
+The isolated Node harness substitutes generic deep-equality/omit helpers and
+executes no full application, network or account code. It establishes client
+projection agreement, not provider validation or account eligibility.
+
+## Private transport and orchestration
+
+`private_sms.py` shares the previously implemented codeword OTP policy through
+nominal request subclasses. A codeword proof cannot continue a PIN packet.
+Each proof is bound to the exact original object and frozen five-minute deadline;
+one selected masked phone, acknowledged delivery and one code replay are allowed.
+Native device/biometric proof remains unsupported. Ordinary automation receives
+no PIN action. Shared response decoding requires the exact failed GraphQL root
+and single ordinary-OTP error; partial/foreign/error responses cannot confirm it.
+
+`UserPinAuthority` bounds registered forms and revisions per entry; dispatch
+revokes competing old forms while its own original lease may finish. Private
+collections reject duplicate identities, more than 256 users and aggregate
+legacy snapshots above 1 MiB. No roster or intent enters ordinary entity state,
+options, events, public catalog or diagnostics. The transport independently
+compares its actual installation/session/capabilities with the original scope
+before wire admission, alongside the coordinator's current owner/entry checks.
+A synthetic cross-context regression reproduced an incorrectly paired transport
+context before this guard; it now fails before any provider request.
+
+`user_pin_dialogue.py` owns initial read, exact-target fresh preflight, one write,
+reference status and independent readable-preservation confirmation. Every phase
+can have its own SMS continuation. A challenged write repeats its preflight
+before using the original code. If that read also needs SMS, the entered write
+code is discarded; the original acknowledged proof is held, and the owner must
+re-enter that code after the distinct query proof completes. No code/hash is
+borrowed and no accepted mutation is resubmitted. Provider invalidation of the
+older proof remains an unverified concurrency limitation; failure reconciles
+rather than resending or compensating automatically.
+
+Status reads consume at most **24 actual query attempts**, including challenged
+queries and their code replays. The original default-protocol counter stays
+unchanged on a replay. The observed 1/2.5/5-second delays and status transport
+share **65 seconds of active work**; human SMS waiting pauses that budget while
+the original absolute five-minute lease keeps running. Late completion, backward
+clocks, exhaustion, unsupported proof, failure or cancellation close the private
+intent. A 24th challenge is discarded without offering a useless SMS, and a
+24th WAIT stops before another delay or request. Provider cooldowns and shared
+transport pacing remain independent, stricter bounds.
+
+The coordinator holds the common operation lock for each uninterrupted logical
+chain, logs in once per chain and releases it for interactive SMS. Admission is
+rechecked before each wire step and publication. Results distinguish acceptance,
+operation completion and preservation checks. `operation_confirmed` means only
+those last two proofs; the saved secret value remains unreadable.
+
+Native/private REST/panel PIN presentation, the owner's confirmation decision,
+authenticated schema/rollout acceptance, household validation and equivalent
+provider timings remain in the
 [implementation plan](../superpowers/plans/2026-12-03-protected-user-pin.md).
 Browser credential entry/change is reserved for owner takeover. Interior-total
-arming remains reserved to the owner throughout the original capability goal.
+arming remains owner-reserved throughout the original capability goal.
 
 ## Repository checkpoint verification
 
-The full pinned HA 2026.11.2 suite passes **3,267 cases in 63.23 seconds**.
-All **38 critical modules**, **3,880 statements** and **1,358 branches** measure
-complete executable coverage. Mypy passes **401 source files**; critical lint,
+The full pinned HA 2026.11.2 suite passes **3,500 cases in 65.60 seconds**.
+All **44 critical modules**, **4,572 statements** and **1,592 branches** measure
+complete executable coverage. Mypy passes **415 source files**; critical lint,
 architecture and documentation checks pass. The compiled consumer remains byte-
 identical to `5ba8163`, so its 121 Node cases and compiled Chrome acceptance
 are unchanged-consumer evidence, not a PIN renderer claim. Source/archive/CI
 identities and cleanup belong to the owning compact receipt. No interactive
-PIN delivery or household acceptance is implied by this construction checkpoint.
+PIN delivery or household acceptance is implied by this private-backend checkpoint.

@@ -27,9 +27,11 @@ surface based on elapsed time or the preselected answer.
 
 - [x] Record exact source identities, caller/flag/owner/panel predicates,
   four-digit/duress policy, update documents, status polling and reread fields.
-- [ ] Resolve the legacy editor's exact PIN-only patch/status contract separately
+- [x] Resolve the legacy editor's exact PIN-only patch/status contract separately
   from the positive-rollout modern branch. Determine a supported selection source
   without adding third-party traffic or inferring provider permission from a flag.
+  The trusted flow may explicitly use the observed default contract; actual account
+  rollout/schema acceptance remains unverified. Reject contradictory dual-tag inputs.
 - [ ] Establish a bounded confirmation outcome: an operation reference can prove
   provider completion, while a fresh user read can prove PIN presence and unchanged
   assignments. Neither reveals the actual saved PIN. Record the owner's decision.
@@ -41,25 +43,26 @@ surface based on elapsed time or the preselected answer.
 - [x] Bound private user snapshots, preserve unknowns and reject duplicate targets,
   missing assignment identities and unsupported roles before any mutation.
 - [x] Match the official PIN rule and derived duress behavior. New PINs and duress
-  are one explicitly reviewed intent. Never include assignment removal, contact,
-  access-role, digital-access or tracking fields in a PIN-only patch.
-- [ ] Bind intent to the original installation/session/panel/protocol/user/baseline.
+  are one explicitly reviewed intent. Never include assignment removal or contact/access-role/digital-access/tracking
+  changes in a PIN-only intent. The default wire input must preserve its fixed
+  complete requested baseline while selecting only PIN and duress as changed.
+- [x] Bind intent to the original installation/session/panel/protocol/user/baseline.
   Reject changed originals. Do not infer a no-op from an unreadable old PIN.
-- [ ] Model initial acceptance, reference status, presence/preservation readback,
+- [x] Model initial acceptance, reference status, presence/preservation readback,
   ambiguous result and intervention separately. Bound status attempts/deadlines
   and preserve shared request pacing and provider cooldowns.
-- [ ] Generalize the already verified ordinary OTP mechanism only with nominal
+- [x] Generalize the already verified ordinary OTP mechanism only with nominal
   request typing and exact identity binding. Keep native proof unsupported. Each
   blocked read/preflight/write/status/readback owns its own challenge; no header
   borrowing, automatic resend, mutation replay after acceptance or compensation.
-- [ ] Require complete executable line/branch coverage for new critical policies
+- [x] Require complete executable line/branch coverage for new critical policies
   and constructors, with meaningful malformed/scope/conflict/late/error cases.
 
 ## Task 3: HA lifetime, permissions and native flow
 
-- [ ] Use current loaded entry, owner, panel/capabilities and selected supported
+- [x] Use current loaded entry, owner, panel/capabilities and selected supported
   protocol; no public service or automated PIN change. Do not add a provider poll.
-- [ ] Serialize an uninterrupted logical chain with one login and release the lock
+- [x] Serialize an uninterrupted logical chain with one login and release the lock
   for interactive SMS; recheck every authority boundary on resumption/publication.
 - [ ] Own a five-minute timer and cleanup listener. Discard roster, intent, PIN,
   duress and OTP on close, cancellation, scope loss, timeout, unload and restart.
@@ -99,10 +102,15 @@ surface based on elapsed time or the preselected answer.
   total arming remains owner-reserved. No merge or household success is implied
   by synthetic acceptance.
 
-## In-progress construction evidence
+## In-progress private operation evidence
 
 The [contract report](../../validation/2026-12-03-user-pin-contracts.md) records
-59 passing focused cases, complete 120-statement/36-branch policy coverage and
-an independent 10,000-case comparison with isolated official functions. No
-PIN edit action is exposed. Source/transport/lifetime integration and the pending
-owner confirmation-level decision are still required for the full delivery.
+the fixed modern and default constructors, exact-request shared OTP, private
+provider port, transport-context guard, entry leases and serialized application
+workflow. All **3,500 HA tests** pass; **44 critical modules**, **4,572 statements**
+and **1,592 branches** have complete executable coverage. The independent oracles
+cover 10,000 PIN candidates and 1,008 default-normalizer combinations, including
+252 blocked contradictory baselines. No authenticated PIN query/change or new
+PIN UI is claimed. Native/REST/panel lifetime and presentation, the owner's
+confirmation-level choice, actual schema/rollout acceptance, eligible household
+hardware and equivalent provider timings remain required for the full delivery.

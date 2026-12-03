@@ -313,7 +313,7 @@
       "id": "access-control-and-users",
       "title": "Keys, remotes, users and access permissions",
       "status": "draft",
-      "scope": "Household FAST key inventory and reversible aliases with separate SMS challenges are verified. Eligible partitioned user reads have synthetic coverage. Additional panels and roles, activation, tracking, assignment and role changes remain open. Embedded key-alias private REST forms have synthetic UI and HA transport acceptance; household inline-form acceptance remains open. PIN operation-specific contracts and private construction policy have synthetic verification without an exposed edit action; legacy schema, rollout/runtime selection, confirmation-level decision and interactive acceptance remain pending.",
+      "scope": "Household FAST key inventory and reversible aliases with separate SMS challenges are verified. Eligible partitioned user reads have synthetic coverage. Additional panels and roles, activation, tracking, assignment and role changes remain open. Embedded key-alias private REST forms have synthetic UI and HA transport acceptance; household inline-form acceptance remains open. Private PIN default/modern constructors, typed transport, exact-request SMS and serialized preflight/status/preservation workflow have synthetic verification without an exposed edit action. Owner confirmation-level decision, native/REST/panel delivery, authenticated schema/rollout acceptance and eligible hardware remain pending.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-03",
       "specs": [
@@ -330,13 +330,26 @@
         "custom_components/my_verisure/core/api/access_keys.py",
         "custom_components/my_verisure/core/application/key_rename.py",
         "frontend/protected-flow.js",
-        "custom_components/my_verisure/core/application/user_pin.py"
+        "custom_components/my_verisure/core/application/user_pin.py",
+        "custom_components/my_verisure/core/application/legacy_user_pin.py",
+        "custom_components/my_verisure/core/application/private_sms.py",
+        "custom_components/my_verisure/core/application/protected_user_pin.py",
+        "custom_components/my_verisure/core/application/protected_user_pin_port.py",
+        "custom_components/my_verisure/core/application/user_pin_dialogue.py",
+        "custom_components/my_verisure/core/api/protected_user_pin_client.py"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
         "custom_components/my_verisure/tests/test_management_services.py",
         "frontend/protected-flow.test.js",
-        "custom_components/my_verisure/core/tests/unit/test_user_pin.py"
+        "custom_components/my_verisure/core/tests/unit/test_user_pin.py",
+        "custom_components/my_verisure/core/tests/unit/test_legacy_user_pin.py",
+        "custom_components/my_verisure/core/tests/unit/test_private_sms.py",
+        "custom_components/my_verisure/core/tests/unit/test_protected_user_pin.py",
+        "custom_components/my_verisure/core/tests/unit/test_protected_user_pin_client.py",
+        "custom_components/my_verisure/core/tests/unit/test_user_pin_management_transport.py",
+        "custom_components/my_verisure/core/tests/unit/test_user_pin_dialogue.py",
+        "custom_components/my_verisure/tests/test_user_pin_admission.py"
       ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
@@ -636,7 +649,7 @@
       "id": "protected-account-administration",
       "title": "Protected installation and account administration",
       "status": "draft",
-      "scope": "Household action-bound key alias SMS/restoration verified. Public protected-flow contracts and private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and panel with synthetic HA/REST and compiled UI acceptance. Household codeword acceptance, provider challenge concurrency/expiry and other protected operations remain pending. PIN operation-specific contracts and private construction policy have synthetic verification without an exposed edit action; legacy schema, rollout/runtime selection, confirmation-level decision and interactive acceptance remain pending.",
+      "scope": "Household action-bound key alias SMS/restoration verified. Public protected-flow contracts and private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and panel with synthetic HA/REST and compiled UI acceptance. Household codeword acceptance, provider challenge concurrency/expiry and other protected operations remain pending. Private PIN default/modern constructors, typed transport, exact-request SMS and serialized preflight/status/preservation workflow have synthetic verification without an exposed edit action. Owner confirmation-level decision, native/REST/panel delivery, authenticated schema/rollout acceptance and eligible hardware remain pending.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-03",
       "specs": [
@@ -657,7 +670,13 @@
         "custom_components/my_verisure/codewords_config_flow.py",
         "frontend/codewords-flow.js",
         "frontend/codewords-view.js",
-        "custom_components/my_verisure/core/application/user_pin.py"
+        "custom_components/my_verisure/core/application/user_pin.py",
+        "custom_components/my_verisure/core/application/legacy_user_pin.py",
+        "custom_components/my_verisure/core/application/private_sms.py",
+        "custom_components/my_verisure/core/application/protected_user_pin.py",
+        "custom_components/my_verisure/core/application/protected_user_pin_port.py",
+        "custom_components/my_verisure/core/application/user_pin_dialogue.py",
+        "custom_components/my_verisure/core/api/protected_user_pin_client.py"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -669,7 +688,14 @@
         "custom_components/my_verisure/core/tests/unit/test_codewords_dialogue.py",
         "custom_components/my_verisure/tests/test_codewords_config_flow.py",
         "frontend/codewords-flow.test.js",
-        "custom_components/my_verisure/core/tests/unit/test_user_pin.py"
+        "custom_components/my_verisure/core/tests/unit/test_user_pin.py",
+        "custom_components/my_verisure/core/tests/unit/test_legacy_user_pin.py",
+        "custom_components/my_verisure/core/tests/unit/test_private_sms.py",
+        "custom_components/my_verisure/core/tests/unit/test_protected_user_pin.py",
+        "custom_components/my_verisure/core/tests/unit/test_protected_user_pin_client.py",
+        "custom_components/my_verisure/core/tests/unit/test_user_pin_management_transport.py",
+        "custom_components/my_verisure/core/tests/unit/test_user_pin_dialogue.py",
+        "custom_components/my_verisure/tests/test_user_pin_admission.py"
       ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
@@ -691,7 +717,7 @@
       "id": "personal-protection-and-native-services",
       "title": "Personal protection and native device services",
       "status": "draft",
-      "scope": "Management branch supports Con\u00e9ctame reminder list and rename. Native geofence and personal service observation depend on verified transport, scope and consent.",
+      "scope": "Management branch supports Conéctame reminder list and rename. Native geofence and personal service observation depend on verified transport, scope and consent.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-11-24",
       "specs": [

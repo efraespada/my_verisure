@@ -32,12 +32,15 @@ from ..application.otp_code_policy import is_valid_otp_code
 from ..application.panel_delay_change import LegacyDelayChange, PartitionDelayEdit
 from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference, reminder_state
 from ..application.private_history import ActivityPage, InboxPage, activity_page, inbox_counts, inbox_page
-from ..application.protected_codewords import CodewordRequest, CodewordsSnapshot, CodewordVerification, CodewordWriteAccepted
+from ..application.protected_codewords import CodewordRequest, CodewordsScope, CodewordsSnapshot, CodewordVerification, CodewordWriteAccepted
+from ..application.protected_user_pin import UserPinRequest, UserPinScope, UserPinVerification
+from ..application.protected_user_pin_port import PinProviderResult
 from . import management_queries as q
 from .access_keys import key_alias_input, key_alias_limit, key_inventory_references, key_reference
 from .base_client import BaseClient
 from .otp_authorization import OTPAuthorizationPolicy, PreparedOTPData
 from .protected_codewords_client import ProtectedCodewordsClient
+from .protected_user_pin_client import ProtectedUserPinClient
 
 
 _POLL_SECONDS = 5
@@ -194,13 +197,7 @@ class ManagementClient(BaseClient):
         return cast(CodewordsSnapshot | CodewordWriteAccepted, await self._private_codewords(context, request, guard, "verify", verification, code))
 
     async def _private_codewords(self, context: ManagementContext, request: CodewordRequest, guard: Callable[[], None], step: str, verification: CodewordVerification | None = None, value: object = None) -> CodewordsSnapshot | CodewordWriteAccepted | None:
-        guard()
-        token, session = self._get_current_credentials()
-        if not isinstance(token, str) or not token:
-            raise MyVerisureAuthenticationError("Authenticated session unavailable")
-        headers = self._get_session_headers(session, token)
-        headers.update({"numinst": context.installation_id, "panel": context.panel, "x-capabilities": context.capabilities})
-        wire = _ManagementRequest(self, headers, token, context)
+        wire = self._private_management_wire(context, request.scope, guard)
         client = ProtectedCodewordsClient(wire._fetch_payload)
         try:
             async with asyncio.timeout(_OPERATION_SECONDS):
@@ -213,6 +210,53 @@ class ManagementClient(BaseClient):
                 return await client.verify(request, verification, value, guard)
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
+
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope,
+                                 guard: Callable[[], None]) -> _ManagementRequest:
+        """Use one entry client and independently bind its real transport headers."""
+        guard()
+        token, session = self._get_current_credentials()
+        if not isinstance(token, str) or not token:
+            raise MyVerisureAuthenticationError("Authenticated session unavailable")
+        scope.require_context(context, token)
+        headers = self._get_session_headers(session, token)
+        headers.update({"numinst": context.installation_id, "panel": context.panel, "x-capabilities": context.capabilities})
+        return _ManagementRequest(self, headers, token, context)
+
+    async def user_pin_request(self, context: ManagementContext, request: UserPinRequest,
+                               guard: Callable[[], None]) -> PinProviderResult:
+        """Send one private packet; acceptance is not a saved-value comparison."""
+        return cast(PinProviderResult, await self._private_user_pin(context, request, guard, "request"))
+
+    async def user_pin_send_sms(self, context: ManagementContext, request: UserPinRequest,
+                               verification: UserPinVerification, choice: object,
+                               guard: Callable[[], None]) -> None:
+        """Send only the offered phone for the original blocked packet."""
+        await self._private_user_pin(context, request, guard, "send", verification, choice)
+
+    async def user_pin_verify(self, context: ManagementContext, request: UserPinRequest,
+                             verification: UserPinVerification, code: object,
+                             guard: Callable[[], None]) -> PinProviderResult:
+        """Replay the original private packet once through the same paced client."""
+        return cast(PinProviderResult, await self._private_user_pin(context, request, guard, "verify", verification, code))
+
+    async def _private_user_pin(self, context: ManagementContext, request: UserPinRequest,
+                               guard: Callable[[], None], step: str,
+                               verification: UserPinVerification | None = None,
+                               value: object = None) -> PinProviderResult | None:
+        wire = self._private_management_wire(context, request.scope, guard)
+        client = ProtectedUserPinClient(wire._fetch_payload)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                if step == "request":
+                    return await client.request(request, guard)
+                assert verification is not None
+                if step == "send":
+                    await client.send_sms(request, verification, value, guard)
+                    return None
+                return await client.verify(request, verification, value, guard)
+        except TimeoutError:
+            raise ManagementError("The private user PIN result requires reconciliation") from None
 
     async def execute(
         self, action: ManagementAction, context: ManagementContext,

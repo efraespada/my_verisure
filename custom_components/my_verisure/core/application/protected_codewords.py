@@ -16,6 +16,7 @@ from typing import Any
 from uuid import uuid4
 
 from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementContext, ManagementError
+from .private_sms import PrivateRequest, RequestSmsVerification
 
 _KINDS = ("securitas", "customer", "coercion")
 _UNAVAILABLE = "Codeword reply is unavailable"
@@ -59,14 +60,23 @@ class CodewordsScope:
     instance: str
     opened_at: float
     deadline: float
+    revision: int = 0
 
     @classmethod
     def open(cls, context: object, session: object, *, now: float, generation: object) -> CodewordsScope:
         current = _clock(now)
-        return cls(_binding(context, session, generation), uuid4().hex, current, current + 300)
+        binding = _binding(context, session, generation)
+        assert isinstance(generation, int)
+        return cls(binding, uuid4().hex, current, current + 300, generation)
 
     def require(self, context: object, session: object, *, now: float, generation: object) -> None:
-        if not self.opened_at <= _clock(now) < self.deadline or self.binding != _binding(context, session, generation):
+        if (not self.opened_at <= _clock(now) < self.deadline or self.revision != generation
+                or self.binding != _binding(context, session, generation)):
+            raise ManagementError(_EXPIRED)
+
+    def require_context(self, context: object, session: object) -> None:
+        """Independently match actual transport headers to the original scope."""
+        if self.binding != _binding(context, session, self.revision):
             raise ManagementError(_EXPIRED)
 
 
@@ -187,7 +197,7 @@ class CodewordEdit:
 
 
 @dataclass(frozen=True, repr=False)
-class CodewordRequest:
+class CodewordRequest(PrivateRequest):
     """Each read, preflight, write and readback has its own challenge identity."""
 
     scope: CodewordsScope
@@ -218,97 +228,11 @@ class CodewordRequest:
         return {}
 
 
-class CodewordVerification:
-    """Admit one send and one replay of exactly the blocked private request."""
+class CodewordVerification(RequestSmsVerification):
+    """Admit only the original typed codeword request to ordinary SMS."""
 
-    _request: CodewordRequest | None
-    _hash: str
-    _kind: str
-    _choices: tuple[tuple[int, str], ...]
-    _last_clock: float
-    _stage: str
-
-    @classmethod
-    def open(cls, request: object, metadata: object, *, now: float) -> CodewordVerification:
-        current = _clock(now)
-        if (not isinstance(request, CodewordRequest) or not request.scope.opened_at <= current < request.scope.deadline
-            or not isinstance(metadata, Mapping) or not isinstance(kind := metadata.get("auth-type"), str)
-            or kind.upper() != "OTP" or metadata.get("auth-code") != "10001"
-            or not isinstance(otp_hash := metadata.get("auth-otp-hash"), str) or not otp_hash.strip() or len(otp_hash) > 1024 or not otp_hash.isprintable()
-            or not isinstance(phones := metadata.get("auth-phones"), list) or not 1 <= len(phones) <= 16):
-            raise ManagementError("This codeword verification requires the official app")
-        choices = []
-        seen = set()
-        for phone in phones:
-            if (not isinstance(phone, Mapping) or type(identifier := phone.get("id")) is not int
-                or not 0 <= identifier <= 2**31 - 1 or identifier in seen
-                or not isinstance(number := phone.get("phone"), str) or len(number) > 128
-                or re.fullmatch(r"[+0-9 *xX•…()-]+", number) is None or len(digits := re.findall(r"[0-9]", number)) < 2):
-                raise ManagementError("This codeword verification requires the official app")
-            seen.add(identifier)
-            choices.append((identifier, "".join(digits)))
-        for width in range(2, 5):
-            masked = tuple((identifier, "••••" + digits[-width:]) for identifier, digits in choices)
-            if len({mask for _, mask in masked}) == len(masked):
-                break
-        else:
-            raise ManagementError("Choose the destination in the official app")
-        value = cls()
-        value._request, value._hash, value._kind = request, otp_hash, kind
-        value._choices = masked
-        value._last_clock = current
-        value._stage = "choose"
-        return value
-
-    @property
-    def choices(self) -> dict[str, str]:
-        return {str(index): mask for index, (_, mask) in enumerate(self._choices)}
-
-    @property
-    def sms_acknowledged(self) -> bool:
-        return self._stage == "sent"
-
-    def close(self) -> None:
-        self._stage = "closed"
-        self._request = None
-        self._hash = ""
-        self._kind = ""
-        self._choices = ()
-
-    def _require(self, request: CodewordRequest, *, now: float) -> None:
-        if self._request is None:
-            raise ManagementError(_EXPIRED)
-        try:
-            current = _clock(now)
-            if not self._last_clock <= current < self._request.scope.deadline:
-                raise ManagementError(_EXPIRED)
-            self._last_clock = current
-        except ManagementError:
-            self.close()
-            raise
-        if self._stage == "closed" or request is not self._request:
-            raise ManagementError(_EXPIRED)
-
-    def start_send(self, request: CodewordRequest, choice: object, *, now: float) -> dict[str, Any]:
-        self._require(request, now=now)
-        if self._stage != "choose" or not isinstance(choice, str) or choice not in self.choices:
-            raise ManagementError("Select an available phone for this codeword request")
-        self._stage = "sending"
-        return {"recordId": self._choices[int(choice)][0], "otpHash": self._hash}
-
-    def mark_sent(self, request: CodewordRequest, *, now: float) -> None:
-        self._require(request, now=now)
-        if self._stage != "sending":
-            raise ManagementError(_EXPIRED)
-        self._stage = "sent"
-
-    def start_confirmation(self, request: CodewordRequest, code: object, *, now: float) -> str:
-        self._require(request, now=now)
-        if self._stage != "sent" or not isinstance(code, str) or re.fullmatch(r"[0-9]{6,8}", code) is None:
-            raise ManagementError("Enter the current SMS code for this codeword request")
-        header = json.dumps({"type": self._kind, "token": code, "otpHash": self._hash})
-        self.close()
-        return header
+    request_type = CodewordRequest
+    context_name = "codeword"
 
 
 @dataclass(frozen=True, repr=False)

@@ -127,16 +127,30 @@ separate from the synthetic delivery in the
 [implementation plan](../docs/superpowers/plans/2026-12-03-protected-codewords.md).
 [HA/REST and compiled UI evidence](../docs/validation/2026-12-03-private-codeword-forms.md)
 
-### PIN research and construction checkpoint
+### Private PIN operation workflow
 
-The [PIN contract report](../docs/validation/2026-12-03-user-pin-contracts.md)
-establishes rollout-selected modern/default user-update variants, derived
-duress, reference status and the absence of a readable PIN value. A private pure
-constructor rejects unknown/ineligible targets and excludes assignment fields;
-its exhaustive synthetic comparison matches the official expressions. There is
-no new PIN service, native control or panel action. Protocol selection, legacy
-schema, scope/SMS/HA presentation and the owner's confirmation-level decision
-remain required before enabling a protected interaction.
+The [contract report](../docs/validation/2026-12-03-user-pin-contracts.md)
+records separate modern/default protocols, four-digit validation and derived
+duress, owner/target predicates, reference status and unreadable saved PIN values.
+The default full-input builder preserves the fixed requested baseline and selects
+only PIN/duress; contradictory conventional/NGS tags are readable but not editable.
+Independent official-expression comparisons cover all 10,000 PIN candidates and
+1,008 default-normalizer combinations, including 252 unsafe baselines rejected.
+
+The private typed port, shared exact-request OTP policy, entry/session/protocol
+leases and HA chain admission are implemented. The dialogue performs fresh
+preflight, one write, at most 24 actual status queries including SMS replays,
+65 seconds of active polling and independent preservation readback. Human waits
+remain bounded by the original five-minute scope. Uninterrupted work shares one
+operation lock/login; SMS releases that lock. An accepted write never replays.
+Complete executable line/branch coverage is required for these critical modules.
+
+Operation completion and presence/preservation remain distinct from comparing
+the unreadable saved secret. No ordinary PIN service or native/panel PIN action
+is exposed. The pending owner confirmation-level decision, private REST/native/
+panel presentation, authenticated default schema and actual rollout acceptance,
+household eligible hardware and equivalent provider timings remain open in the
+[implementation plan](../docs/superpowers/plans/2026-12-03-protected-user-pin.md).
 
 ## 7. User-facing configuration
 

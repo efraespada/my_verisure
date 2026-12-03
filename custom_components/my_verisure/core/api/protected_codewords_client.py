@@ -18,20 +18,9 @@ from ..application.protected_codewords import (
     CodewordVerificationRequired, CodewordWriteAccepted,
 )
 from . import management_queries as q
+from .private_operation_response import ordinary_otp_metadata as _challenge, private_result
 
 _UNCONFIRMED = "The private codeword result requires reconciliation"
-
-
-def _challenge(payload: Mapping[str, Any], root: str) -> Mapping[str, Any] | None:
-    errors = payload.get("errors")
-    if not isinstance(errors, list) or len(errors) != 1 or payload.get("data") != {root: None}:
-        return None
-    error = errors[0]
-    if (not isinstance(error, Mapping) or error.get("path", [root]) != [root]
-        or error.get("name") != "SecurityError" and error.get("message") != "Unauthorized"):
-        return None
-    metadata = error.get("data")
-    return metadata if isinstance(metadata, Mapping) else None
 
 
 class ProtectedCodewordsClient:
@@ -42,6 +31,8 @@ class ProtectedCodewordsClient:
 
     def _guard(self, request: CodewordRequest, guard: Callable[[], None]) -> None:
         guard()
+        if not isinstance(request, CodewordRequest):
+            raise ManagementError(_UNCONFIRMED)
         now = self._clock()
         if not request.scope.opened_at <= now < request.scope.deadline:
             raise ManagementError(_UNCONFIRMED)
@@ -59,7 +50,8 @@ class ProtectedCodewordsClient:
 
     @staticmethod
     def _result(payload: object, root: str) -> Mapping[str, Any]:
-        if not isinstance(payload, Mapping) or "errors" in payload or not isinstance(data := payload.get("data"), Mapping) or set(data) != {root} or not isinstance(result := data[root], Mapping):
+        result = private_result(payload, root, _UNCONFIRMED)
+        if not isinstance(result, Mapping):
             raise ManagementError(_UNCONFIRMED)
         return result
 
@@ -67,6 +59,8 @@ class ProtectedCodewordsClient:
         return await self._request(request, guard, None)
 
     async def _request(self, request: CodewordRequest, guard: Callable[[], None], security: str | None) -> CodewordsSnapshot | CodewordWriteAccepted:
+        if not isinstance(request, CodewordRequest):
+            raise ManagementError(_UNCONFIRMED)
         query = q.SET_CODEWORD if request.phase == "write" else q.CODEWORDS
         payload = await self._call(request, query, request.variables, guard, security)
         if isinstance(payload, Mapping) and "errors" in payload and security is None:

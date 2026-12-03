@@ -1,0 +1,63 @@
+{
+  "provenance": "Invented data; expected payload from isolated public 3.9.0 legacy diff/hardware projection with explicit equality/omit helpers. Not an authenticated exchange.",
+  "raw_user": {
+    "idUser": "synthetic-user",
+    "role": "RESTRICTED",
+    "alias": "Synthetic user",
+    "login": "synthetic-login",
+    "email": "synthetic@example.invalid",
+    "phone": null,
+    "pushNotifications": false,
+    "emailNotifications": null,
+    "tracking": false,
+    "armModesPermissions": [],
+    "tag": {
+      "alias": "Synthetic tag",
+      "color": null,
+      "lixCu": "synthetic-tag",
+      "physicalTechnology": "1",
+      "security": "1",
+      "mechanics": "1"
+    },
+    "ngsTag": null,
+    "ngsSticker": null,
+    "keyFob": null,
+    "hasPin": true,
+    "appAccess": false,
+    "periods": null
+  },
+  "desired": "0427",
+  "expected_variables": {
+    "input": {
+      "idUser": "synthetic-user",
+      "role": "RESTRICTED",
+      "alias": "Synthetic user",
+      "login": "synthetic-login",
+      "email": "synthetic@example.invalid",
+      "phone": null,
+      "pushNotifications": false,
+      "emailNotifications": null,
+      "tracking": false,
+      "armModesPermissions": [],
+      "tag": {
+        "lixCu": "synthetic-tag",
+        "physicalTechnology": "1",
+        "security": "1",
+        "mechanics": "1"
+      },
+      "ngsTag": null,
+      "ngsSticker": null,
+      "keyFob": null,
+      "periods": null,
+      "pin": "0427",
+      "codeDuress": "0429",
+      "password": ""
+    },
+    "dataToUpdate": [
+      "pin",
+      "codeDuress"
+    ],
+    "alias": "Synthetic user",
+    "userToOperate": "synthetic-login"
+  }
+}

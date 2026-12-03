@@ -64,6 +64,13 @@ from .core.application.protected_codewords import (
     CodewordVerification, CodewordWriteAccepted, codewords_available,
 )
 from .core.application.protected_codewords_port import CodewordsRepository
+from .core.application.protected_user_pin import (
+    PinProtocol, PinUserCollection, UserPinAuthority, UserPinRequest,
+    UserPinScope, UserPinVerification, user_pin_available,
+)
+from .core.application.protected_user_pin_port import PinProviderResult, UserPinRepository
+from .core.application.user_pin import PinStatus, UserPinDispatch
+from .core.application.user_pin_dialogue import UserPinDialogue
 from .core.application.codewords_dialogue import CodewordsDialogue
 from .core.application.management import (
     DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementContext, ManagementError,
@@ -787,8 +794,8 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         return self.__dict__.get("_wifi_form_revision", 0)
 
     @callback
-    def codewords_form_context(self) -> ManagementContext:
-        """Resolve current private scope locally; do not reveal any codeword."""
+    def _private_owner_context(self, unavailable: str) -> ManagementContext:
+        """Resolve current private authority locally without collecting credentials."""
         if (
             getattr(self, "_closing", False) or self.last_update_success is not True
             or self.config_entry.domain != DOMAIN or self.config_entry.state is not ConfigEntryState.LOADED
@@ -796,12 +803,130 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             or self.config_entry.data.get("installation_id") != self.installation_id
             or self.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True
         ):
-            raise ManagementError("Private codeword configuration is unavailable")
+            raise ManagementError(unavailable)
         panel, caps = self._panel_capabilities_from_stored_data()
-        context = ManagementContext.from_snapshot(self.data or {}, self.installation_id, panel, caps)
+        return ManagementContext.from_snapshot(self.data or {}, self.installation_id, panel, caps)
+
+    @callback
+    def codewords_form_context(self) -> ManagementContext:
+        """Resolve current private scope locally; do not reveal any codeword."""
+        context = self._private_owner_context("Private codeword configuration is unavailable")
         if not codewords_available(context):
             raise ManagementError("Private codeword configuration is unavailable")
         return context
+
+    @callback
+    def user_pin_form_context(self) -> ManagementContext:
+        """Private PIN shares the fresh loaded-entry owner gate, with its own panels."""
+        context = self._private_owner_context("Private user PIN configuration is unavailable")
+        if not user_pin_available(context):
+            raise ManagementError("Private user PIN configuration is unavailable")
+        return context
+
+    @callback
+    def _pins_authority(self) -> UserPinAuthority:
+        authority = self.__dict__.get("_user_pin_authority")
+        if authority is None:
+            authority = UserPinAuthority()
+            self._user_pin_authority = authority
+        return authority
+
+    @callback
+    def user_pin_form_generation(self) -> int:
+        return self._pins_authority().generation
+
+    @callback
+    def open_user_pin_scope(self, protocol: PinProtocol = PinProtocol.DEFAULT) -> UserPinScope:
+        """The trusted private flow selects one fixed observed protocol."""
+        return self._pins_authority().open(self.user_pin_form_context(), self.get_session_hash(),
+                                           protocol, now=self.hass.loop.time())
+
+    @callback
+    def require_user_pin_scope(self, scope: UserPinScope) -> None:
+        self._pins_authority().require(scope, self.user_pin_form_context(), self.get_session_hash(),
+                                       scope.protocol, now=self.hass.loop.time())
+
+    @callback
+    def release_user_pin_scope(self, scope: UserPinScope) -> None:
+        authority = self.__dict__.get("_user_pin_authority")
+        if authority is not None:
+            authority.release(scope)
+
+    @_entry_operation
+    async def async_user_pin_call(self, request: UserPinRequest, *, step: str = "request",
+                                  verification: UserPinVerification | None = None,
+                                  value: object = None) -> PinProviderResult | None:
+        """Internal private-flow port; never an ordinary service/automation handler."""
+        if (not isinstance(request, UserPinRequest) or step not in ("request", "send", "verify")
+                or step != "request" and not isinstance(verification, UserPinVerification)):
+            raise ManagementError("Open a new private user PIN form")
+        self.require_user_pin_scope(request.scope)
+        state = self._get_operation_state()
+        if state.lock.locked():
+            raise ManagementError("Another panel operation is already in progress")
+        async with state.lock:
+            if not await self.async_login():
+                raise MyVerisureAuthenticationError("Authenticated session unavailable")
+            context = self.user_pin_form_context()
+            self.require_user_pin_scope(request.scope)
+            if request.phase == "write" and step != "send":
+                await self._advance_state_generation()
+                self._pins_authority().claim(request.scope, context, self.get_session_hash(),
+                                              request.scope.protocol, now=self.hass.loop.time())
+            repository = self.composition_root.get(cast(type[UserPinRepository], UserPinRepository))
+            guard = lambda: self.require_user_pin_scope(request.scope)
+            if step == "request":
+                result = await repository.user_pin_request(context, request, guard)
+            elif step == "send":
+                assert verification is not None
+                await repository.user_pin_send_sms(context, request, verification, value, guard)
+                result = None
+            else:
+                assert verification is not None
+                result = await repository.user_pin_verify(context, request, verification, value, guard)
+            expected = UserPinDispatch if request.phase == "write" else PinStatus if request.phase == "status" else PinUserCollection
+            if (step != "send" and (not isinstance(result, expected)
+                    or isinstance(result, PinUserCollection) and result.protocol is not request.scope.protocol)):
+                raise ManagementError("The private user PIN reply is unavailable")
+            async with state.publication_lock:
+                guard()
+                return result
+
+    @_entry_operation
+    async def async_user_pin_dialogue(self, dialogue: UserPinDialogue, command: str, value: object = None) -> None:
+        """One login and lock for each uninterrupted private PIN chain."""
+        if not isinstance(dialogue, UserPinDialogue):
+            raise ManagementError("Open a new private user PIN form")
+        state = self._get_operation_state()
+        if state.lock.locked():
+            raise ManagementError("Another panel operation is already in progress")
+        try:
+            self.require_user_pin_scope(dialogue.scope)
+            async with state.lock:
+                if not await self.async_login():
+                    raise MyVerisureAuthenticationError("Authenticated session unavailable")
+                context = self.user_pin_form_context()
+
+                def guard() -> None:
+                    self.require_user_pin_scope(dialogue.scope)
+                    dialogue.require_live()
+
+                async def before_write(packet: UserPinRequest) -> None:
+                    guard()
+                    await self._advance_state_generation()
+                    self._pins_authority().claim(packet.scope, context, self.get_session_hash(),
+                                                  packet.scope.protocol, now=self.hass.loop.time())
+                    guard()
+
+                guard()
+                repository = self.composition_root.get(cast(type[UserPinRepository], UserPinRepository))
+                await dialogue.execute(command, context, repository, guard, before_write, value)
+                async with state.publication_lock:
+                    self.require_user_pin_scope(dialogue.scope)
+        except BaseException:
+            if dialogue.state not in ("unconfirmed", "closed"):
+                dialogue.close()
+            raise
 
     @callback
     def _words_authority(self) -> CodewordsAuthority:

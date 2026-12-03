@@ -23,6 +23,14 @@ _DELAYS = (1.0,) * 10 + (2.5,) * 8 + (5.0,) * 6
 HardwareIdentity = str | int | None
 
 
+def derive_user_pin_duress(value: object) -> str:
+    """Validate the observed PIN rule before deriving its paired duress code."""
+    if (not isinstance(value, str) or re.fullmatch(r"[0-9]{4}", value) is None
+            or value in _FORBIDDEN):
+        raise ManagementError("Choose an eligible four-digit PIN")
+    return value[:-1] + str((int(value[-1]) + 2) % 10)
+
+
 def _text(value: object, *, optional: bool = False) -> bool:
     return value is None and optional or (
         isinstance(value, str) and bool(value.strip())
@@ -80,6 +88,11 @@ class UserPinSnapshot:
                    value["appAccess"], tuple(_hardware(value[key]) for key in _HARDWARE))
 
     @property
+    def user_id(self) -> str:
+        """Keep the provider identity within the private application boundary."""
+        return self._id
+
+    @property
     def editable(self) -> bool:
         return (self.role in _EDIT_ROLES and type(self.has_pin) is bool
                 and all(not row or row[0] is not None for row in self._assignments))
@@ -102,7 +115,7 @@ class UserPinRoster:
     def __post_init__(self) -> None:
         if (type(self.users) is not tuple or len(self.users) > 256
                 or any(not isinstance(user, UserPinSnapshot) for user in self.users)
-                or len({user._id for user in self.users}) != len(self.users)):
+                or len({user.user_id for user in self.users}) != len(self.users)):
             raise ManagementError(_UNAVAILABLE)
 
     @classmethod
@@ -114,7 +127,7 @@ class UserPinRoster:
     def find(self, identity: object) -> UserPinSnapshot:
         if _text(identity):
             for user in self.users:
-                if user._id == identity:
+                if user.user_id == identity:
                     return user
         raise ManagementError(_UNAVAILABLE)
 
@@ -135,15 +148,13 @@ class UserPinChange:
         if (self.modern_rollout is not True or not isinstance(self.original, UserPinSnapshot)
                 or not self.original.editable):
             raise ManagementError("Choose an eligible user and a validated PIN protocol")
-        if (not isinstance(self._desired, str) or re.fullmatch(r"[0-9]{4}", self._desired) is None
-                or self._desired in _FORBIDDEN):
-            raise ManagementError("Choose an eligible four-digit PIN")
+        derive_user_pin_duress(self._desired)
 
     def variables(self, current: object) -> dict[str, Any]:
         if not isinstance(current, UserPinSnapshot) or current != self.original:
             raise ManagementError("The user changed; read the current resource before editing")
-        duress = self._desired[:-1] + str((int(self._desired[-1]) + 2) % 10)
-        return {"userId": self.original._id,
+        duress = derive_user_pin_duress(self._desired)
+        return {"userId": self.original.user_id,
                 "input": {"code": self._desired, "codeDuress": duress}}
 
     def preservation_matches(self, current: object) -> bool:

@@ -91,6 +91,8 @@ async def test_sms_delivery_acknowledgement_precedes_one_private_replay(transpor
 
 
 @pytest.mark.parametrize("reply",[None,[],{}, {"data":{}}, {"data":{"other":{}}},
+    {"data":{"xSCodeWords":None}}, {"data":{"xSCodeWords":[]}},
+    {"data":{"xSCodeWords":False}},
     {"errors":[]}, {"data":{"xSCodeWords":words()},"errors":[]},
     {"data":{"xSCodeWords":words(),"other":{}}}, {"data":{"xSCodeWords":{"customer":"BRAVO"}}}])
 async def test_malformed_read_never_becomes_an_empty_confirmed_snapshot(transport,reply):

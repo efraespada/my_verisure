@@ -38,6 +38,7 @@ from ..api.device_manager import DeviceManager
 from ..api.management_client import ManagementClient
 from ..application.management import ManagementRepository
 from ..application.protected_codewords_port import CodewordsRepository
+from ..application.protected_user_pin_port import UserPinRepository
 from ..file_manager import FileManager
 from ..session_manager import SessionManager
 from ..application.auth_session_persistence import AuthSessionPersistence
@@ -140,6 +141,12 @@ class MyVerisureModule(Module):
     def provide_codewords_repository(self, management: ManagementRepository) -> CodewordsRepository:
         """Private credentials reuse the exact existing session and request pacing."""
         return cast(CodewordsRepository, management)
+
+    @singleton
+    @provider
+    def provide_user_pin_repository(self, management: ManagementRepository) -> UserPinRepository:
+        """Private PIN shares the existing entry's session, pacing and admission."""
+        return cast(UserPinRepository, management)
 
     @singleton
     @provider
