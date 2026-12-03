@@ -19,6 +19,9 @@ const messages = {
     activation_changed: "Reminder activation verified", historical_activation: "Last verified reminder activation",
     edit_schedule: "Edit schedule", save_schedule: "Save schedule", optional_end: "End date (optional)", confirm_schedule: "Confirm these dates, time and weekdays",
     schedule_changed: "Reminder schedule verified", historical_schedule: "Last verified reminder schedule",
+    new_reminder: "New reminder", create_reminder: "Create reminder", confirm_creation: "Confirm creation of this reminder",
+    reminder_name: "Reminder name", choose_condition: "Choose a condition", created: "Reminder creation verified", historical_creation: "Last verified reminder creation",
+    creation_start: "The start date must be today or later and fall on a selected weekday.",
     preference: "Routine notifications", preference_note: "This provider setting changes notifications and preserves program activation and schedules.",
     failures: "Notify only failures", all: "Notify all routine results", changed: "Verified reminder name change", historical_change: "Last verified name change",
     weekday: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
@@ -39,6 +42,9 @@ const messages = {
     activation_changed: "Activación del aviso verificada", historical_activation: "Última activación del aviso verificada",
     edit_schedule: "Editar horario", save_schedule: "Guardar horario", optional_end: "Fecha final (opcional)", confirm_schedule: "Confirmar estas fechas, hora y días",
     schedule_changed: "Horario del aviso verificado", historical_schedule: "Último horario del aviso verificado",
+    new_reminder: "Nuevo aviso", create_reminder: "Crear aviso", confirm_creation: "Confirmar la creación de este aviso",
+    reminder_name: "Nombre del aviso", choose_condition: "Elige una condición", created: "Creación del aviso verificada", historical_creation: "Última creación de aviso verificada",
+    creation_start: "La fecha de inicio debe ser hoy o posterior y coincidir con uno de los días marcados.",
     preference: "Avisos de rutinas", preference_note: "Esta opción del proveedor cambia los avisos y conserva la activación y los horarios de los programas.",
     failures: "Avisar solo de fallos", all: "Avisar de todos los resultados", changed: "Cambio de nombre del aviso verificado", historical_change: "Último cambio de nombre verificado",
     weekday: ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"],
@@ -71,31 +77,44 @@ export function routinesView({ selected, model, language, formatTime, button, on
     const record = observation.current ?? observation.history;
     return html`<p><strong>${observation.current ? m.received : m.history}</strong>${record ? formatTime(record.observed_at) : ""}</p>`;
   };
-  const scheduleForm = (row, current) => {
-    const time = /^(\d{2}:\d{2})(?::00)?$/.exec(row.time)?.[1] ?? "";
+  const timingFields = row => {
+    const time = /^(\d{2}:\d{2})(?::00)?$/.exec(row?.time ?? "")?.[1] ?? "";
+    return html`
+      <label>${m.from}<input type="date" name="start" value=${calendarDate(row?.startDate) ?? ""} required ?disabled=${busy} /></label>
+      <label>${m.optional_end}<input type="date" name="end" value=${calendarDate(row?.endDate) ?? ""} ?disabled=${busy} /></label>
+      <label>${m.time}<input type="time" name="time" value=${time} required ?disabled=${busy} /></label>
+      <fieldset class="routine-weekdays" ?disabled=${busy}>
+        <legend>${m.days}</legend>
+        ${m.weekday.map((day, index) => html`<label><input type="checkbox" name=${`day-${index}`} ?checked=${row?.days[index] === "1"} />${day}</label>`)}
+      </fieldset>`;
+  };
+  const scheduleForm = (current, row = null) => {
+    const editing = row !== null, creation = current.value.creation;
     return html`<details>
-      <summary>${m.edit_schedule}</summary>
+      <summary>${editing ? m.edit_schedule : m.new_reminder}</summary>
       <form class="routine-edit" autocomplete="off" @submit=${event => {
         event.preventDefault();
         const fields = event.currentTarget.elements;
         const value = name => fields.namedItem(name).value;
         const days = m.weekday.map((_, index) => fields.namedItem(`day-${index}`).checked ? "1" : "0").join("");
         const confirm = fields.namedItem("confirm");
-        const input = { reference: row.reminder_ref, expected: row.reminder_state, receipt: current.receipt,
+        const input = { receipt: current.receipt,
           start_date: value("start"), end_date: value("end") || null, time: value("time"), days, confirm: confirm.checked };
         confirm.checked = false;
-        onAction("schedule", input);
+        if (editing) onAction("schedule", { ...input, reference: row.reminder_ref, expected: row.reminder_state });
+        else onAction("create", { ...input, name: value("name"), condition: value("condition"), expected: creation.expected });
       }}>
-        <label>${m.from}<input type="date" name="start" value=${calendarDate(row.startDate)} required ?disabled=${busy} /></label>
-        <label>${m.optional_end}<input type="date" name="end" value=${calendarDate(row.endDate) ?? ""} ?disabled=${busy} /></label>
-        <label>${m.time}<input type="time" name="time" value=${time} required ?disabled=${busy} /></label>
-        <fieldset class="routine-weekdays" ?disabled=${busy}>
-          <legend>${m.days}</legend>
-          ${m.weekday.map((day, index) => html`<label><input type="checkbox" name=${`day-${index}`} ?checked=${row.days[index] === "1"} />${day}</label>`)}
-        </fieldset>
-        <label><input name="confirm" type="checkbox" required ?disabled=${busy} />${m.confirm_schedule}</label>
+        ${editing ? "" : html`
+          <label>${m.reminder_name}<input name="name" maxlength="256" required autocomplete="off" ?disabled=${busy} /></label>
+          <label>${m.action}<select name="condition" required ?disabled=${busy}>
+            <option value="" disabled selected>${m.choose_condition}</option>
+            ${creation.conditions.map(condition => html`<option value=${condition}>${m["condition_" + condition]}</option>`)}
+          </select></label>
+          <p>${m.creation_start}</p>`}
+        ${timingFields(row)}
+        <label><input name="confirm" type="checkbox" required ?disabled=${busy} />${editing ? m.confirm_schedule : m.confirm_creation}</label>
         <my-verisure-button-v1 type="submit" .disabled=${busy}
-          .state=${buttonState({ label: m.save_schedule, variant: "primary" })}></my-verisure-button-v1>
+          .state=${buttonState({ label: editing ? m.save_schedule : m.create_reminder, variant: "primary" })}></my-verisure-button-v1>
       </form>
     </details>`;
   };
@@ -108,6 +127,9 @@ export function routinesView({ selected, model, language, formatTime, button, on
       ${record ? receipt(observation) : ""}
       ${data && Object.hasOwn(data, "legal") ? html`<p>${m.consent}: ${data.legal === true ? m.accepted : data.legal === false ? m.review : m.unknown}</p>` : ""}
       ${data && !data.items.length ? html`<p>${m.empty}</p>` : ""}
+      ${current?.value.creation && selected.actions.includes("create_reminder") ? keyed(
+        `${scopeKey}:${selected.entry_id}:${model.instance}:${current.receipt}:create`, scheduleForm(current),
+      ) : ""}
       ${data?.items.map((row, index) => html`<section class="setting" aria-label=${row.description || row.schedulerInfo?.description || row.reminderInfo?.description || m.unnamed + " " + (index + 1)}>
         <h4 class="routine-name">${row.description || row.schedulerInfo?.description || row.reminderInfo?.description || m.unnamed + " " + (index + 1)}</h4>
         ${source === "smart" ? html`<p>${m.status}: ${status(row.active)}</p>
@@ -142,15 +164,17 @@ export function routinesView({ selected, model, language, formatTime, button, on
         ) : ""}
         ${current && row.reminder_ref && selected.actions.includes("set_reminder_schedule") ? keyed(
           `${scopeKey}:${selected.entry_id}:${model.instance}:${current.receipt}:${row.reminder_ref}:${row.reminder_state}:schedule`,
-          scheduleForm(row, current),
+          scheduleForm(current, row),
         ) : ""}
       </section>`)}
     </my-verisure-card-v1>`;
   };
   const preference = model.preference, current = preference.current, previous = current ?? preference.history;
   const changed = model.change.current ?? model.change.history;
-  const changeType = !changed ? null : Object.hasOwn(changed.value, "time") ? "schedule" : Object.hasOwn(changed.value, "active") ? "activation" : "name";
+  const changeType = !changed ? null : changed.value.created === true ? "creation"
+    : Object.hasOwn(changed.value, "time") ? "schedule" : Object.hasOwn(changed.value, "active") ? "activation" : "name";
   const changeLabel = {
+    creation: model.change.current ? m.created : m.historical_creation,
     schedule: model.change.current ? m.schedule_changed : m.historical_schedule,
     activation: model.change.current ? m.activation_changed : m.historical_activation,
     name: model.change.current ? m.changed : m.historical_change,
@@ -170,7 +194,10 @@ export function routinesView({ selected, model, language, formatTime, button, on
     ${changed ? html`<section class="routine-name" role="status">
       <p><strong>${changeLabel[changeType]}</strong>
         · ${changeType === "schedule" ? changed.value.time : changeType === "activation" ? status(changed.value.active) : changed.value.name}${formatTime(changed.observed_at)}</p>
-      ${changeType === "schedule" ? html`<dl class="routine-details">
+      ${changeType === "schedule" || changeType === "creation" ? html`<dl class="routine-details">
+        ${changeType === "creation" ? html`<dt>${m.status}</dt><dd>${status(changed.value.active)}</dd>
+          <dt>${m.action}</dt><dd>${m["condition_" + changed.value.condition]}</dd>
+          <dt>${m.time}</dt><dd>${changed.value.time}</dd>` : ""}
         <dt>${m.from}</dt><dd>${changed.value.start_date}</dd>
         <dt>${m.until}</dt><dd>${changed.value.end_date ?? m.indefinite}</dd>
         <dt>${m.days}</dt><dd>${weekdays(changed.value.days).map(index => m.weekday[index]).join(", ")}</dd>

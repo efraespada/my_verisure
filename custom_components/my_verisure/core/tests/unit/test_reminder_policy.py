@@ -5,13 +5,15 @@ https://github.com/tonylofgren/aurora-smart-home
 """
 
 from copy import deepcopy
+from datetime import date
 
 import pytest
 
 from custom_components.my_verisure.core.api import management_queries as q
-from custom_components.my_verisure.core.application.management import ManagementError
+from custom_components.my_verisure.core.application.management import ManagementContext, ManagementError
 from custom_components.my_verisure.core.application.reminders import (
-    ReminderSchedule, reminder_edit_variables, reminder_name, reminder_reference, reminder_state,
+    ReminderCreation, ReminderSchedule, reminder_edit_variables, reminder_members, reminder_name,
+    reminder_reference, reminder_roster_state, reminder_state,
 )
 
 
@@ -143,3 +145,67 @@ def test_schedule_serializes_dates_and_confirms_only_complete_supported_definiti
     assert schedule.matches({**desired, "timeSch": "18:45:00"}, desired)
     assert not schedule.matches({**desired, "timeSch": "18:45:01"}, desired)
     assert not schedule.matches({**desired, "active": True}, desired)
+
+
+@pytest.mark.parametrize("panel,services,conditions", [
+    ("SDVFAST", {"62": {}}, ("TOTAL", "PARCIAL")),
+    ("SDVFSW", {"62": {}, "33": {}}, ("TOTAL", "PARCIAL", "PERIMETRAL")),
+    ("SDVFAST", {"33": {}}, ()), ("SDVECU", {"62": {}, "33": {}}, ()),
+])
+def test_creation_conditions_require_legacy_reminders_and_a_positive_perimeter_service(panel, services, conditions):
+    assert ManagementContext("synthetic", panel, "permissions", services).reminder_conditions() == conditions
+
+
+_CREATE = {**_SCHEDULE, "days": "0100000", "expected": "a" * 64, "condition": "PARCIAL", "name": "New synthetic reminder"}
+
+
+@pytest.mark.parametrize("change", [
+    {"unexpected": True}, {"expected": None}, {"expected": "bad digest"},
+    {"condition": []}, {"condition": "PERIMETRAL"}, {"name": ""}, {"days": "1000000"},
+])
+def test_creation_validates_all_intent_fields_and_the_start_weekday(change):
+    with pytest.raises(ManagementError):
+        ReminderCreation.from_values({**_CREATE, **change}, ("TOTAL", "PARCIAL"))
+
+
+@pytest.mark.parametrize("snapshot", [
+    {"legal": False, "scheduleList": []}, {"legal": True}, {"legal": True, "scheduleList": [None]},
+    {"legal": True, "scheduleList": [{"idSch": None}]}, {"legal": True, "scheduleList": [ordinary(), ordinary()]},
+    {"legal": True, "scheduleList": [ordinary(idSch=str(index)) for index in range(257)]},
+])
+def test_creation_roster_rejects_incomplete_ambiguous_or_unconsented_membership(snapshot):
+    assert reminder_members("synthetic", snapshot) is None
+
+
+def test_creation_roster_scope_excludes_order_and_unrelated_row_details():
+    first, second = ordinary(), ordinary(idSch="second", postpone=True)
+    before = reminder_members("synthetic", {"legal": True, "scheduleList": [first, second]})
+    after = reminder_members("synthetic", {"legal": True, "scheduleList": [second, {**first, "active": True}]})
+    assert before is not None and after is not None
+    assert len(before) == 2 and list(before) == list(reversed(after))
+    assert reminder_roster_state("synthetic", before) == reminder_roster_state("synthetic", after)
+    assert reminder_roster_state("synthetic", before) != reminder_roster_state("other", before)
+
+
+@pytest.mark.parametrize("active", [True, False])
+def test_creation_keeps_provider_activation_authoritative_and_compares_every_reviewed_field(active):
+    intent = ReminderCreation.from_values(_CREATE, ("TOTAL", "PARCIAL"))
+    intent.require_date(date(2028, 2, 29))
+    with pytest.raises(ManagementError, match="today or later"):
+        intent.require_date(date(2028, 3, 1))
+    old = ordinary()
+    new = ordinary(idSch="new", description=_CREATE["name"], time="18:45:00", days="0100000", endDate="2028-03-05", active=active)
+    previous = {"old": old}
+    current = {"old": old, "new": new}
+    assert intent.variables() == {"actionSch": "PARCIAL", "descSch": _CREATE["name"], "startDate": "29-02-2028",
+                                  "endDate": "05-03-2028", "daysSch": "0100000", "timeSch": "18:45"}
+    assert intent.confirm("synthetic", previous, current) == {
+        **{key: value for key, value in _CREATE.items() if key != "expected"}, "active": active, "created": True,
+        "reminder_ref": "new", "reminder_state": reminder_state("synthetic", new),
+    }
+    for changed in [{"days": "0000001"}, {"action": "TOTAL"}, {"time": "18:45:09"}, {"endDate": None}, {"repeat": False}]:
+        with pytest.raises(ManagementError):
+            intent.confirm("synthetic", previous, {**current, "new": {**new, **changed}})
+    for uncertain in ({"new": new}, {"old": old}, {**current, "extra": new}):
+        with pytest.raises(ManagementError, match="one new"):
+            intent.confirm("synthetic", previous, uncertain)

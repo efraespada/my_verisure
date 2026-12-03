@@ -9,11 +9,13 @@ https://github.com/tonylofgren/aurora-smart-home
 
 import asyncio
 from copy import deepcopy
+from datetime import timedelta
 from unittest.mock import Mock
 
 import pytest
 import probatio
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
 
 from custom_components.my_verisure.coordinator import MyVerisureDataUpdateCoordinator
 from custom_components.my_verisure.core.application.key_rename import KeyRenameVerificationRequired
@@ -165,6 +167,46 @@ async def test_reminder_change_service_requires_a_baseline_and_publishes_confirm
     selected = management_catalog(hass, entry.entry_id)["selected"]
     assert selected["routines"]["reminder_change"]["value"] == {"reminder_ref": "a" * 64, **expected}
     assert client.execute.await_args.args[-1] == {"reminder_ref": "a" * 64, "expected": "b" * 64, **target}
+
+
+@pytest.mark.parametrize("challenge", [False, True])
+async def test_reminder_creation_service_uses_an_explicit_roster_and_its_own_automation_grant(hass, installation, admin, challenge):
+    entry, _, coordinator, client = installation
+    grant(coordinator)
+    installation_ref = {"config_entry_id": entry.entry_id}
+    desired = {"start_date": (dt_util.now().date() + timedelta(days=1)).isoformat(), "end_date": None,
+               "name": "Synthetic reminder", "condition": "PARCIAL", "time": "18:45", "days": "1111111"}
+    request = {**installation_ref, "expected": "a" * 64, **desired}
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.CREATE_REMINDER, request, admin, response=True)
+    client.execute.assert_not_awaited()
+    assert A.CREATE_REMINDER.value in management_catalog(hass, entry.entry_id)["selected"]["actions"]
+    client.execute.return_value = {"items": [], "legal": True, "creation": {"expected": "a" * 64, "conditions": ["TOTAL", "PARCIAL"]}}
+    read = await _call(hass, A.LIST_ROUTINES, {**installation_ref, "variant": "protect_me"}, admin, response=True)
+    assert read["creation"]["expected"] == request["expected"]
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [A.SET_REMINDER_SCHEDULE.value]})
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.CREATE_REMINDER, request, response=True)
+    client.execute.assert_awaited_once()
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_AUTOMATION_ACTIONS: [A.CREATE_REMINDER.value]})
+    accepted = {**desired, "created": True, "active": False, "reminder_ref": "b" * 64, "reminder_state": "c" * 64}
+    if challenge:
+        client.execute.side_effect = ManagementVerificationRequired(sms=True, operation_accepted=True)
+    else:
+        client.execute.return_value = accepted
+    response = await _call(hass, A.CREATE_REMINDER, request, response=True)
+    assert client.execute.await_args.args[-1] == {"expected": "a" * 64, **desired}
+    selected = management_catalog(hass, entry.entry_id)["selected"]
+    receipt = selected["routines"]["reminder_change"]
+    if challenge:
+        assert response["outcome"] == "intervention_required" and response["operation_accepted"] is True
+        assert receipt["state"] == "unconfirmed"
+    else:
+        assert response == accepted and receipt["value"] == accepted
+        assert selected["routines"]["sources"]["protect_me"]["state"] == "stale"
+    with pytest.raises(HomeAssistantError):
+        await _call(hass, A.CREATE_REMINDER, request, response=True)
+    assert client.execute.await_count == 2
 
 
 async def test_real_coordinator_cleanup_closes_the_owned_routine_runtime(hass, installation, admin):

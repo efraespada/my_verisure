@@ -238,7 +238,7 @@ export class PanelController {
       intent = routineIntent(this.state.selected, operation, input, this.wall());
     }
     catch (error) {
-      this.state.error = error.message === "routine_invalid_schedule" ? error.message : "routine_refresh_required";
+      this.state.error = ["routine_invalid_schedule", "routine_invalid_creation"].includes(error.message) ? error.message : "routine_refresh_required";
       this.state.notice = ""; this.changed(); return;
     }
     const selection = this.selection;

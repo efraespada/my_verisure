@@ -271,4 +271,13 @@ UPDATE_REMINDER = Query(
     "repeat: true, endDate: $endDate, prenotification: false, timeSch: $timeSch, descSch: $descSch, daysSch: $daysSch}",
     mutation=True,
 )
+CREATE_REMINDER = Query(
+    "xSAddProtectMe",
+    f"{_NUMINST}, actionSch: ProtectMeTask!, startDate: Datetime!, endDate: Datetime, "
+    "timeSch: Time!, descSch: String!, daysSch: String!",
+    f"{_NUMINST_ARG}, input: {{actionSch: $actionSch, startDate: $startDate, repeat: true, endDate: $endDate, "
+    "prenotification: false, timeSch: $timeSch, descSch: $descSch, daysSch: $daysSch}",
+    "res msg",
+    True,
+)
 DOOR_LOCK_SCHEDULES = Query("xSDoorlockScheduler", fields=_SCHEDULE_FIELDS)

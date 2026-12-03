@@ -19,6 +19,8 @@ _CONDITIONS = ("TOTAL", "PARCIAL", "PERIMETRAL")
 _INCOMPLETE = "Verisure returned an incomplete Conéctame reminder"
 _INVALID_SCHEDULE = "Choose valid Conéctame dates, a time and at least one weekday"
 REMINDER_SCHEDULE_FIELDS = frozenset({"start_date", "end_date", "time", "days"})
+REMINDER_CREATION_FIELDS = REMINDER_SCHEDULE_FIELDS | {"name", "condition"}
+MAX_REMINDER_ROWS = 256
 
 
 def reminder_reference(installation_id: str, identifier: object) -> str | None:
@@ -112,6 +114,74 @@ class ReminderSchedule:
         if observed["timeSch"] == self.time + ":00":
             observed = {**observed, "timeSch": self.time}
         return observed == desired
+
+
+def reminder_members(installation_id: str, payload: Mapping[str, Any]) -> dict[str, Mapping[str, Any]] | None:
+    """Use a complete, uniquely identified and consented roster for creation."""
+    rows = payload.get("scheduleList")
+    if payload.get("legal") is not True or not isinstance(rows, list) or len(rows) > MAX_REMINDER_ROWS:
+        return None
+    members = {}
+    for row in rows:
+        if not isinstance(row, Mapping):
+            return None
+        reference = reminder_reference(installation_id, row.get("idSch"))
+        if reference is None or reference in members:
+            return None
+        members[reference] = row
+    return members
+
+
+def reminder_roster_state(installation_id: str, members: Mapping[str, Any]) -> str:
+    """Bind the reviewed membership to one installation independent of order."""
+    identity = ("protect-me-roster-v1", installation_id, sorted(members))
+    return sha256(json.dumps(identity).encode()).hexdigest()
+
+
+@dataclass(frozen=True, repr=False)
+class ReminderCreation:
+    """One reviewed legacy reminder creation and its independent confirmation."""
+
+    name: str
+    condition: str
+    schedule: ReminderSchedule
+    expected: str
+
+    @classmethod
+    def from_values(cls, values: Mapping[str, Any], conditions: tuple[str, ...]) -> "ReminderCreation":
+        expected = values.get("expected")
+        if set(values) != {"expected", *REMINDER_CREATION_FIELDS} or not isinstance(expected, str) or re.fullmatch(r"[a-f0-9]{64}", expected) is None:
+            raise ManagementError("Read the current Conéctame reminder list before creating a reminder")
+        condition = values.get("condition")
+        if not isinstance(condition, str) or condition not in conditions:
+            raise ManagementError("Choose a reminder condition available on this installation")
+        schedule = ReminderSchedule.from_values(values)
+        if schedule.days[schedule.start.weekday()] != "1":
+            raise ManagementError("Choose a start date on a selected weekday")
+        return cls(reminder_name(values.get("name")), condition, schedule, expected)
+
+    def require_date(self, today: date) -> None:
+        """Apply the interactive creation form's civil-date constraint."""
+        if self.schedule.start < today:
+            raise ManagementError("Choose a Conéctame start date today or later")
+
+    def variables(self) -> dict[str, Any]:
+        return self.schedule.update({"actionSch": self.condition, "descSch": self.name})
+
+    def confirm(
+        self, installation_id: str, previous: Mapping[str, Any], current: Mapping[str, Mapping[str, Any]],
+    ) -> dict[str, Any]:
+        added = current.keys() - previous.keys()
+        if len(added) != 1 or previous.keys() - current.keys():
+            raise ManagementError("Could not identify one new Conéctame reminder")
+        reference = added.pop()
+        row = current[reference]
+        definition = reminder_edit_variables(row, reminder_name(row.get("description")))
+        fields = {key: value for key, value in definition.items() if key not in {"idSch", "active"}}
+        if not self.schedule.matches(fields, self.variables()):
+            raise ManagementError("The new Conéctame reminder definition could not be confirmed")
+        return {"created": True, "reminder_ref": reference, "reminder_state": reminder_state(installation_id, row),
+                "active": definition["active"], "name": self.name, "condition": self.condition, **self.schedule.values()}
 
 
 def reminder_edit_variables(row: Mapping[str, Any], name: str) -> dict[str, Any]:

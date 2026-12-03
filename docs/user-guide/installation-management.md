@@ -153,7 +153,7 @@ conserva sus reglas de confirmación y recuperación.
 | Usuarios y permisos | `my_verisure.list_installation_users` | En paneles particionados compatibles, consulta alias, rol, acceso a la app, existencia de PIN y permisos por partición y modo cuando están disponibles. |
 | Mantenimientos | `my_verisure.list_maintenance`, `my_verisure.list_maintenance_history`, `my_verisure.list_maintenance_slots`, `my_verisure.schedule_maintenance`, `my_verisure.cancel_maintenance` | Citas, historial y disponibilidad según servicio. Para gestionar una visita técnica, usa la referencia que devuelve el listado. Reservar o cancelar requiere confirmación. |
 | Sustitución de pilas | `my_verisure.list_battery_replacements`, `my_verisure.get_battery_delivery`, `my_verisure.get_battery_delivery_history` | Tareas, días restantes e instrucciones disponibles. Cuando un caso devuelve `case_ref`, puedes consultar el transportista, la fecha prevista y los estados de entrega publicados. |
-| Rutinas | `my_verisure.list_routines`, `my_verisure.set_routine_notifications`, `my_verisure.rename_reminder`, `my_verisure.set_reminder_active`, `my_verisure.set_reminder_schedule` | Selecciona Smart Routines, rutinas legacy, Conéctame o programas de cerradura. En rutinas legacy, `only_failures` ajusta los avisos globales y el listado devuelve `notify_only_failures` si Verisure publica su valor. |
+| Rutinas | `my_verisure.list_routines`, `my_verisure.set_routine_notifications`, `my_verisure.create_reminder`, `my_verisure.rename_reminder`, `my_verisure.set_reminder_active`, `my_verisure.set_reminder_schedule` | Selecciona Smart Routines, rutinas legacy, Conéctame o programas de cerradura. En rutinas legacy, `only_failures` ajusta los avisos globales y el listado devuelve `notify_only_failures` si Verisure publica su valor. |
 
 Para renombrar una llave o mando, abre **Reconfigurar → Renombrar una llave o
 mando** en la entrada de My Verisure. Selecciona la llave e introduce el alias
@@ -285,6 +285,15 @@ una nueva lectura para verificar el cambio. Si falta consentimiento o
 Verisure exige verificación, revisa el aviso en la app oficial. Consulta
 de nuevo el listado para preparar otra edición.
 
+Para dar de alta un aviso ordinario, consulta **Avisos de Conéctame** y abre
+**Nuevo aviso**. Ponle un nombre y elige qué modo de alarma debe comprobar.
+El aviso se emite si la alarma está en un modo distinto al elegido. Marca la hora
+y los días. La fecha de inicio debe ser hoy o posterior en la zona horaria de HA
+y coincidir con uno de los días marcados. Cuando confirmes el alta, HA releerá
+la lista y mostrará el aviso nuevo y su estado de activación si puede verificarlo.
+Si el resultado queda sin confirmar, consulta de nuevo la lista antes de intentar
+otra alta.
+
 En **Editar horario**, elige la fecha de inicio, la hora y al menos un día
 de la semana. Deja vacía la fecha final si quieres que el aviso siga vigente
 indefinidamente. Si indicas una fecha final, debe ser posterior al inicio.
@@ -301,6 +310,12 @@ Para programar un cambio de horario desde una automatización, habilita
 consulta actual. Envía `start_date` y `end_date` en formato `YYYY-MM-DD`, `time`
 en `HH:MM` y `days` con siete dígitos de lunes a domingo. Usa `end_date: null`
 en YAML para vigencia indefinida. [Evidencia de horarios](../validation/2026-12-03-conectame-schedule-edit.md)
+
+Para automatizar un alta, habilita **Creación de un aviso de Conéctame**. Usa
+`creation.expected` y una condición de `creation.conditions` de una consulta
+actual. Envía la condición como `condition`, el nombre como `name` y los mismos
+campos de horario. Un desafío devuelve intervención requerida.
+[Evidencia de creación](../validation/2026-12-03-conectame-reminder-creation.md)
 
 Estas superficies están comprobadas con HA y respuestas sintéticas; todavía no
 constituyen un despliegue doméstico. La [validación de rutinas](../validation/2026-12-02-routine-surfaces.md)

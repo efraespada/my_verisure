@@ -580,6 +580,65 @@ set_reminder_schedule:
       selector:
         text:
 
+create_reminder:
+  name: Create Conéctame reminder
+  description: Create a provider reminder after reviewing the current Conéctame list. Home Assistant verifies the new reminder before confirming.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    expected:
+      name: Observed reminder list
+      description: Copy creation.expected from a fresh List routines response with the Conéctame source selected.
+      required: true
+      selector:
+        text:
+    name:
+      name: Reminder name
+      required: true
+      selector:
+        text:
+    condition:
+      name: Alarm mode to check
+      description: Choose one of the conditions returned by List routines. The reminder reports when the alarm differs from that mode.
+      required: true
+      selector:
+        select:
+          options:
+            - value: TOTAL
+              label: Total
+            - value: PARCIAL
+              label: Partial
+            - value: PERIMETRAL
+              label: Perimeter
+    start_date:
+      name: First date
+      description: Choose today or a later date on one of the selected weekdays.
+      required: true
+      selector:
+        date:
+    end_date:
+      name: End date or null
+      description: Enter YYYY-MM-DD or provide end_date as null in YAML for an indefinite schedule.
+      required: true
+      selector:
+        text:
+    time:
+      name: Local time
+      description: Enter a time in HH:MM format using a 24-hour clock.
+      required: true
+      selector:
+        text:
+    days:
+      name: Weekdays
+      description: Enter seven 0 or 1 digits from Monday to Sunday with at least one 1.
+      required: true
+      selector:
+        text:
+
 get_contact_states:
   name: Read magnetic contacts
   description: Read reported open or closed states for the installation's eligible magnetic contacts.

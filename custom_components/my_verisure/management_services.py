@@ -86,6 +86,15 @@ _FIELDS: dict[ManagementAction, dict[Any, Any]] = {
         probatio.Required("time"): str,
         probatio.Required("days"): str,
     },
+    ManagementAction.CREATE_REMINDER: {
+        probatio.Required("expected"): str,
+        probatio.Required("name"): str,
+        probatio.Required("condition"): probatio.In(("TOTAL", "PARCIAL", "PERIMETRAL")),
+        probatio.Required("start_date"): str,
+        probatio.Required("end_date"): probatio.Any(str, None),
+        probatio.Required("time"): str,
+        probatio.Required("days"): str,
+    },
     ManagementAction.LIST_ROUTINES: {
         probatio.Optional("variant", default=RoutineKind.LEGACY.value): probatio.In(
             [kind.value for kind in RoutineKind],

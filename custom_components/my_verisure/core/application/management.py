@@ -52,6 +52,7 @@ class ManagementAction(StrEnum):
     RENAME_REMINDER = "rename_reminder"
     SET_REMINDER_ACTIVE = "set_reminder_active"
     SET_REMINDER_SCHEDULE = "set_reminder_schedule"
+    CREATE_REMINDER = "create_reminder"
     LIST_ACTIVITY = "list_activity"
     LIST_INBOX = "list_inbox"
     GET_INBOX_COUNTS = "get_inbox_counts"
@@ -94,6 +95,7 @@ PRIVATE_ACTIONS = frozenset({
 REMINDER_EDIT_ACTIONS = frozenset({
     ManagementAction.RENAME_REMINDER, ManagementAction.SET_REMINDER_ACTIVE, ManagementAction.SET_REMINDER_SCHEDULE,
 })
+REMINDER_WRITE_ACTIONS = REMINDER_EDIT_ACTIONS | {ManagementAction.CREATE_REMINDER}
 
 WRITE_ACTIONS = frozenset({
     ManagementAction.RENAME_DEVICE, ManagementAction.SET_SENSOR_MODES,
@@ -102,7 +104,7 @@ WRITE_ACTIONS = frozenset({
     ManagementAction.SET_COMFORT_THRESHOLDS,
     ManagementAction.SCHEDULE_MAINTENANCE, ManagementAction.CANCEL_MAINTENANCE,
     *KEY_RENAME_ACTIONS, ManagementAction.SET_ROUTINE_NOTIFICATIONS,
-    *REMINDER_EDIT_ACTIONS,
+    *REMINDER_WRITE_ACTIONS,
 })
 
 APPOINTMENT_ACTIONS = frozenset({
@@ -200,7 +202,7 @@ class ManagementContext:
             return self.panel in LEGACY_PANELS | PARTITION_PANELS and "40" in self.services
         if action is ManagementAction.LIST_INSTALLATION_USERS:
             return self.panel in PARTITION_PANELS
-        if action in REMINDER_EDIT_ACTIONS:
+        if action in REMINDER_WRITE_ACTIONS:
             return self.panel in LEGACY_PANELS and self.supports_routines(RoutineKind.REMINDERS)
         if action in (ManagementAction.LIST_ACTIVITY, ManagementAction.LIST_INBOX, ManagementAction.GET_INBOX_COUNTS):
             history_service = "506" if action is ManagementAction.LIST_ACTIVITY else "89"
@@ -230,6 +232,12 @@ class ManagementContext:
         if kind is RoutineKind.SMART:
             return bool({"60", "62"} & self.services.keys())
         return "60" in self.services
+
+    def reminder_conditions(self) -> tuple[str, ...]:
+        """Return the official legacy creation choices for this installation."""
+        if not self.supports(ManagementAction.CREATE_REMINDER, None):
+            return ()
+        return ("TOTAL", "PARCIAL", "PERIMETRAL") if "33" in self.services else ("TOTAL", "PARCIAL")
 
     def attributes(self, service: str) -> tuple[tuple[str, str], ...]:
         """Get the string-valued generic configuration of an entitled service."""

@@ -1045,6 +1045,7 @@
         "rename_reminder": "Conéctame reminder name",
         "set_reminder_active": "Conéctame reminder activation",
         "set_reminder_schedule": "Conéctame reminder schedule",
+        "create_reminder": "Conéctame reminder creation",
         "schedule_maintenance": "Book or change a maintenance visit",
         "cancel_maintenance": "Cancel a maintenance visit"
       }

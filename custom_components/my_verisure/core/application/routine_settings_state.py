@@ -10,6 +10,7 @@ from collections import Counter
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import date
 from hashlib import sha256
 import json
 import math
@@ -17,10 +18,10 @@ import re
 from typing import Any
 from uuid import uuid4
 
-from .management import LEGACY_PANELS, PARTITION_PANELS, REMINDER_EDIT_ACTIONS, ManagementAction as A, ManagementContext, ManagementError, RoutineKind
-from .reminders import REMINDER_SCHEDULE_FIELDS, ReminderSchedule, reminder_active, reminder_edit_variables, reminder_name
+from .management import LEGACY_PANELS, PARTITION_PANELS, REMINDER_WRITE_ACTIONS, ManagementAction as A, ManagementContext, ManagementError, RoutineKind
+from .reminders import REMINDER_CREATION_FIELDS, REMINDER_SCHEDULE_FIELDS, ReminderCreation, ReminderSchedule, reminder_active, reminder_edit_variables, reminder_name
 
-ROUTINE_ACTIONS = frozenset({A.LIST_ROUTINES, A.SET_ROUTINE_NOTIFICATIONS, *REMINDER_EDIT_ACTIONS})
+ROUTINE_ACTIONS = frozenset({A.LIST_ROUTINES, A.SET_ROUTINE_NOTIFICATIONS, *REMINDER_WRITE_ACTIONS})
 _FLAGS = ("active", "repeat", "prenotification", "onFly", "cancel", "postpone")
 _TEXT = ("description", "startDate", "endDate", "time", "alarmType", "action")
 
@@ -39,6 +40,22 @@ def _edit_fields(action: A) -> frozenset[str]:
     if action is A.SET_REMINDER_SCHEDULE:
         return REMINDER_SCHEDULE_FIELDS
     return frozenset({"active" if action is A.SET_REMINDER_ACTIVE else "name"})
+
+
+def _reminder_receipt(action: A, wanted: Mapping[str, Any], result: Mapping[str, Any]) -> dict[str, Any]:
+    creating = action is A.CREATE_REMINDER
+    fields = REMINDER_CREATION_FIELDS if creating else _edit_fields(action)
+    extra = {"created", "reminder_ref", "active"} if creating else {"changed"}
+    if (set(result) != {"reminder_state", *fields, *extra} or not _digest(result["reminder_state"])
+            or any(type(result[field]) is not type(wanted[field]) or result[field] != wanted[field] for field in fields)):
+        raise ManagementError("Conéctame reminder was not confirmed")
+    if creating:
+        if result["created"] is not True or type(result["active"]) is not bool or not _digest(result["reminder_ref"]):
+            raise ManagementError("Conéctame reminder creation was not confirmed")
+        return dict(result)
+    if type(result["changed"]) is not bool:
+        raise ManagementError("Conéctame reminder was not confirmed")
+    return {"reminder_ref": wanted["reminder_ref"], **result}
 
 
 def _text(value: object) -> str | None:
@@ -69,6 +86,8 @@ def _list(source: str, result: Mapping[str, Any]) -> tuple[dict[str, Any], bool 
         allowed.add("legal")
     if source == "legacy":
         allowed.add("notify_only_failures")
+    if source == "protect_me":
+        allowed.add("creation")
     if set(result) - allowed or not isinstance(rows := result.get("items"), list) or len(rows) > 256 or any(not isinstance(row, Mapping) for row in rows):
         raise ManagementError("Verisure returned an invalid routine list")
     legal = result.get("legal") if type(result.get("legal")) is bool else None
@@ -96,6 +115,11 @@ def _list(source: str, result: Mapping[str, Any]) -> tuple[dict[str, Any], bool 
     data: dict[str, Any] = {"items": items}
     if source in ("legacy", "protect_me"):
         data["legal"] = legal
+    creation = result.get("creation")
+    if (source == "protect_me" and legal is True and isinstance(creation, Mapping)
+            and set(creation) == {"expected", "conditions"} and _digest(creation["expected"])
+            and creation["conditions"] in (["TOTAL", "PARCIAL"], ["TOTAL", "PARCIAL", "PERIMETRAL"])):
+        data["creation"] = {"expected": creation["expected"], "conditions": list(creation["conditions"])}
     preference = result.get("notify_only_failures")
     return data, preference if type(preference) is bool else None
 
@@ -156,7 +180,8 @@ class RoutineSettingsState:
             sources = [kind.value for kind in RoutineKind if context.supports_routines(kind)]
             if sources:
                 identity = (context.installation_id, context.panel, context.capabilities, session, sources,
-                            context.supports(A.SET_ROUTINE_NOTIFICATIONS, None), context.supports(A.RENAME_REMINDER, None))
+                            context.supports(A.SET_ROUTINE_NOTIFICATIONS, None), context.supports(A.RENAME_REMINDER, None),
+                            context.reminder_conditions())
                 scope = sha256(json.dumps(identity).encode()).hexdigest()
         if scope is None or scope != self._scope:
             self.clear()
@@ -164,7 +189,8 @@ class RoutineSettingsState:
             self._sources = {source: _empty() for source in sources} if scope is not None else {}
         return scope is not None
 
-    def begin(self, context: ManagementContext, session: object, action: A, desired: Mapping[str, Any], *, now: float) -> RoutineIntent:
+    def begin(self, context: ManagementContext, session: object, action: A, desired: Mapping[str, Any], *, now: float,
+              today: date | None = None) -> RoutineIntent:
         opened = _clock(now)
         if (not self.synchronize(context, session) or not isinstance(action, A) or action not in ROUTINE_ACTIONS
             or not context.supports(action, None) or not isinstance(desired, Mapping)):
@@ -182,6 +208,14 @@ class RoutineSettingsState:
             source = "legacy"
             if set(desired) - {"only_failures", "expected"} or type(desired.get("only_failures")) is not bool or "expected" in desired and type(desired["expected"]) is not bool:
                 raise ManagementError("Read the routine notification preference before editing")
+        elif action is A.CREATE_REMINDER:
+            source = "protect_me"
+            creation = ReminderCreation.from_values(desired, context.reminder_conditions())
+            observation = self._sources[source]
+            if (observation["state"] != "confirmed" or opened >= observation["expires_at"]
+                    or observation["value"].get("creation", {}).get("expected") != creation.expected or today is None):
+                raise ManagementError("Read the current Conéctame reminder list before creating a reminder")
+            creation.require_date(today)
         else:
             source = "protect_me"
             if (set(desired) - {"reminder_ref", "expected", *_edit_fields(action)} or not _digest(desired.get("reminder_ref"))
@@ -199,7 +233,7 @@ class RoutineSettingsState:
             self._sources[source] = _empty(self._sources[source], "pending")
         if source == "legacy":
             self._preference = _empty(self._preference, "pending")
-        if action in REMINDER_EDIT_ACTIONS:
+        if action in REMINDER_WRITE_ACTIONS:
             self._change = _empty(self._change, "pending")
         self._pending = token
         self.revision += 1
@@ -215,7 +249,7 @@ class RoutineSettingsState:
             self._sources[token.source] = _empty(self._sources[token.source], "unconfirmed")
         if token.source == "legacy":
             self._preference = _empty(self._preference, "unconfirmed")
-        if token.action in REMINDER_EDIT_ACTIONS:
+        if token.action in REMINDER_WRITE_ACTIONS:
             self._change = _empty(self._change, "unconfirmed")
         self._pending = None
         self.revision += 1
@@ -239,13 +273,9 @@ class RoutineSettingsState:
                     raise ManagementError("Routine preference was not confirmed")
                 self._preference = _observed(result["notify_only_failures"], self._preference, current, wall, self.revision + 1)
             else:
-                fields = _edit_fields(token.action)
-                if (set(result) != {"changed", "reminder_state", *fields}
-                    or any(type(result[field]) is not type(wanted[field]) or result[field] != wanted[field] for field in fields)
-                    or type(result["changed"]) is not bool or not _digest(result["reminder_state"])):
-                    raise ManagementError("Conéctame reminder was not confirmed")
+                receipt = _reminder_receipt(token.action, wanted, result)
                 self._sources[token.source] = _empty(self._sources[token.source], "stale")
-                self._change = _observed({"reminder_ref": wanted["reminder_ref"], **result}, self._change, current, wall, self.revision + 1)
+                self._change = _observed(receipt, self._change, current, wall, self.revision + 1)
             self._pending = None
             self.revision += 1
             return True

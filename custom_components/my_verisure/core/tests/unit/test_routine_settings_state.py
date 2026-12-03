@@ -5,6 +5,7 @@ https://github.com/tonylofgren/aurora-smart-home
 """
 
 from dataclasses import replace
+from datetime import date
 
 import pytest
 
@@ -145,6 +146,59 @@ def test_schedule_receipt_requires_every_reviewed_field_and_a_current_scope(fail
         assert snapshot["sources"]["protect_me"]["state"] == "stale"
     else:
         assert snapshot["reminder_change"]["state"] == "unconfirmed"
+
+
+_CREATION = {"expected": "a" * 64, "conditions": ["TOTAL", "PARCIAL"]}
+_NEW_REMINDER = {"start_date": "2028-02-29", "end_date": None, "time": "18:45", "days": "0100000",
+                 "name": "Synthetic new reminder", "condition": "PARCIAL"}
+
+
+@pytest.mark.parametrize("legal,preview", [(None, _CREATION), (False, _CREATION), (True, []),
+    (True, {**_CREATION, "extra": "PRIVATE"}), (True, {**_CREATION, "expected": None}),
+    (True, {**_CREATION, "conditions": ["PARCIAL"]}), (True, _CREATION)])
+def test_creation_preview_requires_consent_and_the_bounded_roster_schema(legal, preview):
+    state = RoutineSettingsState()
+    result = read(state, "protect_me", {"items": [], "legal": legal, "creation": preview})
+    value = result["sources"]["protect_me"]["value"]
+    assert ("creation" in value) is (legal is True and preview == _CREATION)
+
+
+@pytest.mark.parametrize("failure", ["missing", "changed", "expired", "no_date", "past", "session", "perimeter_grant"])
+def test_creation_requires_a_fresh_local_roster_and_current_ha_civil_date(failure):
+    state = RoutineSettingsState()
+    if failure != "missing":
+        read(state, "protect_me", {"items": [], "legal": True, "creation": _CREATION}, now=1)
+    desired = {**_NEW_REMINDER, "expected": "b" * 64 if failure == "changed" else _CREATION["expected"]}
+    today = None if failure == "no_date" else date(2028, 3, 1) if failure == "past" else date(2028, 2, 29)
+    ctx = context()
+    if failure == "perimeter_grant":
+        ctx = replace(ctx, services={**ctx.services, "33": {}})
+    with pytest.raises(ManagementError):
+        state.begin(ctx, "other" if failure == "session" else "PRIVATE_SESSION", A.CREATE_REMINDER, desired,
+                    now=301 if failure == "expired" else 2, today=today)
+    assert view(state, ctx, now=2)["reminder_change"]["state"] == "unknown"
+
+
+@pytest.mark.parametrize("bad", [{"active": 1}, {"created": False}, {"reminder_ref": "invalid"},
+                                 {"time": "18:44"}, {"condition": "TOTAL"}, None])
+def test_creation_publishes_only_a_matching_receipt_and_blocks_replays(bad):
+    state = RoutineSettingsState()
+    read(state, "protect_me", {"items": [], "legal": True, "creation": _CREATION}, now=1)
+    today = date(2028, 2, 29)
+    desired = {**_NEW_REMINDER, "expected": _CREATION["expected"]}
+    token = state.begin(context(), "PRIVATE_SESSION", A.CREATE_REMINDER, desired, now=2, today=today)
+    with pytest.raises(ManagementError, match="already in progress"):
+        state.begin(context(), "PRIVATE_SESSION", A.CREATE_REMINDER, desired, now=2, today=today)
+    result = {**_NEW_REMINDER, "created": True, "active": False, "reminder_ref": "b" * 64, "reminder_state": "c" * 64, **(bad or {})}
+    assert state.confirm(token, result, now=3, observed_at=1003) is (bad is None)
+    with pytest.raises(ManagementError, match="Read the current"):
+        state.begin(context(), "PRIVATE_SESSION", A.CREATE_REMINDER, desired, now=4, today=today)
+    post = view(state, now=4)
+    if bad is None:
+        assert post["sources"]["protect_me"]["state"] == "stale"
+        assert post["reminder_change"]["value"] == result
+    else:
+        assert post["reminder_change"]["state"] == "unconfirmed"
 
 
 def test_duplicate_pending_failure_expiry_and_recovery_are_single_use():

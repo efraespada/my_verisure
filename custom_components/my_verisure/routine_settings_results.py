@@ -40,7 +40,8 @@ class RoutineSettingsResults:
             current, session = self._synchronize()
             if current != context:
                 raise ManagementError("Routine management scope is unavailable")
-            return self._state.begin(context, session, action, desired, now=self._hass.loop.time())
+            today = dt_util.now().date() if action is ManagementAction.CREATE_REMINDER else None
+            return self._state.begin(context, session, action, desired, now=self._hass.loop.time(), today=today)
         finally:
             self._schedule()
             self.notify()

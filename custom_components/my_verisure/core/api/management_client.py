@@ -45,7 +45,10 @@ from ..application.management import (
 )
 from ..application.otp_code_policy import is_valid_otp_code
 from ..application.panel_delay_change import LegacyDelayChange, PartitionDelayEdit
-from ..application.reminders import ReminderSchedule, reminder_active, reminder_edit_variables, reminder_name, reminder_reference, reminder_state
+from ..application.reminders import (
+    MAX_REMINDER_ROWS, ReminderCreation, ReminderSchedule, reminder_active, reminder_edit_variables, reminder_members,
+    reminder_name, reminder_reference, reminder_roster_state, reminder_state,
+)
 from ..application.private_history import ActivityPage, InboxPage, activity_page, inbox_counts, inbox_page
 from ..application.inbox_read_state import InboxReadRequest, InboxReadScope
 from ..application.private_sms import RequestSmsVerification
@@ -707,6 +710,8 @@ class ManagementClient(BaseClient):
             return await self._routines(request, context, RoutineKind(values.get("variant", "legacy")))
         if action is ManagementAction.SET_ROUTINE_NOTIFICATIONS:
             return await self._set_routine_notifications(request, values)
+        if action is ManagementAction.CREATE_REMINDER:
+            return await self._create_reminder(request, context, values)
         if action in REMINDER_EDIT_ACTIONS:
             return await self._edit_reminder(request, context.installation_id, action, values)
         if action is ManagementAction.LIST_KEYS:
@@ -946,6 +951,11 @@ class ManagementClient(BaseClient):
         result: dict[str, Any] = {"items": items}
         if kind in (RoutineKind.LEGACY, RoutineKind.REMINDERS):
             result["legal"] = payload.get("legal") if type(payload.get("legal")) is bool else None
+        if query is q.REMINDER_DETAILS:
+            members = reminder_members(context.installation_id, payload)
+            if members is not None and len(members) < MAX_REMINDER_ROWS:
+                result["creation"] = {"expected": reminder_roster_state(context.installation_id, members),
+                                      "conditions": list(context.reminder_conditions())}
         if kind is RoutineKind.LEGACY and type(payload.get("notifOnlyKo")) is bool:
             result["notify_only_failures"] = payload["notifOnlyKo"]
         return result
@@ -993,6 +1003,25 @@ class ManagementClient(BaseClient):
         if not matches(reminder_edit_variables(observed, reminder_name(observed.get("description")))):
             raise ManagementError(_UNCONFIRMED)
         return {**changed_fields, "changed": True, "reminder_state": reminder_state(installation_id, observed)}
+
+    async def _create_reminder(
+        self, request: _ManagementRequest, context: ManagementContext, values: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        intent = ReminderCreation.from_values(values, context.reminder_conditions())
+        installation_id = context.installation_id
+        previous = reminder_members(installation_id, await request.read(q.REMINDER_DETAILS, expect_result=False))
+        if previous is None or len(previous) >= MAX_REMINDER_ROWS or reminder_roster_state(installation_id, previous) != intent.expected:
+            raise ManagementError("The Conéctame reminder list changed; read it again before creating a reminder")
+        await request.read(q.CREATE_REMINDER, **intent.variables())
+        try:
+            current = reminder_members(installation_id, await request.read(q.REMINDER_DETAILS, expect_result=False))
+        except ManagementVerificationRequired as error:
+            raise ManagementVerificationRequired(
+                sms=error.reason == "sms_verification_required", operation_accepted=True,
+            ) from None
+        if current is None:
+            raise ManagementError(_UNCONFIRMED)
+        return intent.confirm(installation_id, previous, current)
 
     async def _set_routine_notifications(self, request: _ManagementRequest, values: Mapping[str, Any]) -> dict[str, Any]:
         only_failures = values.get("only_failures")

@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: provider-routines-and-schedules
-- Delivery: Shared four-family observations, native read/preference controls and administrator reminder name, activation and schedule editors implemented in source. Household adoption remains open
+- Delivery: Shared four-family observations, native read/preference controls and administrator reminder creation, name, activation and schedule controls implemented in source. Household adoption remains open
 - Last verified: 2026-12-03, synthetic scope, freshness, consent and conflict checks; household legacy preference read and same-value no-op remain dated 2026-12-01
 - Owners: My Verisure maintainers
 - Scope: Provider routines, reminders, calendar, vacation periods and hardware schedules
@@ -24,7 +24,7 @@ requires positive legal status, service 62 and a complete current definition.
 Activation and schedule edits require the reviewed `reminder_state` digest. The official toggle supplies an
 explicit active Boolean to `xSUpdateProtectMe` and preserves the name,
 condition and schedule. HA confirms the complete resulting definition
-before publishing a receipt. Creation and deletion remain open.
+before publishing a receipt. Deletion remains open.
 [Activation evidence](../docs/validation/2026-12-03-conectame-activation.md)
 
 Schedule edits use the same provider operation. The desired start and end are
@@ -33,9 +33,18 @@ one weekday from Monday through Sunday. The time represents a local minute.
 A finite end must follow the start. HA preserves name, condition and activation.
 [Schedule edit evidence](../docs/validation/2026-12-03-conectame-schedule-edit.md)
 
+`create_reminder` takes a fresh, session-scoped `creation.expected` roster
+digest from the Conéctame source. The official form offers total and partial
+mode reminders, and perimeter when service 33 is present. The start must fall
+on a selected weekday and cannot precede today's date in HA's configured time
+zone. `xSAddProtectMe` acknowledges the request without a reminder ID. HA confirms
+one new identity and the complete reviewed definition with a fresh roster read.
+The provider reports the created reminder's activation state.
+[Creation evidence](../docs/validation/2026-12-03-conectame-reminder-creation.md)
+
 The official `ProtectMe` query also reports `onFly`, `cancel`, `postpone` and `postponeTime`; its name-edit mutation does not carry those fields. Eligible name edits now require all three flags explicitly false and a reported null postponement time. Missing/active override state is readable but not editable through this bounded form; preservation of those variants remains unverified. Duplicate provider identities have no edit reference. An eligible list row includes `reminder_state`, a digest of its complete supported definition scoped to the installation. Supplying it as `expected` compares against a new read before either mutation or a same-name no-op. A successful response includes the resulting digest. The notification setter likewise accepts an optional exact boolean `expected` before mutation or no-op. Existing explicit callers without a baseline remain supported. [Contract regression evidence](../docs/validation/2026-12-02-routine-contract-guards.md)
 
-The next source candidate presents four independently dated family reads, observed consent, a separate notification preference and the last verified reminder-name change. It discovers native read buttons and a nullable preference switch on the existing installation device from cached positive entitlements. The device link opens the same administrator panel and eligible reminder editor. Definitions stay in the administrator catalog, outside HA entity states, recorder and browser storage. The new state model, HA expiry wrapper and native controls are complete executable line/branch coverage gates. [Surface acceptance evidence](../docs/validation/2026-12-02-routine-surfaces.md)
+The source candidate presents four independently dated family reads, observed consent, a separate notification preference and the last verified reminder change. It discovers native read buttons and a nullable preference switch on the existing installation device from cached positive entitlements. The device link opens the same administrator panel and eligible reminder controls. Definitions stay in the administrator catalog, outside HA entity states, recorder and browser storage. The state model, HA expiry wrapper and native controls are complete executable line/branch coverage gates. [Surface acceptance evidence](../docs/validation/2026-12-02-routine-surfaces.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -75,6 +84,7 @@ Each explicit read publishes a bounded five-minute observation. An unknown value
 | Reminders | `AddReminder`, `EditReminder`, `DelReminder` and `ProtectMe`. Preserve the observed “mode is different” condition |
 | Activation | Conéctame uses the ordinary `xSUpdateProtectMe` edit with a desired Boolean. Smart Routines use separate `xSUpdateStateSmartRoutine` semantics that require further verification |
 | Conéctame schedule edit | `xSUpdateProtectMe` receives day-month-year dates, local `HH:MM` and the Monday-first weekday mask. An indefinite end omits `endDate`. Readback accepts the chosen minute with or without explicit zero seconds |
+| Conéctame creation | `xSAddProtectMe` creates a weekly reminder with pre-alert disabled. A new complete definition and one unambiguous addition to the prior roster are required to report success |
 | Legacy notification preference | `notifOnlyKo` is read from `xSScheduler` and `SetSchedulerNotification` writes through `xSNotifyScheduler` |
 | Vacation and long periods | `LongTermSchedule` and its add, update and delete variants. Contact data belongs to the protected plan |
 | Lock and sensor schedules | `DoorlockScheduler`, `AddDoorlockScheduler`, `UpdateDoorlockScheduler`, `DelDoorlockProgram` and `DeviceScheduler`. Require verified hardware capabilities |
@@ -87,8 +97,10 @@ Official forms expose names, time, individual weekdays, weekday/weekend/all-day 
 The administrator panel and installation-device read buttons offer only
 positively entitled families. The native configuration switch and panel
 preference actions share a current Boolean baseline. The installation-device
-Conéctame link opens the same reminder name, activation and schedule forms. They require
-a current eligible row, displayed digest and explicit confirmation.
+Conéctame link opens the same creation, name, activation and schedule forms.
+Creation requires a current eligible roster. Existing reminder edits require
+a current eligible row. Each form binds the reviewed digest and requires explicit
+confirmation.
 
 ## 8. Clean Architecture design
 
@@ -112,6 +124,7 @@ Automation writes require the exact action opt-in in addition to provider author
 
 Read explicit families on demand and coalesce supported refreshes. A changed
 ordinary reminder uses one preflight, one update and one confirming read.
+A creation uses one preflight, one create request and one confirming read.
 A validated no-op uses one read. Record sanitized duration, result and local
 reason. Actual HA/app elapsed-time comparison remains pending.
 
@@ -121,7 +134,7 @@ Roll out reads before edits by panel and schedule family. Preserve remotely conf
 
 ## 14. Testing strategy and numeric budget
 
-Current tests cover adapter-to-model projections, independent freshness, consent, nullable flags, displayed baselines, duplicate and concurrent calls, cancellation, session and role revocation, unload and recovery, two HA entries, native registry overrides, automation opt-in and intervention, and compiled synthetic forms. The full pinned suite passes 5,031 cases. The reminder policy, routine observation policy and management client cover every executable line and branch. The frontend passes 232 Node tests with complete line, branch and function coverage in the measured modules. Remaining recurrence, DST and live provider writes have their own acceptance gates.
+Current tests cover adapter-to-model projections, independent freshness, consent, nullable flags, displayed baselines, duplicate and concurrent calls, cancellation, session and role revocation, unload and recovery, two HA entries, native registry overrides, automation opt-in and intervention, and compiled synthetic forms. The full pinned suite passes 5,091 cases. The reminder policy, routine observation policy and management client cover every executable line and branch. The frontend passes 235 Node tests with complete line, branch and function coverage in the measured modules. Remaining recurrence, DST and live provider writes have their own acceptance gates.
 
 ## 15. Documentation and discoverability
 
@@ -140,6 +153,7 @@ Document each source selector, the provider failure-only preference and differen
 | SCHED-7 | Pending legal terms prevent activation and a reminder emits no arm command |
 | SCHED-8 | A preference change preserves existing program schedules and HA filters |
 | SCHED-9 | An eligible ordinary reminder accepts a reviewed calendar and weekday change and reports success only after matching the complete provider definition |
+| SCHED-10 | An eligible owner confirms a new reminder. An acknowledged creation is verified only when one new identity carries the reviewed definition and previous identities remain present |
 
 ## 17. Requirements traceability
 
@@ -149,6 +163,7 @@ Document each source selector, the provider failure-only preference and differen
 | SCHED-2, SCHED-3, SCHED-7 (bounded name/preference slice) | Fresh baseline/readback, serialized dispatch, intervention, expiry and consent regression cases; external read/write race and broader scheduling remain open |
 | SCHED-2–3, SCHED-5–7 | Proposed recurrence, confirmation and permissions policies and the tests in §14 and §16 |
 | SCHED-9 | Schedule input and provider variable policy, adapter call count and readback tests, HA receipt and frontend form tests |
+| SCHED-10 | Roster identity and reminder creation policy, exact adapter transport, HA date and permission gates, scoped receipt and compiled form |
 
 ## 18. Implementation or maintenance sequence
 

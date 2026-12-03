@@ -8,7 +8,7 @@ const row = () => ({ description: "Synthetic [reminder]", active: false, action:
   onFly: false, cancel: false, postpone: false, postponeTime: null, reminder_ref: reference, reminder_state: digest });
 const observed = (value, receipt = 2) => ({ state: "confirmed", value, observed_at: 1000, receipt, last_confirmed: null });
 export function selected() {
-  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "set_reminder_schedule"],
+  return { entry_id: "one", reason: null, actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "create_reminder", "set_reminder_schedule"],
     routine_sources: ["smart", "legacy", "protect_me", "door_lock"], routines: { instance_id: instance,
       sources: { legacy: observed({ items: [], legal: true }), protect_me: observed({ items: [row()], legal: true }) },
       notification_preference: observed(false), reminder_change: {} } };
@@ -118,6 +118,55 @@ test("schedule edits validate dates, minute time and a nonempty weekday mask", (
   assert(!routineConfirmed(view, intent, result, 1000));
   view.actions.pop();
   assert.throws(() => routineIntent(view, "schedule", input, 1000), /routine_unavailable/);
+});
+
+const preview = { expected: "e".repeat(64), conditions: ["TOTAL", "PARCIAL"] };
+const newReminder = { name: "New synthetic reminder", condition: "PARCIAL", start_date: "2028-02-29", end_date: null, time: "18:45", days: "0100000" };
+
+test("creation previews are scoped to a current consented roster and entitled modes", () => {
+  const view = selected();
+  const source = view.routines.sources.protect_me.value;
+  const projection = () => routineModel(view, 1000).sources.find(row => row.source === "protect_me").observation.current.value;
+  for (const invalid of [null, { ...preview, extra: true }, { ...preview, expected: "x" }, { ...preview, conditions: "PARCIAL" },
+    { ...preview, conditions: [] }, { ...preview, conditions: ["PARCIAL", "TOTAL"] }]) {
+    source.creation = invalid;
+    assert(!Object.hasOwn(projection(), "creation"));
+  }
+  source.creation = preview;
+  assert.deepEqual(projection().creation, preview);
+  source.legal = false;
+  assert(!Object.hasOwn(projection(), "creation"));
+  source.legal = true;
+  source.creation = { ...preview, conditions: [...preview.conditions, "PERIMETRAL"] };
+  const input = { ...newReminder, expected: preview.expected, receipt: 2, confirm: true, condition: "PERIMETRAL" };
+  assert.equal(routineIntent(view, "create", input, 1000).values.condition, "PERIMETRAL");
+  source.creation = preview;
+  for (const patch of [{ condition: "PERIMETRAL" }, { name: "" }, { days: "1000000" }, { start_date: "invalid" }])
+    assert.throws(() => routineIntent(view, "create", { ...input, condition: "PARCIAL", ...patch }, 1000), /routine_invalid_creation/);
+  for (const patch of [{ expected: digest }, { receipt: 1 }, { confirm: false }])
+    assert.throws(() => routineIntent(view, "create", { ...input, condition: "PARCIAL", ...patch }, 1000), /routine_refresh_required/);
+  assert.throws(() => routineIntent(view, "create", input, 1300), /routine_refresh_required/);
+});
+
+test("creation success requires a matching scoped receipt and distinct provider identity", () => {
+  const view = selected();
+  view.routines.sources.protect_me.value.creation = preview;
+  const intent = routineIntent(view, "create", { ...newReminder, expected: preview.expected, receipt: 2, confirm: true }, 1000);
+  assert.equal(intent.action, "create_reminder");
+  assert.deepEqual(intent.values, { ...newReminder, expected: preview.expected });
+  const response = { ...newReminder, reminder_ref: "f".repeat(64), reminder_state: digest, created: true, active: false };
+  assert(!routineConfirmed(view, intent, response, 1000));
+  view.routines.reminder_change = observed({ name: "Neighbor", reminder_ref: reference, reminder_state: digest, changed: false }, 4);
+  assert(!routineConfirmed(view, intent, response, 1000));
+  view.routines.reminder_change = observed(response, intent.receipt || 1);
+  assert(!routineConfirmed(view, { ...intent, receipt: 1 }, response, 1000));
+  view.routines.reminder_change = observed(response, 4);
+  assert(routineConfirmed(view, intent, response, 1000));
+  assert(!routineConfirmed(view, { ...intent, values: { ...intent.values, time: "18:46" } }, response, 1000));
+  for (const patch of [{ created: 1 }, { active: null }, { name: "" }, { condition: "unknown" }, { days: "0000001" },
+    { reminder_ref: reference }, { active: true }, { unexpected: true }])
+    assert(!routineConfirmed(view, intent, { ...response, ...patch }, 1000));
+  assert(!routineConfirmed(view, intent, response, 1300));
 });
 
 test("malformed catalogs, scopes and clocks never create current authority", () => {

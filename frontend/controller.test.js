@@ -118,12 +118,13 @@ import { PanelController } from "./controller.js";
 const routineRow = { description: "Synthetic reminder", active: false, action: "PARCIAL", repeat: true, prenotification: false,
   startDate: "2028-02-29", endDate: null, days: "1000010", time: "20:30", onFly: false, cancel: false, postpone: false,
   postponeTime: null, reminder_ref: "a".repeat(64), reminder_state: "b".repeat(64) };
+const routineCreation = { expected: "d".repeat(64), conditions: ["TOTAL", "PARCIAL"] };
 async function routineFixture() {
   const calls = [], payload = { instance_id: "a".repeat(32), sources: {}, notification_preference: {}, reminder_change: {} };
   let sequence = 0;
   const observe = value => ({ state: "confirmed", value, observed_at: 1000, receipt: ++sequence, last_confirmed: null });
   const selected = id => ({ entries: [{ entry_id: "one", title: "One", ready: true }], selected: id ? {
-    entry_id: id, reason: null, devices: [], actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "set_reminder_schedule"],
+    entry_id: id, reason: null, devices: [], actions: ["list_routines", "set_routine_notifications", "rename_reminder", "set_reminder_active", "set_reminder_schedule", "create_reminder"],
     routine_sources: ["smart", "legacy", "protect_me", "door_lock"], routines: structuredClone(payload),
   } : null });
   const send = async message => {
@@ -132,6 +133,7 @@ async function routineFixture() {
     const values = message.service_data;
     if (message.service === "list_routines") {
       const source = values.variant, response = { items: source === "protect_me" ? [structuredClone(routineRow)] : [], ...(["legacy", "protect_me"].includes(source) ? { legal: true } : {}) };
+      if (source === "protect_me") response.creation = routineCreation;
       payload.sources[source] = observe(response);
       if (source === "legacy") { payload.notification_preference = observe(false); response.notify_only_failures = false; }
       return { response };
@@ -141,6 +143,12 @@ async function routineFixture() {
       return { response: { notify_only_failures: values.only_failures, changed: true } };
     }
     payload.sources.protect_me.state = "stale";
+    if (message.service === "create_reminder") {
+      const { config_entry_id, expected, ...creation } = values;
+      const response = { ...creation, created: true, active: false, reminder_ref: "e".repeat(64), reminder_state: "c".repeat(64) };
+      payload.reminder_change = observe(response);
+      return { response };
+    }
     const change = message.service === "set_reminder_schedule"
       ? Object.fromEntries(["start_date", "end_date", "time", "days"].map(key => [key, values[key]]))
       : message.service === "set_reminder_active" ? { active: values.active } : { name: values.name };
@@ -190,6 +198,27 @@ test("reminder schedule dispatches only after review and confirms on refresh", a
   ]);
   assert.equal(controller.state.notice, "routine_saved");
   assert.equal(controller.routines().change.current.value.time, "18:45");
+});
+
+test("reminder creation shares the verified roster and stops duplicate dispatch", async () => {
+  const { controller, calls, payload } = await routineFixture();
+  await controller.manageRoutine("read", { source: "protect_me" });
+  const fields = { name: "New synthetic reminder", condition: "PARCIAL", start_date: "2028-02-29", end_date: null, time: "18:45", days: "0100000" };
+  const input = { ...fields, expected: routineCreation.expected, receipt: payload.sources.protect_me.receipt, confirm: true };
+  const start = calls.length;
+  await controller.manageRoutine("create", { ...input, days: "1000000" });
+  assert.equal(controller.state.error, "routine_invalid_creation");
+  assert.equal(calls.length, start);
+  await controller.manageRoutine("create", input);
+  assert.deepEqual(calls.slice(start), [
+    { type: "call_service", domain: "my_verisure", service: "create_reminder", return_response: true,
+      service_data: { config_entry_id: "one", expected: input.expected, ...fields } },
+    { type: "my_verisure/management/catalog", config_entry_id: "one" },
+  ]);
+  assert.equal(controller.state.notice, "routine_saved");
+  assert.equal(controller.routines().change.current.value.created, true);
+  await controller.manageRoutine("create", input);
+  assert.equal(calls.length, start + 2);
 });
 
 test("routine reads are explicit and edits use current shared receipts without extra provider reads", async () => {

@@ -1780,6 +1780,86 @@ async def test_reminder_schedule_requires_fresh_scope_and_never_retries_an_ambig
                      else ["xSProtectMe", "xSUpdateProtectMe", "xSProtectMe"])
 
 
+@pytest.mark.parametrize("end", [None, "2028-03-05"])
+@pytest.mark.parametrize("mode,services", [("PARCIAL", {"62": {}}), ("PERIMETRAL", {"62": {}, "33": {}})])
+async def test_reminder_creation_verifies_one_new_identity_and_full_schedule(transport, end, mode, services):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", services)
+    existing = _reminder(idSch="old", postpone=True)
+    new = _reminder(idSch="new", description="New synthetic reminder", action=mode, startDate="2028-02-29T00:00:00Z",
+                    endDate=end, time="18:45:00", days="0100000", active=True)
+    initial = {"legal": True, "scheduleList": [existing]}
+    replies.extend([initial, initial, {"res": "OK", "msg": "Provider ack without identity"}, {"legal": True, "scheduleList": [new, existing]}])
+    listed = await client.execute(ManagementAction.LIST_ROUTINES, context, None, {"variant": "protect_me"})
+    assert mode in listed["creation"]["conditions"]
+    assert "reminder_ref" not in listed["items"][0]
+    desired = {"start_date": "2028-02-29", "end_date": end, "time": "18:45", "days": "0100000",
+               "name": "New synthetic reminder", "condition": mode}
+    result = await client.execute(ManagementAction.CREATE_REMINDER, context, None, {**desired, "expected": listed["creation"]["expected"]})
+    assert result == {**desired, "created": True, "active": True,
+                      "reminder_ref": management_client.reminder_reference("installation", "new"),
+                      "reminder_state": management_client.reminder_state("installation", new)}
+    assert [root for _, root, _ in calls] == ["xSProtectMe", "xSProtectMe", "xSAddProtectMe", "xSProtectMe"]
+    assert calls[2] == ("mutation", "xSAddProtectMe", {"numinst": "installation", "actionSch": mode,
+        "startDate": "29-02-2028", "descSch": "New synthetic reminder", "timeSch": "18:45", "daysSch": "0100000",
+        **({"endDate": "05-03-2028"} if end else {}),
+    })
+    query = management_client.q.CREATE_REMINDER.document
+    assert "repeat: true" in query and "prenotification: false" in query
+    assert "active:" not in query and "idSch" not in query
+
+
+@pytest.mark.parametrize("failure", ["consent", "duplicate", "stale", "limit", "bad_condition", "timeout", "missing_readback",
+                                      "multiple_new", "write_challenge", "readback_challenge"])
+async def test_reminder_creation_fails_closed_and_never_replays_transport(transport, failure):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFSW", "permissions", {"62": {}})
+    row = _reminder(idSch="old")
+    original_rows = [_reminder(idSch=f"row-{index}") for index in range(256)] if failure == "limit" else [row]
+    original = {"legal": True, "scheduleList": original_rows}
+    members = management_client.reminder_members("installation", original)
+    assert members is not None
+    expected = management_client.reminder_roster_state("installation", members)
+    before = {"legal": failure != "consent", "scheduleList": {
+        "duplicate": [row, row], "stale": [],
+    }.get(failure, original_rows)}
+    new = _reminder(idSch="new", description="New synthetic reminder", action="PARCIAL", startDate="2028-02-29",
+                    time="18:45", days="0100000")
+    after = {"legal": True, "scheduleList": [row, new, {**new, "idSch": "parallel"}] if failure == "multiple_new" else None}
+    replies.extend([
+        before, TimeoutError() if failure == "timeout" else challenge("xSAddProtectMe") if failure == "write_challenge" else {"res": "OK"},
+        challenge("xSProtectMe") if failure == "readback_challenge" else after,
+    ])
+    desired = {"expected": expected, "start_date": "2028-02-29", "end_date": None, "time": "18:45", "days": "0100000",
+               "name": "New synthetic reminder", "condition": "PERIMETRAL" if failure == "bad_condition" else "PARCIAL"}
+    if failure.endswith("_challenge"):
+        with pytest.raises(ManagementVerificationRequired) as error:
+            await client.execute(ManagementAction.CREATE_REMINDER, context, None, desired)
+        assert error.value.operation_accepted is (failure == "readback_challenge")
+    else:
+        with pytest.raises(MyVerisureError):
+            await client.execute(ManagementAction.CREATE_REMINDER, context, None, desired)
+    roots = [root for _, root, _ in calls]
+    if failure == "bad_condition":
+        assert not roots
+    elif failure in {"consent", "duplicate", "stale", "limit"}:
+        assert roots == ["xSProtectMe"]
+    elif failure in {"timeout", "write_challenge"}:
+        assert roots == ["xSProtectMe", "xSAddProtectMe"]
+    else:
+        assert roots == ["xSProtectMe", "xSAddProtectMe", "xSProtectMe"]
+
+
+@pytest.mark.parametrize("size", [0, 256])
+async def test_reminder_list_offers_creation_only_with_room_for_confirmable_new_identity(transport, size):
+    client, calls, replies, _ = transport
+    context = ManagementContext("installation", "SDVFAST", "permissions", {"62": {}})
+    replies.append({"legal": True, "scheduleList": [_reminder(idSch=f"row-{index}") for index in range(size)]})
+    listed = await client.execute(ManagementAction.LIST_ROUTINES, context, None, {"variant": "protect_me"})
+    assert len(listed["items"]) == size and ("creation" in listed) is (size == 0)
+    assert [root for _, root, _ in calls] == ["xSProtectMe"]
+
+
 @pytest.mark.parametrize("changed", [{"postpone": True}, {"onFly": True}, {"cancel": True}, {"postponeTime": "20:35"}])
 async def test_a_post_write_override_cannot_be_reported_as_confirmed(transport, changed):
     client, calls, replies, _ = transport
