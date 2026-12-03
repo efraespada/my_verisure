@@ -86,14 +86,14 @@ management action/availability/admission and the coordinator's private port.
 - [x] Every private request rechecks scope before transport and publication,
   including after shared pacing. Mutations never enter ordinary services or
   opted-in automation. Unsupported verification sends zero SMS.
-- [ ] For an edit, reconcile a fresh original before writing; reject conflict,
+- [x] For an edit, reconcile a fresh original before writing; reject conflict,
   skip no-op and submit one field. On an eligible blocked request, offer its
   separate challenge; never borrow a previous root's OTP header.
-- [ ] Verify the selected word and unchanged others through a new query. If
+- [x] Verify the selected word and unchanged others through a new query. If
   readback itself needs verification, keep the already-written outcome and
   offer a readback-only challenge; never replay the mutation. On ambiguity,
   end with reconciliation required rather than automatic retry/compensation.
-- [ ] Test fixed request counts, every phase, challenges, cancellation/session
+- [x] Test fixed request counts, every phase, challenges, cancellation/session
   loss, timeouts, preserved settings, invalid replies and recovery.
 
 ## Task 4: Private HA lifetime and native menu
@@ -101,15 +101,15 @@ management action/availability/admission and the coordinator's private port.
 Create `codewords_config_flow.py` and actual HA tests; extend `config_flow.py`
 and English/Spanish translations.
 
-- [ ] Administrator-only Reconfigure offers a private entry when management,
+- [x] Administrator-only Reconfigure offers a private entry when management,
   fresh owner context, known panel and service 404 are positive. Opening the
   menu sends no provider request. Explicit read/edit is separately selected.
-- [ ] Own one five-minute timer and entry-unload listener. Closing, permission
+- [x] Own one five-minute timer and entry-unload listener. Closing, permission
   loss, disconnect, expiry and cancellation discard words, intent and OTP.
-- [ ] Use private password selectors, exact field schemas and a separate
+- [x] Use private password selectors, exact field schemas and a separate
   confirmation. Show destination choices before SMS, code input only after
   delivery acknowledgement and success only after matching readback.
-- [ ] Exercise real REST admin denial, two entries, unchanged registry identity,
+- [x] Exercise real REST admin denial, two entries, unchanged registry identity,
   no secret in options/data/states/events/diagnostics and cleanup of every phase.
 
 ## Task 5: Panel and compiled UI
@@ -117,14 +117,14 @@ and English/Spanish translations.
 Create `frontend/codewords-flow.js` and tests; extend panel/private presentation
 and an independent invented demo transport.
 
-- [ ] Use existing private REST endpoints and entry-specific flow ownership.
+- [x] Use existing private REST endpoints and entry-specific flow ownership.
   Never place words or OTP in WebSocket service data or public controller state.
-- [ ] Render read values and inputs only in the private form; clear DOM inputs
+- [x] Render read values and inputs only in the private form; clear DOM inputs
   on send, hide, cancellation, timeout, selection and disconnect. Literal text
   creates no markup. Exclude other commands while the private form is active.
-- [ ] Verify exact menu/schema/step transitions, masked choices, acknowledged
+- [x] Verify exact menu/schema/step transitions, masked choices, acknowledged
   delivery, one submission, late responses and post-write/readback-only outcome.
-- [ ] Require full measured Node policy/controller coverage, build/licenses and
+- [x] Require full measured Node policy/controller coverage, build/licenses and
   a compiled synthetic Chrome campaign with keyboard, mobile, expiry and
   failure/recovery. Record fixture timing separately from provider latency.
 
@@ -156,3 +156,13 @@ not advertise codewords yet. Tasks 3–5 retain preflight/readback orchestration
 private forms and UI acceptance as required next work. Publication/archive/CI
 and cleanup identities belong to the owning compact delivery receipt. Household
 inspection and changed-word acceptance remain separately unauthorized.
+
+## Interactive source increment
+
+Tasks 3–5 now have application, actual HA/REST and compiled synthetic Chrome
+acceptance in [the forms report](../../validation/2026-12-03-private-codeword-forms.md).
+The full suite passed 3,208 cases in 60.05 seconds, 37 critical modules
+(3,760 statements/1,322 branches) measured complete coverage, mypy passed
+399 files and 121 Node cases across nine modules measured complete coverage.
+Provider challenge concurrency, atomicity, live credential acceptance and native
+HA frontend DOM erasure remain explicit limits, rather than synthetic claims.

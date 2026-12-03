@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: protected-account-administration
-- Delivery: Household alias SMS/restoration verified. Private codeword policy, fixed transport and HA admission are in source; interactive codeword forms and readback orchestration remain pending
-- Last verified: 2026-12-03, public administration contracts and synthetic codeword backend tests; earlier household alias evidence remains separate
+- Delivery: Household alias SMS/restoration verified. Private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and the panel; household codeword acceptance remains pending
+- Last verified: 2026-12-03, public contracts, synthetic HA/REST tests and compiled codeword UI; earlier household alias evidence remains separate
 - Owners: My Verisure maintainers
 - Scope: Protected configuration, account settings, plans, contact data, trusted devices and private documents
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -83,7 +83,7 @@ The owner selected interactive HA support for PIN, codewords, password and trust
 
 The implemented alias variant allows one SMS send and one confirmation in a five-minute local window. Record each additional action's limits, invalid-code behavior and expiry separately. A verified provider retry policy may allow another explicit user attempt within bounds. Never obtain a code from a background automation.
 
-### Codeword backend checkpoint
+### Private codeword delivery
 
 `protected_codewords.py` privately bounds the three word fields and weakness
 metadata, normalizes new ASCII words, builds only the selected mutation field,
@@ -102,9 +102,30 @@ masked choices expand only as needed for an unambiguous destination. Send and
 confirmation are consumed once; code entry requires delivery acknowledgement.
 Closing or consuming the challenge drops its owned request and verification
 material. A provider write reply produces an **accepted** marker, never a saved
-and verified result. Readback orchestration, native/private forms, panel controls
-and live acceptance are still tracked in the
+and verified result. `codewords_dialogue.py` owns fresh preflight, one-field
+change, no-op/conflict checks and independent preservation/readback verification.
+The coordinator serializes each uninterrupted chain under the shared installation
+lock, with one login per logical step. Waiting for interactive SMS releases the
+lock; resumption rechecks the exact registered scope and current authority.
+
+Native Reconfigure and the panel use the same private HA flow. Its menus are
+local; only an explicit read or change selection queries words. Each read,
+preflight, write and readback can request its own masked phone/SMS. Password
+selectors have no secret defaults. The REST endpoint requires an HA administrator.
+The ordinary catalog carries only eligibility; words and codes stay outside
+entity state, service data, options, events and diagnostics.
+
+Before replaying a challenged write, the dialogue performs a fresh preflight.
+If that query needs separate SMS, it discards the entered write code, verifies
+the read and asks for the earlier write code again. A one-use preflight receipt
+prevents another query/challenge loop, within the original five-minute scope.
+This is not an atomic provider version check: external changes after preflight,
+server challenge concurrency and effective provider expiry remain unverified.
+Failure ends with reconciliation required; there is no resend, mutation replay
+after acceptance or compensating write. Account-sensitive live acceptance stays
+separate from the synthetic delivery in the
 [implementation plan](../docs/superpowers/plans/2026-12-03-protected-codewords.md).
+[HA/REST and compiled UI evidence](../docs/validation/2026-12-03-private-codeword-forms.md)
 
 ## 7. User-facing configuration
 
@@ -162,7 +183,7 @@ For ADMIN-2, test both a provider-required SMS and a normal authorized write wit
 | Requirements | Ownership and evidence |
 |---|---|
 | ADMIN-2–4, ADMIN-8 for key aliases | `key_rename.py`, management GraphQL adapter and private HA flow. See `test_management_client.py` and `test_management_services.py` |
-| ADMIN-2–4, ADMIN-8 codeword backend | `protected_codewords.py`, private repository port, `protected_codewords_client.py`, shared management transport and coordinator admission; synthetic policy/provider/HA tests. UI/readback/liveness acceptance remains pending |
+| ADMIN-2–4, ADMIN-8 codewords | `protected_codewords.py`, `codewords_dialogue.py`, private provider port/adapter, shared coordinator lock, `codewords_config_flow.py` and panel REST consumer; synthetic policies, actual HA/REST and compiled UI acceptance. Household codeword acceptance and provider challenge concurrency remain pending |
 | ADMIN-1, ADMIN-5–7 and other protected operations | Proposed semantic account, plan, authorization and document policies. Require per-operation evidence and the acceptance cases in §16 |
 
 ## 18. Implementation or maintenance sequence

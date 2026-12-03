@@ -56,6 +56,7 @@ from .core.application.auth_flow_transactions import AuthFlowTransactionService
 from .core.application.key_rename import KeyRenameChallenge, KeyRenameVerificationRequired
 from .core.application.management import ManagementAction, ManagementError, validate_key_alias
 from .wifi_config_flow import WifiConfigFlow
+from .codewords_config_flow import CodewordsConfigFlow
 from .core.application.management_access import (
     AUTOMATION_WRITE_ACTIONS, ManagementAccess, parse_automation_actions,
 )
@@ -114,6 +115,7 @@ class MyVerisureConfigFlowHandler(
         self._key_rename_challenge: KeyRenameChallenge | None = None
         self._key_rename_expiry: asyncio.TimerHandle | None = None
         self._wifi_flow: WifiConfigFlow | None = None
+        self._codewords_flow: CodewordsConfigFlow | None = None
 
     @staticmethod
     def _mask_phone(phone: str) -> str:
@@ -760,9 +762,64 @@ class MyVerisureConfigFlowHandler(
             ("alarm_wifi", ManagementAction.SET_WIFI_CONFIGURATION),
             ("key_rename", ManagementAction.RENAME_KEY),
         ) if coordinator.management_action_available(action)]
+        try:
+            coordinator.codewords_form_context()
+        except ManagementError:
+            pass
+        else:
+            options.append("codewords")
         if not options:
             return self.async_abort(reason="management_unavailable")
         return self.async_show_menu(step_id="installation_management", menu_options=options)
+
+    async def async_step_codewords(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="codewords_unavailable")
+        try:
+            coordinator.codewords_form_context()
+        except ManagementError:
+            return self.async_abort(reason="codewords_unavailable")
+        return self.async_show_menu(step_id="codewords", menu_options=["codewords_read", "codewords_change"])
+
+    @callback
+    def _expire_codewords_flow(self) -> None:
+        try:
+            self.hass.config_entries.flow.async_abort(self.flow_id)
+        except UnknownFlow:
+            pass
+
+    async def _codewords_step(self, command: str, user_input: dict[str, Any] | None, mode: str | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="codewords_unavailable")
+        if self._codewords_flow is None:
+            self._codewords_flow = CodewordsConfigFlow(self.hass, coordinator, self.async_show_form, self.async_abort, self._expire_codewords_flow)
+        return await self._codewords_flow.async_step(coordinator, command, user_input, mode=mode)
+
+    async def async_step_codewords_read(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._codewords_step("read", user_input, "read")
+
+    async def async_step_codewords_change(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._codewords_step("change", user_input, "change")
+
+    async def async_step_codewords_view(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._codewords_step("view", user_input)
+
+    async def async_step_codewords_read_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._codewords_step("send", user_input)
+
+    async_step_codewords_preflight_phone = async_step_codewords_read_phone
+    async_step_codewords_write_phone = async_step_codewords_read_phone
+    async_step_codewords_readback_phone = async_step_codewords_read_phone
+
+    async def async_step_codewords_read_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._codewords_step("verify", user_input)
+
+    async_step_codewords_preflight_verify = async_step_codewords_read_verify
+    async_step_codewords_write_verify = async_step_codewords_read_verify
+    async_step_codewords_readback_verify = async_step_codewords_read_verify
+    async_step_codewords_write_resume = async_step_codewords_read_verify
 
     def _wifi_private_flow(self) -> WifiConfigFlow:
         if self._wifi_flow is None:
@@ -917,6 +974,8 @@ class MyVerisureConfigFlowHandler(
         self._clear_key_verification()
         if self._wifi_flow is not None:
             self._wifi_flow.close()
+        if self._codewords_flow is not None:
+            self._codewords_flow.close()
         super().async_remove()
 
     async def async_step_reauth(

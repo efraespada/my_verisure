@@ -1,7 +1,9 @@
 // This adapter is never included in the shipped bundle and has no real HA connection.
 import "./panel.js";
 import { HistoryFixture } from "./history-fixture.js";
+import { CodewordsFixture } from "./codewords-fixture.js";
 const historyFixture = new HistoryFixture();
+const codewordsFixture = new CodewordsFixture();
 let requests = 0,
   commands = 0,
   sms = 0,
@@ -45,7 +47,7 @@ const names = {
 };
 const receipt = () =>
   (document.querySelector("#receipt").textContent =
-    `${requests} requests · ${commands} service commands · ${wifiReads} private Wi-Fi reads · ${wifiWrites} private Wi-Fi writes · ${routineReads} routine reads · ${routineWrites} routine writes · ${historyFixture.reads} history reads · ${sms} synthetic SMS`);
+    `${requests} requests · ${commands} service commands · ${wifiReads} private Wi-Fi reads · ${wifiWrites} private Wi-Fi writes · ${routineReads} routine reads · ${routineWrites} routine writes · ${historyFixture.reads} history reads · ${sms} synthetic SMS · words: ${codewordsFixture.reads} reads / ${codewordsFixture.attempts} attempts / ${codewordsFixture.accepted} accepted / ${codewordsFixture.sends} SMS / ${codewordsFixture.acks} ACK`);
 const flows = new Map();
 let comfortVariant = 0;
 let flowSequence = 0;
@@ -80,7 +82,7 @@ element.hass = {
               history: historyFixture.catalog(id, enabled),
               routine_sources: enabled ? routineSources(id) : [],
               routines: structuredClone(routineObservations[id] ?? {}),
-              private_actions: enabled ? ["set_wifi_configuration"] : [],
+              private_actions: enabled ? ["set_wifi_configuration", "codewords"] : [],
               delay_write_options: enabled ? delayChoices(id) : null,
               panel_delays: structuredClone(panelObservations[id] ?? {}),
               devices: [
@@ -254,7 +256,7 @@ element.hass = {
       const id = "demo-flow-" + ++flowSequence;
       if (!enabled) return { type:"abort", handler:"my_verisure", flow_id:id, reason:"management_disabled" };
       flows.set(id, { step: "installation_management", entryId: values.entry_id });
-      return { type:"menu", handler:"my_verisure", flow_id:id, step_id:"installation_management", menu_options:["key_rename", "alarm_wifi", "wifi_status"] };
+      return { type:"menu", handler:"my_verisure", flow_id:id, step_id:"installation_management", menu_options:["key_rename", "alarm_wifi", "wifi_status", "codewords"] };
     }
     const id = path.split("/").at(-1);
     if (method === "DELETE") { flows.delete(id); return {}; }
@@ -262,9 +264,15 @@ element.hass = {
     if (!step || method !== "POST") throw Error("Synthetic flow unavailable");
     if (!enabled) { flows.delete(id); return { type:"abort", handler:"my_verisure", flow_id:id, reason:"management_disabled" }; }
     await new Promise((resolve) => setTimeout(resolve, 300));
+    if (step.startsWith("codewords")) {
+      const result = codewordsFixture.step(id, flow, values);
+      if (result.type === "abort") flows.delete(id);
+      receipt(); return result;
+    }
     if (step === "installation_management") {
-      if (!["key_rename", "alarm_wifi", "wifi_status"].includes(values.next_step_id)) throw Error("Synthetic selection unavailable");
+      if (!["key_rename", "alarm_wifi", "wifi_status", "codewords"].includes(values.next_step_id)) throw Error("Synthetic selection unavailable");
       flow.step = values.next_step_id;
+      if (flow.step === "codewords") return { type: "menu", handler: "my_verisure", flow_id: id, step_id: "codewords", menu_options: ["codewords_read", "codewords_change"] };
       if (flow.step === "wifi_status") {
         wifiReads++; receipt();
         if (fail) { fail=false; flows.delete(id); return { type:"abort", handler:"my_verisure", flow_id:id, reason:"wifi_read_unconfirmed" }; }
@@ -298,6 +306,11 @@ element.hass = {
 };
 document.querySelector("#theme").onclick = () =>
   document.body.classList.toggle("dark");
+document.querySelector("#wordScenario").onchange = event => { codewordsFixture.scenario = event.target.value; };
+document.querySelector("#expireWords").onclick = () => {
+  element._words.now = () => performance.now() + 300001;
+  element._words.tick();
+};
 document.querySelector("#failure").onclick = () => {
   fail = true;
 };

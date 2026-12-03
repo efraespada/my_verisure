@@ -264,6 +264,10 @@ class CodewordVerification:
     def choices(self) -> dict[str, str]:
         return {str(index): mask for index, (_, mask) in enumerate(self._choices)}
 
+    @property
+    def sms_acknowledged(self) -> bool:
+        return self._stage == "sent"
+
     def close(self) -> None:
         self._stage = "closed"
         self._request = None

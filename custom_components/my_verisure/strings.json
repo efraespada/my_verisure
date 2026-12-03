@@ -62,7 +62,8 @@
         "menu_options": {
           "alarm_wifi": "Alarm Wi-Fi",
           "key_rename": "Rename a key or remote",
-          "wifi_status": "Read Wi-Fi network"
+          "wifi_status": "Read Wi-Fi network",
+          "codewords": "Private codewords"
         }
       },
       "key_rename": {
@@ -91,6 +92,90 @@
       "wifi_status": {
         "title": "Configured Wi-Fi network",
         "description": "Network reported by Verisure: **{ssid}**. This private query expires after five minutes. It does not establish connection quality."
+      },
+      "codewords": {
+        "title": "Private codewords",
+        "menu_options": {
+          "codewords_read": "Read codewords",
+          "codewords_change": "Change one codeword"
+        }
+      },
+      "codewords_view": {
+        "title": "Privately read codewords",
+        "description": "Verisure word: {securitas}\n\nYour word: {customer}\n\nDuress word: {coercion}\n\n— means unavailable. Close this query to hide the values."
+      },
+      "codewords_change": {
+        "title": "Change one codeword",
+        "description": "The current state and saved result will be checked. Verisure may request SMS for each read or change. New words use 2–20 ASCII letters.",
+        "data": {
+          "word_kind": "Word to change",
+          "word_value": "New word",
+          "word_repeat": "Repeat new word",
+          "word_confirm": "Apply the change to the selected word"
+        }
+      },
+      "codewords_read_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to read the codewords. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "codewords_read_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to read the codewords. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "codewords_preflight_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to check the state before changing it. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "codewords_preflight_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to check the state before changing it. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "codewords_write_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to change the selected word. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "codewords_write_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to change the selected word. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "codewords_readback_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to verify the saved result. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "codewords_readback_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to verify the saved result. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "codewords_write_resume": {
+        "title": "Resume change confirmation",
+        "description": "The preflight read is now verified. Re-enter the earlier SMS code for the change, which differs from the read code. The previously entered code was not retained.",
+        "data": {
+          "otp_code": "Change SMS code"
+        }
       }
     },
     "error": {
@@ -112,7 +197,9 @@
       "wifi_invalid_network": "Check the network name and WPA2 passphrase.",
       "wifi_confirm_required": "Confirm that you want to apply the change.",
       "key_alias_invalid": "Enter a valid alias of 1 to 25 characters.",
-      "key_confirm_required": "Confirm that you want to save the alias."
+      "key_confirm_required": "Confirm that you want to save the alias.",
+      "codewords_input_invalid": "Check the word, its repetition or the code for this step.",
+      "codewords_confirm_required": "Confirm the change to the selected word."
     },
     "abort": {
       "already_configured": "[%key:common::config_flow::abort::already_configured_account%]",
@@ -131,7 +218,16 @@
       "wifi_form_expired": "This private Wi-Fi form is no longer current. Open a new form to review and confirm the change.",
       "management_unavailable": "Current installation management permissions are unavailable.",
       "wifi_read_closed": "Private Wi-Fi query closed.",
-      "wifi_read_unconfirmed": "The current Wi-Fi network could not be confirmed. Retry explicitly when available."
+      "wifi_read_unconfirmed": "The current Wi-Fi network could not be confirmed. Retry explicitly when available.",
+      "codewords_closed": "Private query closed.",
+      "codewords_verified": "Verisure verified the requested value and the other words through a new read.",
+      "codewords_expired": "This private form is no longer current. Open a new one.",
+      "codewords_unavailable": "Private codeword management is unavailable.",
+      "codewords_unconfirmed": "The result could not be confirmed. Read the current state before repeating.",
+      "codewords_conflict": "The words changed during this operation. Read their current state before another change.",
+      "codewords_readback_unconfirmed": "Verisure accepted the change, but its readback was not confirmed. Check the result through a new query; the write will not be repeated.",
+      "codewords_paused": "Verisure paused requests. Wait before starting another query.",
+      "codewords_paused_after_write": "Verisure accepted the change and paused verification. Wait and read the result without repeating the write."
     }
   },
   "options": {
@@ -390,6 +486,13 @@
         "rename_reminder": "Conéctame reminder name",
         "schedule_maintenance": "Book or change a maintenance visit",
         "cancel_maintenance": "Cancel a maintenance visit"
+      }
+    },
+    "codeword_kind": {
+      "options": {
+        "securitas": "Verisure word",
+        "customer": "Your word",
+        "coercion": "Duress word"
       }
     }
   }

@@ -151,3 +151,8 @@ Preflight/readback orchestration, private native/panel forms, real REST acceptan
 unsupported native proof, account-specific challenge shapes/lifetime, live word
 changes and official-equivalent latency remain open. Provider acceptance alone
 cannot report a saved word. The full capability goal remains active.
+
+The subsequent [private codeword forms delivery](2026-12-03-private-codeword-forms.md)
+adds native/panel interaction and readback orchestration. The backend checkpoint
+above remains historical evidence for its own source; it does not describe the
+later renderer or imply household codeword acceptance.

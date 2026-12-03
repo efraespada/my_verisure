@@ -61,6 +61,17 @@
     ><button id="historyCounts">Cambiar contadores desconocidos</button
     ><button id="historyCap">Simular límite de colección</button
     ><button id="expireHistory">Simular caducidad de historial</button
+    ><label>Palabras sintéticas <select id="wordScenario">
+      <option value="standard">Cambio y lectura posterior con SMS</option>
+      <option value="read_sms">Consulta con SMS</option>
+      <option value="all_sms">SMS en las cuatro fases</option>
+      <option value="nested">Lectura previa intercalada</option>
+      <option value="no_sms">Sin desafío</option>
+      <option value="send_failure">Envío sin confirmación</option>
+      <option value="conflict">Conflicto antes de escribir</option>
+      <option value="readback_failure">Escritura aceptada, lectura fallida</option>
+    </select></label
+    ><button id="expireWords">Simular caducidad de palabras</button
     ><button id="mount">Desconectar panel</button
     ><a href="/?config_entry_id=synthetic-one">Ficha nativa · Instalación de prueba</a
     ><a href="/?config_entry_id=synthetic-two">Ficha nativa · Segunda instalación</a

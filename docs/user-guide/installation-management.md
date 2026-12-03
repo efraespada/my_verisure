@@ -273,3 +273,30 @@ La hora corresponde a la recepción de la consulta; no acredita la hora de
 medición del sensor. A los cinco minutos, o si falla una nueva lectura, los
 datos anteriores quedan en una última consulta fechada, sin reintento automático.
 Estas tarjetas tienen validación sintética y todavía no están instaladas en casa.
+
+## Palabras clave privadas en la rama de desarrollo
+
+El panel y **Reconfigurar → Palabras clave privadas** ofrecen la misma consulta
+y el cambio de una palabra si la cuenta propietaria tiene el servicio disponible.
+Hace falta una sesión de administrador de HA y Gestión habilitada. Abrir el menú
+no consulta palabras; elige expresamente consultar o cambiar. Los valores solo
+aparecen en el formulario privado y no se guardan en entidades, opciones ni
+acciones ordinarias. **Ocultar y cerrar** descarta la consulta.
+
+Para un cambio, elige la palabra, introduce y repite de 2 a 20 letras sin acentos
+y confirma. Verisure puede pedir SMS distintos para la consulta inicial, la
+comprobación previa, el cambio y su lectura posterior. Elige un teléfono
+enmascarado; el campo privado del código aparece tras confirmar el envío.
+Si una lectura previa necesita otro SMS, se descarta el código del cambio que
+habías introducido. El formulario indica cuándo introducirlo de nuevo.
+
+Solo se muestra el resultado verificado después de una lectura nueva que
+confirme la palabra y conserve las otras. Si se aceptó la escritura pero no
+se pudo comprobar, consulta el resultado antes de repetir: no se reenvía el
+cambio automáticamente. Los formularios caducan a los cinco minutos; cancelar,
+cerrar el panel o perder permisos invalida su alcance. Las palabras y los
+códigos nunca se solicitan desde automatizaciones.
+
+Estas superficies tienen [validación sintética con HA y Chrome](../validation/2026-12-03-private-codeword-forms.md).
+La aceptación doméstica de palabras clave, la concurrencia de desafíos del
+proveedor y los flujos de PIN, contraseña y terminales siguen pendientes.

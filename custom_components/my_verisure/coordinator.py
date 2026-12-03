@@ -64,6 +64,7 @@ from .core.application.protected_codewords import (
     CodewordVerification, CodewordWriteAccepted, codewords_available,
 )
 from .core.application.protected_codewords_port import CodewordsRepository
+from .core.application.codewords_dialogue import CodewordsDialogue
 from .core.application.management import (
     DEVICE_ACTIONS, WRITE_ACTIONS, ManagementAction, ManagementContext, ManagementError,
     ManagementRepository,
@@ -861,6 +862,36 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             async with state.publication_lock:
                 guard()
                 return result
+
+    @_entry_operation
+    async def async_codewords_dialogue(self, dialogue: CodewordsDialogue, command: str, value: object = None) -> None:
+        """Keep one logical private step serialized, including its readback chain."""
+        if not isinstance(dialogue, CodewordsDialogue):
+            raise ManagementError("Open a new private codeword form")
+        self.require_codewords_scope(dialogue.scope)
+        state = self._get_operation_state()
+        if state.lock.locked():
+            raise ManagementError("Another panel operation is already in progress")
+        async with state.lock:
+            if not await self.async_login():
+                raise MyVerisureAuthenticationError("Authenticated session unavailable")
+            context = self.codewords_form_context()
+
+            def guard() -> None:
+                self.require_codewords_scope(dialogue.scope)
+                dialogue.require_live()
+
+            async def before_write(packet: CodewordRequest) -> None:
+                guard()
+                await self._advance_state_generation()
+                self._words_authority().claim(packet.scope, context, self.get_session_hash(), now=self.hass.loop.time())
+                guard()
+
+            guard()
+            repository = self.composition_root.get(cast(type[CodewordsRepository], CodewordsRepository))
+            await dialogue.execute(command, context, repository, guard, before_write, value)
+            async with state.publication_lock:
+                self.require_codewords_scope(dialogue.scope)
 
     @callback
     def wifi_form_context(self) -> ManagementContext:

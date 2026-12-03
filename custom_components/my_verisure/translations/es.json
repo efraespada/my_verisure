@@ -62,7 +62,8 @@
         "menu_options": {
           "alarm_wifi": "Conexión Wi-Fi",
           "key_rename": "Renombrar una llave o mando",
-          "wifi_status": "Consultar red Wi-Fi"
+          "wifi_status": "Consultar red Wi-Fi",
+          "codewords": "Palabras clave privadas"
         }
       },
       "key_rename": {
@@ -91,6 +92,90 @@
       "wifi_status": {
         "title": "Red Wi-Fi configurada",
         "description": "Red informada por Verisure: **{ssid}**. Esta consulta privada caduca a los cinco minutos. No acredita la calidad de la conexión."
+      },
+      "codewords": {
+        "title": "Palabras clave privadas",
+        "menu_options": {
+          "codewords_read": "Consultar palabras clave",
+          "codewords_change": "Cambiar una palabra clave"
+        }
+      },
+      "codewords_view": {
+        "title": "Palabras clave consultadas",
+        "description": "Palabra de Verisure: {securitas}\n\nTu palabra: {customer}\n\nPalabra de coacción: {coercion}\n\n— indica un valor no disponible. Cierra esta consulta para ocultar los valores."
+      },
+      "codewords_change": {
+        "title": "Cambiar una palabra clave",
+        "description": "Se comprobará el estado actual y el resultado del cambio. Verisure puede solicitar un SMS para cada consulta o cambio. Las palabras nuevas admiten de 2 a 20 letras sin acentos.",
+        "data": {
+          "word_kind": "Palabra que quieres cambiar",
+          "word_value": "Nueva palabra",
+          "word_repeat": "Repetir nueva palabra",
+          "word_confirm": "Confirmo el cambio de la palabra elegida"
+        }
+      },
+      "codewords_read_phone": {
+        "title": "Solicitar verificación por SMS",
+        "description": "Elige un teléfono para consultar las palabras clave. El SMS se solicitará al continuar.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "codewords_read_verify": {
+        "title": "Introducir el código privado",
+        "description": "Verisure confirmó el envío del SMS para consultar las palabras clave. Introduce su código de 6 a 8 dígitos.",
+        "data": {
+          "otp_code": "Código del SMS"
+        }
+      },
+      "codewords_preflight_phone": {
+        "title": "Solicitar verificación por SMS",
+        "description": "Elige un teléfono para comprobar el estado antes del cambio. El SMS se solicitará al continuar.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "codewords_preflight_verify": {
+        "title": "Introducir el código privado",
+        "description": "Verisure confirmó el envío del SMS para comprobar el estado antes del cambio. Introduce su código de 6 a 8 dígitos.",
+        "data": {
+          "otp_code": "Código del SMS"
+        }
+      },
+      "codewords_write_phone": {
+        "title": "Solicitar verificación por SMS",
+        "description": "Elige un teléfono para cambiar la palabra elegida. El SMS se solicitará al continuar.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "codewords_write_verify": {
+        "title": "Introducir el código privado",
+        "description": "Verisure confirmó el envío del SMS para cambiar la palabra elegida. Introduce su código de 6 a 8 dígitos.",
+        "data": {
+          "otp_code": "Código del SMS"
+        }
+      },
+      "codewords_readback_phone": {
+        "title": "Solicitar verificación por SMS",
+        "description": "Elige un teléfono para comprobar el resultado del cambio. El SMS se solicitará al continuar.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "codewords_readback_verify": {
+        "title": "Introducir el código privado",
+        "description": "Verisure confirmó el envío del SMS para comprobar el resultado del cambio. Introduce su código de 6 a 8 dígitos.",
+        "data": {
+          "otp_code": "Código del SMS"
+        }
+      },
+      "codewords_write_resume": {
+        "title": "Retomar la confirmación del cambio",
+        "description": "La comprobación previa ya se verificó. Introduce de nuevo el código del SMS solicitado anteriormente para el cambio, que es distinto del código de la consulta. El código introducido antes no se conservó.",
+        "data": {
+          "otp_code": "Código del SMS del cambio"
+        }
       }
     },
     "error": {
@@ -112,7 +197,9 @@
       "wifi_invalid_network": "Comprueba el nombre de red y la contraseña WPA2.",
       "wifi_confirm_required": "Confirma que quieres aplicar el cambio.",
       "key_alias_invalid": "Introduce un alias válido de 1 a 25 caracteres.",
-      "key_confirm_required": "Confirma que quieres guardar el alias."
+      "key_confirm_required": "Confirma que quieres guardar el alias.",
+      "codewords_input_invalid": "Revisa la palabra, su repetición o el código de este paso.",
+      "codewords_confirm_required": "Confirma el cambio de la palabra elegida."
     },
     "abort": {
       "already_configured": "La cuenta ya está configurada",
@@ -131,7 +218,16 @@
       "wifi_form_expired": "Este formulario privado de Wi-Fi ya no está vigente. Abre otro para revisar y confirmar el cambio.",
       "management_unavailable": "Los permisos actuales de gestión no están disponibles.",
       "wifi_read_closed": "Consulta privada de Wi-Fi cerrada.",
-      "wifi_read_unconfirmed": "No se pudo confirmar la red Wi-Fi actual. Reintenta expresamente cuando esté disponible."
+      "wifi_read_unconfirmed": "No se pudo confirmar la red Wi-Fi actual. Reintenta expresamente cuando esté disponible.",
+      "codewords_closed": "Consulta privada cerrada.",
+      "codewords_verified": "Verisure ha verificado el valor solicitado y las otras palabras mediante una lectura nueva.",
+      "codewords_expired": "El formulario privado ya no está vigente. Abre uno nuevo.",
+      "codewords_unavailable": "La gestión privada de palabras clave no está disponible.",
+      "codewords_unconfirmed": "No se pudo confirmar el resultado. Consulta el estado actual antes de repetir.",
+      "codewords_conflict": "Las palabras cambiaron durante la operación. Consulta su estado antes de intentar otro cambio.",
+      "codewords_readback_unconfirmed": "Verisure aceptó el cambio, pero su lectura posterior no quedó confirmada. Comprueba el resultado en una nueva consulta; no se repetirá la escritura.",
+      "codewords_paused": "Verisure ha pausado las peticiones. Espera antes de iniciar otra consulta.",
+      "codewords_paused_after_write": "Verisure aceptó el cambio y pausó la comprobación. Espera y consulta el resultado sin repetir la escritura."
     }
   },
   "options": {
@@ -390,6 +486,13 @@
         "rename_reminder": "Nombre de un aviso de Conéctame",
         "schedule_maintenance": "Reservar o cambiar una visita técnica",
         "cancel_maintenance": "Cancelar una visita técnica"
+      }
+    },
+    "codeword_kind": {
+      "options": {
+        "securitas": "Palabra de Verisure",
+        "customer": "Tu palabra",
+        "coercion": "Palabra de coacción"
       }
     }
   }

@@ -16,6 +16,7 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 
 from custom_components.my_verisure.core.application.management import ManagementError
+from custom_components.my_verisure.core.application.codewords_dialogue import CodewordsDialogue
 from custom_components.my_verisure.core.application.exceptions import MyVerisureError, MyVerisureAuthenticationError
 from custom_components.my_verisure.core.application.protected_codewords import (
     CodewordEdit, CodewordRequest, CodewordsSnapshot, CodewordVerification, CodewordWriteAccepted,
@@ -37,7 +38,7 @@ async def test_opening_scope_and_catalog_are_local_and_private_reply_stays_out_o
     entry,_,coordinator,client=installation;grant(coordinator)
     before=deepcopy(dict(entry.data)),deepcopy(dict(entry.options)),deepcopy(coordinator.data)
     scope=coordinator.open_codewords_scope();req=CodewordRequest(scope,"read")
-    assert "codewords" not in management_catalog(hass,entry.entry_id)["selected"]["private_actions"]
+    assert "codewords" in management_catalog(hass,entry.entry_id)["selected"]["private_actions"]
     assert not any("codeword" in x for x in management_catalog(hass,entry.entry_id)["selected"]["actions"])
     client.codeword_request.assert_not_awaited()
     client.codeword_request.return_value=words()
@@ -138,6 +139,39 @@ async def test_invalid_steps_busy_duplicate_cancel_and_login_denial_end_without_
         task.cancel()
         with pytest.raises(asyncio.CancelledError):await task
         assert not coordinator._get_operation_state().lock.locked()
+    finally:
+        resume.set()
+        if not task.done():task.cancel();await asyncio.gather(task,return_exceptions=True)
+
+
+async def test_dialogue_holds_the_shared_operation_lock_across_preflight_write_and_readback(hass,installation):
+    _,_,coordinator,client=installation;grant(coordinator)
+    dialogue=CodewordsDialogue(coordinator.open_codewords_scope(),"change")
+    replies=[words(),words(),CodewordWriteAccepted(),CodewordsSnapshot.parse({"securitas":"ALPHA","customer":"DELTA","coercion":"CHARLIE","wordsKO":""})]
+    calls=[]
+    async def execute(context,packet,guard):
+        guard();assert coordinator._get_operation_state().lock.locked()
+        calls.append(packet.phase);await asyncio.sleep(0);guard();return replies.pop(0)
+    client.codeword_request.side_effect=execute
+    await coordinator.async_codewords_dialogue(dialogue,"read")
+    await coordinator.async_codewords_dialogue(dialogue,"change",{"kind":"customer","word":"DELTA"})
+    assert calls==["read","preflight","write","readback"] and dialogue.state=="confirmed"
+    assert coordinator.async_login.await_count==2 and coordinator.codewords_form_generation()==1
+    assert not coordinator._get_operation_state().lock.locked()
+
+
+async def test_dialogue_cancellation_during_a_provider_wait_prevents_late_private_publication(hass,installation):
+    _,_,coordinator,client=installation;grant(coordinator)
+    dialogue=CodewordsDialogue(coordinator.open_codewords_scope(),"read");entered=asyncio.Event();resume=asyncio.Event()
+    async def execute(context,packet,guard):entered.set();await resume.wait();guard();return words()
+    client.codeword_request.side_effect=execute
+    task=asyncio.create_task(coordinator.async_codewords_dialogue(dialogue,"read"))
+    try:
+        await asyncio.wait_for(entered.wait(),5)
+        with pytest.raises(ManagementError):await coordinator.async_codewords_dialogue(dialogue,"read")
+        dialogue.close();coordinator.release_codewords_scope(dialogue.scope);resume.set()
+        with pytest.raises(ManagementError):await task
+        assert dialogue.snapshot is None and not coordinator._get_operation_state().lock.locked()
     finally:
         resume.set()
         if not task.done():task.cancel();await asyncio.gather(task,return_exceptions=True)

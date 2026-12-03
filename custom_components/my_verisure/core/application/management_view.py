@@ -16,6 +16,7 @@ from .management import (
     DEVICE_ACTIONS, LEGACY_PANELS, PARTITION_PANELS, PRIVATE_ACTIONS,
     ManagementAction, ManagementContext, ManagementError, RoutineKind,
 )
+from .protected_codewords import codewords_available
 
 
 def _context(
@@ -83,8 +84,9 @@ def management_view(
         "panel": known_panel,
         "actions": installation_actions,
         "routine_sources": [kind.value for kind in RoutineKind if context.supports_routines(kind)] if reason is None and context is not None else [],
-        "private_actions": ["set_wifi_configuration"] if reason is None and context is not None
-        and context.supports(ManagementAction.SET_WIFI_CONFIGURATION, None) else [],
+        "private_actions": (["set_wifi_configuration"] if reason is None and context is not None
+            and context.supports(ManagementAction.SET_WIFI_CONFIGURATION, None) else [])
+            + (["codewords"] if reason is None and codewords_available(context) else []),
         "delay_write_options": context.delay_options() if context is not None and (
             "set_entry_exit_delays" in installation_actions or "set_partition_delays" in installation_actions
         ) else None,
