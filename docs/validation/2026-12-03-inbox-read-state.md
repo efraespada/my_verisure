@@ -50,6 +50,10 @@ cover all 8,832 executable statements and 2,906 branches. All 196 frontend
 tests passed and the frozen bundle matches the locked sources. Mypy checked
 476 files. The staged distribution contains 244 runtime files.
 
+The first hosted run found an expiry fixture tied to the runner's uptime.
+The fixture now uses an explicit opening time and tests its exact deadline.
+The fix changes only test and evidence files.
+
 ## Release boundary
 
 This checkpoint covers application policy and the actual paced adapter against

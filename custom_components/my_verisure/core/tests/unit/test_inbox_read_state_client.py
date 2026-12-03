@@ -239,11 +239,12 @@ async def test_competing_submit_cancel_and_revoked_grant_stop_after_current_read
     assert [row[0] for row in calls] == [READ]
 
 
-async def test_changed_entitlement_and_expiry_admit_no_packet(transport):
+async def test_changed_entitlement_and_expiry_admit_no_packet(transport, monkeypatch):
     client, context, _, calls, _, request = transport
     with pytest.raises(ManagementError):
         client.inbox_read_state_client(replace(context, services={}), request(), lambda: None)
-    dialogue = client.inbox_read_state_client(context, request(now=monotonic() - 300), lambda: None)
+    dialogue = client.inbox_read_state_client(context, request(now=10), lambda: None)
+    monkeypatch.setattr(dialogue, "_clock", lambda: 310)
     with pytest.raises(ManagementError):
         await dialogue.submit()
     assert not calls
