@@ -16,7 +16,8 @@ from typing import Any, cast
 from ..application.device_inventory import InventoryDevice
 from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
 from ..application.incident_history import (
-    INCIDENT_HISTORY_UNAVAILABLE, IncidentHistoryScope, IncidentHistoryView, incident_history_view,
+    INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailView, IncidentHistoryObservation, IncidentHistoryScope,
+    incident_detail_view, incident_history_observation,
 )
 from ..application.contact_states import ContactReadScope, contact_states
 from ..application.remote_revision import (
@@ -220,7 +221,20 @@ class ManagementClient(BaseClient):
 
     async def incident_history(
         self, context: ManagementContext, scope: IncidentHistoryScope, guard: Callable[[], None],
-    ) -> IncidentHistoryView:
+    ) -> IncidentHistoryObservation:
+        result = await self._incident_read(context, scope, guard, q.INCIDENT_HISTORY, {})
+        return incident_history_observation(result)
+
+    async def incident_detail(
+        self, context: ManagementContext, scope: IncidentHistoryScope, number: int, guard: Callable[[], None],
+    ) -> IncidentDetailView:
+        result = await self._incident_read(context, scope, guard, q.INCIDENT_DETAIL, {"incidenceNumber": number})
+        return incident_detail_view(result, number)
+
+    async def _incident_read(
+        self, context: ManagementContext, scope: IncidentHistoryScope, guard: Callable[[], None],
+        query: q.Query, values: Mapping[str, Any],
+    ) -> object:
         token, session = self._get_current_credentials()
         scope.require(context, token)
         headers = self._get_session_headers(session, token)
@@ -228,8 +242,7 @@ class ManagementClient(BaseClient):
         request = _ManagementRequest(self, headers, token, context)
         try:
             async with asyncio.timeout(_OPERATION_SECONDS):
-                result = await request.read(q.INCIDENT_HISTORY, expect_result=False, guard=guard)
-                return incident_history_view(result)
+                return await request._fetch(query, values, guard=guard)
         except TimeoutError:
             raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE) from None
 

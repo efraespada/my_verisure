@@ -358,10 +358,14 @@ En la ficha de la instalación, **Abrir historial de incidencias de Verisure**
 envía un enlace de HA a esa misma sección.
 
 Pulsa **Consultar incidencias** para ver la fecha en UTC y el estado que informa
-Verisure. Los resultados desaparecen al pulsar **Ocultar incidencias**, cambiar
-de instalación o pasados cinco minutos. Esta consulta tiene validación con
-datos sintéticos y está pendiente de comprobación en una instalación con el
-servicio habilitado. [Evidencia](../validation/2026-12-03-incident-history.md)
+Verisure. En una fila compatible, **Consultar detalle** muestra la secuencia
+de sucesos con su fecha en UTC. Pulsa **Ocultar detalle** para volver al
+listado. Los resultados desaparecen al pulsar **Ocultar incidencias**, cambiar
+de instalación o pasados cinco minutos. Si caduca la selección, vuelve a
+consultar el historial. Estas consultas se han validado con datos sintéticos.
+Queda pendiente comprobarlas en una instalación con el servicio habilitado.
+[Evidencia del historial](../validation/2026-12-03-incident-history.md)
+[Evidencia del detalle](../validation/2026-12-03-incident-detail.md)
 
 ## Confort y previsión en el panel de desarrollo
 

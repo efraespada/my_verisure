@@ -20,7 +20,7 @@ from .management_websocket import async_setup_management_catalog
 from .management_panel import async_setup_management_panel
 from .remote_revision_download import RemoteRevisionDownload
 from .legacy_users_read import LegacyUsersRead
-from .incident_history_read import IncidentHistoryRead
+from .incident_history_read import IncidentDetailRead, IncidentHistoryRead
 from .services import async_setup_services, async_unload_services
 
 PLATFORMS: list[Platform] = [
@@ -119,6 +119,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.http.register_view(RemoteRevisionDownload(hass))
     hass.http.register_view(LegacyUsersRead(hass))
     hass.http.register_view(IncidentHistoryRead(hass))
+    hass.http.register_view(IncidentDetailRead(hass))
     await async_setup_management_panel(hass)
     return True
 

@@ -4,7 +4,12 @@ import { IncidentHistory, incidentHistoryScope } from "./incident-history.js";
 
 const scope = "b".repeat(64);
 const entry = { entry_id: "fixture", reason: null, incident_history_scope: scope };
-const reply = { entry_id: "fixture", scope, incidents: [{ date: 1790000000, open: false }, { date: null, open: null }], omitted: 1 };
+const reference = "1b".repeat(16);
+const row = { date: 1790000000, open: false, reference };
+const reply = { entry_id: "fixture", scope, incidents: [row, { date: null, open: null, reference: null }], omitted: 1 };
+const timeline = { entry_id: "fixture", scope, reference, incidence_date: 1790000000, events: [
+  { date: 1790000010, kind: "closed" }, { date: null, kind: "other" },
+] };
 const ok = result => ({ status: 200, ok: true, json: async () => result });
 
 test("the roster is requested once for the exact entry and has a volatile lifetime", async () => {
@@ -29,13 +34,98 @@ test("the roster is requested once for the exact entry and has a volatile lifeti
 });
 
 test("unknown values display explicitly and no arbitrary fields can enter the roster", async () => {
-  for (const incidents of [null, Array(256).fill(reply.incidents[0]), [null], [{ date: 1, open: false, number: "private" }],
-    [{ date: "1790000000", open: true }], [{ date: 0, open: true }], [{ date: 253402300800, open: true }],
-    [{ date: 1790000000, open: "false" }]]) {
+  for (const incidents of [null, Array(256).fill(row), [null], [{ ...row, number: "private" }],
+    [{ ...row, date: "1790000000" }], [{ ...row, date: 0 }], [{ ...row, date: 253402300800 }],
+    [{ ...row, open: "false" }], [{ ...row, reference: 10 }], [{ ...row, reference: "invalid" }], [row, { ...row }]]) {
     const model = new IncidentHistory(async () => ok({ ...reply, incidents }), () => {});
     await model.read(entry);
     assert.equal(model.state.rows, null);
     assert.equal(model.state.error, "incidents_unavailable");
+  }
+});
+
+test("the selected detail issues one private request and follows the exact roster lifetime", async () => {
+  let now = 0, calls = 0;
+  const model = new IncidentHistory(async (path, request) => {
+    calls++;
+    if (path.endsWith("incident_history/fixture")) return ok(reply);
+    assert.equal(path, "/api/my_verisure/incident_detail/fixture");
+    assert.deepEqual(request, { method: "POST", headers: { "X-My-Verisure-Scope": scope, "X-My-Verisure-Incident": reference },
+      cache: "no-store", redirect: "error" });
+    return ok(timeline);
+  }, () => {}, () => now);
+  model.hideDetail();
+  await model.readDetail(entry, reference);
+  await model.read(entry);
+  await model.readDetail(entry, null);
+  await model.readDetail(entry, "0".repeat(32));
+  assert.equal(calls, 1);
+  await model.readDetail(entry, reference);
+  assert.deepEqual(model.state.detail.value, { date: timeline.incidence_date, events: timeline.events });
+  assert.notEqual(model.state.detail.value.events[0], timeline.events[0]);
+  model.hideDetail();
+  assert.equal(model.state.detail, null);
+  assert.equal(calls, 2);
+  now += 300000;
+  await model.readDetail(entry, reference);
+  assert.equal(model.state, null);
+  assert.equal(calls, 2);
+});
+
+test("detail only admits exact receipt, recognized event shape and terminal results", async () => {
+  for (const result of [null, { ...timeline, other: 1 }, { ...timeline, entry_id: "other" }, { ...timeline, scope: "other" },
+    { ...timeline, reference: "0".repeat(32) }, { ...timeline, incidence_date: "private" }, { ...timeline, events: {} },
+    { ...timeline, events: [] }, { ...timeline, events: Array(257).fill(timeline.events[0]) },
+    { ...timeline, events: [{ date: 1, kind: "other", label: "private" }] },
+    { ...timeline, events: [{ date: -1, kind: "other" }] }, { ...timeline, events: [{ date: null, kind: "unknown" }] }]) {
+    const model = new IncidentHistory(async path => ok(path.includes("/incident_history/") ? reply : result), () => {});
+    await model.read(entry);
+    await model.readDetail(entry, reference);
+    assert.equal(model.state.detail.value, null);
+    assert.equal(model.state.detail.error, "incident_detail_unavailable");
+  }
+  for (const [status, error] of [[404, "incident_detail_unavailable"], [409, "incidents_intervention"], [503, "incidents_paused"]]) {
+    const model = new IncidentHistory(async path => path.includes("/incident_history/") ? ok(reply) : new Response(null, { status }), () => {});
+    await model.read(entry);
+    await model.readDetail(entry, reference);
+    assert.equal(model.state.detail.error, error);
+    assert.equal(model.state.detail.value, null);
+  }
+});
+
+test("late detail cannot appear after hiding, replacing or expiring the roster", async () => {
+  for (const interrupt of ["hide", "replace", "expire", "revoke", "expire-during-json", "hide-during-json", "rejected-after-hide"]) {
+    let now = 0, requests = 0;
+    let completeRequest, rejectRequest, completeBody, bodyStarted;
+    const readingBody = new Promise(resolve => { bodyStarted = resolve; });
+    const model = new IncidentHistory(async path => {
+      if (path.includes("/incident_history/")) return ok(reply);
+      requests++;
+      return new Promise((resolve, reject) => { completeRequest = resolve; rejectRequest = reject; });
+    }, () => {}, () => now);
+    await model.read(entry);
+    const pending = model.readDetail(entry, reference);
+    await model.readDetail(entry, reference);
+    if (interrupt.endsWith("-during-json")) {
+      completeRequest({ ok: true, json: () => {
+        bodyStarted();
+        return new Promise(resolve => { completeBody = resolve; });
+      } });
+      await readingBody;
+      if (interrupt === "expire-during-json") now = 300000;
+      else model.hideDetail();
+      completeBody(timeline);
+    } else {
+      if (interrupt === "replace") await model.read(entry);
+      if (interrupt === "revoke") model.reconcile(null);
+      if (interrupt === "expire") now = 300000;
+      if (interrupt === "hide" || interrupt === "rejected-after-hide") model.hideDetail();
+      if (interrupt === "rejected-after-hide") rejectRequest(Error("late failure"));
+      else completeRequest(ok(timeline));
+    }
+    await pending;
+    assert.equal(model.state?.detail ?? null, null);
+    assert.equal(requests, 1);
   }
 });
 

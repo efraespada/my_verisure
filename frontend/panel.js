@@ -73,6 +73,21 @@ const messages = {
     incidents_intervention: "Verify access to incident history in the official Verisure app.",
     incidents_paused: "Verisure has paused requests. Wait before reading incidents again.",
     incidents_unavailable: "Incident history could not be read.",
+    incident_detail_read: "Read details",
+    incident_detail: "Incident details",
+    incident_detail_hide: "Hide details",
+    incident_detail_unavailable: "Incident details could not be read. Refresh the incident history before trying again.",
+    incident_event_disarmed: "System disarmed",
+    incident_event_intrusion_signal: "Intrusion signal",
+    incident_event_camera_detection: "Camera detection",
+    incident_event_wifi_sensing: "Wi-Fi sensing",
+    incident_event_contact_round: "Contact round",
+    incident_event_verification: "Verification",
+    incident_event_closed: "Incident closed",
+    incident_event_guard_service: "Guard service",
+    incident_event_police: "Police",
+    incident_event_incoming_contact: "Incoming contact",
+    incident_event_other: "Other event",
     contact_open: "Open", contact_closed: "Closed", contact_unknown: "Unknown", contact_reported_at: "Reported time",
     installation: "Installation",
     choose: "Choose an installation",
@@ -307,6 +322,21 @@ const messages = {
     incidents_intervention: "Verifica el acceso al historial en la app oficial de Verisure.",
     incidents_paused: "Verisure ha pausado las peticiones. Espera antes de consultar otra vez.",
     incidents_unavailable: "No se pudo consultar el historial de incidencias.",
+    incident_detail_read: "Consultar detalle",
+    incident_detail: "Detalle de la incidencia",
+    incident_detail_hide: "Ocultar detalle",
+    incident_detail_unavailable: "No se pudo consultar el detalle. Actualiza el historial antes de volver a intentarlo.",
+    incident_event_disarmed: "Sistema desconectado",
+    incident_event_intrusion_signal: "Señal de intrusión",
+    incident_event_camera_detection: "Detección de cámara",
+    incident_event_wifi_sensing: "Detección por Wi-Fi",
+    incident_event_contact_round: "Ronda de contactos",
+    incident_event_verification: "Verificación",
+    incident_event_closed: "Incidencia cerrada",
+    incident_event_guard_service: "Servicio de vigilante",
+    incident_event_police: "Policía",
+    incident_event_incoming_contact: "Contacto entrante",
+    incident_event_other: "Otro suceso",
     contact_open: "Abierto", contact_closed: "Cerrado", contact_unknown: "Desconocido", contact_reported_at: "Fecha informada",
     installation: "Instalación",
     choose: "Elige una instalación",
@@ -1547,6 +1577,11 @@ class MyVerisurePanel extends LitElement {
       timeZone: "UTC", timeZoneName: "short", year: "numeric", month: "short", day: "numeric",
       hour: "2-digit", minute: "2-digit",
     }) : null;
+    const renderTime = value => {
+      if (value === null) return this._t("incidents_date_unknown");
+      const time = new Date(value * 1000);
+      return html`<time datetime=${time.toISOString()}>${format.format(time)}</time>`;
+    };
     return html`<section id="incident-history" aria-label=${this._t("incidents")}>
       <h2>${this._t("incidents")}</h2>
       ${this._button(this._t("incidents_read"), () => {
@@ -1556,10 +1591,21 @@ class MyVerisurePanel extends LitElement {
       ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
       ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
       ${rows?.incidents.length ? html`<ul>${rows.incidents.map(row => {
-        const time = row.date === null ? null : new Date(row.date * 1000);
         const status = row.open === null ? "incidents_unknown" : row.open ? "incidents_open" : "incidents_closed";
-        return html`<li>${time ? html`<time datetime=${time.toISOString()}>${format.format(time)}</time>`
-          : this._t("incidents_date_unknown")} · ${this._t(status)}</li>`;
+        const detail = state.detail?.reference === row.reference ? state.detail : null;
+        return html`<li>${renderTime(row.date)} · ${this._t(status)}
+          ${row.reference ? this._button(this._t("incident_detail_read"), () => {
+            if (!this._privateActive() && this._controller.state.selected === selected) this._incidents.readDetail(selected, row.reference);
+          }, busy) : ""}
+          ${detail ? html`<my-verisure-card-v1 .state=${cardState({ title: this._t("incident_detail"), headingLevel: 3 })}>
+            ${this._button(this._t("incident_detail_hide"), () => this._incidents.hideDetail())}
+            ${detail.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+            ${detail.error ? html`<p role="alert">${this._t(detail.error)}</p>` : ""}
+            ${detail.value ? html`<p>${renderTime(detail.value.date)}</p><ul>
+              ${detail.value.events.map(event => html`<li>${renderTime(event.date)} · ${this._t("incident_event_" + event.kind)}</li>`)}
+              </ul>` : ""}
+          </my-verisure-card-v1>` : ""}
+        </li>`;
       })}</ul>` : ""}
       ${rows && rows.incidents.length === 0 && rows.omitted === 0 ? html`<p>${this._t("incidents_empty")}</p>` : ""}
       ${rows?.omitted ? html`<p role="status">${this._t("incidents_partial")} (${rows.omitted})</p>` : ""}
@@ -1623,7 +1669,8 @@ class MyVerisurePanel extends LitElement {
       notice: "",
     };
     const privateOpen = this._privateActive();
-    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._incidents?.state?.pending;
+    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending
+      || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending;
     return html`<header>
         ${this.narrow
           ? html`<button

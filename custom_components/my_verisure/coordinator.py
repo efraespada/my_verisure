@@ -56,7 +56,8 @@ from .core.application.legacy_installation_users import (
     LEGACY_USERS_UNAVAILABLE, LegacyUsersRepository, LegacyUsersScope, LegacyUsersView,
 )
 from .core.application.incident_history import (
-    INCIDENT_HISTORY_UNAVAILABLE, IncidentHistoryRepository, IncidentHistoryScope, IncidentHistoryView,
+    INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailView, IncidentHistoryObservation, IncidentHistoryRepository,
+    IncidentHistoryScope, IncidentHistoryView, IncidentSelections,
 )
 from .core.application.device_management_state import merge_confirmed_alias
 from .device import installation_device_enabled
@@ -894,14 +895,18 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     @callback
     def incident_history_scope(self) -> IncidentHistoryScope | None:
         try:
-            return IncidentHistoryScope.open(
+            scope = IncidentHistoryScope.open(
                 self._private_installation_context(INCIDENT_HISTORY_UNAVAILABLE), self.get_session_hash(),
             )
         except ManagementError:
-            return None
+            scope = None
+        selections = self.__dict__.get("_incident_selections")
+        if selections is not None:
+            selections.synchronize(scope)
+        return scope
 
     @_entry_operation
-    async def async_read_incident_history(self, binding: str, user_allowed: Callable[[], bool]) -> IncidentHistoryView:
+    async def async_read_incident_history(self, binding: str, actor: str, user_allowed: Callable[[], bool]) -> IncidentHistoryView:
         """Return one transient roster after rechecking permissions around the read."""
         scope = self.incident_history_scope()
         if scope is None or scope.binding != binding:
@@ -911,11 +916,53 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             if not user_allowed() or self.incident_history_scope() != scope:
                 raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
 
-        async def read() -> IncidentHistoryView:
+        async def read() -> IncidentHistoryObservation:
             repository = self.composition_root.get(cast(type[IncidentHistoryRepository], IncidentHistoryRepository))
             return await repository.incident_history(self._private_installation_context(INCIDENT_HISTORY_UNAVAILABLE), scope, guard)
 
+        observation = await self._async_read_private_installation(guard, read)
+        selections = self._incident_selection_state()
+        view = selections.publish(scope, actor, observation, now=self.hass.loop.time())
+        self._expire_incident_selections()
+        return view
+
+    @_entry_operation
+    async def async_read_incident_detail(
+        self, binding: str, actor: str, reference: str, user_allowed: Callable[[], bool],
+    ) -> IncidentDetailView:
+        scope = self.incident_history_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
+        selections = self._incident_selection_state()
+
+        def guard() -> None:
+            if not user_allowed() or self.incident_history_scope() != scope:
+                raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
+            selections.require(scope, actor, reference, now=self.hass.loop.time())
+
+        async def read() -> IncidentDetailView:
+            number = selections.require(scope, actor, reference, now=self.hass.loop.time())
+            repository = self.composition_root.get(cast(type[IncidentHistoryRepository], IncidentHistoryRepository))
+            return await repository.incident_detail(
+                self._private_installation_context(INCIDENT_HISTORY_UNAVAILABLE), scope, number, guard,
+            )
+
         return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def _incident_selection_state(self) -> IncidentSelections:
+        selections = self.__dict__.get("_incident_selections")
+        if selections is None:
+            selections = self._incident_selections = IncidentSelections()
+        return selections
+
+    @callback
+    def _expire_incident_selections(self) -> None:
+        if timer := self.__dict__.pop("_incident_expiry_timer", None):
+            timer.cancel()
+        deadline = self._incident_selection_state().expire(self.hass.loop.time())
+        if deadline is not None:
+            self._incident_expiry_timer = self.hass.loop.call_at(deadline, self._expire_incident_selections)
 
     async def _async_read_private_installation(self, guard: Callable[[], None], read: Callable[[], Awaitable[_T]]) -> _T:
         state = self._get_operation_state()
@@ -2188,6 +2235,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 history_results = self.__dict__.get("_private_history_results")
                 if history_results is not None:
                     history_results.close()
+                if timer := self.__dict__.pop("_incident_expiry_timer", None):
+                    timer.cancel()
+                self.__dict__.pop("_incident_selections", None)
                 contacts = self.__dict__.get("_contact_observations")
                 if contacts is not None:
                     contacts.close()

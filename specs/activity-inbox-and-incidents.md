@@ -3,12 +3,12 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: activity-inbox-and-incidents
-- Delivery: Shared private activity/ALARM/EVENT pages, focused key activity, counters, native controls and administrator panel implemented in the source candidate. The explicit ALARM/EVENT read-state control has synthetic HA, transport and compiled panel verification. The Smart Notifications incident roster has a separate private read through the administrator panel and installation device.
+- Delivery: Shared private activity/ALARM/EVENT pages, focused key activity, counters, native controls and administrator panel implemented in the source candidate. The explicit ALARM/EVENT read-state control has synthetic HA, transport and compiled panel verification. Smart Notifications incident rosters and selected event timelines have separate private reads through the administrator panel and installation device.
 - Last verified: 2026-12-03, pinned HA service/registry tests and compiled synthetic browser; public contract snapshot dated 2026-12-02. No new authenticated household read
 - Owners: My Verisure maintainers
 - Scope: Private historical activity, inbox counters and messages, and incident details
 - Required review gates: behavior, architecture, testing, documentation, security/operations
-- Open decisions blocking readiness: Authorized inbox transport, pagination and retention, incident detail scope and supported message actions
+- Open decisions blocking readiness: Native NEWS transport, incident media/report permissions, supported message actions and household acceptance
 
 ## 1. Executive summary
 
@@ -56,7 +56,7 @@ Expose history by explicit source and range. Sources can share a view while keep
 | Counters | `NotificationsNotifier` exposes category/unread information. Message bodies require a separate source |
 | Inbox | `xSGetNotificationsInbox` reads ALARM/EVENT by category and zero-based page, under MAILBOX service 89. Native `notifications.*` supplies NEWS listing/detail/count/deletion. A rollout flag and `newDesignInbox` metadata select official presentation; neither proves a different transport or permission |
 | Inbox read state | `xSUpdateNotifications` takes READ/UNREAD and notification identities without an installation argument. The private HA form reviews one message from a current receipt. The adapter re-resolves a single displayed message on its exact scoped page before the write or SMS replay. Independent readback confirms the requested state. Reads never invoke this mutation |
-| Incidents | `xSSmartNotificationsIncidenceList` reads one selected installation with active and visible service 520. The list shows provider occurrence time in UTC and the reported open flag. `xSSmartNotificationsOpenIncidenceList` serves live open-incident reconciliation. Incident detail, media and report generation have separate contracts |
+| Incidents | `xSSmartNotificationsIncidenceList` reads one selected installation with active and visible service 520. `xSSmartNotificationsIncidence` queries the event array for one selected incident. Both views show provider times in UTC. `xSSmartNotificationsOpenIncidenceList` serves live open-incident reconciliation. Media and report generation have separate contracts |
 | Prompts | `xSGetPromptList` identifies informational prompts with their own lifetime |
 
 Resolve requested historical media through its supported adapter without triggering a capture. An unknown timestamp stays unknown. `notifications.setTopicsPush` and `pushNotifications.setPushEnabled` belong to the native device bridge. Review any future HA subscription independently of settings on other devices.
@@ -102,6 +102,15 @@ after receipt. It serves the private result through authenticated, uncacheable
 HTTP. The panel retains it for at most five minutes and clears it on control,
 scope or route loss. The installation button links to the same panel reader.
 [Incident history evidence](../docs/validation/2026-12-03-incident-history.md)
+
+The detail route accepts an opaque roster reference from the same
+Home Assistant browser session. It rechecks current owner, installation,
+provider session and the exact selection before dispatch and after receipt.
+One bounded read produces an incident occurrence date and event times and
+classes. The provider number and private contact, free text, media and
+location fields stay outside the detail response. Browser-session rosters
+expire after five minutes, and a fresh roster supersedes the earlier one.
+[Incident detail evidence](../docs/validation/2026-12-03-incident-detail.md)
 
 ## 9. UI/UX and content contract
 
@@ -160,11 +169,12 @@ Document source availability, observed category coverage, filter bounds and priv
 
 The [private history plan](../docs/superpowers/plans/2026-12-02-private-history-and-inbox.md),
 [inbox read-state plan](../docs/superpowers/plans/2026-12-03-inbox-read-state.md) and
-[incident history plan](../docs/superpowers/plans/2026-12-03-incident-history.md)
+[incident history plan](../docs/superpowers/plans/2026-12-03-incident-history.md),
+with the [incident detail plan](../docs/superpowers/plans/2026-12-03-incident-detail.md),
 record the implementation and synthetic acceptance. Validate equivalent
 authorized household activity, ALARM/EVENT, counters, read-state changes and
-incident history independently. NEWS, deletion, historical media and incident
-detail/report generation require their own scoped acceptance.
+incident history and timelines independently. NEWS, deletion, historical media
+and incident report generation require their own scoped acceptance.
 
 ## 19. Definition of Done
 

@@ -14,7 +14,8 @@ The SHA-256 of the public asset is
 The [detail module](https://customers.verisure.es/3.9.0/static/js/2389.502571a2.chunk.js)
 queries one selected incident using its number and installation. It includes
 location, actor, contact, comment and media fields. Report generation and
-feedback have distinct mutations. This slice implements the list query.
+feedback have distinct mutations. The [selected-detail validation](2026-12-03-incident-detail.md)
+records the subsequent event timeline and its opaque roster selections.
 
 ## Source candidate validation
 
