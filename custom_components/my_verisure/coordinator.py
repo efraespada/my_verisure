@@ -52,13 +52,17 @@ from .core.application.coordinator_session_policy import (
 )
 from .core.application.installation_snapshot_service import InstallationSnapshotService
 from .core.application.device_inventory import physical_inventory
+from .core.application.legacy_installation_users import (
+    LEGACY_USERS_UNAVAILABLE, LegacyUsersRepository, LegacyUsersScope, LegacyUsersView,
+)
 from .core.application.device_management_state import merge_confirmed_alias
+from .device import installation_device_enabled
 from .management_results import ManagementResults
 from .panel_settings_results import PanelSettingsResults
 from .routine_settings_results import RoutineSettingsResults
 from .private_history_results import InboxReview, PrivateHistoryResults
 from .contact_results import ContactResults
-from .remote_revision_results import RemoteRevisionResults, remote_revision_device_enabled
+from .remote_revision_results import RemoteRevisionResults
 from .core.application.contact_states import ContactReadScope, contact_targets
 from .core.application.remote_revision import (
     REPORT_UNAVAILABLE, RemoteRevisionRead, RemoteRevisionReportRead, RemoteRevisionReportRepository, RemoteRevisionScope,
@@ -854,6 +858,40 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             raise ManagementError(unavailable)
         panel, caps = self._panel_capabilities_from_stored_data()
         return ManagementContext.from_snapshot(self.data or {}, self.installation_id, panel, caps)
+
+    def _legacy_users_context(self) -> ManagementContext:
+        if not installation_device_enabled(self.hass, self.config_entry):
+            raise ManagementError(LEGACY_USERS_UNAVAILABLE)
+        return self._private_owner_context(LEGACY_USERS_UNAVAILABLE)
+
+    @callback
+    def legacy_users_scope(self) -> LegacyUsersScope | None:
+        try:
+            return LegacyUsersScope.open(self._legacy_users_context(), self.get_session_hash())
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_read_legacy_users(self, binding: str, user_allowed: Callable[[], bool]) -> LegacyUsersView:
+        """Recheck the current owner and exact scope around one paced private read."""
+        scope = self.legacy_users_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(LEGACY_USERS_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.legacy_users_scope() != scope:
+                raise ManagementError(LEGACY_USERS_UNAVAILABLE)
+
+        state = self._get_operation_state()
+        if state.lock.locked():
+            raise ManagementError("Another panel operation is already in progress")
+        async with state.lock:
+            guard()
+            repository = self.composition_root.get(cast(type[LegacyUsersRepository], LegacyUsersRepository))
+            result = await repository.legacy_users(self._legacy_users_context(), scope, guard)
+            async with state.publication_lock:
+                guard()
+        return result
 
     @callback
     def keyring_form_context(self, *, rename: bool = False) -> ManagementContext:
@@ -1694,7 +1732,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     @callback
     def remote_revision_report_reference(self) -> str | None:
         target = self._remote_revision_results().report()
-        if target is None or not remote_revision_device_enabled(self.hass, self.config_entry):
+        if target is None or not installation_device_enabled(self.hass, self.config_entry):
             return None
         return target[2]
 
@@ -1708,7 +1746,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         scope, day, _ = target
 
         def guard() -> None:
-            if not user_allowed() or not remote_revision_device_enabled(self.hass, self.config_entry) or results.report() != target:
+            if not user_allowed() or not installation_device_enabled(self.hass, self.config_entry) or results.report() != target:
                 raise ManagementError(REPORT_UNAVAILABLE)
 
         state = self._get_operation_state()

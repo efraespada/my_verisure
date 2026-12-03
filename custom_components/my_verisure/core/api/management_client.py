@@ -14,6 +14,7 @@ from time import monotonic
 from typing import Any, cast
 
 from ..application.device_inventory import InventoryDevice
+from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
 from ..application.contact_states import ContactReadScope, contact_states
 from ..application.remote_revision import (
     REPORT_UNAVAILABLE, RemoteRevisionRead, RemoteRevisionReportRead, remote_revision, report_contents,
@@ -213,6 +214,20 @@ class ManagementClient(BaseClient):
     """Own management wire formats and a bounded confirmation workflow."""
 
     _next_management_request = 0.0
+
+    async def legacy_users(self, context: ManagementContext, scope: LegacyUsersScope, guard: Callable[[], None]) -> LegacyUsersView:
+        token, session = self._get_current_credentials()
+        scope.require(context, token)
+        guard()
+        headers = self._get_session_headers(session, token)
+        headers.update({"numinst": context.installation_id, "panel": context.panel, "x-capabilities": context.capabilities})
+        request = _ManagementRequest(self, headers, token, context)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                result = await request.read(q.LEGACY_INSTALLATION_USERS, guard=guard)
+                return legacy_users_view(result, context.installation_id, session.get("user"))
+        except TimeoutError:
+            raise ManagementError(LEGACY_USERS_UNAVAILABLE) from None
 
     async def remote_revision_report(self, context: ManagementContext, read: RemoteRevisionReportRead) -> bytes:
         token, session = self._get_current_credentials()

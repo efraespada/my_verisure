@@ -29,6 +29,7 @@ async def catalog_entry(hass):
                             data={"installation_id": "test"}, options={"management_enabled": True})
     entry.add_to_hass(hass)
     coordinator = object.__new__(MyVerisureDataUpdateCoordinator)
+    coordinator.hass = hass
     coordinator.config_entry = entry
     coordinator.installation_id = "test"
     coordinator.last_update_success = True
@@ -191,6 +192,7 @@ async def test_two_installations_with_the_same_provider_device_stay_separate(has
                             data={"installation_id": "other"}, options={"management_enabled": True})
     other.add_to_hass(hass)
     second = object.__new__(MyVerisureDataUpdateCoordinator)
+    second.hass = hass
     second.config_entry = other
     second.installation_id = "other"
     second.last_update_success = True

@@ -37,6 +37,7 @@ from ..log_manager import LogManager
 from ..api.device_manager import DeviceManager
 from ..api.management_client import ManagementClient
 from ..application.management import ManagementRepository
+from ..application.legacy_installation_users import LegacyUsersRepository
 from ..application.remote_revision import RemoteRevisionReportRepository
 from ..application.protected_codewords_port import CodewordsRepository
 from ..application.protected_user_pin_port import UserPinRepository
@@ -141,6 +142,11 @@ class MyVerisureModule(Module):
     ) -> ManagementRepository:
         """Bind the management port to the authenticated provider adapter."""
         return ManagementClient(session_manager, profile)
+
+    @singleton
+    @provider
+    def provide_legacy_users_repository(self, management: ManagementRepository) -> LegacyUsersRepository:
+        return cast(LegacyUsersRepository, management)
 
     @singleton
     @provider

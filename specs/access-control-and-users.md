@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: access-control-and-users
-- Delivery: Key inventory, aliases and selected user reads implemented. Partitioned activation and first assignment or transfer to a free compatible slot have staged native and panel flows. Tracking and notification channels have a private adapter verified with synthetic data. Production PIN changes remain gated.
+- Delivery: Key inventory, aliases, FAST/FSW secondary account reads and partitioned user reads implemented. Partitioned activation and first assignment or transfer to a free compatible slot have staged native and panel flows. Tracking and notification channels have a private adapter verified with synthetic data. Production PIN changes remain gated.
 - Last verified: 2026-12-03, public access contracts and synthetic transport and HA acceptance. Household evidence covers FAST inventory and the reversible alias cycle.
 - Owners: My Verisure maintainers
 - Scope: Physical access credentials, installation users, access modes and tracking
@@ -148,6 +148,21 @@ activation has synthetic two-surface acceptance. Live activation and deployment
 remain open. See the [Keyring validation](../docs/validation/2026-12-03-keyring-device-cards.md)
 and [partitioned inventory validation](../docs/validation/2026-12-03-partitioned-keyring.md).
 
+### Legacy secondary accounts
+
+An HA administrator can open **Verisure secondary accounts** from the panel or
+the native installation card. Opening the link is local. The explicit read
+uses the owner-only FAST/FSW `xSSecondUsers` request for the selected
+installation. Each displayed secondary login must have a confirmed
+installation membership. The view separates omitted unknown memberships from
+an empty eligible roster. Login labels are private and can themselves be
+identifying. The read omits contact fields and exposes no PIN, role or mode
+permissions. The authenticated response disables caching. The roster expires
+from the panel after five minutes. A verification challenge requires
+intervention in the official app. User administration and membership changes
+need their own contracts and live acceptance.
+[Legacy account validation](../docs/validation/2026-12-03-legacy-installation-users.md)
+
 ## 6. Functional behavior and state model
 
 | Function | Contract and constraints |
@@ -157,7 +172,7 @@ and [partitioned inventory validation](../docs/validation/2026-12-03-partitioned
 | Activation | The official editor uses a directional write value of `1` for activation and `2` for deactivation. Its status request uses a fixed selector of `1`. Active partitioned keys also require a selected user. A resolved legacy tracking rollout can introduce a distinct request after the key edit. Its challenge owns a separate masked phone and SMS proof |
 | SMS | The denial includes the challenge and destinations. `xSSendOtp` requests delivery. The original alias, activation or assignment mutation includes the code in its `Security` header once |
 | Tracking | A tracking or channel change uses `xSUpdateKey` with the original key type and requested channel booleans. A resolved legacy rollout can require `xSUpdateKeyTrackingStatus` with the original delta and exact slot. Alias-only edits preserve the reviewed flags |
-| Legacy users | `mkSecondUsers`, `mkAddSecondUser` and `DeleteSecondUser` are a distinct family |
+| Legacy users | `mkSecondUsers` reads `xSSecondUsers` for the selected alarm-owner workspace. The private HA projection retains account labels with proven membership. `mkAddSecondUser` and `DeleteSecondUser` are separate protected operations |
 | Partitioned users | `mkUsers` maps to `xSUsers`. PIN presence is readable; the secret value is not. Modern `xSUpdateUserDevices` and default `xSEditUser` use different rollout-selected input/status contracts; protected presentation, safe legacy schema and real acceptance remain pending |
 | Assignment | For the partitioned editor, `xSUpdateKey` includes the original `oldUserId` and selected `newUserId`. Assignment-only requests preserve activation and tracking with zero delta selectors. The eligible destination must have a free remote or tag-family slot |
 

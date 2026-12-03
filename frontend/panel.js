@@ -30,6 +30,7 @@ import { inboxSelections } from "./history.js";
 import { InboxReadFlow } from "./inbox-read-flow.js";
 import { contactModel, contactsAllowed } from "./contact-states.js";
 import { remoteRevisionAllowed, remoteRevisionModel, remoteRevisionReport } from "./remote-revision.js";
+import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
 if (!customElements.get("my-verisure-card-v1"))
@@ -52,6 +53,13 @@ const messages = {
     report_unavailable: "The inspection report could not be downloaded.",
     report_intervention: "Open the official Verisure app to verify access to this report.",
     report_paused: "Verisure temporarily paused requests. Try again after the pause.",
+    legacy_users: "Verisure secondary accounts",
+    legacy_users_read: "Read secondary accounts",
+    legacy_users_empty: "No secondary accounts were found for this installation.",
+    legacy_users_partial: "Accounts with incomplete membership information were omitted",
+    legacy_users_unavailable: "The secondary accounts could not be read.",
+    legacy_users_intervention: "Open the official Verisure app to verify access to these accounts.",
+    legacy_users_hide: "Hide secondary accounts",
     contact_open: "Open", contact_closed: "Closed", contact_unknown: "Unknown", contact_reported_at: "Reported time",
     installation: "Installation",
     choose: "Choose an installation",
@@ -267,6 +275,13 @@ const messages = {
     report_unavailable: "No se pudo descargar el informe de revisión.",
     report_intervention: "Verifica el acceso al informe en la app oficial de Verisure.",
     report_paused: "Verisure ha pausado las consultas. Vuelve a intentarlo después de la pausa.",
+    legacy_users: "Cuentas secundarias de Verisure",
+    legacy_users_read: "Consultar cuentas secundarias",
+    legacy_users_empty: "No se encontraron cuentas secundarias para esta instalación.",
+    legacy_users_partial: "Cuentas omitidas por falta de datos de vinculación",
+    legacy_users_unavailable: "No se pudieron consultar las cuentas secundarias.",
+    legacy_users_intervention: "Verifica el acceso a estas cuentas en la app oficial de Verisure.",
+    legacy_users_hide: "Ocultar cuentas secundarias",
     contact_open: "Abierto", contact_closed: "Cerrado", contact_unknown: "Desconocido", contact_reported_at: "Fecha informada",
     installation: "Instalación",
     choose: "Elige una instalación",
@@ -715,8 +730,9 @@ class MyVerisurePanel extends LitElement {
     };
     this._routeChanged = () => {
       this._keyActivity?.clear();
+      this._legacyUsers?.clear();
       this._inboxRouteObserved = null;
-      this._revisionRouteObserved = null;
+      this._deviceRouteObserved = null;
       this._revision++;
       this._controller?.setRoute(window.location.search, this._privateActive());
     };
@@ -754,6 +770,7 @@ class MyVerisurePanel extends LitElement {
     this._inboxRead?.dispose();
     this._keyring?.clear();
     this._keyActivity?.clear();
+    this._legacyUsers?.clear();
     this._protected = null;
     this._activation = null;
     this._assignment = null;
@@ -767,13 +784,17 @@ class MyVerisurePanel extends LitElement {
     this._inboxRead = null;
     this._keyring = null;
     this._keyActivity = null;
+    this._legacyUsers = null;
     this._privateOpen = false;
     this._controller?.dispose();
     this._controller = null;
     this.requestUpdate();
   }
   updated(changes) {
-    if (changes.has("hass")) this._connect();
+    if (changes.has("hass")) {
+      if (changes.get("hass")?.user?.id !== this.hass?.user?.id) this._legacyUsers?.clear();
+      this._connect();
+    }
     if (changes.has("route")) this._routeChanged();
     this._scheduleObservationExpiry();
     const search = window.location.search, route = entryRoute(search);
@@ -782,10 +803,12 @@ class MyVerisurePanel extends LitElement {
       const inbox = this.renderRoot.querySelector("#inbox-history");
       if (inbox) { this._inboxRouteObserved = route.entryId; inbox.scrollIntoView({ block: "start" }); }
     }
-    if (window.location.hash === "#remote-inspection" && route.entryId
-      && this._controller?.state.selected?.entry_id === route.entryId && this._revisionRouteObserved !== route.entryId) {
-      const section = this.renderRoot.querySelector("#remote-inspection");
-      if (section) { this._revisionRouteObserved = route.entryId; section.scrollIntoView({ block: "start" }); }
+    const anchor = window.location.hash;
+    const deviceRoute = route.entryId + anchor;
+    if (["#remote-inspection", "#secondary-accounts"].includes(anchor) && route.entryId
+      && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
+      const section = this.renderRoot.querySelector(anchor);
+      if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
     }
   }
   _connect() {
@@ -807,12 +830,14 @@ class MyVerisurePanel extends LitElement {
         }
         this._keyring?.reconcile(this._controller?.state.selected);
         this._keyActivity?.reconcile(selected);
+        this._legacyUsers?.reconcile(selected);
         this._controller?.flushRoute(this._privateActive());
       },
     );
     const privateChanged = () => {
         const wasOpen = this._privateOpen;
         this._privateOpen = this._privateActive();
+      if (this._privateOpen) this._legacyUsers?.clear();
         this._revision++;
         if (wasOpen && !this._privateOpen) {
           this._clearPrivateInputs();
@@ -846,9 +871,10 @@ class MyVerisurePanel extends LitElement {
     this._batteries = new BatteriesFlow((...args) => this.hass.callApi(...args), privateChanged);
     this._inboxRead = new InboxReadFlow((...args) => this.hass.callApi(...args), privateChanged,
       (entry, selection) => this.hass.callWS({ type: "my_verisure/inbox/read_state", config_entry_id: entry, selection }));
+    this._legacyUsers = new LegacyUsers((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
-    this._expiryTimer = setInterval(() => { this._protected.tick(); this._activation.tick(); this._assignment.tick(); this._tracking.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._inboxRead.tick(); this._keyring.reconcile(this._controller.state.selected); this._keyActivity.reconcile(this._controller.state.selected); }, 1000);
+    this._expiryTimer = setInterval(() => { this._protected.tick(); this._activation.tick(); this._assignment.tick(); this._tracking.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._inboxRead.tick(); this._keyring.reconcile(this._controller.state.selected); this._keyActivity.reconcile(this._controller.state.selected); this._legacyUsers.reconcile(this._controller.state.selected); }, 1000);
     this._timer = setInterval(() => {
       if (!document.hidden) this._refresh();
     }, 15000);
@@ -1455,6 +1481,25 @@ class MyVerisurePanel extends LitElement {
         </my-verisure-card-v1>`}
     </section>`;
   }
+  _legacyUsersView(selected, busy) {
+    const scope = legacyUsersScope(selected);
+    if (scope === null || typeof this.hass?.fetchWithAuth !== "function") return "";
+    const current = this._legacyUsers?.state;
+    const state = current?.scope === scope && current.entry === selected.entry_id ? current : null;
+    const rows = state?.rows;
+    return html`<section id="secondary-accounts" aria-label=${this._t("legacy_users")}>
+      <h2>${this._t("legacy_users")}</h2>
+      ${this._button(this._t("legacy_users_read"), () => {
+        if (!this._privateActive() && this._controller.state.selected === selected) this._legacyUsers.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("legacy_users_hide"), () => this._legacyUsers.clear(), false) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${rows?.accounts.length ? html`<ul>${rows.accounts.map(account => html`<li>${account}</li>`)}</ul>` : ""}
+      ${rows && rows.accounts.length === 0 && rows.omitted === 0 ? html`<p>${this._t("legacy_users_empty")}</p>` : ""}
+      ${rows?.omitted ? html`<p role="status">${this._t("legacy_users_partial")} (${rows.omitted})</p>` : ""}
+    </section>`;
+  }
   _downloadRevisionReport(entry) {
     const location = window.location.href;
     const user = this.hass.user?.id;
@@ -1513,7 +1558,7 @@ class MyVerisurePanel extends LitElement {
       notice: "",
     };
     const privateOpen = this._privateActive();
-    const busy = state.busy || state.loading || privateOpen;
+    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending;
     return html`<header>
         ${this.narrow
           ? html`<button
@@ -1564,6 +1609,7 @@ class MyVerisurePanel extends LitElement {
         </div>` : ""}
         ${this._keyringView(state.selected, busy)}
         ${this._keyActivityView(busy)}
+        ${this._legacyUsersView(state.selected, busy)}
         ${this._privateForm()}
         ${this._keyActivationForm()}
         ${this._keyAssignmentForm()}

@@ -168,6 +168,9 @@ INSTALLATION_USERS = Query(
     "xSUsers", _PANEL, _PANEL_ARG,
     f"alias role appAccess hasPin {_USER_MODE_PERMISSIONS}",
 )
+LEGACY_INSTALLATION_USERS = Query(
+    "xSSecondUsers", "numinst: String", _NUMINST_ARG, "res users { login installations { numinst } }",
+)
 KEY_ASSIGNMENT_USERS = Query("xSUsers", _PANEL, _PANEL_ARG, f"{_PIN_USER} {_USER_MODE_PERMISSIONS}")
 KEY_DETAILS = Query("xSKeys", _PANEL, _PANEL_ARG, f"keysList {{ {_KEY_DETAIL_FIELDS} }}")
 KEY_ACTIVATION_DETAILS = Query("xSKeys", _PANEL, _PANEL_ARG, f"keysList {{ {_KEY_DETAIL_FIELDS} lostKey }}")

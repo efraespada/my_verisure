@@ -891,6 +891,9 @@
       "open_remote_revision_report": {
         "name": "Open remote inspection report"
       },
+      "open_legacy_installation_users": {
+        "name": "Open Verisure secondary accounts"
+      },
       "device_read_program": {
         "name": "Read participation"
       },

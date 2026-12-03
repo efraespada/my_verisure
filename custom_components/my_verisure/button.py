@@ -19,6 +19,7 @@ from .routine_management_entities import RoutineManagementEntity, async_discover
 from .history_management_entities import async_discover_history_reads
 from .contact_entities import ContactReadButton, async_discover_contact_controls
 from .remote_revision_entities import RemoteRevisionButton, RemoteRevisionReportButton, async_discover_remote_revision
+from .legacy_users_entities import async_discover_legacy_users
 from .keyring import async_discover_key_controls
 
 
@@ -152,6 +153,7 @@ async def async_setup_entry(
     async_discover_contact_controls(hass, config_entry, async_add_entities, ContactReadButton)
     async_discover_remote_revision(hass, config_entry, async_add_entities, RemoteRevisionButton)
     async_discover_remote_revision(hass, config_entry, async_add_entities, RemoteRevisionReportButton)
+    async_discover_legacy_users(config_entry, async_add_entities)
     async_discover_key_controls(hass, config_entry, async_add_entities)
     
     # Wait for coordinator data to be available

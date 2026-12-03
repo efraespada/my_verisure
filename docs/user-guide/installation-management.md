@@ -221,6 +221,20 @@ se comprueba con una lectura nueva. FAST/FSW muestra los tres estados
 disponibles. Su edición está pendiente de validar la variante de guardado para
 la instalación.
 
+### Cuentas secundarias en FAST y FSW
+
+En el panel de **My Verisure**, elige la instalación y pulsa **Consultar
+cuentas secundarias**. También puedes pulsar **Abrir cuentas secundarias de
+Verisure** en la ficha de la instalación y seguir el enlace de la notificación.
+Hace falta Gestión habilitada, un administrador de HA y la cuenta propietaria
+de Verisure.
+
+Verás los nombres de inicio de sesión vinculados a la instalación. Si faltan
+datos para vincular alguna cuenta, el panel indica cuántas omitió. Pulsa
+**Ocultar cuentas secundarias** para cerrar la vista. Las cuentas se ocultan
+también al cambiar de instalación, perder acceso o caducar la consulta.
+Si Verisure pide verificación, continúa en la app oficial.
+
 Para cambiar el nombre de un aviso de Conéctame, ejecuta `list_routines` con
 la fuente `protect_me`. Si el aviso devuelve `reminder_ref`, úsala en
 `rename_reminder` con el nombre deseado. Incluye también su `reminder_state`

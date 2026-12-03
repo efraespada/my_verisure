@@ -19,8 +19,7 @@ from .coordinator import MyVerisureDataUpdateCoordinator
 from .core.application.management import ManagementAction
 from .core.application.remote_revision import revision_date
 from .core.const import DOMAIN
-from .device import get_device_info
-from .remote_revision_results import remote_revision_device_enabled
+from .device import get_device_info, installation_device_enabled
 
 
 class RemoteRevisionEntity(CoordinatorEntity[MyVerisureDataUpdateCoordinator]):
@@ -35,7 +34,7 @@ class RemoteRevisionEntity(CoordinatorEntity[MyVerisureDataUpdateCoordinator]):
 
     @property
     def available(self) -> bool:
-        return bool(remote_revision_device_enabled(self.hass, self._entry) and self.coordinator.management_remote_revision())
+        return bool(installation_device_enabled(self.hass, self._entry) and self.coordinator.management_remote_revision())
 
 
 class RemoteRevisionSensor(RemoteRevisionEntity, SensorEntity):

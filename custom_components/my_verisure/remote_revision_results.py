@@ -7,22 +7,13 @@ import logging
 from typing import Any
 from uuid import uuid4
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
 from .core.application.management import ManagementError
 from .core.application.remote_revision import RemoteRevisionScope, report_date_is_recent, revision_date, validate_revision_result
-from .core.const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
-
-
-@callback
-def remote_revision_device_enabled(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
-    return device is not None and not device.disabled
 
 
 class RemoteRevisionResults:
