@@ -174,6 +174,15 @@ La respuesta devuelve el nuevo `reminder_state`. La acción comprueba después
 el nombre, el horario, la condición y el estado del aviso. Un aviso con estado
 especial o incompleto no ofrece renombrado; revisa ese estado en la app oficial.
 
+En las visitas técnicas, `list_maintenance` devuelve `revision` cuando la cita
+tiene una identidad única, no está suspendida y sus datos permiten gestionarla.
+Pásala como `expected_revision` a la consulta de horarios, reserva o cancelación
+para detectar cambios desde la lectura anterior. Si la visita cambió, vuelve a
+consultarla y revisa la nueva información antes de confirmar. Esta referencia es
+opcional para mantener la compatibilidad con las acciones existentes; no bloquea
+cambios simultáneos en Verisure. La integración confirma una reserva o cancelación
+con una lectura posterior. La disponibilidad de un horario no reserva una cita.
+
 La comparación de `expected` usa una lectura nueva antes de guardar. El proveedor
 no ofrece aquí una condición de versión atómica verificada: un cambio externo
 entre esa lectura y el guardado sigue siendo un límite. La lectura posterior

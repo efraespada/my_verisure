@@ -678,6 +678,11 @@ list_maintenance_slots:
       required: true
       selector:
         date:
+    expected_revision:
+      name: "Observed appointment revision"
+      description: "Optional revision from List maintenance appointments. Reject if the visit changed."
+      selector:
+        text:
 
 schedule_maintenance:
   name: "Schedule or reschedule maintenance"
@@ -705,6 +710,11 @@ schedule_maintenance:
       name: "Time slot"
       description: "Copy the time slot exactly as it appears in the response."
       required: true
+      selector:
+        text:
+    expected_revision:
+      name: "Observed appointment revision"
+      description: "Optional revision from List maintenance appointments. Reject if the visit changed."
       selector:
         text:
     confirm:
@@ -739,6 +749,11 @@ cancel_maintenance:
               value: canNot
             - label: "I no longer want the visit"
               value: dontWant
+    expected_revision:
+      name: "Observed appointment revision"
+      description: "Optional revision from List maintenance appointments. Reject if the visit changed."
+      selector:
+        text:
     confirm:
       name: "Confirm the cancellation"
       required: true

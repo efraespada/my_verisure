@@ -102,17 +102,20 @@ _FIELDS: dict[ManagementAction, dict[Any, Any]] = {
     ManagementAction.LIST_MAINTENANCE_SLOTS: {
         probatio.Required("appointment_ref"): str,
         probatio.Required("date_from"): str,
+        probatio.Optional("expected_revision"): str,
     },
     ManagementAction.SCHEDULE_MAINTENANCE: {
         probatio.Required("appointment_ref"): str,
         probatio.Required("date"): str,
         probatio.Required("slot"): str,
         probatio.Required("confirm"): bool,
+        probatio.Optional("expected_revision"): str,
     },
     ManagementAction.CANCEL_MAINTENANCE: {
         probatio.Required("appointment_ref"): str,
         probatio.Required("reason"): probatio.In(CANCELLATION_REASONS),
         probatio.Required("confirm"): bool,
+        probatio.Optional("expected_revision"): str,
     },
     ManagementAction.SET_COMFORT_THRESHOLDS: {
         probatio.Required("device_ref"): str,

@@ -4,7 +4,7 @@
 - Date: 2026-11-24
 - Catalog capability ID: system-health-and-maintenance
 - Delivery: Comfort reads and thresholds, appointment management and battery task/shipment reads implemented on the management branch
-- Last verified: 2026-12-02, matching HA/native empty Comfort device reads; earlier household appointment/battery lists and synthetic tests
+- Last verified: 2026-12-03, public field/DIY/battery contracts and synthetic observed-visit regressions; earlier household matching forecast-only reads and empty appointment/battery lists
 - Owners: My Verisure maintainers
 - Scope: Device health, environment, support visits and battery replacement
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -70,7 +70,22 @@ Comfort separates indoor readings, outdoor weather and app display preferences. 
 
 Calendar events require confirmed appointment date, time window, duration, type and status. An available slot does not imply a booking. Keep `technicianUrl` and addresses private. The official client documents distinct slot and visit operations. [Appointments](https://customers.verisure.es/3.9.0/static/js/5608.f8c912da.chunk.js) · [Availability](https://customers.verisure.es/3.9.0/static/js/9601.fff87577.chunk.js)
 
+The existing field-visit actions accept an optional observed `expected_revision`.
+The list offers `revision` only for a unique readable non-suspended resource.
+Compare it with the already-required fresh visit list before capacity, a no-op
+or a mutation; a conflict adds no provider lookup or automatic retry. This is
+an optimistic local observation, not an atomic server version or permission.
+Legacy callers remain supported. Field and DIY scheduling use distinct route
+targets and documents. ASCII slot/date validation, exact spelling, unknown
+metadata and missing/null distinctions are covered by the complete critical
+coverage gate. See the [contract and regression report](../docs/validation/2026-12-03-maintenance-and-battery-contracts.md).
+
 A DIY workflow progresses from eligible to prepared, active and confirmed complete or requiring intervention. Measure closing behavior, attempt limits and panel protection on failure, cancellation, connection loss and restart. Acceptance, receipt, rejection, resend and contingency remain distinct steps. Time passing supplies insufficient proof of restoration.
+
+Public source shows the official tutorial invokes `DIYInit` on mount. HA must
+require a separate explicit eligible intent instead. `deviceOK`, successful
+check and pending validation do not establish restored protection. These
+physical steps remain unavailable until restoration and recovery are verified.
 
 ## 7. User-facing configuration
 

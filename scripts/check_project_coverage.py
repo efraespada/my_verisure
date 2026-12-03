@@ -31,6 +31,7 @@ COMPLETE_MODULES = (
     "core/application/management_access.py",
     "core/application/key_rename.py",
     "core/application/reminders.py",
+    "core/application/maintenance.py",
     "core/application/routine_settings_state.py",
     "routine_settings_results.py",
     "routine_management_entities.py",

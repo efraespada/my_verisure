@@ -756,6 +756,41 @@ async def test_installation_action_resolves_only_loaded_selected_entry(hass, ins
     assert client.execute.await_args.args[2] is None
 
 
+@pytest.mark.parametrize("action,values", [
+    (ManagementAction.LIST_MAINTENANCE_SLOTS, {"date_from": "2027-01-09"}),
+    (ManagementAction.SCHEDULE_MAINTENANCE, {"date": "2027-01-09", "slot": "9-13", "confirm": True}),
+    (ManagementAction.CANCEL_MAINTENANCE, {"reason": "dontWant", "confirm": True}),
+])
+@pytest.mark.parametrize("observed", [False, True])
+async def test_visit_service_preserves_optional_observed_revision(hass, installation, admin, action, values, observed):
+    entry, _, coordinator, client = installation
+    coordinator.data["detailed_installation"]["installation"]["services"].append({
+        "id_service": "67", "active": True, "visible": True,
+    })
+    request = {"appointment_ref": "a" * 64, **values}
+    if observed:
+        request["expected_revision"] = "b" * 64
+    client.execute.return_value = {"changed": False}
+    await _call(hass, action, {"config_entry_id": entry.entry_id, **request}, admin, response=True)
+    selected, context, target, forwarded = client.execute.await_args.args
+    assert (selected, context.installation_id, target, forwarded) == (action, "test", None, request)
+
+
+@pytest.mark.parametrize("action,values", [
+    (ManagementAction.LIST_MAINTENANCE_SLOTS, {"date_from": "2027-01-09"}),
+    (ManagementAction.SCHEDULE_MAINTENANCE, {"date": "2027-01-09", "slot": "9-13", "confirm": True}),
+    (ManagementAction.CANCEL_MAINTENANCE, {"reason": "dontWant", "confirm": True}),
+])
+async def test_visit_service_rejects_nontext_revision_before_shared_client(hass, installation, admin, action, values):
+    entry, _, _, client = installation
+    with pytest.raises(probatio.Invalid):
+        await _call(hass, action, {
+            "config_entry_id": entry.entry_id, "appointment_ref": "a" * 64,
+            "expected_revision": False, **values,
+        }, admin, response=True)
+    client.execute.assert_not_awaited()
+
+
 @pytest.mark.parametrize(
     ("action", "values", "returned"),
     [

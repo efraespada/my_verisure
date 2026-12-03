@@ -19,7 +19,7 @@ from ..application.exceptions import (
 )
 from ..application.key_rename import KeyRenameChallenge, KeyRenameIntent, KeyRenameVerificationRequired
 from ..application.maintenance import (
-    AppointmentIntent, appointment_date, appointment_reference,
+    AppointmentIntent, appointment_date, appointment_reference, appointment_revision,
     appointment_slot, battery_reference, maintenance_id, slot_clock,
 )
 from ..application.management import (
@@ -494,6 +494,11 @@ class ManagementClient(BaseClient):
         if match is None or match[1].get("suspended") is True:
             raise ManagementError("The selected maintenance appointment is unavailable")
         identifier, row = match
+        if (
+            intent.expected_revision is not None
+            and appointment_revision(installation_id, row) != intent.expected_revision
+        ):
+            raise ManagementError("The selected maintenance appointment changed; read it again")
         if action is ManagementAction.CANCEL_MAINTENANCE:
             if _unscheduled(row):
                 return {"scheduled": False, "changed": False}
@@ -950,11 +955,18 @@ def _battery_tasks(payload: Mapping[str, Any], installation_id: str) -> dict[str
 
 
 def _appointment_list(payload: Mapping[str, Any], installation_id: str) -> dict[str, Any]:
+    rows = _records(payload.get("maintenances"))
+    counts = Counter(maintenance_id(row.get("id")) for row in rows)
     items = []
-    for row in _records(payload.get("maintenances")):
+    for row in rows:
         item = _fields(row, ("date", "slot", "duration", "type", "suspended"))
         if (identifier := maintenance_id(row.get("id"))) is not None:
             item["appointment_ref"] = appointment_reference(installation_id, identifier)
+            if (
+                counts[identifier] == 1
+                and (revision := appointment_revision(installation_id, row)) is not None
+            ):
+                item["revision"] = revision
         items.append(item)
     return {"items": items}
 
