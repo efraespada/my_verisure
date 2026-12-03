@@ -3,12 +3,12 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: access-control-and-users
-- Delivery: Key inventory, aliases and selected user reads implemented; private user/PIN reads and prepared private change forms are implemented; production changes remain gated
-- Last verified: 2026-12-03, public PIN contracts, synthetic native/REST forms and compiled panel checks; earlier household alias evidence remains separate
+- Delivery: Key inventory, aliases and selected user reads implemented. Partitioned key activation has a staged HA flow, and first assignment or transfer to a free compatible slot has a private provider adapter. Production PIN changes remain gated.
+- Last verified: 2026-12-03, public access contracts and synthetic transport and HA acceptance. Household evidence covers FAST inventory and the reversible alias cycle.
 - Owners: My Verisure maintainers
 - Scope: Physical access credentials, installation users, access modes and tracking
 - Required review gates: behavior, architecture, testing, documentation, security/operations
-- Open decisions blocking readiness: Additional panel and role differences, tracking flags, reassignment, digital access and effects of user changes
+- Open decisions blocking readiness: Additional panel and role differences, tracking flags, reassignment with displacement, digital access and effects of user changes
 
 ## 1. Executive summary
 
@@ -52,8 +52,8 @@ flowchart LR
 ```
 
 The alias and activation flows read the target before submission and after the
-provider confirms. Assignment and permissions need their own typed intents,
-confirmation and readback.
+provider confirms. Each physical assignment and permission change has a distinct
+intent, authorization and readback contract.
 
 The prepared activation transport binds an explicit direction to a five-minute
 owner scope, a complete physical identity and a reviewed settings fingerprint.
@@ -67,6 +67,16 @@ and native button open the same targeted HA review when a supported partitioned
 installation has an entitled owner and the current roster identifies an eligible
 key. See the [activation transport evidence](../docs/validation/2026-12-03-protected-key-activation.md)
 and [HA activation flow validation](../docs/validation/2026-12-03-key-activation-ha.md).
+
+The prepared partitioned assignment transport compares `xSKeys` and `xSUsers`
+for the selected physical key. It supports initial assignment and transfer to an
+eligible user with a free compatible slot. The request names the reviewed current
+owner and destination, preserves activation and tracking and requires an
+explicit confirmation. The independent read verifies the assignment on both
+rosters and preserves the affected users' other slots, role, mode permissions,
+app access and PIN presence. Occupied destinations require separate displacement
+and recovery evidence. HA admission and presentation remain open.
+[Assignment transport validation](../docs/validation/2026-12-03-protected-key-assignment.md)
 
 ### Owner-selected key device journey (2026-12-03)
 
@@ -114,11 +124,11 @@ and [partitioned inventory validation](../docs/validation/2026-12-03-partitioned
 | Inventory | Official `mkGetKeysRemotesList` reads `xSKeys.keysList` with separate slot, type, activation and tracking fields |
 | Alias | `UpdateKey` maps to `xSUpdateKey`. `GetKeyUpdStatus` maps to `xSKeyupdStatus` when there is a reference. An immediate `OK` requires fresh inventory confirmation |
 | Activation | The official editor uses a directional write value of `1` for activation and `2` for deactivation. Its status request uses a fixed selector of `1`. Active partitioned keys also require a selected user. Legacy tracking rollout can introduce a distinct request after the key edit |
-| SMS | The denial includes the challenge and destinations. `xSSendOtp` requests delivery. The same alias mutation includes the code in its `Security` header once |
+| SMS | The denial includes the challenge and destinations. `xSSendOtp` requests delivery. The original alias, activation or assignment mutation includes the code in its `Security` header once |
 | Tracking | `xSUpdateKeyTrackingStatus` is feature-dependent. Preserve the current value in an alias-only edit |
 | Legacy users | `mkSecondUsers`, `mkAddSecondUser` and `DeleteSecondUser` are a distinct family |
 | Partitioned users | `mkUsers` maps to `xSUsers`. PIN presence is readable; the secret value is not. Modern `xSUpdateUserDevices` and default `xSEditUser` use different rollout-selected input/status contracts; protected presentation, safe legacy schema and real acceptance remain pending |
-| Reassignment | Preserve `oldUserId` and `newUserId` when required, and validate the target's eligibility |
+| Assignment | For the partitioned editor, `xSUpdateKey` includes the original `oldUserId` and selected `newUserId`. Assignment-only requests preserve activation and tracking with zero delta selectors. The eligible destination must have a free remote or tag-family slot |
 
 FAST can return null `lixCu` and `serialNumber` and a shared `workOrder`. A unique active legacy slot then uses installation, `lix`, key type, work order and current alias in its opaque edit reference. Rename invalidates that edit reference. A full hardware identity supports a stable reference. Preserve nulls in the patch. Ambiguous or inactive slots without hardware identity remain readable.
 
@@ -155,7 +165,7 @@ household eligible hardware and equivalent provider timings remain open in the
 
 ## 7. User-facing configuration
 
-Enable entry management to use administrator actions. Use `list_keys` for opaque references and provider-supported alias length. `rename_key` supports eligible changes without SMS. Use private reconfiguration when Verisure requires SMS. Future activation, tracking and role changes need target-specific controls and confirmation.
+Enable entry management to use administrator actions. Use `list_keys` for opaque references and provider-supported alias length. `rename_key` supports eligible changes without SMS. Use private reconfiguration when Verisure requires SMS. Use the private targeted review when the Keyring offers an eligible activation or deactivation. Assignment, tracking and role changes still need target-specific HA controls and confirmation.
 
 ## 8. Clean Architecture design
 
@@ -208,6 +218,7 @@ Document supported panels, masked SMS confirmation and how to obtain a new legac
 |---|---|
 | ACCESS-1, ACCESS-3, ACCESS-6–8 | `access_keys.py`, `key_rename.py`, `management_client.py` and HA reconfiguration. See `test_management_client.py` and `test_management_services.py` |
 | ACCESS-2, ACCESS-4–5 | `protected_key_activation.py`, `protected_key_activation_client.py`, `access_keys.py` and `key_activation_config_flow.py` verify direction, assignments, targets, HA admission and legacy partial outcomes with invented hardware. Validate live roles against §16 |
+| ACCESS-2–3, ACCESS-5–8 | `key_assignment.py`, `access_keys.py`, `protected_key_activation_client.py` and `test_key_assignment.py` cover first assignment, free-slot transfer, scope, expired or changed reviews, SMS and preservation on both rosters |
 
 ## 18. Implementation or maintenance sequence
 

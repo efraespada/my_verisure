@@ -102,6 +102,11 @@ class UserPinSnapshot:
         return sum(bool(row) for row in self._assignments)
 
     @property
+    def hardware_assignments(self) -> tuple[tuple[HardwareIdentity, ...], ...]:
+        """Retain the distinction between an empty and an unidentified slot."""
+        return self._assignments
+
+    @property
     def preservation_key(self) -> tuple[Any, ...]:
         return self._id, self.role, self.alias, self.app_access, self._assignments
 

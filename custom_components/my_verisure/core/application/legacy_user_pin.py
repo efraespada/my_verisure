@@ -47,7 +47,8 @@ def _sequence(value: object) -> list[Any]:
     return value
 
 
-def _permissions(value: object) -> list[dict[str, Any]] | None:
+def validated_mode_permissions(value: object) -> list[dict[str, Any]] | None:
+    """Validate the shared installation-user partition and mode projection."""
     if value is None:
         return None
     partitions, seen = [], set()
@@ -105,7 +106,7 @@ def _validated(value: object) -> dict[str, Any]:
                 raise ManagementError(_UNAVAILABLE)
             hardware = dict(hardware)
         result[key] = hardware
-    result["armModesPermissions"] = _permissions(data["armModesPermissions"])
+    result["armModesPermissions"] = validated_mode_permissions(data["armModesPermissions"])
     result["periods"] = _periods(data["periods"])
     _target(result)
     return result

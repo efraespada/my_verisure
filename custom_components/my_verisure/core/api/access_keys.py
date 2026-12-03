@@ -9,6 +9,7 @@ import re
 from typing import Any
 
 from ..application.management import ManagementError
+from ..application.key_assignment import AssignmentKey
 from ..application.protected_key_activation import KeyActivationBaseline, KeyActivationScope
 
 
@@ -172,15 +173,30 @@ def key_activation_observation(
     scope: KeyActivationScope, rows: list[dict[str, Any]], reference: str,
 ) -> tuple[KeyActivationBaseline, dict[str, Any]]:
     """Resolve an exact hardware Keyring ID and build its preserved wire fields."""
-    matches = [row for row in rows if _keyring_identity(scope.installation_id, row, False) == reference]
-    if len(matches) != 1:
-        raise ManagementError("The selected key does not have an unambiguous hardware binding")
-    row = matches[0]
-    patch = _key_activation_fields(row, rows)
+    row, patch = _selected_key_fields(scope.installation_id, rows, reference)
     fields = json.dumps([patch, row["controlled"]], sort_keys=True)
     baseline = KeyActivationBaseline(scope, reference, patch["alias"], row["activate"], row["user"] is not None,
                                      sha256(fields.encode()).hexdigest())
     return baseline, patch
+
+
+def key_assignment_observation(
+    scope: KeyActivationScope, rows: list[dict[str, Any]], reference: str,
+) -> tuple[AssignmentKey, dict[str, Any]]:
+    """Keep the old owner separate from the fingerprint of unrelated settings."""
+    row, patch = _selected_key_fields(scope.installation_id, rows, reference)
+    unchanged = {name: value for name, value in patch.items() if name not in {"oldUserId", "newUserId"}}
+    fields = json.dumps([unchanged, row["controlled"]], sort_keys=True)
+    return AssignmentKey(reference, row["keyType"], str(row["lixCu"]), patch["oldUserId"],
+                         patch["alias"], row["activate"], sha256(fields.encode()).hexdigest()), patch
+
+
+def _selected_key_fields(installation_id: str, rows: list[dict[str, Any]], reference: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    matches = [row for row in rows if _keyring_identity(installation_id, row, False) == reference]
+    if len(matches) != 1:
+        raise ManagementError("The selected key does not have an unambiguous hardware binding")
+    row = matches[0]
+    return row, _key_activation_fields(row, rows)
 
 
 def _key_activation_fields(row: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:

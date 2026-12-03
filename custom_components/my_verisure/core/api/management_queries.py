@@ -141,11 +141,13 @@ SET_WIFI_LEGACY = Query("xSUpdateWifiFastConnection", _WIFI_INPUT, _WIFI_INPUT_A
 SET_WIFI_LEGACY_STATUS = _status("xSUpdateWifiFastConnectionStatus")
 _KEY_FIELDS = "alias keyType activate controlled"
 _KEY_DETAIL_FIELDS = f"{_KEY_FIELDS} lix lixCu armType serialNumber workOrder sendEmail sendPush user {{ idUser }}"
+_USER_MODE_PERMISSIONS = "armModesPermissions { id armModes { id userPermissions { leaveState enterState } } }"
 KEYS = Query("xSKeys", _PANEL, _PANEL_ARG, f"keysList {{ {_KEY_FIELDS} }}")
 INSTALLATION_USERS = Query(
     "xSUsers", _PANEL, _PANEL_ARG,
-    "alias role appAccess hasPin armModesPermissions { id armModes { id userPermissions { leaveState enterState } } }",
+    f"alias role appAccess hasPin {_USER_MODE_PERMISSIONS}",
 )
+KEY_ASSIGNMENT_USERS = Query("xSUsers", _PANEL, _PANEL_ARG, f"{_PIN_USER} {_USER_MODE_PERMISSIONS}")
 KEY_DETAILS = Query("xSKeys", _PANEL, _PANEL_ARG, f"keysList {{ {_KEY_DETAIL_FIELDS} }}")
 KEY_ACTIVATION_DETAILS = Query("xSKeys", _PANEL, _PANEL_ARG, f"keysList {{ {_KEY_DETAIL_FIELDS} lostKey }}")
 RENAME_KEY = Query(

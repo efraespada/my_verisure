@@ -1,4 +1,4 @@
-"""Fixed paced packets for a reviewed physical key activation change.
+"""Fixed paced packets for reviewed physical key changes.
 
 Generated with ha-integration@aurora-smart-home v1.1.0
 https://github.com/tonylofgren/aurora-smart-home
@@ -12,20 +12,24 @@ from time import monotonic
 from typing import Any
 
 from ..application.exceptions import MyVerisureAuthenticationError, MyVerisureServiceBlockedError
+from ..application.key_assignment import (
+    KeyAssignmentRequest, KeyAssignmentResult, KeyAssignmentReview, KeyAssignmentSms, KeyAssignmentVerificationRequired,
+)
 from ..application.management import ManagementError
 from ..application.otp_code_policy import is_valid_otp_code
+from ..application.private_sms import PrivateRequest, RequestSmsVerification
 from ..application.protected_key_activation import (
     KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope,
     KeyActivationSms, KeyActivationVerificationRequired, TrackingResult, key_activation_reference,
 )
 from . import management_queries as q
-from .access_keys import key_activation_observation
+from .access_keys import key_activation_observation, key_assignment_observation
 from .private_operation_response import ordinary_otp_metadata, private_result
 
-_UNCONFIRMED = "The key activation requires reconciliation. Read the current key state before repeating it."
+_UNCONFIRMED = "The key change requires reconciliation. Read the current key state before repeating it."
 
 
-class ProtectedKeyActivationClient:
+class ProtectedKeyClient:
     """Use exact scoped writes followed by independent observation."""
 
     def __init__(self, wire: Callable[..., Awaitable[object]], clock: Callable[[], float] = monotonic) -> None:
@@ -58,11 +62,14 @@ class ProtectedKeyActivationClient:
     async def _read(
         self, scope: KeyActivationScope, key_ref: str, guard: Callable[[], None],
     ) -> tuple[KeyActivationBaseline, dict[str, Any]]:
+        return key_activation_observation(scope, await self._key_rows(scope, guard), key_ref)
+
+    async def _key_rows(self, scope: KeyActivationScope, guard: Callable[[], None]) -> list[dict[str, Any]]:
         result = self._result(await self._call(scope, q.KEY_ACTIVATION_DETAILS, {}, guard), q.KEY_ACTIVATION_DETAILS)
         rows = result.get("keysList")
         if not isinstance(rows, list) or len(rows) > 256 or any(not isinstance(row, dict) for row in rows):
             raise ManagementError("Verisure returned an invalid key inventory")
-        return key_activation_observation(scope, rows, key_ref)
+        return rows
 
     async def review(self, scope: KeyActivationScope, key_ref: object, guard: Callable[[], None]) -> KeyActivationBaseline:
         observed, _ = await self._read(scope, key_activation_reference(key_ref), guard)
@@ -76,11 +83,15 @@ class ProtectedKeyActivationClient:
         self, request: KeyActivationRequest, verification: KeyActivationSms, choice: object, guard: Callable[[], None],
     ) -> None:
         request.require_verification(verification)
+        await self._send_sms(request.scope, request, verification, choice, guard)
+
+    async def _send_sms(self, scope: KeyActivationScope, request: PrivateRequest,
+                        verification: RequestSmsVerification, choice: object, guard: Callable[[], None]) -> None:
         values = verification.start_send(request, choice, now=self._clock())
         try:
             query = q.SEND_KEY_RENAME_SMS
-            if self._result(await self._call(request.scope, query, values, guard), query).get("res") != "OK":
-                raise ManagementError("Verisure did not confirm the key activation SMS send")
+            if self._result(await self._call(scope, query, values, guard), query).get("res") != "OK":
+                raise ManagementError("Verisure did not confirm the private key SMS send")
             verification.mark_sent(request, now=self._clock())
         except BaseException:
             verification.close()
@@ -105,19 +116,9 @@ class ProtectedKeyActivationClient:
         scope, key_ref = request.scope, request.baseline.key_ref
         fresh, preserved = await self._read(scope, key_ref, guard)
         request.require_baseline(fresh)
-        query = q.RENAME_KEY
         desired = {**preserved, "activate": 1 if request.desired_active else 2}
-        packet = await self._call(scope, query, {"input": desired}, guard, security)
-        if security is None and isinstance(packet, Mapping):
-            metadata = ordinary_otp_metadata(packet, query.root)
-            if metadata is not None and packet["errors"][0].get("path") == [query.root]:
-                raise KeyActivationVerificationRequired(request.open_verification(metadata, now=self._clock()))
-        initial = self._result(packet, query)
-        reference = initial.get("referenceId")
-        if initial.get("res") != "OK" or reference is not None:
-            if (initial.get("res") not in ("OK", "WAIT") or not isinstance(reference, str)
-                    or not 1 <= len(reference) <= 256 or not reference.strip() or not reference.isprintable()):
-                raise ManagementError(_UNCONFIRMED)
+        reference = await self._write_key(scope, desired, guard, security,
+            lambda metadata: KeyActivationVerificationRequired(request.open_verification(metadata, now=self._clock())))
         tracking: TrackingResult = "unconfirmed" if scope.legacy_tracking else "not_required"
         accepted = request.retain_result(KeyActivationResult(None, tracking, False))
         try:
@@ -137,6 +138,23 @@ class ProtectedKeyActivationClient:
         request.retain_result(KeyActivationResult(active, tracking, False))
         settings_preserved = await self._confirm_state(request, guard) is not None
         return request.retain_result(KeyActivationResult(active, tracking, settings_preserved))
+
+    async def _write_key(self, scope: KeyActivationScope, desired: dict[str, Any], guard: Callable[[], None],
+                         security: str | None, issue_proof: Callable[[object], ManagementError]) -> str | None:
+        query = q.RENAME_KEY
+        packet = await self._call(scope, query, {"input": desired}, guard, security)
+        if security is None and isinstance(packet, Mapping):
+            metadata = ordinary_otp_metadata(packet, query.root)
+            if metadata is not None and packet["errors"][0].get("path") == [query.root]:
+                raise issue_proof(metadata)
+        initial = self._result(packet, query)
+        reference = initial.get("referenceId")
+        if initial.get("res") == "OK" and reference is None:
+            return None
+        if (initial.get("res") not in ("OK", "WAIT") or not isinstance(reference, str)
+                or not 1 <= len(reference) <= 256 or not reference.strip() or not reference.isprintable()):
+            raise ManagementError(_UNCONFIRMED)
+        return reference
 
     async def _confirm_state(self, request: KeyActivationRequest, guard: Callable[[], None]) -> bool | None:
         try:
@@ -169,3 +187,57 @@ class ProtectedKeyActivationClient:
         except ManagementError:
             return "unconfirmed"
         return "acknowledged" if result.get("res") == "OK" else "unconfirmed"
+
+    async def _assignment_read(self, scope: KeyActivationScope, key_ref: str,
+                               guard: Callable[[], None]) -> tuple[KeyAssignmentReview, dict[str, Any]]:
+        if not scope.partitioned:
+            raise ManagementError("This panel does not support private key assignment")
+        key, preserved = key_assignment_observation(scope, await self._key_rows(scope, guard), key_ref)
+        query = q.KEY_ASSIGNMENT_USERS
+        # xSUsers returns a collection directly, while xSKeys wraps its rows.
+        payload = await self._call(scope, query, {}, guard)
+        users = private_result(payload, query.root, _UNCONFIRMED)
+        return KeyAssignmentReview.parse(scope, key, users), preserved
+
+    async def assignment_review(self, scope: KeyActivationScope, key_ref: object,
+                                guard: Callable[[], None]) -> KeyAssignmentReview:
+        review, _ = await self._assignment_read(scope, key_activation_reference(key_ref), guard)
+        return review
+
+    async def assignment_apply(self, request: KeyAssignmentRequest, guard: Callable[[], None]) -> KeyAssignmentResult:
+        request.begin()
+        return await self._assign(request, guard)
+
+    async def assignment_send_sms(self, request: KeyAssignmentRequest, verification: KeyAssignmentSms,
+                                  choice: object, guard: Callable[[], None]) -> None:
+        request.require_verification(verification)
+        await self._send_sms(request.scope, request, verification, choice, guard)
+
+    async def assignment_verify(self, request: KeyAssignmentRequest, verification: KeyAssignmentSms,
+                                code: object, guard: Callable[[], None]) -> KeyAssignmentResult:
+        if not is_valid_otp_code(code):
+            raise ManagementError("Enter the current six-digit code for this key assignment")
+        request.require_verification(verification)
+        security: str | None = verification.start_confirmation(request, code, now=self._clock())
+        try:
+            return await self._assign(request, guard, security)
+        finally:
+            security = None
+            verification.close()
+
+    async def _assign(self, request: KeyAssignmentRequest, guard: Callable[[], None],
+                      security: str | None = None) -> KeyAssignmentResult:
+        scope, key_ref = request.scope, request.original.key.reference
+        review, preserved = await self._assignment_read(scope, key_ref, guard)
+        request.require_original(review)
+        desired = {**preserved, "newUserId": request.destination_id}
+        reference = await self._write_key(scope, desired, guard, security,
+            lambda metadata: KeyAssignmentVerificationRequired(request.open_verification(metadata, now=self._clock())))
+        request.mark_accepted()
+        try:
+            if reference is not None:
+                await self._poll(scope, reference, preserved, guard)
+            observed, _ = await self._assignment_read(scope, key_ref, guard)
+            return KeyAssignmentResult(request.confirmed_by(observed))
+        except ManagementError:
+            return KeyAssignmentResult(False)

@@ -11,7 +11,7 @@ import pytest
 
 from custom_components.my_verisure.core.api import management_client
 from custom_components.my_verisure.core.api.access_keys import keyring_inventory
-from custom_components.my_verisure.core.api.protected_key_activation_client import ProtectedKeyActivationClient
+from custom_components.my_verisure.core.api.protected_key_activation_client import ProtectedKeyClient
 from custom_components.my_verisure.core.application.exceptions import MyVerisureAuthenticationError, MyVerisureServiceBlockedError
 from custom_components.my_verisure.core.application.management import ManagementError
 from custom_components.my_verisure.core.application.protected_key_activation import (
@@ -167,8 +167,8 @@ async def test_scope_revocation_prevents_the_first_request(transport, context, l
     elif loss == "installation":
         context = replace(context, installation_id="different")
     elif loss == "expiry":
-        monkeypatch.setattr(management_client, "ProtectedKeyActivationClient",
-                            lambda wire: ProtectedKeyActivationClient(wire, clock=lambda: scope.deadline))
+        monkeypatch.setattr(management_client, "ProtectedKeyClient",
+                            lambda wire: ProtectedKeyClient(wire, clock=lambda: scope.deadline))
     elif loss == "local grant":
         guard.side_effect = ManagementError("Owner approval unavailable")
     with pytest.raises(ManagementError):

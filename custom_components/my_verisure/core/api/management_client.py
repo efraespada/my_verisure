@@ -18,6 +18,7 @@ from ..application.exceptions import (
     MyVerisureAuthenticationError, MyVerisureServiceBlockedError,
 )
 from ..application.key_rename import KeyRenameChallenge, KeyRenameIntent, KeyRenameVerificationRequired
+from ..application.key_assignment import KeyAssignmentRequest, KeyAssignmentResult, KeyAssignmentReview, KeyAssignmentSms
 from ..application.maintenance import (
     AppointmentIntent, appointment_date, appointment_reference, appointment_revision,
     appointment_slot, battery_reference, maintenance_id, slot_clock,
@@ -42,7 +43,7 @@ from .access_keys import key_alias_input, key_alias_limit, key_inventory_referen
 from .base_client import BaseClient
 from .otp_authorization import OTPAuthorizationPolicy, PreparedOTPData
 from .protected_codewords_client import ProtectedCodewordsClient
-from .protected_key_activation_client import ProtectedKeyActivationClient
+from .protected_key_activation_client import ProtectedKeyClient
 from .protected_user_pin_client import ProtectedUserPinClient
 from ..application.trusted_terminals import TerminalRequest, TerminalScope, TerminalRoster, TerminalVerification
 from .trusted_terminals_client import TrustedTerminalsClient
@@ -242,7 +243,7 @@ class ManagementClient(BaseClient):
         wire = self._private_management_wire(context, scope, guard)
         try:
             async with asyncio.timeout(_OPERATION_SECONDS):
-                return await ProtectedKeyActivationClient(wire._fetch_payload).review(scope, key_ref, guard)
+                return await ProtectedKeyClient(wire._fetch_payload).review(scope, key_ref, guard)
         except TimeoutError:
             raise ManagementError(_UNCONFIRMED) from None
 
@@ -256,10 +257,10 @@ class ManagementClient(BaseClient):
         choice: object, guard: Callable[[], None],
     ) -> None:
         request.require_verification(verification)
-        wire = self._key_activation_wire(context, request.scope, guard, verification)
+        wire = self._key_edit_wire(context, request.scope, guard, verification)
         try:
             async with asyncio.timeout(_OPERATION_SECONDS):
-                await ProtectedKeyActivationClient(wire._fetch_payload).send_sms(request, verification, choice, guard)
+                await ProtectedKeyClient(wire._fetch_payload).send_sms(request, verification, choice, guard)
         except TimeoutError:
             raise ManagementError("Verisure did not confirm the key activation SMS send") from None
 
@@ -270,9 +271,9 @@ class ManagementClient(BaseClient):
         request.require_verification(verification)
         return await self._key_activation(context, request, guard, verification, code)
 
-    def _key_activation_wire(
+    def _key_edit_wire(
         self, context: ManagementContext, scope: KeyActivationScope, guard: Callable[[], None],
-        verification: KeyActivationSms | None,
+        verification: KeyActivationSms | KeyAssignmentSms | None,
     ) -> _ManagementRequest:
         try:
             return self._private_management_wire(context, scope, guard)
@@ -285,8 +286,8 @@ class ManagementClient(BaseClient):
         self, context: ManagementContext, request: KeyActivationRequest, guard: Callable[[], None],
         verification: KeyActivationSms | None = None, code: object = None,
     ) -> KeyActivationResult:
-        wire = self._key_activation_wire(context, request.scope, guard, verification)
-        client = ProtectedKeyActivationClient(wire._fetch_payload)
+        wire = self._key_edit_wire(context, request.scope, guard, verification)
+        client = ProtectedKeyClient(wire._fetch_payload)
         try:
             async with asyncio.timeout(_OPERATION_SECONDS):
                 if verification is not None:
@@ -295,6 +296,56 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             if request.known_result is not None:
                 return request.known_result
+            raise ManagementError(_UNCONFIRMED) from None
+
+    async def key_assignment_review(
+        self, context: ManagementContext, scope: KeyActivationScope, key_ref: object, guard: Callable[[], None],
+    ) -> KeyAssignmentReview:
+        wire = self._private_management_wire(context, scope, guard)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                return await ProtectedKeyClient(wire._fetch_payload).assignment_review(scope, key_ref, guard)
+        except TimeoutError:
+            raise ManagementError(_UNCONFIRMED) from None
+
+    async def key_assignment_apply(
+        self, context: ManagementContext, request: KeyAssignmentRequest, guard: Callable[[], None],
+    ) -> KeyAssignmentResult:
+        return await self._key_assignment(context, request, guard)
+
+    async def key_assignment_send_sms(
+        self, context: ManagementContext, request: KeyAssignmentRequest, verification: KeyAssignmentSms,
+        choice: object, guard: Callable[[], None],
+    ) -> None:
+        request.require_verification(verification)
+        wire = self._key_edit_wire(context, request.scope, guard, verification)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                await ProtectedKeyClient(wire._fetch_payload).assignment_send_sms(request, verification, choice, guard)
+        except TimeoutError:
+            raise ManagementError("Verisure did not confirm the key assignment SMS send") from None
+
+    async def key_assignment_verify(
+        self, context: ManagementContext, request: KeyAssignmentRequest, verification: KeyAssignmentSms,
+        code: object, guard: Callable[[], None],
+    ) -> KeyAssignmentResult:
+        request.require_verification(verification)
+        return await self._key_assignment(context, request, guard, verification, code)
+
+    async def _key_assignment(
+        self, context: ManagementContext, request: KeyAssignmentRequest, guard: Callable[[], None],
+        verification: KeyAssignmentSms | None = None, code: object = None,
+    ) -> KeyAssignmentResult:
+        wire = self._key_edit_wire(context, request.scope, guard, verification)
+        client = ProtectedKeyClient(wire._fetch_payload)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                if verification is not None:
+                    return await client.assignment_verify(request, verification, code, guard)
+                return await client.assignment_apply(request, guard)
+        except TimeoutError:
+            if request.accepted:
+                return KeyAssignmentResult(False)
             raise ManagementError(_UNCONFIRMED) from None
 
     async def battery_request(self, context: ManagementContext, request: BatteryRequest, guard: Callable[[], None]) -> BatteryResult:
