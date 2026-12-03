@@ -3,10 +3,10 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: installation-and-device-settings
-- Delivery: Supported aliases, sensor modes, chime, delays and manual WPA2 configuration implemented on the management branch
-- Last verified: 2026-12-02, paired household FAST program reads and earlier delay/SSID reads; shared delay and private Wi-Fi surfaces have synthetic acceptance, with household writes still open
+- Delivery: Supported device and installation aliases, sensor modes, chime, delays and manual WPA2 configuration implemented on the management branch
+- Last verified: 2026-12-04, public installation alias contract and synthetic read, change and restoration. Earlier household FAST program, delay and SSID reads have separate evidence
 - Owners: My Verisure maintainers
-- Scope: Device, alarm panel and network configuration
+- Scope: Installation, device, alarm panel and network configuration
 - Required review gates: behavior, architecture, testing, documentation, security/operations
 - Open decisions blocking readiness: Effective ranges and writes by panel, chime and reader evidence, alias and network variants, sensor suspension and hardware-specific controls
 
@@ -57,7 +57,7 @@ The branch panel and native configuration entities share supported device contro
 | Legacy delays | `xSGetPanelConfig`, `xSUpdatePanelConfig` and status variants. Four fields represent total and partial entry and exit. The observed legacy read sends the login user |
 | Partition delays | `xSGetAlarmPartitions` and `xSUpdateAlarmPartitions` with status. Service 511 and an observed mode ID. Keep other mode settings and use the panel's allowed values |
 | Participation | `xSGetDeviceProgram` and `xSUpdateDeviceProgram` with status. Map `TOTAL`, `PARTIALDAY` and `PARTIALNIGHT` from provider data to UI equivalents |
-| Alias | `xSUpdateDevice` and status are implemented on supported FAST/FSW hardware. `InstallationEdit`, contact language and `UpdateCameraAlias` need their own identity and contract checks |
+| Alias | `xSUpdateDevice` and status cover supported FAST/FSW devices. Interactive installation alias uses service 90, a minimized `xSGetInstallationFullData` read and `xSUpdateInstallationAlias`. Connected camera aliases need their own identity and contract check |
 | Chime and reader | `xSUpdateChime` and status are implemented for supported ShockSensors. `xSGetDoorbellConfig`, `xSEditDoorbellConfig`, `xSUpdMokSetting` and the panel bell need separate evidence |
 | Audio | `xSUpdateSVKConfig` and status are candidate contracts for real hardware profiles and levels |
 | Network | `xSGetConnectionConfig` and `xSGetWifiConnectionFast` cover reads in their families. FAST and CU WPA2 setters use distinct confirmation and SSID readback |
@@ -70,13 +70,24 @@ Interactive delay edits require a complete, current baseline for the concrete re
 
 Partial day and night have four combinations. Fixed Total and fixed exterior stay read-only. Confirm the whole sensor program before and after a targeted write. Keep `chime_enabled`, the `doorbellButton` capability and physical panel bell state distinct. If the panel bell cannot be read, chime effectiveness stays unknown. A single-device chime action targets one device.
 
+The installation alias uses one private entry/session/actor review and a fixed
+service-90 owner query. The read checks the provider installation number before
+displaying its alias. Blank or unreported aliases may be set explicitly, and
+the official input limit is 15 UTF-16 code units. HA also requires printable,
+nonblank input, renders the text literally and preserves the exact submitted
+value when comparing readback. The editor uses a five-minute, single-use review
+of the confirmed alias, with preflight and independent readback under the entry
+operation lock. A no-op needs only the preflight read. No HA name, area,
+identifier or config entry title is written. The provider does not expose a
+conditional revision in the observed mutation. [Installation alias evidence](../docs/validation/2026-12-04-installation-alias.md)
+
 Manual WPA2 is the current supported HA form. Official open-network or QR options need individual review. Phone scanning may depend on location and hardware. Manual entry remains independent of mobile location, camera and the HA host's radio.
 
 Private Wi-Fi forms bind installation, panel, authenticated session, resource revision and a strict five-minute deadline. A confirmed submission consumes the form before dispatch; scope is checked again after authentication under the operation lock and before publishing the verified result. A dispatched Wi-Fi attempt invalidates other older forms even if its outcome is ambiguous; unrelated device changes do not age this resource. A private read displays bounded, escaped SSID text only in its owned form. Expiry, cancellation, disconnect and entry unload clear the form and owned handles. No public credential action, SSID entity or password attribute is introduced, and no operation is replayed.
 
 ## 7. User-facing configuration
 
-Management is disabled by default. Keep secret Wi-Fi input in **Reconfigure**. Supported devices use remote-name text, partial-mode/chime switches and an explicit program-read button. The existing installation device offers **Read panel times** and allowed-seconds selectors when eligible. Selectors remain unavailable until their complete baseline is current and all required values are allowed. Unknown, expired, pending, disabled or revoked settings do not become editable defaults.
+Management is disabled by default. Keep secret Wi-Fi input in **Reconfigure**. Supported devices use remote-name text, partial-mode/chime switches and an explicit program-read button. The existing installation device offers **Read panel times** and allowed-seconds selectors when eligible. For an eligible owner, **Open Verisure installation alias** links to the same explicit read and edit used in the panel. Controls require a current baseline and a supported proposed value.
 
 ## 8. Clean Architecture design
 

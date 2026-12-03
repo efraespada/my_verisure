@@ -29,10 +29,10 @@ export class PrivateInstallationRead {
   }
 
   async read(selected) {
-    return this.exchange(selected, "POST");
+    return this.exchange(selected, { method: "POST" });
   }
 
-  async exchange(selected, method, headers = {}, target) {
+  async exchange(selected, request, target) {
     const scope = this.source.scope(selected);
     if (scope === null || this.state?.pending) return;
     const generation = ++this.generation;
@@ -43,8 +43,8 @@ export class PrivateInstallationRead {
     this.changed();
     try {
       const response = await this.send(`/api/my_verisure/${path}/${entry}`, {
-        method,
-        headers: { ...headers, "X-My-Verisure-Scope": scope },
+        ...request,
+        headers: { ...request.headers, "X-My-Verisure-Scope": scope },
         cache: "no-store",
         redirect: "error",
       });

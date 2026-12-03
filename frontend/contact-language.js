@@ -54,8 +54,8 @@ export class ContactLanguage extends PrivateInstallationRead {
     this.reconcile(selected);
     const state = this.state;
     if (!state?.choice || state.choice === state.rows.current || reference !== state.rows.review) return;
-    await this.exchange(selected, "PUT", {
+    await this.exchange(selected, { method: "PUT", headers: {
       "X-My-Verisure-Review": reference, "X-My-Verisure-Language": state.choice,
-    }, state.choice);
+    } }, state.choice);
   }
 }

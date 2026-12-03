@@ -267,6 +267,10 @@ _WEEKLY_FIELDS = "description action startDate endDate time repeat prenotificati
 _SCHEDULE_FIELDS = f"scheduleList {{ {_WEEKLY_FIELDS} }}"
 LEGACY_ROUTINES = Query("xSScheduler", fields=f"{_SCHEDULE_FIELDS} legal notifOnlyKo")
 LEGACY_PROGRAMS = Query("xSScheduler", fields=f"scheduleList {{ idSch {_WEEKLY_FIELDS} }} legal notifOnlyKo")
+INSTALLATION_ALIAS = Query("xSGetInstallationFullData", fields="res fullData { installationNumber alias }")
+SET_INSTALLATION_ALIAS = Query(
+    "xSUpdateInstallationAlias", f"{_NUMINST}, alias: String!", f"{_NUMINST_ARG}, alias: $alias", mutation=True,
+)
 CONTACT_COMMUNICATIONS = Query(
     "xSGetSrvCommData", fields="res data { lang emailProcessStatus phoneProcessStatus } languages { id desc }",
 )

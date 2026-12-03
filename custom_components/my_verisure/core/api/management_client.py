@@ -22,6 +22,10 @@ from ..application.legacy_program_membership import (
     MAX_WEEKLY_PROGRAMS, LegacyProgramCreation, LegacyProgramDeletion, legacy_program_members,
     legacy_program_roster_state, reviewed_program_members,
 )
+from ..application.installation_alias import (
+    INSTALLATION_ALIAS_UNAVAILABLE, InstallationAliasReview, InstallationAliasScope, InstallationAliasUnconfirmed,
+    installation_alias,
+)
 from ..application.contact_language import (
     CONTACT_LANGUAGE_UNAVAILABLE, ContactCommunications, ContactLanguageReview,
     ContactLanguageScope, ContactLanguageUnconfirmed,
@@ -288,6 +292,43 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError(LEGACY_USERS_UNAVAILABLE) from None
 
+    async def read_installation_alias(
+        self, context: ManagementContext, scope: InstallationAliasScope, guard: Callable[[], None],
+    ) -> str | None:
+        wire = self._private_management_wire(context, scope, guard)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                return installation_alias(await wire.read(q.INSTALLATION_ALIAS, guard=guard), context.installation_id)
+        except TimeoutError:
+            raise ManagementError(INSTALLATION_ALIAS_UNAVAILABLE) from None
+
+    async def change_installation_alias(
+        self, context: ManagementContext, review: InstallationAliasReview, desired: str, guard: Callable[[], None],
+    ) -> tuple[str | None, bool]:
+        wire = self._private_management_wire(context, review.scope, guard)
+        attempted = False
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                current = installation_alias(await wire.read(q.INSTALLATION_ALIAS, guard=guard), context.installation_id)
+                values = review.variables(current, desired)
+                if current == desired:
+                    return current, False
+                attempted = True
+                await wire.read(q.SET_INSTALLATION_ALIAS, guard=guard, **values)
+                try:
+                    observed = installation_alias(await wire.read(q.INSTALLATION_ALIAS, guard=guard), context.installation_id)
+                except ManagementVerificationRequired as exc:
+                    raise ManagementVerificationRequired(
+                        sms=exc.reason == "sms_verification_required", operation_accepted=True,
+                    ) from None
+        except TimeoutError:
+            if attempted:
+                raise InstallationAliasUnconfirmed("Read the installation alias before retrying") from None
+            raise ManagementError(INSTALLATION_ALIAS_UNAVAILABLE) from None
+        if observed != desired:
+            raise InstallationAliasUnconfirmed("Verisure did not confirm the requested installation alias")
+        return observed, True
+
     async def contact_languages(
         self, context: ManagementContext, scope: ContactLanguageScope, guard: Callable[[], None],
     ) -> ContactCommunications:
@@ -386,7 +427,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()

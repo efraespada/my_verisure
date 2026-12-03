@@ -894,6 +894,9 @@
       "open_legacy_installation_users": {
         "name": "Open Verisure secondary accounts"
       },
+      "open_installation_alias": {
+        "name": "Open Verisure installation alias"
+      },
       "open_contact_language": {
         "name": "Open installation contact details"
       },

@@ -49,6 +49,16 @@ abre la entidad y sigue **Menú → Detalles → Atributos → Settings**.
 actual caducado o sin confirmar se presenta como nulo; la última confirmación
 conserva su fecha por separado. Desactivar Gestión impide usar el botón.
 
+## Alias de la instalación en Verisure
+
+Desde la ficha de la instalación, **Abrir alias de la instalación en Verisure**
+lleva al mismo formulario que el panel de My Verisure. Pulsa **Consultar alias
+de la instalación**, escribe el nuevo alias y confirma el cambio. Home Assistant
+vuelve a consultar a Verisure para verificarlo. El alias local se gestiona desde
+la ficha de Home Assistant. La revisión caduca a los cinco minutos. Si Verisure
+pide verificación, abre la app oficial y consulta el alias antes de repetir
+el cambio. [Evidencia de la validación](../validation/2026-12-04-installation-alias.md)
+
 ## Tiempos del panel
 
 La rama añade **Tiempos de entrada y salida** al panel y **Consultar tiempos del

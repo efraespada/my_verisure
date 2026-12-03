@@ -57,6 +57,10 @@ from .core.application.device_inventory import physical_inventory
 from .core.application.legacy_installation_users import (
     LEGACY_USERS_UNAVAILABLE, LegacyUsersRepository, LegacyUsersScope, LegacyUsersView,
 )
+from .core.application.installation_alias import (
+    INSTALLATION_ALIAS_EXPIRED, INSTALLATION_ALIAS_UNAVAILABLE, InstallationAliasRepository,
+    InstallationAliasReview, InstallationAliasScope, installation_alias_baseline,
+)
 from .core.application.contact_language import (
     CONTACT_LANGUAGE_EXPIRED, CONTACT_LANGUAGE_UNAVAILABLE, ContactCommunications, ContactLanguageRepository,
     ContactLanguageReview, ContactLanguageScope,
@@ -202,6 +206,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         # lazily when the first asynchronous operation runs.
         self._operation_state: ProviderOperationState | None = None
         self._contact_language_review: ContactLanguageReview | None = None
+        self._installation_alias_review: InstallationAliasReview | None = None
         
         project_root = Path(hass.config.path(STORAGE_DIR)) / f"my_verisure_{entry.entry_id}"
         session_file = project_root / "data" / "session.json"
@@ -904,6 +909,52 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             return await repository.legacy_users(self._private_installation_context(LEGACY_USERS_UNAVAILABLE), scope, guard)
 
         return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def installation_alias_scope(self) -> InstallationAliasScope | None:
+        try:
+            return InstallationAliasScope.open(
+                self._private_installation_context(INSTALLATION_ALIAS_UNAVAILABLE), self.get_session_hash(),
+            )
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_installation_alias(
+        self, binding: str, actor: str, user_allowed: Callable[[], bool], update: tuple[str, str] | None = None,
+    ) -> tuple[str | None, str, bool | None]:
+        scope = self.installation_alias_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(INSTALLATION_ALIAS_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.installation_alias_scope() != scope:
+                raise ManagementError(INSTALLATION_ALIAS_UNAVAILABLE)
+
+        async def execute() -> tuple[str | None, bool | None]:
+            repository = self.composition_root.get(cast(type[InstallationAliasRepository], InstallationAliasRepository))
+            context = self._private_installation_context(INSTALLATION_ALIAS_UNAVAILABLE)
+            if update is None:
+                self._installation_alias_review = None
+                return await repository.read_installation_alias(context, scope, guard), None
+            review = getattr(self, "_installation_alias_review", None)
+            if review is None:
+                raise ManagementError(INSTALLATION_ALIAS_EXPIRED)
+            reference, alias = update
+            review.require(scope, actor, reference, monotonic())
+            self._installation_alias_review = None
+
+            def require_current_review() -> None:
+                guard()
+                if monotonic() >= review.deadline:
+                    raise ManagementError(INSTALLATION_ALIAS_EXPIRED)
+
+            return await repository.change_installation_alias(context, review, alias, require_current_review)
+
+        alias, changed = await self._async_read_private_installation(guard, execute)
+        reference = token_hex(16)
+        self._installation_alias_review = InstallationAliasReview(reference, scope, actor, installation_alias_baseline(alias), monotonic() + 300)
+        return alias, reference, changed
 
     @callback
     def contact_language_scope(self) -> ContactLanguageScope | None:
@@ -2338,6 +2389,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         """Cancel scheduled coordinator work and release entry-local references."""
         self._closing = True
         self._contact_language_review = None
+        self._installation_alias_review = None
         owner = self.__dict__.get("_cleanup_task")
         if owner is None:
             owner = asyncio.create_task(self._async_cleanup_owned(), name="my_verisure_entry_cleanup")

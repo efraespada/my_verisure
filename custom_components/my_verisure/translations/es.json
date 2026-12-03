@@ -894,6 +894,9 @@
       "open_legacy_installation_users": {
         "name": "Abrir cuentas secundarias de Verisure"
       },
+      "open_installation_alias": {
+        "name": "Abrir alias de la instalación en Verisure"
+      },
       "open_contact_language": {
         "name": "Abrir datos de contacto de la instalación"
       },

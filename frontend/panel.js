@@ -31,6 +31,7 @@ import { InboxReadFlow } from "./inbox-read-flow.js";
 import { contactModel, contactsAllowed } from "./contact-states.js";
 import { remoteRevisionAllowed, remoteRevisionModel, remoteRevisionReport } from "./remote-revision.js";
 import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
+import { InstallationAlias, installationAliasScope, validInstallationAlias } from "./installation-alias.js";
 import { ContactLanguage, contactLanguageScope } from "./contact-language.js";
 import { ActionPlans, actionPlanScope } from "./action-plans.js";
 import { LongTermSchedule, longTermScheduleScope } from "./long-term-schedule.js";
@@ -64,6 +65,20 @@ const messages = {
     legacy_users_unavailable: "The secondary accounts could not be read.",
     legacy_users_intervention: "Open the official Verisure app to verify access to these accounts.",
     legacy_users_hide: "Hide secondary accounts",
+    installation_alias: "Verisure installation alias",
+    installation_alias_read: "Read installation alias",
+    installation_alias_hide: "Hide installation alias",
+    installation_alias_current: "Current alias in Verisure",
+    installation_alias_absent: "No alias reported",
+    installation_alias_input: "New alias in Verisure",
+    installation_alias_save: "Confirm installation alias change",
+    installation_alias_saved: "Verisure confirmed the new installation alias.",
+    installation_alias_same: "The installation already had this alias.",
+    installation_alias_unavailable: "The alias could not be confirmed. Read it again before changing it.",
+    installation_alias_verification: "Verify access in the official Verisure app.",
+    installation_alias_verify_result: "Verisure accepted the change. Verify the current alias in the official app before trying again.",
+    installation_alias_unconfirmed: "Verisure did not confirm the change. Read the alias before trying again.",
+    installation_alias_paused: "Verisure is temporarily limiting requests. Read the alias before attempting another change.",
     contact_details: "Installation contact details",
     contact_details_read: "Read verification status and language",
     contact_details_hide: "Hide installation contact details",
@@ -376,6 +391,20 @@ const messages = {
     legacy_users_unavailable: "No se pudieron consultar las cuentas secundarias.",
     legacy_users_intervention: "Verifica el acceso a estas cuentas en la app oficial de Verisure.",
     legacy_users_hide: "Ocultar cuentas secundarias",
+    installation_alias: "Alias de la instalación en Verisure",
+    installation_alias_read: "Consultar alias de la instalación",
+    installation_alias_hide: "Ocultar alias de la instalación",
+    installation_alias_current: "Alias actual en Verisure",
+    installation_alias_absent: "Verisure no ha informado de un alias",
+    installation_alias_input: "Nuevo alias en Verisure",
+    installation_alias_save: "Confirmar cambio de alias de la instalación",
+    installation_alias_saved: "Verisure ha confirmado el nuevo alias de la instalación.",
+    installation_alias_same: "La instalación ya tenía este alias.",
+    installation_alias_unavailable: "No se pudo confirmar el alias. Consúltalo de nuevo antes de cambiarlo.",
+    installation_alias_verification: "Verifica el acceso en la app oficial de Verisure.",
+    installation_alias_verify_result: "Verisure ha aceptado el cambio. Verifica el alias actual en la app oficial antes de volver a intentarlo.",
+    installation_alias_unconfirmed: "Verisure no ha confirmado el cambio. Consulta el alias antes de volver a intentarlo.",
+    installation_alias_paused: "Verisure está limitando temporalmente las consultas. Consulta el alias antes de volver a intentar un cambio.",
     contact_details: "Datos de contacto de la instalación",
     contact_details_read: "Consultar verificación e idioma",
     contact_details_hide: "Ocultar datos de contacto",
@@ -985,6 +1014,7 @@ class MyVerisurePanel extends LitElement {
     this._longTermSchedule = null;
     this._actionPlans = null;
     this._contactLanguage = null;
+    this._installationAlias = null;
     this._incidents = null;
     this._privateOpen = false;
     this._controller?.dispose();
@@ -1008,7 +1038,7 @@ class MyVerisurePanel extends LitElement {
     }
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
-    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
+    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1078,6 +1108,7 @@ class MyVerisurePanel extends LitElement {
     this._longTermSchedule = new LongTermSchedule((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._actionPlans = new ActionPlans((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._contactLanguage = new ContactLanguage((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._installationAlias = new InstallationAlias((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._incidents = new IncidentHistory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
@@ -1107,6 +1138,7 @@ class MyVerisurePanel extends LitElement {
     this._longTermSchedule?.clear();
     this._actionPlans?.clear();
     this._contactLanguage?.clear();
+    this._installationAlias?.clear();
     this._incidents?.clear();
   }
   _reconcileInstallationReads(selected) {
@@ -1114,6 +1146,7 @@ class MyVerisurePanel extends LitElement {
     this._longTermSchedule?.reconcile(selected);
     this._actionPlans?.reconcile(selected);
     this._contactLanguage?.reconcile(selected);
+    this._installationAlias?.reconcile(selected);
     this._incidents?.reconcile(selected);
   }
   _scheduleObservationExpiry() {
@@ -1721,6 +1754,33 @@ class MyVerisurePanel extends LitElement {
       ${rows?.omitted ? html`<p role="status">${this._t("legacy_users_partial")} (${rows.omitted})</p>` : ""}
     </section>`;
   }
+  _installationAliasView(selected, busy) {
+    const scope = installationAliasScope(selected);
+    if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
+    const current = this._installationAlias?.state;
+    const state = current?.scope === scope && current.entry === selected.entry_id ? current : null;
+    const rows = state?.rows;
+    const canAct = () => !this._privateActive() && this._controller.state.selected === selected;
+    return html`<section id="installation-alias" aria-label=${this._t("installation_alias")}>
+      <h2>${this._t("installation_alias")}</h2>
+      ${this._button(this._t("installation_alias_read"), () => {
+        if (canAct()) this._installationAlias.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("installation_alias_hide"), () => this._installationAlias.clear(), false) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${rows ? html`<div class="setting">
+        <dl class="routine-details"><dt>${this._t("installation_alias_current")}</dt>
+          <dd><bdi dir="auto">${rows.alias ?? this._t("installation_alias_absent")}</bdi></dd></dl>
+        <label>${this._t("installation_alias_input")}<input type="text" dir="auto" maxlength="15" autocomplete="off"
+          .value=${state.draft ?? ""} ?disabled=${busy} @input=${event => this._installationAlias.edit(selected, event.target.value)}></label>
+        ${this._button(this._t("installation_alias_save"), () => {
+          if (canAct()) this._installationAlias.save(selected, rows.review);
+        }, busy || !validInstallationAlias(state.draft) || state.draft === rows.alias)}
+      </div>` : ""}
+      ${typeof rows?.changed === "boolean" ? html`<p role="status">${this._t(rows.changed ? "installation_alias_saved" : "installation_alias_same")}</p>` : ""}
+    </section>`;
+  }
   _contactLanguageView(selected, busy) {
     const scope = contactLanguageScope(selected);
     if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
@@ -1934,7 +1994,7 @@ class MyVerisurePanel extends LitElement {
       notice: "",
     };
     const privateOpen = this._privateActive();
-    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending || !!this._actionPlans?.state?.pending || !!this._contactLanguage?.state?.pending
+    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending || !!this._actionPlans?.state?.pending || !!this._contactLanguage?.state?.pending || !!this._installationAlias?.state?.pending
       || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
       || !!this._incidents?.state?.detail?.photos?.pending;
     return html`<header>
@@ -1991,6 +2051,7 @@ class MyVerisurePanel extends LitElement {
         ${this._longTermScheduleView(state.selected, busy)}
         ${this._actionPlansView(state.selected, busy)}
         ${this._contactLanguageView(state.selected, busy)}
+        ${this._installationAliasView(state.selected, busy)}
         ${this._incidentHistoryView(state.selected, busy)}
         ${this._privateForm()}
         ${this._keyActivationForm()}
