@@ -6,12 +6,12 @@ https://github.com/tonylofgren/aurora-smart-home
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 import json
 import re
-from typing import Any
+from typing import Any, Protocol
 
 from .management import ManagementAction, ManagementContext, ManagementError
 from .private_history import InboxPage, inbox_message, inbox_rows
@@ -19,6 +19,56 @@ from .private_sms import PrivateRequest, RequestSmsVerification, private_time
 
 _EXPIRED = "Open a new private inbox review"
 _STALE = "The selected inbox message has changed or is unavailable"
+
+
+@dataclass(frozen=True, repr=False)
+class InboxSelection:
+    """The client names a volatile receipt and message, independent of raw IDs."""
+
+    instance: str
+    category: str
+    receipt: int
+    reference: str
+
+    @classmethod
+    def parse(cls, values: object) -> InboxSelection:
+        if (not isinstance(values, Mapping) or set(values) != {"instance", "category", "receipt", "reference"}
+                or not isinstance(instance := values["instance"], str) or re.fullmatch(r"[a-f0-9]{32}", instance) is None
+                or not isinstance(category := values["category"], str) or category not in ("ALARM", "EVENT")
+                or type(receipt := values["receipt"]) is not int or not 1 <= receipt <= 2**53 - 1
+                or not isinstance(reference := values["reference"], str) or re.fullmatch(r"[a-f0-9]{64}", reference) is None):
+            raise ManagementError(_STALE)
+        return cls(instance, category, receipt, reference)
+
+
+@dataclass(frozen=True, repr=False)
+class InboxReadReceipt:
+    """Always follows acceptance. A missing page means acceptance only."""
+
+    page: dict[str, Any] | None
+
+
+class InboxReadDialogue(Protocol):
+    """Entry-owned presentation uses the dialogue without importing its adapter."""
+
+    @property
+    def choices(self) -> dict[str, str]: ...
+
+    def close(self) -> None: ...
+
+    async def submit(self) -> InboxReadReceipt | None: ...
+
+    async def send_sms(self, choice: object) -> None: ...
+
+    async def verify(self, code: object) -> InboxReadReceipt: ...
+
+
+class InboxReadStateRepository(Protocol):
+    """Factory for one fixed, independently scoped read-state dialogue."""
+
+    def inbox_read_state_client(
+        self, context: ManagementContext, request: InboxReadRequest, guard: Callable[[], None],
+    ) -> InboxReadDialogue: ...
 
 
 def _session_binding(context: ManagementContext, session: object) -> str:

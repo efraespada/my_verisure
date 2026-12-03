@@ -562,6 +562,34 @@
           "otp_code": "Código SMS de la consulta actual",
           "resource_otp_code": "Código SMS de la consulta original del envío"
         }
+      },
+      "inbox_mark_read": {
+        "title": "Marcar como leído",
+        "description": "Revisa el aviso \"{message_markdown}\" del {date_markdown} y confirma su cambio de estado.",
+        "data": {
+          "inbox_confirm": "Confirmo el cambio en Verisure"
+        }
+      },
+      "inbox_mark_unread": {
+        "title": "Marcar como no leído",
+        "description": "Revisa el aviso \"{message_markdown}\" del {date_markdown} y confirma su cambio de estado.",
+        "data": {
+          "inbox_confirm": "Confirmo el cambio en Verisure"
+        }
+      },
+      "inbox_read_phone": {
+        "title": "Enviar SMS para el buzón",
+        "description": "Elige un teléfono enmascarado.",
+        "data": {
+          "phone_id": "Teléfono de verificación"
+        }
+      },
+      "inbox_read_verify": {
+        "title": "Verificar el cambio del buzón",
+        "description": "Verisure ha confirmado el envío. Introduce el código recibido.",
+        "data": {
+          "otp_code": "Código SMS"
+        }
       }
     },
     "error": {
@@ -598,7 +626,9 @@
       "user_pin_confirm_required": "Confirma el PIN y su código de coacción derivado.",
       "terminals_input_invalid": "Revisa los datos del formulario actual.",
       "visits_input_invalid": "Revisa los datos del formulario actual.",
-      "batteries_input_invalid": "Usa las opciones y los campos privados de este formulario actual."
+      "batteries_input_invalid": "Usa las opciones y los campos privados de este formulario actual.",
+      "inbox_busy": "Hay una operación del buzón en curso.",
+      "inbox_confirm_required": "Confirma el cambio antes de continuar."
     },
     "abort": {
       "already_configured": "La cuenta ya está configurada",
@@ -688,7 +718,15 @@
       "batteries_expired": "La vista privada ha caducado o ha perdido su ámbito. Abre una nueva consulta.",
       "batteries_unavailable": "Esta consulta privada de pilas no está disponible. Abre otra para comprobar los datos actuales.",
       "batteries_paused": "Verisure ha pausado estas operaciones. Respeta la pausa antes de abrir otra consulta.",
-      "batteries_official_app_required": "Continúa esta verificación en la app oficial. No se envía un SMS alternativo."
+      "batteries_official_app_required": "Continúa esta verificación en la app oficial. No se envía un SMS alternativo.",
+      "inbox_read_unavailable": "El buzón privado no está disponible.",
+      "inbox_read_expired": "La revisión del buzón ha caducado.",
+      "inbox_read_saved": "Verisure ha confirmado el estado de lectura.",
+      "inbox_read_accepted": "Verisure aceptó el cambio. Consulta el buzón para comprobar el estado de lectura.",
+      "inbox_read_unconfirmed": "El estado de lectura no está confirmado. Consulta el mensaje antes de repetir.",
+      "inbox_read_sms_unconfirmed": "No se ha podido confirmar el envío del SMS.",
+      "inbox_read_intervention": "Completa la verificación en la app oficial de Verisure.",
+      "inbox_read_paused": "Verisure ha pausado las operaciones. Inténtalo más tarde."
     }
   },
   "options": {
@@ -870,6 +908,9 @@
       },
       "key_verisure_name": {
         "name": "Nombre en Verisure"
+      },
+      "history_read_inbox_review": {
+        "name": "Estado de lectura del buzón"
       }
     },
     "select": {

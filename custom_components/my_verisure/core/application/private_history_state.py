@@ -15,6 +15,7 @@ import math
 from typing import Any
 from uuid import uuid4
 
+from .inbox_read_state import InboxSelection
 from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementAction as A, ManagementContext, ManagementError
 from .private_history import ActivityPage, InboxPage, merge_history_items, validate_history_result
 
@@ -67,6 +68,7 @@ class PrivateHistoryState:
         self._scope: str | None = None
         self._sources: dict[str, dict[str, Any]] = {}
         self._next: dict[str, Page] = {}
+        self._inbox_origins: dict[str, dict[str, tuple[InboxPage, float] | None]] = {}
         self._pending: HistoryIntent | None = None
         self.revision = 0
 
@@ -76,6 +78,7 @@ class PrivateHistoryState:
         self._scope = None
         self._sources.clear()
         self._next.clear()
+        self._inbox_origins.clear()
         self._pending = None
 
     def synchronize(self, context: ManagementContext | None, session: object) -> bool:
@@ -123,6 +126,8 @@ class PrivateHistoryState:
         assert self._scope is not None
         token = HistoryIntent(self._scope, source, page, append, opened, opened + 300)
         self._sources[source] = _empty(self._sources[source], "pending")
+        if not append:
+            self._inbox_origins.pop(source, None)
         self._next.pop(source, None)
         self._pending = token
         self.revision += 1
@@ -136,6 +141,7 @@ class PrivateHistoryState:
             return False
         self._sources[token.source] = _empty(self._sources[token.source], "unconfirmed")
         self._next.pop(token.source, None)
+        self._inbox_origins.pop(token.source, None)
         self._pending = None
         self.revision += 1
         return True
@@ -162,6 +168,8 @@ class PrivateHistoryState:
                 bounded = len(items) < 200 and len(pages_read) < 20 and (possible.offset <= 10000 if isinstance(possible, ActivityPage) else possible.page <= 9999)
                 if more and bounded:
                     next_page = possible
+                if isinstance(token.page, InboxPage):
+                    self._record_inbox_origins(token, value["items"], items, current + 300)
                 value.update(items=items, pages_read=pages_read, capped=len(combined) > 200 or more and not bounded)
             receipt = self.revision + 1
             cursor = sha256(json.dumps([self._scope, self._instance_id, token.source, receipt, _values(next_page)], sort_keys=True).encode()).hexdigest() if next_page is not None else None
@@ -177,6 +185,50 @@ class PrivateHistoryState:
             self.fail(token)
             return None
 
+    def _record_inbox_origins(
+        self, token: HistoryIntent, page_items: list[dict[str, Any]], retained: list[dict[str, Any]], deadline: float,
+    ) -> None:
+        assert isinstance(token.page, InboxPage)
+        origins = self._inbox_origins.setdefault(token.source, {})
+        for item in page_items:
+            reference = item["reference"]
+            if reference is not None:
+                # A repeated reference on a later page has ambiguous provenance.
+                origins[reference] = None if reference in origins else (token.page, deadline)
+        self._inbox_origins[token.source] = {
+            item["reference"]: origins[item["reference"]] for item in retained if item["reference"] is not None
+        }
+
+    @staticmethod
+    def _editable(item: Mapping[str, Any]) -> bool:
+        occurred = item["occurred_at"]
+        return type(item["unread"]) is bool and isinstance(occurred, str) and bool(occurred.strip())
+
+    def inbox_message(self, selection: InboxSelection, *, now: float) -> tuple[InboxPage, dict[str, Any]]:
+        """Resolve the current receipt and its original page without trusting an offset."""
+        self.expire(now=now)
+        source = "inbox_" + selection.category
+        item = self._sources.get(source)
+        origin = self._inbox_origins.get(source, {}).get(selection.reference)
+        unavailable = "Read the current inbox message before changing its read state"
+        if (selection.instance != self._instance_id or item is None or item["state"] != "confirmed"
+                or item["receipt"] != selection.receipt or origin is None or now >= origin[1]):
+            raise ManagementError(unavailable)
+        for row in item["value"]["items"]:
+            if row["reference"] == selection.reference and self._editable(row):
+                return origin[0], dict(row)
+        raise ManagementError(unavailable)
+
+    def invalidate_inbox_change(self, category: str) -> None:
+        """Make old inbox/counter receipts non-actionable after a write attempt."""
+        for source in ("inbox_" + category, "counts"):
+            item = self._sources.get(source)
+            if item is not None and item["state"] == "confirmed":
+                self._sources[source] = _empty(item, "unconfirmed")
+                self._next.pop(source, None)
+                self._inbox_origins.pop(source, None)
+                self.revision += 1
+
     def expire(self, *, now: float) -> None:
         current = _clock(now)
         if self._pending is not None and current >= self._pending.deadline:
@@ -185,6 +237,7 @@ class PrivateHistoryState:
             if item["expires_at"] is not None and current >= item["expires_at"]:
                 item.update(state="stale", value=None, expires_at=None, receipt=None, next_cursor=None)
                 self._next.pop(source, None)
+                self._inbox_origins.pop(source, None)
                 self.revision += 1
 
     def next_expiry(self) -> float | None:
@@ -196,4 +249,12 @@ class PrivateHistoryState:
     def view(self, context: ManagementContext | None, session: object, *, now: float) -> dict[str, Any]:
         self.synchronize(context, session)
         self.expire(now=now)
-        return {"instance_id": self._instance_id, "sources": {source: {key: deepcopy(value) for key, value in item.items() if key != "expires_at"} for source, item in self._sources.items()}}
+        sources = {source: {key: deepcopy(value) for key, value in item.items() if key != "expires_at"} for source, item in self._sources.items()}
+        for source, item in sources.items():
+            if source.startswith("inbox_"):
+                origins = self._inbox_origins.get(source, {})
+                item["editable"] = [
+                    row["reference"] for row in item["value"]["items"]
+                    if (origin := origins.get(row["reference"])) is not None and now < origin[1] and self._editable(row)
+                ] if item["state"] == "confirmed" else []
+        return {"instance_id": self._instance_id, "sources": sources}

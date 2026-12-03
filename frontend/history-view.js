@@ -2,7 +2,7 @@ import { html } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import { cardState } from "@vypdev/ha-ui/card-contracts";
 import { buttonState } from "@vypdev/ha-ui/button-contracts";
-import { historyGroups } from "./history.js";
+import { historyGroups, inboxSelections } from "./history.js";
 
 const messages = {
   en: {
@@ -16,6 +16,14 @@ const messages = {
     from: "Provider date from", to: "Provider date to", filters: "Filters for a new activity read", all: "All events", alarm_status: "Alarm state", powercuts: "Power cuts",
     warnings: "Warnings", media: "Images and video events", keys: "Keys and remotes", doorlocks: "Lock events", lastmonth: "With no dates, Verisure uses its last-month filter.",
     media_note: "Historical media reference", incident_note: "Reported incident reference",
+    inbox_mark_read: "Mark as read", inbox_mark_unread: "Mark as unread", inbox_read_review: "Inbox read state",
+    inbox_confirm: "Confirm this change in Verisure", cancel: "Cancel", send: "Send SMS", phone: "Verification phone", otp: "Six-digit SMS code",
+    verify: "Verify and save", inbox_read_input_invalid: "Check the selected option or code.",
+    inbox_read_unavailable: "The private inbox is unavailable.", inbox_read_expired: "The inbox review has expired.",
+    inbox_read_saved: "Verisure confirmed the read state.", inbox_read_accepted: "Verisure accepted the change. Read the inbox to confirm the read state.",
+    inbox_read_unconfirmed: "The read state is unconfirmed. Read the message before retrying.", inbox_read_sms_sent: "Verisure acknowledged the SMS.",
+    inbox_read_sms_unconfirmed: "The SMS send could not be confirmed.", inbox_read_intervention: "Complete verification in the official Verisure app.",
+    inbox_read_paused: "Verisure paused operations. Try again later.", management_disabled: "Installation management is disabled.",
   },
   es: {
     title: "Actividad y buzón privados", note: "Consulta una página de Verisure cada vez. Las fechas conservan el formato publicado; la zona horaria efectiva no está verificada.",
@@ -28,10 +36,18 @@ const messages = {
     from: "Fecha del proveedor desde", to: "Fecha del proveedor hasta", filters: "Filtros para una nueva consulta de actividad", all: "Todos los eventos", alarm_status: "Estado de la alarma", powercuts: "Cortes de energía",
     warnings: "Avisos", media: "Eventos de imágenes y vídeo", keys: "Llaves y mandos", doorlocks: "Eventos de cerradura", lastmonth: "Sin fechas, Verisure utiliza su filtro del último mes.",
     media_note: "Referencia a medios históricos", incident_note: "Referencia a una incidencia informada",
+    inbox_mark_read: "Marcar como leído", inbox_mark_unread: "Marcar como no leído", inbox_read_review: "Estado de lectura del buzón",
+    inbox_confirm: "Confirmo el cambio en Verisure", cancel: "Cancelar", send: "Enviar SMS", phone: "Teléfono de verificación", otp: "Código SMS de seis dígitos",
+    verify: "Verificar y guardar", inbox_read_input_invalid: "Comprueba la opción seleccionada o el código.",
+    inbox_read_unavailable: "El buzón privado no está disponible.", inbox_read_expired: "La revisión del buzón ha caducado.",
+    inbox_read_saved: "Verisure ha confirmado el estado de lectura.", inbox_read_accepted: "Verisure aceptó el cambio. Consulta el buzón para comprobar el estado de lectura.",
+    inbox_read_unconfirmed: "El estado de lectura no está confirmado. Consulta el mensaje antes de repetir.", inbox_read_sms_sent: "Verisure ha confirmado el envío del SMS.",
+    inbox_read_sms_unconfirmed: "No se ha podido confirmar el envío del SMS.", inbox_read_intervention: "Completa la verificación en la app oficial de Verisure.",
+    inbox_read_paused: "Verisure ha pausado las operaciones. Inténtalo más tarde.", management_disabled: "La gestión de la instalación está desactivada.",
   },
 };
 
-export function historyView({ selected, model, language, formatTime, button, onRead, busy, scopeKey }) {
+export function historyView({ selected, model, language, formatTime, button, onRead, busy, scopeKey, inbox, onInboxEdit }) {
   if (!model.sources.length) return html``;
   const m = messages[language?.startsWith("es") ? "es" : "en"];
   const t = key => m[key] ?? m.unknown;
@@ -64,11 +80,13 @@ export function historyView({ selected, model, language, formatTime, button, onR
       </fieldset>
     </form>`);
   };
-  const records = (source, value) => html`${!value.items.length ? html`<p>${m.empty}</p>` : ""}
+  const records = (source, value, targets) => html`${!value.items.length ? html`<p>${m.empty}</p>` : ""}
     ${value.items.map(row => html`<article class="setting history-record">
       <h4>${row.title || m.unnamed}</h4>
       ${source.startsWith("inbox_") ? html`<p>${m.read_state}: ${row.unread === true ? m.unread : row.unread === false ? m.already_read : m.unknown}</p>
-        <p class="history-body">${row.body ?? m.body_missing}</p>` : html`<dl>
+        <p class="history-body">${row.body ?? m.body_missing}</p>
+        ${targets.has(row.reference) ? button(row.unread ? m.inbox_mark_read : m.inbox_mark_unread,
+          () => onInboxEdit(source, targets.get(row.reference)), busy) : ""}` : html`<dl>
           <dt>${m.type}</dt><dd>${row.kind ?? m.unknown}</dd>
           ${row.actor !== null ? html`<dt>${m.actor}</dt><dd>${row.actor}</dd>` : ""}
           ${row.device_name !== null ? html`<dt>${m.device}</dt><dd>${row.device_name}</dd>` : ""}
@@ -78,17 +96,55 @@ export function historyView({ selected, model, language, formatTime, button, onR
     </article>`)}
     <details><summary>${m.provenance}</summary><ul>${value.pages_read.map(page => html`<li>${source === "activity" ? m.position : m.pages} ${source === "activity" ? page.position : page.position + 1}${formatTime(page.observed_at)} · ${page.added} ${m.added}</li>`)}</ul></details>
     ${value.capped ? html`<p role="status">${m.capped}</p>` : ""}`;
-  return html`<section class="history" aria-label=${m.title}>
-    <h2>${m.title}</h2><p>${m.note}</p><p>${m.native}</p><div class="grid">${model.sources.map(({ source, observation }) => {
+  return html`<section id="inbox-history" class="history" aria-label=${m.title}>
+    <h2>${m.title}</h2><p>${m.note}</p><p>${m.native}</p>
+    ${inboxForm(inbox, m, button)}
+    <div class="grid">${model.sources.map(({ source, observation }) => {
       const record = observation.current ?? observation.history, value = record?.value;
       return html`<my-verisure-card-v1 .state=${cardState({ title: t(source), headingLevel: 3 })}>
         ${source === "activity" ? filters(observation) : button(m.read + " · " + t(source), () => onRead(source, {}), busy)}
         ${observation.state !== "confirmed" ? html`<p role="status">${t(observation.state === "unknown" ? "not_read" : observation.state)}</p>` : ""}
         ${record ? html`<p><strong>${observation.current ? m.received : m.history}</strong>${formatTime(record.observed_at)}</p>` : ""}
         ${source.startsWith("inbox_") ? html`<p>${m.scope}</p>` : ""}
-        ${value ? source === "counts" ? html`<p>${m.count}: ${value.reported_unread ?? m.unknown}</p><dl>${value.categories.map(row => html`<dt>${m["inbox_" + row.category] ?? row.category}</dt><dd>${row.unread ?? m.unknown}</dd>`)}</dl>` : records(source, value) : ""}
+        ${value ? source === "counts" ? html`<p>${m.count}: ${value.reported_unread ?? m.unknown}</p><dl>${value.categories.map(row => html`<dt>${m["inbox_" + row.category] ?? row.category}</dt><dd>${row.unread ?? m.unknown}</dd>`)}</dl>` : records(source, value, inboxSelections(selected, model, source)) : ""}
         ${observation.next_cursor ? button(m.more + " · " + t(source), () => onRead(source, { cursor: observation.next_cursor }), busy) : ""}
       </my-verisure-card-v1>`;
     })}</div>
+  </section>`;
+}
+
+function inboxForm(flow, m, button) {
+  if (!flow) return "";
+  const { entryId, step, busy, error, notice, message, date, options } = flow.state;
+  const feedback = html`${error ? html`<p role="alert">${m[error]}</p>` : ""}
+    ${notice ? html`<p role="status">${m[notice]}</p>` : ""}`;
+  if (!entryId) return feedback;
+  const action = step === "inbox_mark_read" || step === "inbox_mark_unread";
+  const phone = step === "inbox_read_phone";
+  const generation = flow.generation;
+  return html`<section class="private" aria-label=${m.inbox_read_review}>
+    <h3>${m.inbox_read_review}</h3>
+    ${message ? html`<p><strong>${message}</strong></p>` : ""}
+    ${date ? html`<p>${m.date} · ${date}</p>` : ""}
+    ${feedback}
+    ${step ? keyed(`${generation}:${step}`, html`<form autocomplete="off" @submit=${event => {
+      event.preventDefault();
+      const form = event.currentTarget, values = new FormData(form);
+      form.reset();
+      flow.submit(action ? { inbox_confirm: values.has("inbox_confirm") }
+        : phone ? { phone_id: values.get("phone_id") } : { otp_code: values.get("otp_code") },
+      { entry: entryId, generation, step });
+    }}>
+      <fieldset ?disabled=${busy}>
+        ${action ? html`<label><input type="checkbox" name="inbox_confirm" required /> ${m.inbox_confirm}</label>`
+          : phone ? html`<label>${m.phone}<select name="phone_id" required><option value=""></option>
+              ${options.map(([id, label]) => html`<option value=${id}>${label}</option>`)}</select></label>`
+            : html`<label>${m.otp}<input type="password" name="otp_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required /></label>`}
+        <my-verisure-button-v1 type="submit" .disabled=${busy} .state=${buttonState({
+          label: action ? m[step] : phone ? m.send : m.verify, variant: "primary",
+        })}></my-verisure-button-v1>
+      </fieldset>
+    </form>`) : ""}
+    ${button(m.cancel, () => flow.cancel())}
   </section>`;
 }

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 import logging
 from typing import Any
 
@@ -15,9 +16,28 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
 from .core.application.management import ManagementAction, ManagementContext, ManagementError
+from .core.application.inbox_read_state import InboxReadDialogue, InboxReadRequest, InboxSelection
+from .core.application.private_history import InboxPage
 from .core.application.private_history_state import HistoryIntent, PrivateHistoryState
 
 _LOGGER = logging.getLogger(__name__)
+
+
+@dataclass(repr=False)
+class InboxReview:
+    """Entry-owned handles expose only the reviewed title and read state."""
+
+    selection: InboxSelection
+    request: InboxReadRequest
+    title: str
+    occurred_at: str
+    dialogue: InboxReadDialogue | None = None
+    abort_flow: Callable[[], None] | None = None
+
+    def close(self) -> None:
+        if self.dialogue is not None:
+            self.dialogue.close()
+            self.dialogue = None
 
 
 class PrivateHistoryResults:
@@ -54,6 +74,35 @@ class PrivateHistoryResults:
     def fail(self, token: HistoryIntent) -> None:
         self._synchronize()
         self._state.fail(token)
+        self._schedule()
+        self.notify()
+
+    def inbox_message(self, selection: InboxSelection) -> tuple[InboxPage, dict[str, Any]]:
+        self._synchronize()
+        try:
+            return self._state.inbox_message(selection, now=self._hass.loop.time())
+        finally:
+            self._schedule()
+
+    def finish_inbox_change(self, request: InboxReadRequest, result: Mapping[str, Any] | None) -> None:
+        context, session = self._synchronize()
+        if context is None:
+            return
+        try:
+            request.scope.require_context(context, session)
+        except ManagementError:
+            return
+        page = request.page
+        self._state.invalidate_inbox_change(page.category)
+        if result is not None:
+            try:
+                token = self._state.begin(
+                    context, session, ManagementAction.LIST_INBOX, {"category": page.category, "page": page.page},
+                    now=self._hass.loop.time(),
+                )
+                self.confirm(token, result)
+            except ManagementError:
+                pass
         self._schedule()
         self.notify()
 

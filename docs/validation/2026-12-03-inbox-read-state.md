@@ -62,3 +62,6 @@ compiled panel acceptance and real app timing are tracked in the
 [implementation plan](../superpowers/plans/2026-12-03-inbox-read-state.md).
 This iteration contacted no private Verisure session or household HA, sent no
 live SMS and changed no remote mailbox state.
+
+The subsequent [HA surface checkpoint](2026-12-03-inbox-read-ha.md) records
+synthetic native device, REST and compiled panel acceptance.

@@ -114,6 +114,21 @@ export function historyModel(selected, now) {
   return { instance, sources: Object.keys(actions).filter(source => allowed(selected, source)).map(source => ({ source,
     observation: observation(source, instance ? payload.sources?.[source] : null, now) })) };
 }
+export function inboxSelections(selected, model, source) {
+  const targets = new Map();
+  if (!["inbox_ALARM", "inbox_EVENT"].includes(source)
+    || !Array.isArray(selected?.private_actions) || !selected.private_actions.includes("inbox_read_state")) return targets;
+  const current = model.sources.find(item => item.source === source)?.observation.current;
+  const editable = selected.history?.sources?.[source]?.editable;
+  if (!current || !Array.isArray(editable) || editable.length > 200) return targets;
+  const admitted = new Set(editable);
+  for (const row of current.value.items) {
+    if (digest(row.reference) && admitted.has(row.reference) && typeof row.unread === "boolean" && row.occurred_at?.trim()) {
+      targets.set(row.reference, { instance: model.instance, category: current.value.category, receipt: current.receipt, reference: row.reference });
+    }
+  }
+  return targets;
+}
 export function historyIntent(selected, source, input, now) {
   if (!epoch(now) || !Object.hasOwn(actions, source) || !allowed(selected, source) || typeof selected?.entry_id !== "string"
     || !/^[A-Za-z0-9_-]{1,128}$/.test(selected.entry_id) || !record(input)) throw Error("history_read_required");

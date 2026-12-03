@@ -52,12 +52,16 @@ export class PrivateRestFlow {
     finally { if (this._current(generation)) { this.state.busy = false; this.changed(); } }
   }
   async startTarget(entryId, deviceId, open) {
-    if (!this.active || this.state.entryId || !safeId(entryId) || typeof deviceId !== "string" || !/^[a-f0-9]{32}$/.test(deviceId)) return;
+    if (typeof deviceId !== "string" || !/^[a-f0-9]{32}$/.test(deviceId)) return;
+    return this.startSelection(entryId, deviceId, open, { deviceId });
+  }
+  async startSelection(entryId, target, open, metadata = {}) {
+    if (!this.active || this.state.entryId || !safeId(entryId)) return;
     const generation = ++this.generation;
     this.deadline = this.now() + 300000;
-    this.state = { ...this._empty(), entryId, deviceId, busy: true }; this.changed();
+    this.state = { ...this._empty(), ...metadata, entryId, busy: true }; this.changed();
     try {
-      let result = await open(entryId, deviceId);
+      let result = await open(entryId, target);
       if (!this._current(generation)) {
         if (record(result) && result.handler === "my_verisure") await this._delete(result.flow_id);
         return;

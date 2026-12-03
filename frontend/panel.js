@@ -26,6 +26,8 @@ import { KeyTrackingFlow } from "./key-tracking-flow.js";
 import { KeyActivity, keyActivityAllowed } from "./key-activity.js";
 import { routinesView } from "./routines-view.js";
 import { historyView } from "./history-view.js";
+import { inboxSelections } from "./history.js";
+import { InboxReadFlow } from "./inbox-read-flow.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
 if (!customElements.get("my-verisure-card-v1"))
@@ -661,16 +663,19 @@ class MyVerisurePanel extends LitElement {
     this._terminals = null;
     this._visits = null;
     this._batteries = null;
+    this._inboxRead = null;
+    this._inboxRouteObserved = null;
     this._privateOpen = false;
     this._routineEpoch = 0;
     this._observationTimer = null;
     this._expiryTimer = null;
     this._timer = null;
     this._visibility = () => {
-      if (!document.hidden) { this._protected?.tick(); this._wifi?.tick(); this._words?.tick(); this._pins?.tick(); this._terminals?.tick(); this._visits?.tick(); this._batteries?.tick(); this._refresh(); }
+      if (!document.hidden) { this._protected?.tick(); this._wifi?.tick(); this._words?.tick(); this._pins?.tick(); this._terminals?.tick(); this._visits?.tick(); this._batteries?.tick(); this._inboxRead?.tick(); this._refresh(); }
     };
     this._routeChanged = () => {
       this._keyActivity?.clear();
+      this._inboxRouteObserved = null;
       this._revision++;
       this._controller?.setRoute(window.location.search, this._privateActive());
     };
@@ -705,6 +710,7 @@ class MyVerisurePanel extends LitElement {
     this._terminals?.dispose();
     this._visits?.dispose();
     this._batteries?.dispose();
+    this._inboxRead?.dispose();
     this._keyring?.clear();
     this._keyActivity?.clear();
     this._protected = null;
@@ -717,6 +723,7 @@ class MyVerisurePanel extends LitElement {
     this._terminals = null;
     this._visits = null;
     this._batteries = null;
+    this._inboxRead = null;
     this._keyring = null;
     this._keyActivity = null;
     this._privateOpen = false;
@@ -728,6 +735,12 @@ class MyVerisurePanel extends LitElement {
     if (changes.has("hass")) this._connect();
     if (changes.has("route")) this._routeChanged();
     this._scheduleObservationExpiry();
+    const search = window.location.search, route = entryRoute(search);
+    if (new URLSearchParams(search).get("inbox") === "1" && !route.invalid
+      && this._controller?.state.selected?.entry_id === route.entryId && this._inboxRouteObserved !== route.entryId) {
+      const inbox = this.renderRoot.querySelector("#inbox-history");
+      if (inbox) { this._inboxRouteObserved = route.entryId; inbox.scrollIntoView({ block: "start" }); }
+    }
   }
   _connect() {
     if (!this.isConnected || !this.hass || this._controller) return;
@@ -741,6 +754,7 @@ class MyVerisurePanel extends LitElement {
         this._visits?.reconcile(this._controller?.state.selected);
         this._batteries?.reconcile(this._controller?.state.selected);
         const selected = this._controller?.state.selected;
+        this._inboxRead?.reconcile(selected);
         for (const [action, flow] of [["key_activation", this._activation], ["key_assignment", this._assignment], ["key_tracking", this._tracking]]) {
           if (flow?.state.entryId && (selected?.entry_id !== flow.state.entryId || !this._keyEditAllowed(selected, action)))
             flow.cancel(action + "_unavailable");
@@ -784,9 +798,11 @@ class MyVerisurePanel extends LitElement {
     this._terminals = new TerminalsFlow((...args) => this.hass.callApi(...args), privateChanged);
     this._visits = new VisitsFlow((...args) => this.hass.callApi(...args), privateChanged);
     this._batteries = new BatteriesFlow((...args) => this.hass.callApi(...args), privateChanged);
+    this._inboxRead = new InboxReadFlow((...args) => this.hass.callApi(...args), privateChanged,
+      (entry, selection) => this.hass.callWS({ type: "my_verisure/inbox/read_state", config_entry_id: entry, selection }));
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
-    this._expiryTimer = setInterval(() => { this._protected.tick(); this._activation.tick(); this._assignment.tick(); this._tracking.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._keyring.reconcile(this._controller.state.selected); this._keyActivity.reconcile(this._controller.state.selected); }, 1000);
+    this._expiryTimer = setInterval(() => { this._protected.tick(); this._activation.tick(); this._assignment.tick(); this._tracking.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._inboxRead.tick(); this._keyring.reconcile(this._controller.state.selected); this._keyActivity.reconcile(this._controller.state.selected); }, 1000);
     this._timer = setInterval(() => {
       if (!document.hidden) this._refresh();
     }, 15000);
@@ -806,7 +822,7 @@ class MyVerisurePanel extends LitElement {
       messages[this.hass?.language?.startsWith("es") ? "es" : "en"][key] ?? key
     );
   }
-  _privateActive() { return !!this._protected?.state.entryId || !!this._activation?.state.entryId || !!this._assignment?.state.entryId || !!this._tracking?.state.entryId || !!this._wifi?.state.entryId || !!this._words?.state.entryId || !!this._pins?.state.entryId || !!this._terminals?.state.entryId || !!this._visits?.state.entryId || !!this._batteries?.state.entryId; }
+  _privateActive() { return !!this._protected?.state.entryId || !!this._activation?.state.entryId || !!this._assignment?.state.entryId || !!this._tracking?.state.entryId || !!this._wifi?.state.entryId || !!this._words?.state.entryId || !!this._pins?.state.entryId || !!this._terminals?.state.entryId || !!this._visits?.state.entryId || !!this._batteries?.state.entryId || !!this._inboxRead?.state.entryId; }
   _scheduleObservationExpiry() {
     clearTimeout(this._observationTimer); this._observationTimer = null;
     if (!this.isConnected || !this._controller) return;
@@ -829,6 +845,13 @@ class MyVerisurePanel extends LitElement {
     const scope = { entry: selected?.entry_id, instance: model.instance };
     return historyView({ selected, model, language: this.hass?.language,
       formatTime: value => this._time(value), button: (...args) => this._button(...args), busy, scopeKey: epoch,
+      inbox: this._inboxRead, onInboxEdit: (source, selection) => {
+        const current = this._controller?.state.selected;
+        if (!this.isConnected || this._privateActive() || this._routineEpoch !== epoch || !current
+          || current.entry_id !== scope.entry || this._controller.state.busy || this._controller.state.loading) return;
+        const target = inboxSelections(current, this._controller.history(), source).get(selection.reference);
+        if (target?.instance === selection.instance && target.receipt === selection.receipt) this._inboxRead.start(current.entry_id, target);
+      },
       onRead: (source, input) => { if (this.isConnected && this._routineEpoch === epoch && !this._privateActive()) this._controller?.readHistory(source, input, scope); } });
   }
   _clearPrivateInputs() { this.renderRoot?.querySelectorAll(".private form").forEach(form => form.reset()); }

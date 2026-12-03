@@ -562,6 +562,34 @@
           "otp_code": "Current read SMS code",
           "resource_otp_code": "Original shipment-read SMS code"
         }
+      },
+      "inbox_mark_read": {
+        "title": "Mark as read",
+        "description": "Review the message \"{message_markdown}\" from {date_markdown} and confirm its change of state.",
+        "data": {
+          "inbox_confirm": "Confirm this change in Verisure"
+        }
+      },
+      "inbox_mark_unread": {
+        "title": "Mark as unread",
+        "description": "Review the message \"{message_markdown}\" from {date_markdown} and confirm its change of state.",
+        "data": {
+          "inbox_confirm": "Confirm this change in Verisure"
+        }
+      },
+      "inbox_read_phone": {
+        "title": "Send inbox verification SMS",
+        "description": "Choose a masked phone.",
+        "data": {
+          "phone_id": "Verification phone"
+        }
+      },
+      "inbox_read_verify": {
+        "title": "Verify the inbox change",
+        "description": "Verisure acknowledged the SMS. Enter the code you received.",
+        "data": {
+          "otp_code": "SMS code"
+        }
       }
     },
     "error": {
@@ -598,7 +626,9 @@
       "user_pin_confirm_required": "Confirm the PIN and its derived duress code.",
       "terminals_input_invalid": "Check the current form fields.",
       "visits_input_invalid": "Check the current form fields.",
-      "batteries_input_invalid": "Use the choices and private fields of this current form."
+      "batteries_input_invalid": "Use the choices and private fields of this current form.",
+      "inbox_busy": "An inbox operation is in progress.",
+      "inbox_confirm_required": "Confirm the change before continuing."
     },
     "abort": {
       "already_configured": "Account is already configured",
@@ -688,7 +718,15 @@
       "batteries_expired": "The private battery view expired or lost its current scope. Open a new read.",
       "batteries_unavailable": "This private battery read is unavailable. Open a new read to reconcile current data.",
       "batteries_paused": "Verisure has paused these operations. Respect the provider pause before a new read.",
-      "batteries_official_app_required": "Continue this verification in the official app. No alternative SMS is sent."
+      "batteries_official_app_required": "Continue this verification in the official app. No alternative SMS is sent.",
+      "inbox_read_unavailable": "The private inbox is unavailable.",
+      "inbox_read_expired": "The inbox review has expired.",
+      "inbox_read_saved": "Verisure confirmed the read state.",
+      "inbox_read_accepted": "Verisure accepted the change. Read the inbox to confirm the read state.",
+      "inbox_read_unconfirmed": "The read state is unconfirmed. Read the message before retrying.",
+      "inbox_read_sms_unconfirmed": "The SMS send could not be confirmed.",
+      "inbox_read_intervention": "Complete verification in the official Verisure app.",
+      "inbox_read_paused": "Verisure paused operations. Try again later."
     }
   },
   "options": {
@@ -870,6 +908,9 @@
       },
       "key_verisure_name": {
         "name": "Name in Verisure"
+      },
+      "history_read_inbox_review": {
+        "name": "Inbox read state"
       }
     },
     "select": {

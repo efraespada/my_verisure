@@ -55,7 +55,7 @@ const names = {
 };
 const receipt = () =>
   (document.querySelector("#receipt").textContent =
-    `${requests} requests · ${commands} service commands · ${wifiReads} private Wi-Fi reads · ${wifiWrites} private Wi-Fi writes · ${routineReads} routine reads · ${routineWrites} routine writes · ${historyFixture.reads} history reads · ${sms} synthetic SMS · words: ${codewordsFixture.reads} reads / ${codewordsFixture.attempts} attempts / ${codewordsFixture.accepted} accepted / ${codewordsFixture.sends} SMS / ${codewordsFixture.acks} ACK · PIN: ${userPinFixture.reads} reads / ${userPinFixture.writeAttempts} write attempts / ${userPinFixture.accepted} accepted / ${userPinFixture.statusAttempts} status attempts / ${userPinFixture.sends} SMS / ${userPinFixture.acks} ACK / ${userPinFixture.confirmed} confirmed · terminals: ${terminalsFixture.reads} reads / ${terminalsFixture.sends} SMS / ${terminalsFixture.acks} ACK · visits: ${visitsFixture.reads} reads / ${visitsFixture.attempts} attempts / ${visitsFixture.accepted} accepted / ${visitsFixture.sends} SMS / ${visitsFixture.acks} ACK / ${visitsFixture.confirmed} confirmed · batteries: ${batteriesFixture.reads} reads / ${batteriesFixture.sends} SMS / ${batteriesFixture.acks} ACK / ${batteriesFixture.verifiedReads} verified reads`);
+    `${requests} requests · ${commands} service commands · ${wifiReads} private Wi-Fi reads · ${wifiWrites} private Wi-Fi writes · ${routineReads} routine reads · ${routineWrites} routine writes · ${historyFixture.reads} history reads · ${historyFixture.writes} inbox writes · ${sms} synthetic SMS · words: ${codewordsFixture.reads} reads / ${codewordsFixture.attempts} attempts / ${codewordsFixture.accepted} accepted / ${codewordsFixture.sends} SMS / ${codewordsFixture.acks} ACK · PIN: ${userPinFixture.reads} reads / ${userPinFixture.writeAttempts} write attempts / ${userPinFixture.accepted} accepted / ${userPinFixture.statusAttempts} status attempts / ${userPinFixture.sends} SMS / ${userPinFixture.acks} ACK / ${userPinFixture.confirmed} confirmed · terminals: ${terminalsFixture.reads} reads / ${terminalsFixture.sends} SMS / ${terminalsFixture.acks} ACK · visits: ${visitsFixture.reads} reads / ${visitsFixture.attempts} attempts / ${visitsFixture.accepted} accepted / ${visitsFixture.sends} SMS / ${visitsFixture.acks} ACK / ${visitsFixture.confirmed} confirmed · batteries: ${batteriesFixture.reads} reads / ${batteriesFixture.sends} SMS / ${batteriesFixture.acks} ACK / ${batteriesFixture.verifiedReads} verified reads`);
 const flows = new Map();
 const demoKeyringId = "1".repeat(32), demoKeyId = "2".repeat(32), demoInactiveKeyId = "3".repeat(32);
 const demoActivityView = "5".repeat(64), demoActivityCursor = "6".repeat(64);
@@ -89,7 +89,8 @@ const privateForm = (id, step) => ({
   errors: {},
   description_placeholders: {key_alias: JSON.stringify(partitionedKeyAlias),
     assignment: JSON.stringify([partitionedKeyAlias, keyHolder, flows.get(id)?.destination ?? null]),
-    snapshot: JSON.stringify([trackingAlias(id), ...trackingSnapshot(id)])},
+    snapshot: JSON.stringify([trackingAlias(id), ...trackingSnapshot(id)]),
+    message: flows.get(id)?.inboxMessage?.title, date: flows.get(id)?.inboxMessage?.occurred_at},
   data_schema: {
     key_rename: [{ name: "key_ref", options: [["demo-key", demoKeyAlias]] }, { name: "key_alias" }, { name: "key_confirm" }],
     key_rename_phone: [{ name: "phone_id", options: [["0", "••••08"], ["1", "••••19"]] }],
@@ -107,6 +108,10 @@ const privateForm = (id, step) => ({
     key_tracking_verify: [demoTrackingCode()],
     key_tracking_followup_phone: [demoTrackingPhone()],
     key_tracking_followup_verify: [demoTrackingCode()],
+    inbox_mark_read: [{name:"inbox_confirm", type:"boolean", default:false}],
+    inbox_mark_unread: [{name:"inbox_confirm", type:"boolean", default:false}],
+    inbox_read_phone: [demoTrackingPhone()],
+    inbox_read_verify: [demoTrackingCode()],
     alarm_wifi: [{ name: "wifi_ssid" }, { name: "wifi_passphrase", selector: { text: { type: "password" } } }, { name: "wifi_confirm" }],
     wifi_status: [],
   }[step],
@@ -167,6 +172,14 @@ element.hass = {
       flows.set(id, {step: "key_rename", entryId: "synthetic-one", targeted: true});
       return {type: "form", handler: "my_verisure", flow_id: id};
     }
+    if (message.type === "my_verisure/inbox/read_state") {
+      if (!enabled || message.config_entry_id !== "synthetic-one") throw Error("Synthetic inbox unavailable");
+      const {row} = historyFixture.select(message.config_entry_id, message.selection);
+      const id = "demo-flow-" + ++flowSequence;
+      flows.set(id, {step:row.unread ? "inbox_mark_read" : "inbox_mark_unread", entryId:message.config_entry_id,
+        targeted:true, selection:message.selection, inboxMessage:row});
+      return {type:"form", handler:"my_verisure", flow_id:id};
+    }
     if (message.type === "my_verisure/management/catalog") {
       const id = message.config_entry_id;
       return {
@@ -181,7 +194,7 @@ element.hass = {
               history: historyFixture.catalog(id, enabled),
               routine_sources: enabled ? routineSources(id) : [],
               routines: structuredClone(routineObservations[id] ?? {}),
-              private_actions: enabled ? ["set_wifi_configuration", "codewords", "terminals", "visits", "batteries", "key_tracking", ...(visitsFixture.canManage() ? ["visits_manage"] : []), ...(id === "synthetic-two" ? ["key_activation", "key_assignment", "user_pin_read", ...(userPinFixture.changes ? ["user_pin_change"] : [])] : ["key_activity"])] : [],
+              private_actions: enabled ? ["set_wifi_configuration", "codewords", "terminals", "visits", "batteries", "key_tracking", ...(visitsFixture.canManage() ? ["visits_manage"] : []), ...(id === "synthetic-two" ? ["key_activation", "key_assignment", "user_pin_read", ...(userPinFixture.changes ? ["user_pin_change"] : [])] : ["key_activity", "inbox_read_state"])] : [],
               key_activity_view: enabled && id === "synthetic-one" ? demoActivityView : null,
               delay_write_options: enabled ? delayChoices(id) : null,
               panel_delays: structuredClone(panelObservations[id] ?? {}),
@@ -430,6 +443,24 @@ element.hass = {
       trackingSettings[flow.entryId] = flow.tracking;
       flows.delete(id);
       return {type:"abort", handler:"my_verisure", flow_id:id, reason:"key_tracking_saved"};
+    }
+    if (step === "inbox_mark_read" || step === "inbox_mark_unread") {
+      if (values.inbox_confirm !== true) throw Error("Synthetic confirmation required");
+      flow.step = "inbox_read_phone";
+      return privateForm(id, flow.step);
+    }
+    if (step === "inbox_read_phone") {
+      if (values.phone_id !== "0") throw Error("Synthetic phone unavailable");
+      sms++; receipt();
+      flow.step = "inbox_read_verify";
+      return privateForm(id, flow.step);
+    }
+    if (step === "inbox_read_verify") {
+      if (!/^\d{6}$/.test(values.otp_code)) throw Error("Synthetic code unavailable");
+      await historyFixture.change(flow.entryId, flow.selection);
+      flows.delete(id);
+      receipt();
+      return {type:"abort", handler:"my_verisure", flow_id:id, reason:"inbox_read_saved"};
     }
     if (step.startsWith("batteries")) {
       const result = batteriesFixture.step(id, flow, values);

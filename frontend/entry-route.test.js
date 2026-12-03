@@ -27,3 +27,11 @@ test("malformed or action-bearing links never fall back to another installation"
     assert(!JSON.stringify(result).includes("PRIVATE"));
   }
 });
+
+test("the native inbox link selects one installation without a message or action", () => {
+  const route = "?config_entry_id=synthetic&inbox=1";
+  assert.equal(entryRoute(route).entryId, "synthetic");
+  assert(entryRoute(route + "&inbox=1").invalid);
+  assert(entryRoute(route + "&key_device_id=" + "a".repeat(32)).invalid);
+  assert(entryRoute(route + "&reference=" + "b".repeat(64)).invalid);
+});

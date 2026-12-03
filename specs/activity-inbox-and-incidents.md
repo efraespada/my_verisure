@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: activity-inbox-and-incidents
-- Delivery: Shared private activity/ALARM/EVENT pages, focused key activity, counters, native read buttons and administrator panel implemented in the source candidate. A private inbox read-state adapter has synthetic transport verification. Native NEWS and read-state controls remain open.
+- Delivery: Shared private activity/ALARM/EVENT pages, focused key activity, counters, native controls and administrator panel implemented in the source candidate. The explicit ALARM/EVENT read-state control has synthetic HA, transport and compiled panel verification. Native NEWS remains open.
 - Last verified: 2026-12-03, pinned HA service/registry tests and compiled synthetic browser; public contract snapshot dated 2026-12-02. No new authenticated household read
 - Owners: My Verisure maintainers
 - Scope: Private historical activity, inbox counters and messages, and incident details
@@ -55,7 +55,7 @@ Expose history by explicit source and range. Sources can share a view while keep
 | Focused key activity | The official legacy Keyring passes the selected key's slot and alias to `xSActV2` with the keys/remotes signal group. Requires Keyring and timeline grants, a fresh key observation and matching returned attribution. Each request shows one page of the last month |
 | Counters | `NotificationsNotifier` exposes category/unread information. Message bodies require a separate source |
 | Inbox | `xSGetNotificationsInbox` reads ALARM/EVENT by category and zero-based page, under MAILBOX service 89. Native `notifications.*` supplies NEWS listing/detail/count/deletion. A rollout flag and `newDesignInbox` metadata select official presentation; neither proves a different transport or permission |
-| Inbox read state | `xSUpdateNotifications` takes READ/UNREAD and notification identities without an installation argument. The private adapter re-resolves a single displayed message on its exact scoped page before the write or SMS replay. Independent readback confirms the requested state. Explicit confirmation and HA surface admission remain in the implementation plan. Reads never invoke this mutation |
+| Inbox read state | `xSUpdateNotifications` takes READ/UNREAD and notification identities without an installation argument. The private HA form reviews one message from a current receipt. The adapter re-resolves a single displayed message on its exact scoped page before the write or SMS replay. Independent readback confirms the requested state. Reads never invoke this mutation |
 | Incidents | `xSSmartNotificationsOpenIncidenceList` supports existing authorized open-incident reconciliation. Additional reports need scope checks |
 | Prompts | `xSGetPromptList` identifies informational prompts with their own lifetime |
 
@@ -88,6 +88,12 @@ acknowledged delivery. A final same-page observation distinguishes confirmation
 from an accepted change that needs reconciliation.
 [Inbox read-state evidence](../docs/validation/2026-12-03-inbox-read-state.md)
 
+The installation device links to the same scoped inbox, where the private
+read-state review requires explicit confirmation. Per-message page provenance
+has its own lifetime through continuations. Following the link has no provider
+effect. The verified readback publishes a fresh scoped page and invalidates the
+previous collection and counters. [HA acceptance](../docs/validation/2026-12-03-inbox-read-ha.md)
+
 ## 9. UI/UX and content contract
 
 Label “Activity”, “Inbox message”, “Notice received” and “Verified result”. Show provider source, timestamps, uncertainty and pagination. If an inbox provider lacks supported transport, show “Inbox unavailable for this account or device”.
@@ -98,7 +104,7 @@ The current panel distinguishes the supported ALARM/EVENT categories from native
 
 Reconcile current state after gaps and let the user request history pages. Preserve prior records and show partial coverage when pages fail. Stop following a cursor after invalidation. Retain live/restored boundaries across reload and clean temporary private data.
 
-Failure and expiry remove continuation authority and preserve separately dated history. A new filter starts a new collection; restart, authority changes and unload discard private data and cursors. The browser clears drafts on entry changes, expiry and disconnect. Queued panel callbacks bind the clicked entry/runtime, and private key/Wi-Fi forms exclude public history/routine actions. A challenge stops as intervention required without SMS or retry; routine/history-specific verification stays in the official app until its transport is proven.
+Failure and expiry remove continuation authority and preserve separately dated history. A new filter starts a new collection; restart, authority changes and unload discard private data and cursors. The browser clears drafts on entry changes, expiry and disconnect. Queued panel callbacks bind the clicked entry/runtime, and private forms exclude public history/routine actions. A challenge on a standard history read stops for intervention. An ordinary challenge on an explicitly reviewed inbox read-state change uses its private SMS step.
 
 ## 11. Security, permissions and privacy
 
@@ -143,7 +149,7 @@ Document source availability, observed category coverage, filter bounds and priv
 
 ## 18. Implementation or maintenance sequence
 
-Execute the [private history implementation plan](../docs/superpowers/plans/2026-12-02-private-history-and-inbox.md): pure input/projection policies, fixed service reads, shared volatile pagination, native read controls and a private panel. Validate equivalent authorized household activity, ALARM/EVENT and counter reads independently. NEWS, state changes, historical media and expanded incident reports require their own contracts and acceptance.
+The [private history plan](../docs/superpowers/plans/2026-12-02-private-history-and-inbox.md) and [inbox read-state plan](../docs/superpowers/plans/2026-12-03-inbox-read-state.md) record the implementation and synthetic acceptance. Validate equivalent authorized household activity, ALARM/EVENT, counters and read-state changes independently. NEWS, deletion, historical media and expanded incident reports require their own contracts and acceptance.
 
 ## 19. Definition of Done
 

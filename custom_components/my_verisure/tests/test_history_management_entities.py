@@ -50,11 +50,13 @@ async def test_cached_discovery_and_each_source_share_the_existing_installation(
     assert entities == []
     grant(coordinator)
     coordinator.async_update_listeners(); coordinator.async_update_listeners()
-    assert {e.source for e in entities} == {"activity", "inbox_ALARM", "inbox_EVENT", "counts"}
+    assert {e.source for e in entities} == {"activity", "inbox_ALARM", "inbox_EVENT", "counts", "inbox_review"}
     assert all(e.device_info["identifiers"] == {(DOMAIN, entry.entry_id)} for e in entities)
     client.execute.assert_not_awaited(); coordinator.async_login.assert_not_awaited()
     for entity in entities:
         assert entity.available
+        if entity.source == "inbox_review":
+            continue
         entity._context = admin
         if entity.source == "activity": client.execute.return_value = page(limit=30)
         elif entity.source == "counts": client.execute.return_value = {"categories": [], "reported_unread": 0}

@@ -67,6 +67,8 @@ from .keyring import async_key_rename_options, key_device_identity
 from .key_activation_config_flow import KeyActivationConfigFlow
 from .key_assignment_config_flow import KeyAssignmentConfigFlow
 from .key_tracking_config_flow import KeyTrackingConfigFlow
+from .inbox_read_config_flow import InboxReadConfigFlow
+from .core.application.inbox_read_state import InboxSelection
 from .core.application.management_access import (
     AUTOMATION_WRITE_ACTIONS, ManagementAccess, parse_automation_actions,
 )
@@ -131,6 +133,7 @@ class MyVerisureConfigFlowHandler(
         self._key_activation_flow: KeyActivationConfigFlow | None = None
         self._key_assignment_flow: KeyAssignmentConfigFlow | None = None
         self._key_tracking_flow: KeyTrackingConfigFlow | None = None
+        self._inbox_read_flow: InboxReadConfigFlow | None = None
         self._wifi_flow: WifiConfigFlow | None = None
         self._codewords_flow: CodewordsConfigFlow | None = None
         self._user_pin_flow: UserPinConfigFlow | None = None
@@ -768,6 +771,16 @@ class MyVerisureConfigFlowHandler(
         if coordinator.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
             return self.async_abort(reason="management_disabled")
         if user_input is None:
+            selection = dict(self.context).get("my_verisure_inbox_selection")
+            if isinstance(selection, InboxSelection):
+                user_id = dict(self.context).get("my_verisure_inbox_user")
+                user = await self.hass.auth.async_get_user(user_id) if isinstance(user_id, str) else None
+                if user is None:
+                    return self.async_abort(reason="inbox_read_unavailable")
+                self._inbox_read_flow = InboxReadConfigFlow(
+                    coordinator, user, selection, self.async_show_form, self.async_abort, self._expire_key_device_flow,
+                )
+                return self._inbox_read_flow.start()
             tracking_target = dict(self.context).get("my_verisure_key_tracking_device_id")
             if isinstance(tracking_target, str):
                 self._key_tracking_flow = KeyTrackingConfigFlow(
@@ -1194,6 +1207,23 @@ class MyVerisureConfigFlowHandler(
             return self.async_abort(reason="key_tracking_expired")
         return await self._key_tracking_flow.step(step, values)
 
+    async def _inbox_read_step(self, step: str, values: dict[str, Any] | None) -> ConfigFlowResult:
+        if self._inbox_read_flow is None:
+            return self.async_abort(reason="inbox_read_expired")
+        return await self._inbox_read_flow.step(step, values)
+
+    async def async_step_inbox_mark_read(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._inbox_read_step("inbox_mark_read", user_input)
+
+    async def async_step_inbox_mark_unread(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._inbox_read_step("inbox_mark_unread", user_input)
+
+    async def async_step_inbox_read_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._inbox_read_step("inbox_read_phone", user_input)
+
+    async def async_step_inbox_read_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._inbox_read_step("inbox_read_verify", user_input)
+
     async def async_step_key_tracking_review(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return await self._key_tracking_step("key_tracking_review", user_input)
 
@@ -1352,6 +1382,9 @@ class MyVerisureConfigFlowHandler(
         if self._key_tracking_flow is not None:
             self._key_tracking_flow.close()
             self._key_tracking_flow = None
+        if self._inbox_read_flow is not None:
+            self._inbox_read_flow.close()
+            self._inbox_read_flow = None
         self._key_rename_options.clear()
         self._key_device_session = None
         if self._key_device_expiry is not None:

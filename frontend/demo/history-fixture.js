@@ -4,12 +4,15 @@ const activity = number => ({ reference: reference(number), title: number === 1 
   kind: number === 1 ? 0 : 31, signal_type: 31, device_name: "Dispositivo sintético", actor: "Usuario sintético", source: "App",
   occurred_at: number === 1 ? null : "2026-11-24 13:15:00", has_media: number === 3, incident_reported: null });
 const message = number => ({ reference: reference(number), title: "Mensaje sintético " + number,
-  body: "Texto literal <b>sin HTML</b>\nSegunda línea sintética " + number, occurred_at: number === 1 ? null : "2026-11-24 13:15:00", unread: number === 1 ? false : null });
+  body: "Texto literal <b>sin HTML</b>\nSegunda línea sintética " + number, occurred_at: number === 1 ? null : "2026-11-24 13:15:00",
+  unread: number === 1 ? false : number === 2 ? true : null });
 const services = ["list_activity", "list_inbox", "get_inbox_counts"];
 
 export class HistoryFixture {
   constructor() {
     this.reads = 0;
+    this.writes = 0;
+    this.readStates = new Map();
     this.failure = false;
     this.challenge = false;
     this.unknownCounts = false;
@@ -26,6 +29,21 @@ export class HistoryFixture {
   expire() {
     for (const model of Object.values(this.entries)) for (const item of Object.values(model.sources))
       Object.assign(item, { state: "stale", value: null, receipt: null, next_cursor: null });
+  }
+  select(id, selection) {
+    const model = this.entries[id], source = "inbox_" + selection.category, observation = model?.sources[source];
+    if (model?.instance !== selection.instance || observation?.receipt !== selection.receipt
+      || !observation?.editable?.includes(selection.reference)) throw Error("Synthetic message unavailable");
+    const row = observation.value.items.find(item => item.reference === selection.reference);
+    return { row, page: observation.value.query };
+  }
+  async change(id, selection) {
+    const { row, page } = this.select(id, selection);
+    this.readStates.set(row.reference, !row.unread);
+    this.writes++;
+    const counters = this.entries[id].sources.counts;
+    if (counters) Object.assign(counters, { state: "unconfirmed", value: null, receipt: null });
+    await this.read(id, "list_inbox", page);
   }
   async read(id, service, values) {
     if (!["synthetic-one", "synthetic-two"].includes(id) || !this.actions(id).includes(service)) throw Error("Synthetic history permission denied");
@@ -61,6 +79,9 @@ export class HistoryFixture {
       const empty = query.category === "EVENT";
       result = { category: query.category, page: query.page, pages: empty ? 0 : 3,
         items: empty || query.page === 2 ? [] : query.page === 0 ? [message(1), message(2)] : [message(2), message(3)] };
+      for (const row of result.items) {
+        if (this.readStates.has(row.reference)) row.unread = this.readStates.get(row.reference);
+      }
     }
     const now = Date.now() / 1000, receipt = ++model.sequence, value = { ...structuredClone(result), query };
     if (source !== "counts") {
@@ -73,6 +94,10 @@ export class HistoryFixture {
     const more = source === "activity" ? result.more_possible : source !== "counts" && query.page + 1 < result.pages;
     const cursor = !this.cap && more ? (id === "synthetic-one" ? "d" : "e").repeat(60) + receipt.toString(16).padStart(4, "0") : null;
     model.sources[source] = { state: "confirmed", value, observed_at: now, receipt, next_cursor: cursor, last_confirmed: { value, observed_at: now } };
+    if (source.startsWith("inbox_")) {
+      model.sources[source].editable = result.items.filter(row => row.occurred_at && typeof row.unread === "boolean"
+        && !previous?.items.some(item => item.reference === row.reference)).map(row => row.reference);
+    }
     return { response: { ...result, observation: { instance_id: model.instance, source, receipt } } };
   }
 }

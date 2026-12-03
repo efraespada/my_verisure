@@ -9,6 +9,7 @@ from dataclasses import replace
 
 import pytest
 
+from custom_components.my_verisure.core.application.inbox_read_state import InboxSelection
 from custom_components.my_verisure.core.application.management import ManagementAction as A, ManagementContext, ManagementError
 from custom_components.my_verisure.core.application.private_history import ActivityPage, InboxPage, activity_page, inbox_page
 from custom_components.my_verisure.core.application.private_history_state import PrivateHistoryState
@@ -96,6 +97,30 @@ def test_inbox_categories_are_separate_and_last_page_has_no_continuation(context
     assert more.values == {"category": "ALARM", "page": 1}
     state.confirm(more, result(more, [1, 2]), now=5, observed_at=104)
     assert len(view(state, context, 5)["sources"]["inbox_ALARM"]["value"]["items"]) == 2
+
+
+def test_inbox_edit_origin_has_its_own_age_and_unknown_state_is_read_only(context):
+    state = PrivateHistoryState()
+    before = begin(state, context, A.LIST_INBOX)
+    first = result(before, [1])
+    first["items"][0].update(occurred_at="Provider time", unread=True)
+    state.confirm(before, first, now=1, observed_at=100)
+    cursor = view(state, context, 1)["sources"]["inbox_ALARM"]["next_cursor"]
+    more = begin(state, context, A.LIST_INBOX, {"cursor": cursor}, now=100)
+    then = result(more, [2, 3])
+    then["items"][0].update(occurred_at="Provider time", unread=False)
+    state.confirm(more, then, now=101, observed_at=200)
+    current = view(state, context, 101)
+    alarm = current["sources"]["inbox_ALARM"]
+    refs = [row["reference"] for row in alarm["value"]["items"]]
+    scoped = lambda number: InboxSelection(current["instance_id"], "ALARM", alarm["receipt"], refs[number])
+    assert alarm["editable"] == refs[:2]
+    assert state.inbox_message(scoped(1), now=101)[0].page == 1
+    assert state.inbox_message(scoped(0), now=300)[0].page == 0
+    for rejected, at in [(scoped(0), 301), (scoped(2), 101), (replace(scoped(1), instance="0" * 32), 101)]:
+        with pytest.raises(ManagementError):
+            state.inbox_message(rejected, now=at)
+    assert view(state, context, 301)["sources"]["inbox_ALARM"]["editable"] == [refs[1]]
 
 
 @pytest.mark.parametrize("change", ["session", "panel", "installation", "capabilities", "services"])

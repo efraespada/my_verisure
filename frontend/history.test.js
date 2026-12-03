@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { historyModel, historyIntent, historyConfirmed, historyGroups } from "./history.js";
+import { historyModel, historyIntent, historyConfirmed, historyGroups, inboxSelections } from "./history.js";
 
 const instance = "a".repeat(32), reference = "b".repeat(64), cursor = "c".repeat(64);
 const row = { reference, title: "<literal>", kind: 31, signal_type: 31, device_name: "Synthetic detector", actor: null, source: null,
@@ -16,6 +16,33 @@ function fixture() {
     sources: { activity: observed(activity), inbox_ALARM: observed(inbox), inbox_EVENT: { state: "unknown" }, counts: observed(counts) } } });
 }
 const stripped = value => Object.fromEntries(Object.entries(value).filter(([key]) => !["query", "pages_read", "capped"].includes(key)));
+
+test("only current authorized inbox receipts yield message selections", () => {
+  const selected = fixture(), source = "inbox_ALARM", row = selected.history.sources[source];
+  const admitted = (name = source, time = 1000) => inboxSelections(selected, historyModel(selected, time), name);
+  assert.equal(admitted().size, 0);
+  selected.private_actions = ["some_action"];
+  assert.equal(admitted().size, 0);
+  selected.private_actions = ["inbox_read_state"];
+  assert.equal(admitted("activity").size, 0);
+  assert.equal(admitted("inbox_EVENT").size, 0);
+  assert.equal(admitted().size, 0);
+  row.editable = Array(201).fill(reference);
+  assert.equal(admitted().size, 0);
+  row.editable = [];
+  assert.equal(admitted().size, 0);
+  row.editable = [reference];
+  assert.equal(admitted().size, 0);
+  row.value.items[0].occurred_at = "provider date";
+  row.value.items[0].unread = null;
+  assert.equal(admitted().size, 0);
+  row.value.items[0].unread = true;
+  row.value.items[0].reference = null;
+  assert.equal(admitted().size, 0);
+  row.value.items[0].reference = reference;
+  assert.equal(admitted(source, 1300).size, 0);
+  assert.deepEqual(admitted().get(reference), { instance, category: "ALARM", receipt: 1, reference });
+});
 
 test("private sources preserve literal text, false, zero, independent dates and unknown categories", () => {
   const selected = fixture(), model = historyModel(selected, 1000);

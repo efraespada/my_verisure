@@ -56,7 +56,8 @@ from .core.application.device_management_state import merge_confirmed_alias
 from .management_results import ManagementResults
 from .panel_settings_results import PanelSettingsResults
 from .routine_settings_results import RoutineSettingsResults
-from .private_history_results import PrivateHistoryResults
+from .private_history_results import InboxReview, PrivateHistoryResults
+from .core.application.inbox_read_state import InboxReadReceipt, InboxReadRequest, InboxReadScope, InboxReadStateRepository, InboxSelection
 from .core.application.panel_settings_state import DELAY_ACTIONS
 from .core.application.routine_settings_state import ROUTINE_ACTIONS
 from .core.application.private_history_state import HISTORY_ACTIONS
@@ -1637,6 +1638,88 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         return results.view() if results is not None else {}
 
     @callback
+    def inbox_review_available(self) -> bool:
+        context, session = self._private_history_scope()
+        return bool(context is not None and session and context.supports(ManagementAction.LIST_INBOX, None))
+
+    @callback
+    def open_inbox_review(self, selection: InboxSelection) -> InboxReview:
+        context, session = self._private_history_scope()
+        previous = self.__dict__.get("_inbox_review")
+        now = time.monotonic()
+        if previous is not None:
+            try:
+                self.require_inbox_review(previous)
+            except ManagementError:
+                self.release_inbox_review(previous)
+            else:
+                raise ManagementError("Another private inbox review is already open")
+        if context is None:
+            raise ManagementError("The private inbox is unavailable")
+        page, item = self._history_results().inbox_message(selection)
+        scope = InboxReadScope.open(context, session, now=now)
+        review = InboxReview(selection, InboxReadRequest.from_review(scope, page, item), item["title"] or "", item["occurred_at"])
+        self._inbox_review = review
+        return review
+
+    @callback
+    def require_inbox_review(self, review: InboxReview) -> ManagementContext:
+        context, session = self._private_history_scope()
+        if context is None or self.__dict__.get("_inbox_review") is not review:
+            raise ManagementError("Open a new private inbox review")
+        review.request.scope.require_context(context, session)
+        review.request.scope.require_time(time.monotonic())
+        self._history_results().inbox_message(review.selection)
+        return context
+
+    @callback
+    def release_inbox_review(self, review: InboxReview) -> None:
+        review.close()
+        if self.__dict__.get("_inbox_review") is review:
+            self.__dict__.pop("_inbox_review", None)
+
+    @_entry_operation
+    async def async_inbox_read_step(
+        self, review: InboxReview, step: str, user_guard: Callable[[], None], value: object = None,
+    ) -> InboxReadReceipt | None:
+        if step not in ("apply", "send", "verify"):
+            raise ManagementError("Open a new private inbox review")
+
+        def guard() -> None:
+            user_guard()
+            self.require_inbox_review(review)
+
+        guard()
+        state = self._get_operation_state()
+        if state.lock.locked():
+            raise ManagementError("Another panel operation is already in progress")
+        async with state.lock:
+            if not await self.async_login():
+                raise MyVerisureAuthenticationError("Authenticated session unavailable")
+            await self._async_ensure_installation_context()
+            guard()
+            if step == "apply":
+                if review.dialogue is not None:
+                    raise ManagementError("Open a new private inbox review")
+                repository = self.composition_root.get(cast(type[InboxReadStateRepository], InboxReadStateRepository))
+                review.dialogue = repository.inbox_read_state_client(self.require_inbox_review(review), review.request, guard)
+            dialogue = review.dialogue
+            if dialogue is None:
+                raise ManagementError("Open a new private inbox review")
+            if step == "send":
+                await dialogue.send_sms(value)
+                return None
+            try:
+                result = await dialogue.submit() if step == "apply" else await dialogue.verify(value)
+                guard()
+            except BaseException:
+                self._history_results().finish_inbox_change(review.request, None)
+                raise
+            if result is not None:
+                self._history_results().finish_inbox_change(review.request, result.page)
+            return result
+
+    @callback
     def _device_results(self) -> ManagementResults:
         """Lazily own result state and its expiry timer in this entry."""
         results = self.__dict__.get("_management_results")
@@ -1911,6 +1994,11 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 history_results = self.__dict__.get("_private_history_results")
                 if history_results is not None:
                     history_results.close()
+                inbox_review = self.__dict__.get("_inbox_review")
+                if inbox_review is not None:
+                    if inbox_review.abort_flow is not None:
+                        inbox_review.abort_flow()
+                    self.release_inbox_review(inbox_review)
                 self._alarm_control_panel = None
                 self._button = None
                 LOGGER.debug("Coordinator cleanup completed")

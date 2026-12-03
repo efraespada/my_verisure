@@ -7,8 +7,10 @@ https://github.com/tonylofgren/aurora-smart-home
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlencode
 
 from homeassistant.components.button import ButtonEntity
+from homeassistant.components.persistent_notification import async_create
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -24,12 +26,19 @@ from .core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
 from .device import get_device_info
 
 _ACTIONS = {"activity": A.LIST_ACTIVITY, "inbox_ALARM": A.LIST_INBOX, "inbox_EVENT": A.LIST_INBOX, "counts": A.GET_INBOX_COUNTS}
+_INBOX_REVIEW = "inbox_review"
 
 
 def _view(entry: ConfigEntry, coordinator: MyVerisureDataUpdateCoordinator, *, discovery: bool = False) -> dict[str, Any]:
     panel, capabilities = coordinator._panel_capabilities_from_stored_data()
     return management_view(coordinator.data, entry_id=entry.entry_id, installation_id=coordinator.installation_id,
         panel=panel, capabilities=capabilities, enabled=True if discovery else entry.options.get(CONF_MANAGEMENT_ENABLED), fresh=coordinator.last_update_success)
+
+
+def inbox_installation_available(coordinator: MyVerisureDataUpdateCoordinator) -> bool:
+    entry = coordinator.config_entry
+    device = dr.async_get(coordinator.hass).async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
+    return bool(device is not None and not device.disabled and coordinator.inbox_review_available())
 
 
 @callback
@@ -42,6 +51,8 @@ def async_discover_history_reads(hass: HomeAssistant, entry: ConfigEntry, add: A
     def reconcile() -> None:
         view = _view(entry, coordinator, discovery=True)
         sources = [source for source, action in _ACTIONS.items() if action.value in view["actions"] and source not in known]
+        if A.LIST_INBOX.value in view["actions"] and _INBOX_REVIEW not in known:
+            sources.append(_INBOX_REVIEW)
         known.update(sources)
         if sources:
             add([HistoryReadButton(coordinator, entry, source) for source in sources])
@@ -67,6 +78,8 @@ class HistoryReadButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Butt
 
     @property
     def available(self) -> bool:
+        if self.source == _INBOX_REVIEW:
+            return inbox_installation_available(self.coordinator)
         device = dr.async_get(self.hass).async_get_device_by_identifier((DOMAIN, self._entry.entry_id), self._entry.entry_id)
         view = _view(self._entry, self.coordinator)
         return bool(
@@ -79,6 +92,8 @@ class HistoryReadButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Butt
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        if self.source == _INBOX_REVIEW:
+            return {}
         observation = self.coordinator.management_history().get("sources", {}).get(self.source, {})
         result = {key: observation[key] for key in ("state", "observed_at") if key in observation}
         if self.source == "counts":
@@ -89,6 +104,9 @@ class HistoryReadButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Butt
     async def async_press(self) -> None:
         if not self.available:
             raise HomeAssistantError("This Verisure history read is unavailable")
+        if self.source == _INBOX_REVIEW:
+            await self._open_inbox()
+            return
         self._busy = True
         values = {"category": self.source.split("_")[1]} if self.source.startswith("inbox_") else {}
         try:
@@ -100,3 +118,16 @@ class HistoryReadButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Butt
             self._busy = False
             if self.entity_id is not None:
                 self.async_write_ha_state()
+
+    async def _open_inbox(self) -> None:
+        context = self._context
+        if context is None or context.user_id is None or context.parent_id is not None:
+            raise HomeAssistantError("Open the private mailbox as a Home Assistant administrator")
+        user = await self.hass.auth.async_get_user(context.user_id)
+        if user is None or not user.is_active or not user.is_admin or not self.available:
+            raise HomeAssistantError("The private inbox is unavailable")
+        path = "/my-verisure?" + urlencode({"config_entry_id": self._entry.entry_id, "inbox": "1"})
+        spanish = self.hass.config.language.split("-")[0] == "es"
+        title = "Estado de lectura del buzón" if spanish else "Inbox read state"
+        text = "Abrir el buzón privado" if spanish else "Open the private inbox"
+        async_create(self.hass, f"[{text}]({path})", title=title, notification_id=f"{DOMAIN}_inbox_{self._entry.entry_id}")

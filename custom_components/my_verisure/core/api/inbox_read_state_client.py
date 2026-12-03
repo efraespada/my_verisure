@@ -8,12 +8,11 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
 from time import monotonic
 from typing import Any
 
 from ..application.exceptions import MyVerisureError
-from ..application.inbox_read_state import InboxReadRequest, InboxReadVerification, inbox_change_target
+from ..application.inbox_read_state import InboxReadReceipt, InboxReadRequest, InboxReadVerification, inbox_change_target
 from ..application.management import ManagementError
 from ..application.management_access import ManagementVerificationRequired
 from ..application.private_history import inbox_page
@@ -23,13 +22,6 @@ from .private_operation_response import ordinary_otp_metadata, private_result
 _UNCONFIRMED = "Check the inbox message before trying again"
 _CLOSED = "Open a new private inbox review"
 _OPERATION_SECONDS = 65
-
-
-@dataclass(frozen=True, repr=False)
-class InboxReadReceipt:
-    """Always follows acceptance. A missing page means acceptance only."""
-
-    page: dict[str, Any] | None
 
 
 class InboxReadStateClient:

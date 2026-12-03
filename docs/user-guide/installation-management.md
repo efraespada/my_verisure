@@ -309,10 +309,18 @@ a todo el buzón. «Desconocido», cero y una lista vacía se muestran por separ
 El cuerpo se muestra como texto literal. Las referencias a medios son
 informativas y no solicitan imágenes.
 
+En la ficha de la instalación, **Estado de lectura del buzón** abre el mismo
+buzón privado que ves en el panel. Consulta una página y elige **Marcar como
+leído** o **Marcar como no leído** en un aviso elegible. El formulario muestra
+qué aviso vas a cambiar y pide confirmación. Si Verisure solicita un SMS, el
+campo privado aparece tras confirmar el envío al teléfono elegido. Una nueva
+lectura verifica el cambio. Si Verisure acepta el guardado y su lectura queda
+pendiente, consulta el aviso antes de repetir.
+
 La navegación caduca a los cinco minutos. Un fallo conserva la última lectura
 con su fecha, sin repetir la petición. Al cambiar de instalación o cerrar el
-panel se descartan los borradores. Si Verisure exige verificación, continúa en
-la app oficial. Estas superficies se han validado con HA y datos sintéticos;
+panel se descartan los borradores. Si una consulta exige verificación, continúa
+en la app oficial. Estas superficies se han validado con HA y datos sintéticos;
 su [aceptación doméstica](../validation/2026-12-03-private-history-surfaces.md)
 todavía está pendiente. Las acciones `list_activity`, `list_inbox` y
 `get_inbox_counts` devuelven datos privados como respuesta administrativa.

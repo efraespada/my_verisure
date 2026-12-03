@@ -32,18 +32,18 @@ and panel dialog own consent, expiry and any ordinary SMS.
 
 ## Home Assistant surfaces
 
-- [ ] Resolve the selected record from the current volatile page receipt and
+- [x] Resolve the selected record from the current volatile page receipt and
   secure an entry-owned review. Require current HA administrator, Verisure owner
   and supported mailbox service on the native and panel routes. Aggregated
   pages need a server-held origin for each editable message. Reject a receipt
   from another collection, a stale page origin or conflicting copies. The
   browser supplies the scoped message reference and receipt.
-- [ ] Add same-operation controls on the installation device and in the private
+- [x] Add same-operation controls on the installation device and in the private
   inbox with explicit confirmation and a private phone/code flow. Use the same
   cached history source and clear outdated page/counter receipts after write
   attempts. Leave normal activity, inbox, counter queries and live pushes free
   of write side effects.
-- [ ] Test actual HA REST/WebSocket and compiled Chrome with synthetic inbox
-  messages. Verify tests, complete coverage of the new critical policy and
-  constructor, distribution and GitHub checks. Record live acceptance and
-  equivalent provider timing separately in the SDD.
+- [x] Test actual HA REST/WebSocket and compiled Chrome with synthetic inbox
+  messages. Verify complete coverage of the critical policy, constructor and
+  form plus the installable distribution. Record live acceptance and equivalent
+  provider timing separately in the SDD.

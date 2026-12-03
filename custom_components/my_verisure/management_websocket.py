@@ -20,10 +20,12 @@ from .coordinator import MyVerisureDataUpdateCoordinator
 from .core.application.management import ManagementAction, ManagementError
 from .core.application.management_access import ManagementVerificationRequired
 from .core.application.key_activity import KeyActivityPage
+from .core.application.inbox_read_state import InboxSelection
 from .core.application.management_view import management_view
 from .core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
 from .core.application.exceptions import MyVerisureError
 from .keyring import async_sync_keyring, key_activation_device_allowed, key_activity_device_allowed, key_assignment_device_allowed, key_device_identity, key_tracking_device_allowed
+from .history_management_entities import inbox_installation_available
 
 
 def _entry_coordinator(entry: ConfigEntry[Any] | None) -> MyVerisureDataUpdateCoordinator | None:
@@ -65,6 +67,8 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
     registry = dr.async_get(hass)
     if "user_pin_read" in view["private_actions"] and pin_forms.PIN_CHANGE_CONFIRMATION_APPROVED is True:
         view["private_actions"].append("user_pin_change")
+    if "list_inbox" in view["actions"] and inbox_installation_available(coordinator):
+        view["private_actions"].append("inbox_read_state")
     devices = []
     for row in view["devices"]:
         device = registry.async_get_device_by_identifier((DOMAIN, row["reference"]), entry.entry_id)
@@ -108,6 +112,7 @@ def async_setup_management_catalog(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_keyring_assignment)
     websocket_api.async_register_command(hass, websocket_keyring_activity)
     websocket_api.async_register_command(hass, websocket_keyring_tracking)
+    websocket_api.async_register_command(hass, websocket_inbox_read_state)
 
 
 def _keyring_coordinator(hass: HomeAssistant, msg: dict[str, Any], fields: set[str]) -> MyVerisureDataUpdateCoordinator | None:
@@ -115,6 +120,26 @@ def _keyring_coordinator(hass: HomeAssistant, msg: dict[str, Any], fields: set[s
     if set(msg) != {"id", "type", "config_entry_id", *fields} or not isinstance(entry_id, str) or not 1 <= len(entry_id) <= 128:
         return None
     return _entry_coordinator(hass.config_entries.async_get_entry(entry_id))
+
+
+@websocket_api.websocket_command(probatio.All(probatio.Schema({"type": "my_verisure/inbox/read_state"}, extra=probatio.ALLOW_EXTRA)))
+@websocket_api.require_admin
+@websocket_api.async_response
+async def websocket_inbox_read_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    coordinator = _keyring_coordinator(hass, msg, {"selection"})
+    try:
+        if coordinator is None or not connection.user.is_active:
+            raise ManagementError("The private inbox is unavailable")
+        selection = InboxSelection.parse(msg["selection"])
+    except ManagementError:
+        connection.send_error(msg["id"], "inbox_read_unavailable", "The private inbox is unavailable")
+        return
+    context = cast(ConfigFlowContext, {
+        "source": "reconfigure", "entry_id": coordinator.config_entry.entry_id,
+        "my_verisure_inbox_selection": selection, "my_verisure_inbox_user": connection.user.id,
+    })
+    result = await hass.config_entries.flow.async_init(DOMAIN, context=context)
+    connection.send_result(msg["id"], {key: result[key] for key in ("type", "handler", "flow_id", "reason") if key in result})
 
 
 @websocket_api.websocket_command(probatio.All(probatio.Schema({"type": "my_verisure/keyring/read"}, extra=probatio.ALLOW_EXTRA)))
