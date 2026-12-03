@@ -61,6 +61,9 @@ modules cover 7,417 executable statements and 2,574 branches in full. The new
 policy, provider adapter, access key projection and shared management transport
 are gated. Mypy checked 458 files. All 176 Node tests, the frozen frontend,
 critical lint, architecture and documentation checks passed.
+The first hosted CI run caught an uptime assumption in the expiry fixture.
+The test now creates a valid lease on an injected monotonic clock and checks
+the exact expiry boundary independently of host uptime.
 
 ## Release boundary
 

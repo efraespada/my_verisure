@@ -11,6 +11,7 @@ import pytest
 
 from custom_components.my_verisure.core.api import management_client
 from custom_components.my_verisure.core.api.access_keys import keyring_inventory
+from custom_components.my_verisure.core.api.protected_key_activation_client import ProtectedKeyActivationClient
 from custom_components.my_verisure.core.application.exceptions import MyVerisureAuthenticationError, MyVerisureServiceBlockedError
 from custom_components.my_verisure.core.application.management import ManagementError
 from custom_components.my_verisure.core.application.protected_key_activation import (
@@ -153,9 +154,9 @@ def test_scope_requires_positive_owner_context_and_known_rollout(context, change
 
 
 @pytest.mark.parametrize("loss", ["session", "panel", "capabilities", "installation", "expiry", "local grant"])
-async def test_scope_revocation_prevents_the_first_request(transport, context, loss):
+async def test_scope_revocation_prevents_the_first_request(transport, context, loss, monkeypatch):
     client, calls, _, manager = transport
-    scope = open_scope(context, now=monotonic() - 300 if loss == "expiry" else monotonic())
+    scope = open_scope(context, now=100 if loss == "expiry" else monotonic())
     guard = Mock()
     if loss == "session":
         manager.hash_token = "new-session"
@@ -165,6 +166,9 @@ async def test_scope_revocation_prevents_the_first_request(transport, context, l
         context = replace(context, capabilities="new-scope")
     elif loss == "installation":
         context = replace(context, installation_id="different")
+    elif loss == "expiry":
+        monkeypatch.setattr(management_client, "ProtectedKeyActivationClient",
+                            lambda wire: ProtectedKeyActivationClient(wire, clock=lambda: scope.deadline))
     elif loss == "local grant":
         guard.side_effect = ManagementError("Owner approval unavailable")
     with pytest.raises(ManagementError):
@@ -442,7 +446,7 @@ def stall_request(client, monkeypatch, when):
             await asyncio.Event().wait()
         return await original(query, variables, headers)
 
-    monkeypatch.setattr(management_client, "_OPERATION_SECONDS", 0.02)
+    monkeypatch.setattr(management_client, "_OPERATION_SECONDS", 0.1)
     monkeypatch.setattr(client, "_execute_query_direct", execute)
 
 
