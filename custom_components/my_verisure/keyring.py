@@ -1,4 +1,4 @@
-"""Register local key cards and bind private alias forms to their device IDs.
+"""Register local key cards and bind private forms to their device IDs.
 
 Generated with ha-integration@aurora-smart-home v1.1.0
 https://github.com/tonylofgren/aurora-smart-home
@@ -81,6 +81,7 @@ async def async_sync_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> di
         configuration_url=management_panel_link(entry.entry_id),
     )
     rows = []
+    activation_devices = set()
     for item in items:
         identity = item["identity"]
         child_id = None
@@ -95,9 +96,19 @@ async def async_sync_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> di
             if not child.disabled:
                 child_id = child.id
         rows.append({"device_id": child_id, "alias": item["alias"], "kind": item["kind"],
-                     "active": item["active"], "can_rename": allow_rename and child_id is not None and item["edit_ref"] is not None})
+                     "active": item["active"], "can_rename": allow_rename and child_id is not None and item["edit_ref"] is not None,
+                     "can_change_activation": child_id is not None and item["can_change_activation"] is True})
+        if child_id is not None and item["can_change_activation"] is True:
+            activation_devices.add(child_id)
+    coordinator.publish_key_activation_devices(frozenset(activation_devices))
     async_dispatcher_send(hass, _signal(entry))
     return {"entry_id": entry.entry_id, "keyring_id": parent.id, "items": rows}
+
+
+@callback
+def key_activation_device_allowed(coordinator: MyVerisureDataUpdateCoordinator, device_id: object) -> bool:
+    return (coordinator.key_activation_device_available(device_id)
+            and key_device_identity(coordinator.hass, coordinator.config_entry, device_id) is not None)
 
 
 async def async_key_rename_options(
@@ -119,23 +130,28 @@ async def async_key_rename_options(
     return {item["edit_ref"]: item["alias"] or identity[:8]}
 
 
-class KeyAliasButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], ButtonEntity):
+class KeyringActionButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], ButtonEntity):
     """Child cards offer the shared private form through a local navigation link."""
 
     _attr_has_entity_name = True
-    _attr_translation_key = "key_verisure_name"
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_icon = "mdi:tag-edit-outline"
 
-    def __init__(self, coordinator: MyVerisureDataUpdateCoordinator, device: dr.ChildDeviceEntry, identity: str) -> None:
+    def __init__(self, coordinator: MyVerisureDataUpdateCoordinator, device: dr.ChildDeviceEntry,
+                 identity: str, *, activation: bool) -> None:
         super().__init__(coordinator)
         self._entry = coordinator.config_entry
         self._device_id = device.id
-        self._attr_unique_id = f"{self._entry.entry_id}_{identity}_verisure_name"
+        self._activation = activation
+        suffix = "verisure_activation" if activation else "verisure_name"
+        self._attr_translation_key = "key_" + suffix
+        self._attr_icon = "mdi:key-change" if activation else "mdi:tag-edit-outline"
+        self._attr_unique_id = f"{self._entry.entry_id}_{identity}_{suffix}"
         self._attr_device_info = dr.ChildDeviceInfo(identifiers=device.identifiers, parent_device_id=device.parent_device_id)
 
     @property
     def available(self) -> bool:
+        if self._activation:
+            return key_activation_device_allowed(self.coordinator, self._device_id)
         try:
             self.coordinator.keyring_form_context(rename=True)
         except ManagementError:
@@ -151,7 +167,10 @@ class KeyAliasButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], ButtonE
             raise HomeAssistantError("The private key control is unavailable")
         path = key_device_panel_path(self._entry.entry_id, self._device_id)
         spanish = self.hass.config.language.split("-")[0] == "es"
-        title = "Nombre en Verisure" if spanish else "Name in Verisure"
+        if self._activation:
+            title = "Activación en Verisure" if spanish else "Activation in Verisure"
+        else:
+            title = "Nombre en Verisure" if spanish else "Name in Verisure"
         text = "Abrir el editor privado de la llave" if spanish else "Open the private key editor"
         async_create(self.hass, f"[{text}]({path})", title=title, notification_id=f"{DOMAIN}_keyring_{self._entry.entry_id}")
 
@@ -160,19 +179,24 @@ class KeyAliasButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], ButtonE
 def async_discover_key_controls(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
     coordinator: MyVerisureDataUpdateCoordinator = entry.runtime_data
     registry = dr.async_get(hass)
-    known: set[str] = set()
+    known: set[tuple[str, bool]] = set()
 
     @callback
     def reconcile() -> None:
         parent = registry.async_get_device_by_identifier(_parent_identifier(entry), entry.entry_id)
-        if parent is None or not coordinator.management_action_available(ManagementAction.RENAME_KEY):
+        if parent is None:
             return
+        rename = coordinator.management_action_available(ManagementAction.RENAME_KEY)
         buttons = []
         for device in dr.async_entries_for_parent_device(registry, parent.id):
             identity = key_device_identity(hass, entry, device.id)
-            if identity is not None and device.id not in known:
-                known.add(device.id)
-                buttons.append(KeyAliasButton(coordinator, device, identity))
+            if identity is None:
+                continue
+            for activation, allowed in ((False, rename), (True, coordinator.key_activation_device_available(device.id))):
+                pair = (device.id, activation)
+                if allowed and pair not in known:
+                    known.add(pair)
+                    buttons.append(KeyringActionButton(coordinator, device, identity, activation=activation))
         if buttons:
             add(buttons)
 

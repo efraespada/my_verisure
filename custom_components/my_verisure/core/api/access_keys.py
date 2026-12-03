@@ -72,10 +72,11 @@ class KeyringObservation:
     alias: str | None
     kind: str | None
     active: bool | None
+    can_change_activation: bool
 
     def view(self) -> dict[str, Any]:
         return {"identity": self.identity, "alias": self.alias, "kind": self.kind,
-                "active": self.active, "edit_ref": self.edit_ref}
+                "active": self.active, "edit_ref": self.edit_ref, "can_change_activation": self.can_change_activation}
 
 
 def _keyring_identity(installation_id: str, row: Mapping[str, Any], unique_slot: bool) -> str | None:
@@ -93,7 +94,9 @@ def _keyring_identity(installation_id: str, row: Mapping[str, Any], unique_slot:
     return sha256("\0".join(identity).encode()).hexdigest()
 
 
-def keyring_inventory(installation_id: str, rows: list[dict[str, Any]]) -> tuple[KeyringObservation, ...]:
+def keyring_inventory(
+    installation_id: str, rows: list[dict[str, Any]], *, activation: bool = False,
+) -> tuple[KeyringObservation, ...]:
     """Derive stable display identity separately from the fresh alias edit reference."""
     slots = Counter(str(row["lix"]) for row in rows if _wire_id(row.get("lix")))
     identities = [
@@ -115,11 +118,20 @@ def keyring_inventory(installation_id: str, rows: list[dict[str, Any]]) -> tuple
         alias = row.get("alias")
         kind = row.get("keyType")
         active = row.get("activate")
+        can_change = False
+        if activation and identity is not None and _keyring_identity(installation_id, row, False) == identity:
+            try:
+                _key_activation_fields(row, rows)
+            except ManagementError:
+                pass
+            else:
+                can_change = row["activate"] or row["user"] is not None
         observations.append(KeyringObservation(
             identity, edit_ref,
             alias if isinstance(alias, str) and len(alias) <= 128 and alias.isprintable() else None,
             kind if isinstance(kind, str) and kind in _KEY_ALIAS_LIMITS else None,
             active if type(active) is bool else None,
+            can_change,
         ))
     return tuple(observations)
 
@@ -160,23 +172,27 @@ def key_activation_observation(
     scope: KeyActivationScope, rows: list[dict[str, Any]], reference: str,
 ) -> tuple[KeyActivationBaseline, dict[str, Any]]:
     """Resolve an exact hardware Keyring ID and build its preserved wire fields."""
-    unavailable = "The selected key does not have an unambiguous hardware binding"
     matches = [row for row in rows if _keyring_identity(scope.installation_id, row, False) == reference]
     if len(matches) != 1:
-        raise ManagementError(unavailable)
+        raise ManagementError("The selected key does not have an unambiguous hardware binding")
     row = matches[0]
+    patch = _key_activation_fields(row, rows)
+    fields = json.dumps([patch, row["controlled"]], sort_keys=True)
+    baseline = KeyActivationBaseline(scope, reference, patch["alias"], row["activate"], row["user"] is not None,
+                                     sha256(fields.encode()).hexdigest())
+    return baseline, patch
+
+
+def _key_activation_fields(row: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Validate complete fields and each unique address used by the provider."""
     if (
         any(str(row[field]) == "0" for field in ("lixCu", "serialNumber"))
         or any(sum(str(other.get(field)) == str(row[field]) for other in rows) != 1
                for field in ("lix", "lixCu", "serialNumber"))
     ):
-        raise ManagementError(unavailable)
-    # Validate all preserved fields before instantiating the reviewed state.
+        raise ManagementError("The selected key does not have an unambiguous hardware binding")
     patch = key_alias_input(row, row.get("alias"))
     alias = patch["alias"]
     if row.get("lostKey") is not False or alias is not None and (len(alias) > 128 or bool(alias) and not alias.isprintable()):
         raise ManagementError("Verisure did not confirm a complete key activation baseline")
-    fields = json.dumps([patch, row["controlled"]], sort_keys=True)
-    baseline = KeyActivationBaseline(scope, reference, alias, row["activate"], row["user"] is not None,
-                                     sha256(fields.encode()).hexdigest())
-    return baseline, patch
+    return patch

@@ -79,3 +79,18 @@ async def test_private_inventory_reuses_one_authorized_wire_read_and_drops_raw_i
     assert calls == [("query", "xSKeys", {"numinst": "installation", "panel": panel})]
     assert result["items"][0]["edit_ref"] and result["items"][0]["identity"]
     assert "synthetic-slot" not in repr(result) and "synthetic-order" not in repr(result)
+
+
+def test_activation_availability_keeps_ineligible_keys_readable():
+    rows = [
+        key(lix="active", lixCu="a-cu", serialNumber="a-serial", lostKey=False),
+        key(lix="assigned", lixCu="b-cu", serialNumber="b-serial", activate=False, lostKey=False, user={"idUser": "synthetic-user"}),
+        key(lix="unassigned", lixCu="c-cu", serialNumber="c-serial", activate=False, lostKey=False),
+        key(lix="lost", lixCu="d-cu", serialNumber="d-serial", lostKey=True),
+        key(lix="legacy", lostKey=False),
+        key(lix="duplicate", lixCu="a-cu", serialNumber="a-serial", lostKey=False),
+    ]
+    assert [row.can_change_activation for row in keyring_inventory("test", rows, activation=True)] == [
+        False, True, False, False, False, False,
+    ]
+    assert keyring_inventory("test", rows[:1], activation=True)[0].can_change_activation

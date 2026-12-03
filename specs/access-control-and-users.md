@@ -51,7 +51,9 @@ flowchart LR
     D --> E[Confirm with current inventory]
 ```
 
-The alias flow reads the target before submission and after the provider confirms. Activation, assignment and permissions need their own typed intents, confirmation and readback.
+The alias and activation flows read the target before submission and after the
+provider confirms. Assignment and permissions need their own typed intents,
+confirmation and readback.
 
 The prepared activation transport binds an explicit direction to a five-minute
 owner scope, a complete physical identity and a reviewed settings fingerprint.
@@ -60,9 +62,11 @@ transport, with activation-specific values and proof. It checks the original
 state just before writing and independently verifies the same hardware and
 preserved settings after acknowledgement. A legacy tracking follow-up requires
 a second slot-to-hardware check and retains separate acknowledgement and
-readback outcomes. The current controls still provide activation as a read.
-The exact transport is tested with invented hardware. See the
-[activation transport evidence](../docs/validation/2026-12-03-protected-key-activation.md).
+readback outcomes. The transport is tested with invented hardware. The panel
+and native button open the same targeted HA review when a supported partitioned
+installation has an entitled owner and the current roster identifies an eligible
+key. See the [activation transport evidence](../docs/validation/2026-12-03-protected-key-activation.md)
+and [HA activation flow validation](../docs/validation/2026-12-03-key-activation-ha.md).
 
 ### Owner-selected key device journey (2026-12-03)
 
@@ -70,8 +74,8 @@ The first explicit administrator **Read keys and remotes** request creates a
 logical **Keyring / Llavero** and a child card for each unambiguously identified
 observation. Supported legacy and partitioned panels require current owner
 authority and active, visible service 40 for this read. The partitioned Keyring
-currently exposes inventory and activation observations. Alias controls require
-the verified FAST/FSW edit admission. Both the supported minimum Core 2026.11.2 and household Core
+exposes inventory, activation observations and eligible activation changes.
+Alias controls require the verified FAST/FSW edit admission. Both the supported minimum Core 2026.11.2 and household Core
 2026.11.3 support native child devices. Ambiguous observations remain readable
 in the private panel. The keyring identifies legacy records as slots using the
 installation, type, position and work order. This identity survives alias and
@@ -89,16 +93,18 @@ serials and assignments stay out of device names and notifications. Provider
 alias and activation observations are available in the private panel.
 
 Activation and deactivation mean changing the key in Verisure, independently of
-disabling an entity or device locally in HA. Those controls remain unavailable
-until their own observed transport, preserved fields, permissions, challenge,
-concurrency and readback contracts are implemented and verified. Unknown states
-must remain unknown. Key cards must not publish contact, serial, assignment or
-provider identity fields merely to display the requested name and activation.
+disabling an entity or device locally in HA. The native button opens the panel
+link and the explicit review names the current direction. One live review per
+entry uses the shared provider lock for each network operation. Scope or device
+loss stops submission. FAST/FSW activation requires current rollout evidence
+and a recoverable physical target. Unknown states remain unknown. Key cards
+keep contact, serial, assignment and provider identity fields private.
 
 Native registry, actual HA WebSocket/REST and a compiled synthetic panel cover
 the implemented Keyring and per-key alias route. Partitioned inventory has
-separate synthetic verification and official-client source evidence. Activation
-controls and household deployment remain open. See the [Keyring validation](../docs/validation/2026-12-03-keyring-device-cards.md)
+separate synthetic verification and official-client source evidence. Partitioned
+activation has synthetic two-surface acceptance. Live activation and deployment
+remain open. See the [Keyring validation](../docs/validation/2026-12-03-keyring-device-cards.md)
 and [partitioned inventory validation](../docs/validation/2026-12-03-partitioned-keyring.md).
 
 ## 6. Functional behavior and state model
@@ -201,7 +207,7 @@ Document supported panels, masked SMS confirmation and how to obtain a new legac
 | Requirements | Ownership and evidence |
 |---|---|
 | ACCESS-1, ACCESS-3, ACCESS-6–8 | `access_keys.py`, `key_rename.py`, `management_client.py` and HA reconfiguration. See `test_management_client.py` and `test_management_services.py` |
-| ACCESS-2, ACCESS-4–5 | `protected_key_activation.py`, `protected_key_activation_client.py` and `access_keys.py` verify the prepared direction, assignments, targets and legacy partial outcomes with invented hardware. Validate UI admission and live roles against §16 |
+| ACCESS-2, ACCESS-4–5 | `protected_key_activation.py`, `protected_key_activation_client.py`, `access_keys.py` and `key_activation_config_flow.py` verify direction, assignments, targets, HA admission and legacy partial outcomes with invented hardware. Validate live roles against §16 |
 
 ## 18. Implementation or maintenance sequence
 

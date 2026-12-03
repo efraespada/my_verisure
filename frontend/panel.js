@@ -20,6 +20,7 @@ import { batteriesView } from "./batteries-view.js";
 import { codewordsView } from "./codewords-view.js";
 import { entryRoute, keyDeviceRoute } from "./entry-route.js";
 import { Keyring } from "./keyring.js";
+import { KeyActivationFlow } from "./key-activation-flow.js";
 import { routinesView } from "./routines-view.js";
 import { historyView } from "./history-view.js";
 
@@ -120,6 +121,20 @@ const messages = {
     keyring_empty: "Verisure returned no keys or remotes.",
     keyring_unavailable: "The private key inventory is unavailable.",
     keyring_name: "Name in Verisure",
+    key_activation: "Activation in Verisure",
+    key_activation_enable: "Activate key",
+    key_activation_disable: "Deactivate key",
+    key_activation_confirm: "Confirm this change in Verisure",
+    key_activation_enabled: "Verisure confirmed that the key is active.",
+    key_activation_disabled: "Verisure confirmed that the key is inactive.",
+    key_activation_unavailable: "Activation is unavailable for this key. Read the Keyring again.",
+    key_activation_expired: "This key review has expired. Read the Keyring again.",
+    key_activation_paused: "Verisure has paused requests.",
+    key_activation_unconfirmed: "Read the current activation before repeating the change.",
+    key_activation_input_invalid: "Check the confirmation, phone or code.",
+    key_activation_sms_unconfirmed: "Verisure did not confirm the SMS send.",
+    key_activation_sms_sent: "Verisure acknowledged the SMS. Enter the code to finish this activation change.",
+    key_activation_verify_save: "Verify and save activation",
     keyring_active: "Active in Verisure",
     keyring_inactive: "Inactive in Verisure",
     keyring_unknown: "Activation unknown",
@@ -262,6 +277,20 @@ const messages = {
     keyring_empty: "Verisure no ha devuelto llaves ni mandos.",
     keyring_unavailable: "El inventario privado de llaves no está disponible.",
     keyring_name: "Nombre en Verisure",
+    key_activation: "Activación en Verisure",
+    key_activation_enable: "Activar llave",
+    key_activation_disable: "Desactivar llave",
+    key_activation_confirm: "Confirmar este cambio en Verisure",
+    key_activation_enabled: "Verisure ha confirmado que la llave está activa.",
+    key_activation_disabled: "Verisure ha confirmado que la llave está inactiva.",
+    key_activation_unavailable: "La activación de esta llave no está disponible. Vuelve a consultar el Llavero.",
+    key_activation_expired: "La revisión ha caducado. Vuelve a consultar el Llavero.",
+    key_activation_paused: "Verisure ha pausado las peticiones.",
+    key_activation_unconfirmed: "Consulta la activación actual antes de repetir el cambio.",
+    key_activation_input_invalid: "Comprueba la confirmación, el teléfono o el código.",
+    key_activation_sms_unconfirmed: "Verisure no ha confirmado el envío del SMS.",
+    key_activation_sms_sent: "Verisure ha confirmado el envío del SMS. Introduce el código para terminar el cambio de activación.",
+    key_activation_verify_save: "Verificar y guardar activación",
     keyring_active: "Activa en Verisure",
     keyring_inactive: "Inactiva en Verisure",
     keyring_unknown: "Activación desconocida",
@@ -579,6 +608,7 @@ class MyVerisurePanel extends LitElement {
     clearInterval(this._expiryTimer);
     this._expiryTimer = null;
     this._protected?.dispose();
+    this._activation?.dispose();
     this._wifi?.dispose();
     this._words?.dispose();
     this._pins?.dispose();
@@ -587,6 +617,7 @@ class MyVerisurePanel extends LitElement {
     this._batteries?.dispose();
     this._keyring?.clear();
     this._protected = null;
+    this._activation = null;
     this._wifi = null;
     this._words = null;
     this._pins = null;
@@ -615,6 +646,10 @@ class MyVerisurePanel extends LitElement {
         this._terminals?.reconcile(this._controller?.state.selected);
         this._visits?.reconcile(this._controller?.state.selected);
         this._batteries?.reconcile(this._controller?.state.selected);
+        const selected = this._controller?.state.selected;
+        const activation = this._activation?.state;
+        if (activation?.entryId && (selected?.entry_id !== activation.entryId || !this._activationAllowed(selected)))
+          this._activation.cancel("key_activation_unavailable");
         this._keyring?.reconcile(this._controller?.state.selected);
         this._controller?.flushRoute(this._privateActive());
       },
@@ -633,6 +668,10 @@ class MyVerisurePanel extends LitElement {
       (...args) => this.hass.callApi(...args), privateChanged, undefined,
       (entry, device) => this.hass.callWS({ type: "my_verisure/keyring/rename", config_entry_id: entry, device_id: device }),
     );
+    this._activation = new KeyActivationFlow((...args) => this.hass.callApi(...args), () => {
+      if (!this._activation.state.entryId && (this._activation.state.notice || this._activation.state.error)) this._keyring?.clear();
+      privateChanged();
+    }, (entry, device) => this.hass.callWS({ type: "my_verisure/keyring/activation", config_entry_id: entry, device_id: device }));
     this._keyring = new Keyring(msg => this.hass.callWS(msg), () => this._revision++);
     this._wifi = new WifiFlow((...args) => this.hass.callApi(...args), privateChanged);
     this._words = new CodewordsFlow((...args) => this.hass.callApi(...args), privateChanged);
@@ -642,7 +681,7 @@ class MyVerisurePanel extends LitElement {
     this._batteries = new BatteriesFlow((...args) => this.hass.callApi(...args), privateChanged);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
-    this._expiryTimer = setInterval(() => { this._protected.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._keyring.reconcile(this._controller.state.selected); }, 1000);
+    this._expiryTimer = setInterval(() => { this._protected.tick(); this._activation.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._keyring.reconcile(this._controller.state.selected); }, 1000);
     this._timer = setInterval(() => {
       if (!document.hidden) this._refresh();
     }, 15000);
@@ -662,7 +701,7 @@ class MyVerisurePanel extends LitElement {
       messages[this.hass?.language?.startsWith("es") ? "es" : "en"][key] ?? key
     );
   }
-  _privateActive() { return !!this._protected?.state.entryId || !!this._wifi?.state.entryId || !!this._words?.state.entryId || !!this._pins?.state.entryId || !!this._terminals?.state.entryId || !!this._visits?.state.entryId || !!this._batteries?.state.entryId; }
+  _privateActive() { return !!this._protected?.state.entryId || !!this._activation?.state.entryId || !!this._wifi?.state.entryId || !!this._words?.state.entryId || !!this._pins?.state.entryId || !!this._terminals?.state.entryId || !!this._visits?.state.entryId || !!this._batteries?.state.entryId; }
   _scheduleObservationExpiry() {
     clearTimeout(this._observationTimer); this._observationTimer = null;
     if (!this.isConnected || !this._controller) return;
@@ -835,9 +874,19 @@ class MyVerisurePanel extends LitElement {
       && (expectedEntry === null || expectedEntry === state.selected.entry_id))
       this._protected.start(state.selected.entry_id, deviceId);
   }
+  _activationAllowed(selected) {
+    return selected?.reason === null && Array.isArray(selected.private_actions) && selected.private_actions.includes("key_activation");
+  }
+  _startKeyActivation(deviceId, expectedEntry) {
+    const state = this._controller.state;
+    if (!this._privateActive() && !state.busy && !state.loading && !this._keyring?.state?.busy
+      && this._activationAllowed(state.selected) && expectedEntry === state.selected.entry_id)
+      this._activation.start(expectedEntry, deviceId);
+  }
   _keyringView(selected, busy) {
     if (!selected?.actions.includes("list_keys") || selected.reason !== null || !this._keyring) return "";
     const allowRename = selected.actions.includes("rename_key");
+    const allowActivation = this._activationAllowed(selected);
     const state = this._keyring.state;
     const search = window.location.search;
     const route = entryRoute(search);
@@ -846,6 +895,8 @@ class MyVerisurePanel extends LitElement {
       <h2>${this._t("keyring")}</h2>
       <div class="actions">
         ${allowRename && targeted ? this._button(this._t("keyring_name"), () => this._startKeyRename(targeted, selected.entry_id), busy || state?.busy) : ""}
+        ${allowActivation && targeted && (!state?.items || state.items.some(row => row.device_id === targeted && row.can_change_activation))
+          ? this._button(this._t("key_activation"), () => this._startKeyActivation(targeted, selected.entry_id), busy || state?.busy) : ""}
         ${this._button(this._t("keyring_read"), () => this._keyring.read(selected), busy || state?.busy)}
         ${state ? this._button(this._t("cancel"), () => this._keyring.clear()) : ""}
       </div>
@@ -858,6 +909,8 @@ class MyVerisurePanel extends LitElement {
         <div class="actions">
           ${row.device_id ? html`<a href=${`/config/devices/device/${row.device_id}`}>${this._t("keyring_card")}</a>` : ""}
           ${allowRename && row.can_rename ? this._button(this._t("keyring_name"), () => this._startKeyRename(row.device_id, selected.entry_id), busy) : ""}
+          ${allowActivation && row.can_change_activation && row.device_id !== targeted
+            ? this._button(this._t("key_activation"), () => this._startKeyActivation(row.device_id, selected.entry_id), busy) : ""}
         </div>
       </my-verisure-card-v1>`)}
     </section>`;
@@ -867,6 +920,33 @@ class MyVerisurePanel extends LitElement {
       <option value="">${this._t("choose_private")}</option>
       ${options.map(([id, label]) => html`<option value=${id}>${label}</option>`)}
     </select></label>`;
+  }
+  _keyActivationForm() {
+    const state = this._activation?.state;
+    if (!state) return "";
+    const review = ["key_activation_enable", "key_activation_disable"].includes(state.step);
+    const phone = state.step === "key_activation_phone";
+    return html`
+      ${state.error ? html`<p class="status error" role="alert">${this._t(state.error)}</p>` : ""}
+      ${state.notice ? html`<p class="status" role="status">${this._t(state.notice)}</p>` : ""}
+      ${state.entryId ? html`<section class="private" aria-label=${this._t("key_activation")}>
+        <h2>${this._t(state.active === null ? "key_activation" : state.active ? "key_activation_enable" : "key_activation_disable")}</h2>
+        ${state.active !== null ? html`<p>${state.alias || this._t("keyring_unnamed")}</p>` : ""}
+        ${state.step ? html`<form autocomplete="off" @submit=${event => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const values = Object.fromEntries(new FormData(form));
+          if (review) values.key_activation_confirm = values.key_activation_confirm === "on";
+          form.reset();
+          this._activation.submit(values);
+        }}>
+          ${review ? html`<label><input name="key_activation_confirm" type="checkbox" required ?disabled=${state.busy} />${this._t("key_activation_confirm")}</label>`
+            : phone ? this._privateSelect("phone_id", this._t("phone"), state.options, state.busy)
+              : html`<label>${this._t("code")}<input name="otp_code" type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required ?disabled=${state.busy} /></label>`}
+          <my-verisure-button-v1 type="submit" .disabled=${state.busy} .state=${buttonState({ label: this._t(review ? state.step : phone ? "send_sms" : "key_activation_verify_save"), variant: "primary" })}></my-verisure-button-v1>
+        </form>` : html`<p role="status">${this._t("pending")}</p>`}
+        ${this._button(this._t("cancel"), () => this._activation.cancel(), state.busy)}
+      </section>` : ""}`;
   }
   _privateForm() {
     const state = this._protected?.state;
@@ -1145,6 +1225,7 @@ class MyVerisurePanel extends LitElement {
         </div>` : ""}
         ${this._keyringView(state.selected, busy)}
         ${this._privateForm()}
+        ${this._keyActivationForm()}
         ${this._wifiControls(busy)}
         ${this._wifiForm()}
         ${this._codewordsView(busy)}

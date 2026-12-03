@@ -34,7 +34,7 @@ from ..application.panel_delay_change import LegacyDelayChange, PartitionDelayEd
 from ..application.reminders import reminder_edit_variables, reminder_name, reminder_reference, reminder_state
 from ..application.private_history import ActivityPage, InboxPage, activity_page, inbox_counts, inbox_page
 from ..application.protected_codewords import CodewordRequest, CodewordsScope, CodewordsSnapshot, CodewordVerification, CodewordWriteAccepted
-from ..application.protected_key_activation import KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope, KeyActivationSms
+from ..application.protected_key_activation import KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope, KeyActivationSms, key_activation_available
 from ..application.protected_user_pin import UserPinRequest, UserPinScope, UserPinVerification
 from ..application.protected_user_pin_port import PinProviderResult
 from . import management_queries as q
@@ -488,11 +488,13 @@ class ManagementClient(BaseClient):
         if action is ManagementAction.LIST_KEYS:
             return await self._list_keys(request, context)
         if action is ManagementAction.LIST_KEYRING:
-            snapshot = await request.read(q.KEY_DETAILS, expect_result=False)
+            activation = key_activation_available(context)
+            query = q.KEY_ACTIVATION_DETAILS if activation else q.KEY_DETAILS
+            snapshot = await request.read(query, expect_result=False)
             rows = snapshot.get("keysList")
             if not isinstance(rows, list) or len(rows) > 256 or any(not isinstance(row, dict) for row in rows):
                 raise ManagementError("The private key inventory is unavailable")
-            return {"items": [item.view() for item in keyring_inventory(context.installation_id, rows)]}
+            return {"items": [item.view() for item in keyring_inventory(context.installation_id, rows, activation=activation)]}
         if action in KEY_RENAME_ACTIONS:
             return await self._manage_key_rename(request, action, values)
         if action is ManagementAction.LIST_INSTALLATION_USERS:

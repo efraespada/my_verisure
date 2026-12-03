@@ -51,6 +51,26 @@ export class PrivateRestFlow {
     } catch { if (this._current(generation)) await this.cancel(`${this.namespace}_unconfirmed`); }
     finally { if (this._current(generation)) { this.state.busy = false; this.changed(); } }
   }
+  async startTarget(entryId, deviceId, open) {
+    if (!this.active || this.state.entryId || !safeId(entryId) || typeof deviceId !== "string" || !/^[a-f0-9]{32}$/.test(deviceId)) return;
+    const generation = ++this.generation;
+    this.deadline = this.now() + 300000;
+    this.state = { ...this._empty(), entryId, deviceId, busy: true }; this.changed();
+    try {
+      let result = await open(entryId, deviceId);
+      if (!this._current(generation)) {
+        if (record(result) && result.handler === "my_verisure") await this._delete(result.flow_id);
+        return;
+      }
+      this._adopt(result);
+      if (result.type === "form") {
+        result = await this.request("GET", root + "/" + this.id);
+        if (!this._current(generation)) return;
+      }
+      this._receive(result, "open");
+    } catch { if (this._current(generation)) await this.cancel(`${this.namespace}_unconfirmed`); }
+    finally { if (this._current(generation)) { this.state.busy = false; this.changed(); } }
+  }
   async submit(values, expected = null) {
     if (!this.active || this.state.busy || !this.state.step) return;
     if (expected && (expected.entry !== this.state.entryId || expected.generation !== this.generation || expected.receipt !== this.state.receipt || expected.step !== this.state.step)) return;

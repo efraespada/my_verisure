@@ -178,8 +178,15 @@ En FAST/FSW, pulsa **Nombre en Verisure** junto a la llave en el panel o desde s
 Desde la ficha, abre el enlace que aparece en las notificaciones de HA y pulsa
 **Nombre en Verisure** en el panel. El editor verifica a qué llave corresponde
 la ficha, muestra su nombre actual y solicita confirmación. Si Verisure exige
-SMS, sigue el paso de teléfono y código del mismo formulario. La activación
-se muestra como lectura. Activar y desactivar desde HA siguen en validación.
+SMS, sigue el paso de teléfono y código del mismo formulario.
+
+En paneles particionados compatibles, **Activación en Verisure** abre la misma
+revisión desde el Llavero y desde la ficha de una llave elegible. El formulario
+muestra si vas a activar o desactivar la llave y pide confirmación. Si Verisure
+solicita un SMS, elige el teléfono enmascarado y espera a que aparezca el campo
+privado. Después del cambio, consulta el Llavero para ver el estado actualizado.
+Si el resultado queda sin confirmar, comprueba el estado antes de repetir. La
+activación de llaves FAST/FSW sigue en validación.
 
 Para cambiar el nombre de un aviso de Conéctame, ejecuta `list_routines` con
 la fuente `protect_me`. Si el aviso devuelve `reminder_ref`, úsala en

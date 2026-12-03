@@ -70,6 +70,34 @@
           "batteries": "Tareas de pilas privadas"
         }
       },
+      "key_activation_enable": {
+        "title": "Activar llave",
+        "description": "Confirma que quieres activar {key_alias_markdown} en Verisure.",
+        "data": {
+          "key_activation_confirm": "Confirmar activación"
+        }
+      },
+      "key_activation_disable": {
+        "title": "Desactivar llave",
+        "description": "Confirma que quieres desactivar {key_alias_markdown} en Verisure.",
+        "data": {
+          "key_activation_confirm": "Confirmar desactivación"
+        }
+      },
+      "key_activation_phone": {
+        "title": "Enviar SMS",
+        "description": "Elige un teléfono enmascarado para este cambio.",
+        "data": {
+          "phone_id": "Teléfono"
+        }
+      },
+      "key_activation_verify": {
+        "title": "Verificar y guardar",
+        "description": "Verisure ha confirmado el envío. Introduce el código de seis dígitos.",
+        "data": {
+          "otp_code": "Código SMS"
+        }
+      },
       "key_rename": {
         "title": "Cambiar el alias de una llave o mando",
         "description": "Elige la llave y el nuevo alias. Verisure puede pedir confirmación por SMS.",
@@ -471,6 +499,8 @@
       }
     },
     "error": {
+      "key_activation_busy": "La revisión ya se está enviando.",
+      "key_activation_confirm_required": "Confirma el cambio revisado.",
       "invalid_auth": "Autenticación inválida",
       "cannot_connect": "Error al conectar",
       "cannot_persist": "No se pudo guardar la sesión autenticada",
@@ -510,6 +540,13 @@
       "key_rename_unavailable": "No hay llaves o mandos disponibles para renombrar.",
       "key_rename_provider_blocked": "Verisure ha pausado las peticiones. Espera y consulta el alias actual antes de repetir.",
       "key_rename_sms_unconfirmed": "Verisure no ha confirmado el envío. Espera antes de solicitar otro código.",
+      "key_activation_unavailable": "La activación de esta llave no está disponible.",
+      "key_activation_expired": "Vuelve a consultar la llave y abre una revisión nueva.",
+      "key_activation_paused": "Verisure ha pausado las peticiones.",
+      "key_activation_sms_unconfirmed": "Verisure no ha confirmado el envío del SMS.",
+      "key_activation_enabled": "Verisure ha confirmado que la llave está activa.",
+      "key_activation_disabled": "Verisure ha confirmado que la llave está inactiva.",
+      "key_activation_unconfirmed": "Consulta la activación actual antes de repetir el cambio.",
       "key_rename_unconfirmed": "Verisure no ha confirmado el cambio. Consulta el alias actual antes de repetir.",
       "key_rename_successful": "Verisure ha confirmado el alias.",
       "wifi_form_expired": "Este formulario privado de Wi-Fi ya no está vigente. Abre otro para revisar y confirmar el cambio.",
@@ -732,6 +769,9 @@
       },
       "history_read_counts": {
         "name": "Consultar contadores del buzón"
+      },
+      "key_verisure_activation": {
+        "name": "Activación en Verisure"
       },
       "key_verisure_name": {
         "name": "Nombre en Verisure"

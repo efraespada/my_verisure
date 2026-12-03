@@ -70,6 +70,34 @@
           "batteries": "Private battery tasks"
         }
       },
+      "key_activation_enable": {
+        "title": "Activate key",
+        "description": "Confirm that you want to activate {key_alias_markdown} in Verisure.",
+        "data": {
+          "key_activation_confirm": "Confirm activation"
+        }
+      },
+      "key_activation_disable": {
+        "title": "Deactivate key",
+        "description": "Confirm that you want to deactivate {key_alias_markdown} in Verisure.",
+        "data": {
+          "key_activation_confirm": "Confirm deactivation"
+        }
+      },
+      "key_activation_phone": {
+        "title": "Send verification SMS",
+        "description": "Choose a masked phone for this change.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "key_activation_verify": {
+        "title": "Verify and save",
+        "description": "Verisure acknowledged the SMS. Enter the six-digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
       "key_rename": {
         "title": "Change a key or remote alias",
         "description": "Select the key and enter its new alias. Verisure may request SMS verification.",
@@ -471,6 +499,8 @@
       }
     },
     "error": {
+      "key_activation_busy": "The review is already being submitted.",
+      "key_activation_confirm_required": "Confirm the reviewed change.",
       "invalid_auth": "Invalid authentication",
       "cannot_connect": "Failed to connect",
       "cannot_persist": "Could not persist the authenticated session",
@@ -510,6 +540,13 @@
       "key_rename_unavailable": "There are no keys or remotes available to rename.",
       "key_rename_provider_blocked": "Verisure paused requests. Wait and check the current alias before repeating.",
       "key_rename_sms_unconfirmed": "Verisure did not confirm delivery. Wait before requesting another code.",
+      "key_activation_unavailable": "Activation is unavailable for this key.",
+      "key_activation_expired": "Read the key again and open a new review.",
+      "key_activation_paused": "Verisure has paused requests.",
+      "key_activation_sms_unconfirmed": "Verisure did not confirm the SMS send.",
+      "key_activation_enabled": "Verisure confirmed that the key is active.",
+      "key_activation_disabled": "Verisure confirmed that the key is inactive.",
+      "key_activation_unconfirmed": "Read the current activation before repeating the change.",
       "key_rename_unconfirmed": "Verisure did not confirm the change. Check the current alias before repeating.",
       "key_rename_successful": "Verisure confirmed the alias.",
       "wifi_form_expired": "This private Wi-Fi form is no longer current. Open a new form to review and confirm the change.",
@@ -732,6 +769,9 @@
       },
       "history_read_counts": {
         "name": "Read inbox counters"
+      },
+      "key_verisure_activation": {
+        "name": "Activation in Verisure"
       },
       "key_verisure_name": {
         "name": "Name in Verisure"

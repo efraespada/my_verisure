@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import time
-from collections.abc import Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine
+from contextlib import asynccontextmanager
 from functools import wraps
 from typing import Any, Concatenate, Dict, ParamSpec, TypeVar, cast
 from datetime import timedelta
@@ -64,6 +65,11 @@ from .core.application.protected_codewords import (
     CodewordVerification, CodewordWriteAccepted, codewords_available,
 )
 from .core.application.protected_codewords_port import CodewordsRepository
+from .core.application.protected_key_activation import (
+    KeyActivationBaseline, KeyActivationRequest, KeyActivationResult, KeyActivationScope,
+    KeyActivationSms, key_activation_available,
+)
+from .core.application.protected_key_activation_port import KeyActivationRepository
 from .core.application.protected_user_pin import (
     PinProtocol, PinUserCollection, UserPinAuthority, UserPinRequest,
     UserPinScope, UserPinVerification, user_pin_available,
@@ -841,6 +847,112 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         if not context.supports(action, None):
             raise ManagementError(unavailable)
         return context
+
+    @callback
+    def key_activation_context(self) -> ManagementContext:
+        unavailable = "Private key activation is unavailable"
+        context = self._private_owner_context(unavailable)
+        if not key_activation_available(context):
+            raise ManagementError(unavailable)
+        return context
+
+    @callback
+    def publish_key_activation_devices(self, device_ids: frozenset[str]) -> None:
+        token = self.get_session_hash()
+        binding = hashlib.sha256(token.encode()).digest() if isinstance(token, str) and token else None
+        self._key_activation_devices = (binding, time.monotonic() + 300, device_ids)
+
+    @callback
+    def key_activation_device_available(self, device_id: object) -> bool:
+        if not isinstance(device_id, str):
+            return False
+        try:
+            self.key_activation_context()
+        except ManagementError:
+            return False
+        record = self.__dict__.get("_key_activation_devices")
+        token = self.get_session_hash()
+        return bool(record is not None and isinstance(token, str) and token
+                    and hashlib.sha256(token.encode()).digest() == record[0]
+                    and time.monotonic() < record[1] and device_id in record[2])
+
+    @callback
+    def open_key_activation_scope(self) -> KeyActivationScope:
+        context, token = self.key_activation_context(), self.get_session_hash()
+        now = time.monotonic()
+        previous = self.__dict__.get("_key_activation_scope")
+        if previous is not None:
+            try:
+                previous.require_context(context, token)
+                previous.require_time(now)
+            except ManagementError:
+                pass
+            else:
+                raise ManagementError("Close the existing private key activation review")
+        scope = KeyActivationScope.open(context, token, False, now=now)
+        self._key_activation_scope = scope
+        return scope
+
+    @callback
+    def release_key_activation_scope(self, scope: KeyActivationScope) -> None:
+        if self.__dict__.get("_key_activation_scope") is scope:
+            self.__dict__.pop("_key_activation_scope", None)
+
+    @callback
+    def require_key_activation_scope(self, scope: KeyActivationScope) -> None:
+        if self.__dict__.get("_key_activation_scope") is not scope:
+            raise ManagementError("Open a new private key activation review")
+        scope.require_context(self.key_activation_context(), self.get_session_hash())
+        scope.require_time(time.monotonic())
+
+    @asynccontextmanager
+    async def _key_activation_admission(
+        self, scope: KeyActivationScope, target_guard: Callable[[], None],
+    ) -> AsyncIterator[tuple[ManagementContext, KeyActivationRepository, Callable[[], None]]]:
+        def guard() -> None:
+            self.require_key_activation_scope(scope)
+            target_guard()
+
+        guard()
+        state = self._get_operation_state()
+        if state.lock.locked():
+            raise ManagementError("Another panel operation is already in progress")
+        async with state.lock:
+            if not await self.async_login():
+                raise MyVerisureAuthenticationError("Authenticated session unavailable")
+            guard()
+            context = self.key_activation_context()
+            repository = self.composition_root.get(cast(type[KeyActivationRepository], KeyActivationRepository))
+            yield context, repository, guard
+            guard()
+
+    @_entry_operation
+    async def async_key_activation_review(
+        self, scope: KeyActivationScope, key_ref: str, target_guard: Callable[[], None],
+    ) -> KeyActivationBaseline:
+        async with self._key_activation_admission(scope, target_guard) as (context, repository, guard):
+            return await repository.key_activation_review(context, scope, key_ref, guard)
+
+    @_entry_operation
+    async def async_key_activation_step(
+        self, request: KeyActivationRequest, step: str, target_guard: Callable[[], None],
+        verification: KeyActivationSms | None = None, value: object = None,
+    ) -> KeyActivationResult | None:
+        if (step not in ("apply", "send", "verify")
+                or step != "apply" and not isinstance(verification, KeyActivationSms)):
+            raise ManagementError("Open a new private key activation review")
+        async with self._key_activation_admission(request.scope, target_guard) as (context, repository, guard):
+            if step == "send":
+                assert verification is not None
+                await repository.key_activation_send_sms(context, request, verification, value, guard)
+                return None
+            await self._advance_state_generation()
+            guard()
+            self.publish_key_activation_devices(frozenset())
+            if step == "apply":
+                return await repository.key_activation_apply(context, request, guard)
+            assert verification is not None
+            return await repository.key_activation_verify(context, request, verification, value, guard)
 
     @callback
     def codewords_form_context(self) -> ManagementContext:

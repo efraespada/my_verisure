@@ -39,6 +39,7 @@ from ..api.management_client import ManagementClient
 from ..application.management import ManagementRepository
 from ..application.protected_codewords_port import CodewordsRepository
 from ..application.protected_user_pin_port import UserPinRepository
+from ..application.protected_key_activation_port import KeyActivationRepository
 from ..application.trusted_terminals_port import TerminalsRepository
 from ..application.protected_visits_port import VisitRepository
 from ..application.protected_batteries_port import BatteryRepository
@@ -166,6 +167,11 @@ class MyVerisureModule(Module):
     def provide_user_pin_repository(self, management: ManagementRepository) -> UserPinRepository:
         """Private PIN shares the existing entry's session, pacing and admission."""
         return cast(UserPinRepository, management)
+
+    @singleton
+    @provider
+    def provide_key_activation_repository(self, management: ManagementRepository) -> KeyActivationRepository:
+        return cast(KeyActivationRepository, management)
 
     @singleton
     @provider

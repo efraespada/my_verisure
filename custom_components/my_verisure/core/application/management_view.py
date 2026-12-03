@@ -18,6 +18,7 @@ from .management import (
 )
 from .protected_codewords import codewords_available
 from .protected_user_pin import user_pin_available
+from .protected_key_activation import key_activation_available
 from .trusted_terminals import terminals_available
 from .protected_visits import visits_available
 from .protected_batteries import batteries_available
@@ -92,6 +93,7 @@ def management_view(
             and context.supports(ManagementAction.SET_WIFI_CONFIGURATION, None) else [])
             + (["codewords"] if reason is None and codewords_available(context) else [])
             + (["user_pin_read"] if reason is None and user_pin_available(context) else [])
+            + (["key_activation"] if reason is None and context is not None and key_activation_available(context) else [])
             + (["terminals"] if reason is None and terminals_available(context) else [])
             + (["visits"] if reason is None and visits_available(context) else [])
             + (["batteries"] if reason is None and batteries_available(context) else [])

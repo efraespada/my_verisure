@@ -13,10 +13,15 @@ import json
 import re
 from typing import Literal
 
-from .management import LEGACY_PANELS, ManagementAction, ManagementContext, ManagementError
+from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementAction, ManagementContext, ManagementError
 from .private_sms import PrivateRequest, RequestSmsVerification, private_time
 
 _EXPIRED = "Open a new private key activation review"
+
+
+def key_activation_available(context: ManagementContext) -> bool:
+    """The known partitioned contract omits the independently selected legacy tracking stage."""
+    return context.panel in PARTITION_PANELS and context.supports(ManagementAction.LIST_KEYRING, None)
 
 
 def _binding(context: ManagementContext, session: object, legacy_tracking: object) -> str:
