@@ -11,8 +11,8 @@ class ContactLanguageButton(PrivateInstallationLinkButton):
     unavailable = CONTACT_LANGUAGE_UNAVAILABLE
     anchor = "#contact-language"
     notification = "contact_language"
-    titles = ("Contact language", "Idioma de contacto")
-    labels = ("Open contact language in My Verisure", "Abrir el idioma de contacto en My Verisure")
+    titles = ("Installation contact details", "Datos de contacto de la instalación")
+    labels = ("Open installation contact details in My Verisure", "Abrir los datos de contacto de la instalación en My Verisure")
 
     @staticmethod
     def supported(coordinator: MyVerisureDataUpdateCoordinator) -> bool:

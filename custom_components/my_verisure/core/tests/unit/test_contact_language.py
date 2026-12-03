@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from custom_components.my_verisure.core.application.contact_language import ContactLanguages, ContactLanguageReview, ContactLanguageScope, contact_language_id
+from custom_components.my_verisure.core.application.contact_language import ContactCommunications, ContactLanguages, ContactLanguageReview, ContactLanguageScope, contact_language_id
 from custom_components.my_verisure.core.application.management import ManagementContext, ManagementError
 
 
@@ -65,3 +65,35 @@ INVALID_OPTIONS: tuple[dict[str, object], ...] = (
 def test_partial_or_malformed_communication_data_is_unavailable(value):
     with pytest.raises(ManagementError):
         ContactLanguages.parse(value)
+
+
+@pytest.mark.parametrize(("email", "phone", "expected"), [
+    ("SOFT_VALIDATED", "IN_PROGRESS", ("SOFT_VALIDATED", "IN_PROGRESS")),
+    ("FAILED", "UNKNOWN", ("FAILED", "UNKNOWN")),
+    ("PROVIDER_FUTURE_STATUS", 1, (None, None)),
+    (None, "synthetic-private-excluded", (None, None)),
+])
+def test_contact_states_are_independent_and_only_documented_codes_are_exposed(email, phone, expected):
+    payload = roster()
+    payload["data"].update(emailProcessStatus=email, phoneProcessStatus=phone, unverifiedEmail="synthetic-secret")
+    view = ContactCommunications.parse(payload)
+    assert view.channels == dict(zip(("email", "phone"), expected, strict=True))
+    assert view.language == ContactLanguages.parse(roster())
+    assert view.require_reviewed_language(ContactLanguages.parse(roster()).baseline()) == view.language
+    with pytest.raises(ManagementError):
+        view.require_reviewed_language(ContactLanguages.parse(roster(current="ca")).baseline())
+
+
+def test_channel_statuses_survive_a_missing_or_malformed_language_catalogue():
+    for data, expected in [
+        ({"emailProcessStatus": "FAILED"}, {"email": "FAILED", "phone": None}),
+        ({"phoneProcessStatus": "UNKNOWN"}, {"email": None, "phone": "UNKNOWN"}),
+    ]:
+        view = ContactCommunications.parse({"data": data, "languages": None})
+        assert view.channels == expected
+        assert view.language is None
+        with pytest.raises(ManagementError):
+            view.require_reviewed_language("some-baseline")
+    for value in [None, {}, {"lang": False}]:
+        with pytest.raises(ManagementError):
+            ContactCommunications.parse({"data": value})

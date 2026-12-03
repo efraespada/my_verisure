@@ -336,14 +336,20 @@ propietaria y un usuario administrador de Home Assistant. El resumen se borra
 al ocultarlo o tras cinco minutos. Los contactos y sus ajustes se gestionan
 en la app oficial. [Evidencia de la consulta](../validation/2026-12-04-action-plan-overview.md)
 
-En **Idioma de contacto**, pulsa **Consultar idioma de contacto** y elige una
-de las opciones que devuelve Verisure. **Confirmar cambio de idioma de contacto**
-guarda el idioma que Verisure usa para comunicarse sobre esa instalación. HA
-vuelve a consultar a Verisure para confirmar el cambio. También puedes abrir la
-misma vista desde **Abrir idioma de contacto** en la ficha de la instalación.
-Si Verisure pide verificar el acceso, continúa en la app oficial y consulta el
-idioma antes de repetir un cambio. La revisión caduca a los cinco minutos.
-[Evidencia de la validación](../validation/2026-12-04-contact-language.md)
+En **Datos de contacto de la instalación**, pulsa **Consultar verificación e
+idioma**. Verás el estado de verificación del correo electrónico y del teléfono
+por separado. La consulta solo pide los estados, el idioma y sus opciones. Si
+Verisure indica que algún canal requiere verificación, complétala en la app
+oficial. Desde la ficha de la instalación, **Abrir datos de contacto de la
+instalación** lleva a esta misma vista.
+[Evidencia de los estados de contacto](../validation/2026-12-04-contact-channel-status.md)
+
+En **Idioma de contacto**, elige una opción de Verisure y pulsa **Confirmar
+cambio de idioma de contacto**. HA vuelve a consultar a Verisure para confirmar
+el idioma que usará para comunicarse sobre esa instalación. Si Verisure pide
+verificar el acceso, continúa en la app oficial y consulta el idioma antes de
+repetir el cambio. La revisión caduca a los cinco minutos.
+[Evidencia del cambio de idioma](../validation/2026-12-04-contact-language.md)
 
 Tras consultar las rutinas del panel, el interruptor de configuración y los
 botones del panel permiten cambiar la preferencia de avisos si su valor está

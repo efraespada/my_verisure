@@ -4,13 +4,15 @@ import { exact } from "./private-rest-flow.js";
 const code = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 const reviewId = /^[a-f0-9]{32}$/;
 const unavailable = "contact_language_unavailable";
+const statuses = new Set([null, "UNKNOWN", "SOFT_VALIDATED", "IN_PROGRESS", "FAILED"]);
 
 export function contactLanguageScope(selected) {
   return selected?.reason === null ? privateInstallationScope(selected, "contact_language_scope") : null;
 }
 
-function parse({ current, options, review, changed }, target) {
-  if (typeof review !== "string" || !reviewId.test(review) || !Array.isArray(options) || options.length > 40)
+function parse({ current, options, channels, review, changed }, target) {
+  if (!Array.isArray(options) || options.length > 40
+    || !exact(channels, ["email", "phone"]) || !statuses.has(channels.email) || !statuses.has(channels.phone))
     throw Error(unavailable);
   const seen = new Set(), choices = [];
   for (const row of options) {
@@ -20,9 +22,10 @@ function parse({ current, options, review, changed }, target) {
     seen.add(row.id);
     choices.push({ id: row.id, label: row.label });
   }
-  if (current !== null && !seen.has(current)) throw Error(unavailable);
+  if (current === null ? review !== null : !seen.has(current) || typeof review !== "string" || !reviewId.test(review))
+    throw Error(unavailable);
   if (target === undefined ? changed !== null : typeof changed !== "boolean" || current !== target) throw Error(unavailable);
-  return { current, choices, review, changed };
+  return { current, choices, channels: { ...channels }, review, changed };
 }
 
 export class ContactLanguage extends PrivateInstallationRead {
@@ -30,7 +33,7 @@ export class ContactLanguage extends PrivateInstallationRead {
     super(send, changed, now, {
       scope: contactLanguageScope,
       path: "contact_language",
-      fields: ["current", "options", "review", "changed"],
+      fields: ["current", "options", "channels", "review", "changed"],
       errors: {
         409: "contact_language_verification", 412: "contact_language_unconfirmed",
         428: "contact_language_verify_result", 503: "contact_language_paused", unavailable,

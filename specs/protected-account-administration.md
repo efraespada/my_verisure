@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: protected-account-administration
-- Delivery: Household alias SMS/restoration verified. Private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and the panel. The installation action plan overview and interactive contact language controls are available through the panel and installation device. Their household acceptance remains pending
+- Delivery: Household alias SMS/restoration verified. Private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and the panel. The installation action plan overview, contact verification status and interactive contact language controls are available through the panel and installation device. Their household acceptance remains pending
 - Last verified: 2026-12-04, public action plan and installation language contracts, synthetic HA/REST and compiled UI verification. Earlier household alias evidence remains separate
 - Owners: My Verisure maintainers
 - Scope: Protected configuration, account settings, plans, contact data, trusted devices and private documents
@@ -67,7 +67,7 @@ The owner selected interactive HA support for PIN, codewords, password and trust
 | Resource | Candidate contract and acceptance gate |
 |---|---|
 | Action plans and vacation | A private installation `xSPlans` projection gives general and vacation presence and the provider's recorded vacation flag and civil fields. `mkUpdatePlan`, the personal workspace, contacts and long-term plans have separate gates. The long-term schedule read uses `xSLongTermSchedule` |
-| Account and installation contact | The private installation contact language uses a minimal `xSGetSrvCommData` read and `xSUpdateInstallationContactLanguage`. `InstallationFullData`, email and phone verification, login language and personal workspace contracts have separate gates |
+| Account and installation contact | A minimized `xSGetSrvCommData` read reports the email and phone process statuses and contact language. `xSUpdateInstallationContactLanguage` is interactive. `InstallationFullData`, contact channel changes and link verification, login language and personal workspace contracts have separate gates |
 | Trusted devices and secure intents | `GetTrustedDevices`, `UpdateTrustedDevice`, `DeleteTrustedDevice`, pending authorization and operation-specific proof. `mkConfirmSecureAction` is observed in separate subscription flows, not established for arbitrary credential edits |
 | Credentials | PIN, codeword, duress word and password require operation-specific input policy and protected verification. Authorization for one cannot be reused for another |
 | Documents | `mkInvoiceList`, `mkInvoice`, `ContractInfo` and certification. Retrieve through private on-demand flows |
@@ -112,6 +112,25 @@ only an independently observed match. Verification at either stage, backoff and
 unconfirmed outcomes end the attempt and leave recovery to a new explicit review
 or the official app. The flow has no automation grant or recurring read.
 [Public and synthetic evidence](../docs/validation/2026-12-04-contact-language.md)
+
+### Installation email and phone verification status
+
+One explicit private contact-details read includes `emailProcessStatus` and
+`phoneProcessStatus` in the same `xSGetSrvCommData` request as contact language.
+Each channel preserves the official `IN_PROGRESS`, `FAILED`, `SOFT_VALIDATED`
+and `UNKNOWN` states. `SOFT_VALIDATED` and `UNKNOWN` need verification in the
+observed official flow. An absent, null, malformed or previously unseen status
+is shown as no confirmed status. The official editor's fallback is insufficient
+proof of successful verification. No current or pending address or number is
+requested, displayed or persisted.
+
+The shared panel and native link use the current HA administrator, Verisure owner
+and installation session. The status rows remain available with a malformed or
+unavailable language catalogue, and a status change does not invalidate a
+reviewed language baseline. The view clears its payload on hide, loss of scope or
+lease expiry. Confirmation links, channel OTP, `xSUpdateSrvCommData` and
+`xSVerifyContactData` have separate contracts for destinations and scope.
+[Public and synthetic evidence](../docs/validation/2026-12-04-contact-channel-status.md)
 
 ### SMS-protected configuration
 

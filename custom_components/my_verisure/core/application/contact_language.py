@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from enum import StrEnum
 from hashlib import sha256
 from hmac import compare_digest
 import json
@@ -50,6 +51,27 @@ class LanguageOption(TypedDict):
     label: str
 
 
+class ContactProcessStatus(StrEnum):
+    UNKNOWN = "UNKNOWN"
+    SOFT_VALIDATED = "SOFT_VALIDATED"
+    IN_PROGRESS = "IN_PROGRESS"
+    FAILED = "FAILED"
+
+    @classmethod
+    def parse(cls, value: object) -> ContactProcessStatus | None:
+        if not isinstance(value, str):
+            return None
+        try:
+            return cls(value)
+        except ValueError:
+            return None
+
+
+class ContactChannelStatus(TypedDict):
+    email: ContactProcessStatus | None
+    phone: ContactProcessStatus | None
+
+
 @dataclass(frozen=True, repr=False)
 class ContactLanguages:
     current: str | None
@@ -87,6 +109,33 @@ class ContactLanguages:
 
 
 @dataclass(frozen=True, repr=False)
+class ContactCommunications:
+    language: ContactLanguages | None
+    channels: ContactChannelStatus
+
+    @classmethod
+    def parse(cls, payload: Mapping[str, object]) -> ContactCommunications:
+        data = payload.get("data")
+        if not isinstance(data, Mapping):
+            raise ManagementError(CONTACT_LANGUAGE_UNAVAILABLE)
+        try:
+            language = ContactLanguages.parse(payload)
+        except ManagementError:
+            if "emailProcessStatus" not in data and "phoneProcessStatus" not in data:
+                raise
+            language = None
+        return cls(language, {
+            "email": ContactProcessStatus.parse(data.get("emailProcessStatus")),
+            "phone": ContactProcessStatus.parse(data.get("phoneProcessStatus")),
+        })
+
+    def require_reviewed_language(self, baseline: str) -> ContactLanguages:
+        if self.language is None or self.language.baseline() != baseline:
+            raise ManagementError(CONTACT_LANGUAGE_EXPIRED)
+        return self.language
+
+
+@dataclass(frozen=True, repr=False)
 class ContactLanguageReview:
     reference: str
     scope: ContactLanguageScope
@@ -102,10 +151,10 @@ class ContactLanguageReview:
 class ContactLanguageRepository(Protocol):
     async def contact_languages(
         self, context: ManagementContext, scope: ContactLanguageScope, guard: Callable[[], None],
-    ) -> ContactLanguages:
+    ) -> ContactCommunications:
         ...
 
     async def change_contact_language(
         self, context: ManagementContext, review: ContactLanguageReview, desired: str, guard: Callable[[], None],
-    ) -> tuple[ContactLanguages, bool]:
+    ) -> tuple[ContactCommunications, bool]:
         ...

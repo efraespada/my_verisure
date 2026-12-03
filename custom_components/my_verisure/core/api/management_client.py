@@ -23,7 +23,7 @@ from ..application.legacy_program_membership import (
     legacy_program_roster_state, reviewed_program_members,
 )
 from ..application.contact_language import (
-    CONTACT_LANGUAGE_EXPIRED, CONTACT_LANGUAGE_UNAVAILABLE, ContactLanguages, ContactLanguageReview,
+    CONTACT_LANGUAGE_UNAVAILABLE, ContactCommunications, ContactLanguageReview,
     ContactLanguageScope, ContactLanguageUnconfirmed,
 )
 from ..application.action_plan_overview import (
@@ -290,37 +290,36 @@ class ManagementClient(BaseClient):
 
     async def contact_languages(
         self, context: ManagementContext, scope: ContactLanguageScope, guard: Callable[[], None],
-    ) -> ContactLanguages:
+    ) -> ContactCommunications:
         wire = self._private_management_wire(context, scope, guard)
         try:
             async with asyncio.timeout(_OPERATION_SECONDS):
-                return ContactLanguages.parse(await wire.read(q.CONTACT_LANGUAGES, guard=guard))
+                return ContactCommunications.parse(await wire.read(q.CONTACT_COMMUNICATIONS, guard=guard))
         except TimeoutError:
             raise ManagementError(CONTACT_LANGUAGE_UNAVAILABLE) from None
 
     async def change_contact_language(
         self, context: ManagementContext, review: ContactLanguageReview, desired: str, guard: Callable[[], None],
-    ) -> tuple[ContactLanguages, bool]:
+    ) -> tuple[ContactCommunications, bool]:
         wire = self._private_management_wire(context, review.scope, guard)
         try:
             async with asyncio.timeout(_OPERATION_SECONDS):
-                previous = ContactLanguages.parse(await wire.read(q.CONTACT_LANGUAGES, guard=guard))
-                if previous.baseline() != review.baseline:
-                    raise ManagementError(CONTACT_LANGUAGE_EXPIRED)
-                language = previous.require_choice(desired)
-                if previous.current == language:
+                previous = ContactCommunications.parse(await wire.read(q.CONTACT_COMMUNICATIONS, guard=guard))
+                reviewed = previous.require_reviewed_language(review.baseline)
+                language = reviewed.require_choice(desired)
+                if reviewed.current == language:
                     return previous, False
                 return await self._set_contact_language(wire, language, guard), True
         except TimeoutError:
             raise ContactLanguageUnconfirmed("Read the contact language before retrying") from None
 
-    async def _set_contact_language(self, wire: _ManagementRequest, language: str, guard: Callable[[], None]) -> ContactLanguages:
+    async def _set_contact_language(self, wire: _ManagementRequest, language: str, guard: Callable[[], None]) -> ContactCommunications:
         await wire.read(q.SET_CONTACT_LANGUAGE, language=language, guard=guard)
         try:
-            observed = ContactLanguages.parse(await wire.read(q.CONTACT_LANGUAGES, guard=guard))
+            observed = ContactCommunications.parse(await wire.read(q.CONTACT_COMMUNICATIONS, guard=guard))
         except ManagementVerificationRequired as exc:
             raise ManagementVerificationRequired(sms=exc.reason == "sms_verification_required", operation_accepted=True) from None
-        if observed.current != language:
+        if observed.language is None or observed.language.current != language:
             raise ContactLanguageUnconfirmed("Verisure did not confirm the requested contact language")
         return observed
 

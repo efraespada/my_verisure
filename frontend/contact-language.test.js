@@ -5,7 +5,8 @@ import { ContactLanguage, contactLanguageScope } from "./contact-language.js";
 const scope = "a".repeat(64), review = "b".repeat(32);
 const selected = { entry_id: "synthetic", reason: null, contact_language_scope: scope };
 const options = [{ id: "es", label: "Español" }, { id: "ca", label: "Català" }];
-const result = { entry_id: selected.entry_id, scope, current: "es", options, review, changed: null };
+const channels = { email: "SOFT_VALIDATED", phone: "IN_PROGRESS" };
+const result = { entry_id: selected.entry_id, scope, current: "es", options, channels, review, changed: null };
 const ok = value => ({ status: 200, ok: true, json: async () => value });
 
 test("one read and one explicitly confirmed change preserve the scoped wire", async () => {
@@ -19,6 +20,7 @@ test("one read and one explicitly confirmed change preserve the scoped wire", as
   await model.save(selected, review);
   assert.equal(calls.length, 0);
   await model.read(selected);
+  assert.deepEqual(model.state.rows.channels, channels);
   for (const invalid of ["unknown", "es"]) {
     model.choose(selected, invalid);
     await model.save(selected, review);
@@ -44,7 +46,7 @@ test("unknown and expired reviews never offer a change", async () => {
   await model.save(selected, review);
   assert.equal(calls, 1);
   assert.equal(model.state, null);
-  const unknown = new ContactLanguage(async () => ok({ ...result, current: null }), () => {});
+  const unknown = new ContactLanguage(async () => ok({ ...result, current: null, review: null }), () => {});
   await unknown.read(selected);
   unknown.choose(selected, "ca");
   assert.equal(unknown.state.choice, undefined);
@@ -53,7 +55,9 @@ test("unknown and expired reviews never offer a change", async () => {
 test("unsafe or unexpected provider values fail closed", async () => {
   for (const invalid of [
     { review: 1 }, { review: "bad" }, { options: 1 }, { options: Array(41).fill(options[0]) },
-    { current: "unsupported" }, { changed: true }, { options: [null] }, { options: [options[0], options[0]] },
+    { current: "unsupported" }, { current: null }, { changed: true }, { options: [null] }, { options: [options[0], options[0]] },
+    { channels: null }, { channels: { ...channels, email: "VERIFIED" } }, { channels: { ...channels, phone: 1 } },
+    { channels: { ...channels, address: "synthetic-private-excluded" } },
     ...[{ id: 1 }, { id: "x:y" }, { label: 1 }, { label: " " }, { label: "a".repeat(81) }, { label: "bad\nname" }]
       .map(row => ({ options: [{ ...options[0], ...row }] })),
   ]) {
@@ -68,6 +72,16 @@ test("unsafe or unexpected provider values fail closed", async () => {
     await model.save(selected, review);
     assert.equal(model.state.error, "contact_language_unavailable");
   }
+});
+
+test("an unavailable language does not hide known independent channel states", async () => {
+  const model = new ContactLanguage(async () => ok({
+    ...result, current: null, options: [], review: null, channels: { email: "FAILED", phone: null },
+  }), () => {});
+  await model.read(selected);
+  assert.deepEqual(model.state.rows.channels, { email: "FAILED", phone: null });
+  model.choose(selected, "es");
+  assert.equal(model.state.choice, undefined);
 });
 
 test("readback verification, ambiguity and provider backoff require a new explicit review", async () => {

@@ -58,7 +58,7 @@ from .core.application.legacy_installation_users import (
     LEGACY_USERS_UNAVAILABLE, LegacyUsersRepository, LegacyUsersScope, LegacyUsersView,
 )
 from .core.application.contact_language import (
-    CONTACT_LANGUAGE_EXPIRED, CONTACT_LANGUAGE_UNAVAILABLE, ContactLanguages, ContactLanguageRepository,
+    CONTACT_LANGUAGE_EXPIRED, CONTACT_LANGUAGE_UNAVAILABLE, ContactCommunications, ContactLanguageRepository,
     ContactLanguageReview, ContactLanguageScope,
 )
 from .core.application.action_plan_overview import (
@@ -917,7 +917,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     @_entry_operation
     async def async_contact_language(
         self, binding: str, actor: str, user_allowed: Callable[[], bool], update: tuple[str, str] | None = None,
-    ) -> tuple[ContactLanguages, str, bool | None]:
+    ) -> tuple[ContactCommunications, str | None, bool | None]:
         """Use a single-use HA actor review and one serialized provider dialogue."""
         scope = self.contact_language_scope()
         if scope is None or scope.binding != binding:
@@ -927,7 +927,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             if not user_allowed() or self.contact_language_scope() != scope:
                 raise ManagementError(CONTACT_LANGUAGE_UNAVAILABLE)
 
-        async def execute() -> tuple[ContactLanguages, bool | None]:
+        async def execute() -> tuple[ContactCommunications, bool | None]:
             repository = self.composition_root.get(cast(type[ContactLanguageRepository], ContactLanguageRepository))
             context = self._private_installation_context(CONTACT_LANGUAGE_UNAVAILABLE)
             if update is None:
@@ -948,8 +948,10 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             return await repository.change_contact_language(context, review, choice, require_current_review)
 
         snapshot, changed = await self._async_read_private_installation(guard, execute)
+        if snapshot.language is None or snapshot.language.current is None:
+            return snapshot, None, changed
         reference = token_hex(16)
-        self._contact_language_review = ContactLanguageReview(reference, scope, actor, snapshot.baseline(), monotonic() + 300)
+        self._contact_language_review = ContactLanguageReview(reference, scope, actor, snapshot.language.baseline(), monotonic() + 300)
         return snapshot, reference, changed
 
     @callback

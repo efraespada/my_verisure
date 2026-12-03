@@ -48,7 +48,9 @@ class ContactLanguageView(PrivateInstallationView):
             raise web.HTTPServiceUnavailable(headers=NO_STORE) from None
         except MyVerisureError:
             raise web.HTTPNotFound(headers=NO_STORE) from None
+        language = observed.language
         return self.json({
-            "entry_id": entry_id, "scope": scope, "current": observed.current, "options": observed.choices(),
+            "entry_id": entry_id, "scope": scope, "current": language.current if language is not None else None,
+            "options": language.choices() if language is not None else [], "channels": observed.channels,
             "review": review, "changed": changed,
         }, headers=NO_STORE)

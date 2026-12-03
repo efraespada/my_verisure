@@ -64,15 +64,24 @@ const messages = {
     legacy_users_unavailable: "The secondary accounts could not be read.",
     legacy_users_intervention: "Open the official Verisure app to verify access to these accounts.",
     legacy_users_hide: "Hide secondary accounts",
+    contact_details: "Installation contact details",
+    contact_details_read: "Read verification status and language",
+    contact_details_hide: "Hide installation contact details",
+    contact_email_status: "Email verification",
+    contact_phone_status: "Phone verification",
+    contact_status_UNKNOWN: "Verification needed",
+    contact_status_SOFT_VALIDATED: "Verification needed",
+    contact_status_IN_PROGRESS: "Verification in progress",
+    contact_status_FAILED: "Verification failed",
+    contact_status_unreported: "No confirmed status",
+    contact_status_official: "Complete verification in the official Verisure app.",
     contact_language: "Contact language",
-    contact_language_read: "Read contact language",
-    contact_language_hide: "Hide contact language",
     contact_language_for_verisure: "Language Verisure uses to communicate about this installation",
     contact_language_choose: "New contact language",
     contact_language_save: "Confirm contact language change",
     contact_language_saved: "Verisure confirmed the new contact language.",
     contact_language_same: "The contact language was already set to this value.",
-    contact_language_unavailable: "The contact language could not be confirmed. Read it again before changing it.",
+    contact_language_unavailable: "The contact details could not be confirmed. Read them again before changing the language.",
     contact_language_verification: "Verify access in the official Verisure app.",
     contact_language_verify_result: "Verisure accepted the change. Verify the current language in the official app before trying again.",
     contact_language_unconfirmed: "Verisure did not confirm the change. Read the contact language before trying again.",
@@ -367,15 +376,24 @@ const messages = {
     legacy_users_unavailable: "No se pudieron consultar las cuentas secundarias.",
     legacy_users_intervention: "Verifica el acceso a estas cuentas en la app oficial de Verisure.",
     legacy_users_hide: "Ocultar cuentas secundarias",
+    contact_details: "Datos de contacto de la instalación",
+    contact_details_read: "Consultar verificación e idioma",
+    contact_details_hide: "Ocultar datos de contacto",
+    contact_email_status: "Verificación del correo electrónico",
+    contact_phone_status: "Verificación del teléfono",
+    contact_status_UNKNOWN: "Requiere verificación",
+    contact_status_SOFT_VALIDATED: "Requiere verificación",
+    contact_status_IN_PROGRESS: "Verificación en curso",
+    contact_status_FAILED: "Verificación fallida",
+    contact_status_unreported: "Sin estado confirmado",
+    contact_status_official: "Completa la verificación en la app oficial de Verisure.",
     contact_language: "Idioma de contacto",
-    contact_language_read: "Consultar idioma de contacto",
-    contact_language_hide: "Ocultar idioma de contacto",
     contact_language_for_verisure: "Idioma que usa Verisure para comunicarse sobre esta instalación",
     contact_language_choose: "Nuevo idioma de contacto",
     contact_language_save: "Confirmar cambio de idioma de contacto",
     contact_language_saved: "Verisure ha confirmado el nuevo idioma de contacto.",
     contact_language_same: "El idioma de contacto ya estaba configurado con este valor.",
-    contact_language_unavailable: "No se pudo confirmar el idioma de contacto. Consúltalo de nuevo antes de cambiarlo.",
+    contact_language_unavailable: "No se pudieron confirmar los datos de contacto. Consúltalos de nuevo antes de cambiar el idioma.",
     contact_language_verification: "Verifica el acceso en la app oficial de Verisure.",
     contact_language_verify_result: "Verisure ha aceptado el cambio. Verifica el idioma actual en la app oficial antes de volver a intentarlo.",
     contact_language_unconfirmed: "Verisure no ha confirmado el cambio. Consulta el idioma de contacto antes de volver a intentarlo.",
@@ -1711,15 +1729,22 @@ class MyVerisurePanel extends LitElement {
     const rows = state?.rows;
     const option = rows?.choices.find(row => row.id === rows.current);
     const canAct = () => !this._privateActive() && this._controller.state.selected === selected;
-    return html`<section id="contact-language" aria-label=${this._t("contact_language")}>
-      <h2>${this._t("contact_language")}</h2>
-      <p>${this._t("contact_language_for_verisure")}</p>
-      ${this._button(this._t("contact_language_read"), () => {
+    const status = code => this._t(code === null ? "contact_status_unreported" : "contact_status_" + code);
+    return html`<section id="contact-language" aria-label=${this._t("contact_details")}>
+      <h2>${this._t("contact_details")}</h2>
+      ${this._button(this._t("contact_details_read"), () => {
         if (canAct()) this._contactLanguage.read(selected);
       }, busy)}
-      ${state ? this._button(this._t("contact_language_hide"), () => this._contactLanguage.clear(), false) : ""}
+      ${state ? this._button(this._t("contact_details_hide"), () => this._contactLanguage.clear(), false) : ""}
       ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
       ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${rows ? html`<dl class="routine-details" aria-live="polite">
+        <dt>${this._t("contact_email_status")}</dt><dd>${status(rows.channels.email)}</dd>
+        <dt>${this._t("contact_phone_status")}</dt><dd>${status(rows.channels.phone)}</dd>
+      </dl>
+      ${Object.values(rows.channels).some(code => code !== null) ? html`<p>${this._t("contact_status_official")}</p>` : ""}
+      <h3>${this._t("contact_language")}</h3>
+      <p>${this._t("contact_language_for_verisure")}</p>` : ""}
       ${rows && !option ? html`<p role="status">${this._t("unknown_state")}</p>` : ""}
       ${rows && option ? html`<div class="setting">
         <p>${option.label}</p>
