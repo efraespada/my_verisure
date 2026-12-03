@@ -1,4 +1,4 @@
-"""Installation read buttons expose receipts/counts, never private history text.
+"""Installation history buttons expose receipts or link to a private view.
 
 Generated with ha-integration@aurora-smart-home v1.1.0
 https://github.com/tonylofgren/aurora-smart-home
@@ -27,6 +27,11 @@ from .device import get_device_info
 
 _ACTIONS = {"activity": A.LIST_ACTIVITY, "inbox_ALARM": A.LIST_INBOX, "inbox_EVENT": A.LIST_INBOX, "counts": A.GET_INBOX_COUNTS}
 _INBOX_REVIEW = "inbox_review"
+_INCIDENTS = "incidents"
+_PRIVATE_LINKS = {
+    _INBOX_REVIEW: ("Inbox read state", "Estado de lectura del buzón", "Open the private inbox", "Abrir el buzón privado"),
+    _INCIDENTS: ("Verisure incident history", "Historial de incidencias de Verisure", "Open incident history", "Abrir historial de incidencias"),
+}
 
 
 def _view(entry: ConfigEntry, coordinator: MyVerisureDataUpdateCoordinator, *, discovery: bool = False) -> dict[str, Any]:
@@ -53,12 +58,16 @@ def async_discover_history_reads(hass: HomeAssistant, entry: ConfigEntry, add: A
         sources = [source for source, action in _ACTIONS.items() if action.value in view["actions"] and source not in known]
         if A.LIST_INBOX.value in view["actions"] and _INBOX_REVIEW not in known:
             sources.append(_INBOX_REVIEW)
+        if (_INCIDENTS not in known and isinstance(coordinator, MyVerisureDataUpdateCoordinator)
+                and coordinator.incident_history_scope() is not None):
+            sources.append(_INCIDENTS)
         known.update(sources)
         if sources:
             add([HistoryReadButton(coordinator, entry, source) for source in sources])
 
     reconcile()
     entry.async_on_unload(coordinator.async_add_listener(reconcile))
+    entry.async_on_unload(entry.async_on_state_change(reconcile))
 
 
 class HistoryReadButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], ButtonEntity):
@@ -80,6 +89,8 @@ class HistoryReadButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Butt
     def available(self) -> bool:
         if self.source == _INBOX_REVIEW:
             return inbox_installation_available(self.coordinator)
+        if self.source == _INCIDENTS:
+            return self.coordinator.incident_history_scope() is not None
         device = dr.async_get(self.hass).async_get_device_by_identifier((DOMAIN, self._entry.entry_id), self._entry.entry_id)
         view = _view(self._entry, self.coordinator)
         return bool(
@@ -92,7 +103,7 @@ class HistoryReadButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Butt
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        if self.source == _INBOX_REVIEW:
+        if self.source in _PRIVATE_LINKS:
             return {}
         observation = self.coordinator.management_history().get("sources", {}).get(self.source, {})
         result = {key: observation[key] for key in ("state", "observed_at") if key in observation}
@@ -104,8 +115,8 @@ class HistoryReadButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Butt
     async def async_press(self) -> None:
         if not self.available:
             raise HomeAssistantError("This Verisure history read is unavailable")
-        if self.source == _INBOX_REVIEW:
-            await self._open_inbox()
+        if self.source in _PRIVATE_LINKS:
+            await self._open_private_history()
             return
         self._busy = True
         values = {"category": self.source.split("_")[1]} if self.source.startswith("inbox_") else {}
@@ -119,15 +130,21 @@ class HistoryReadButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Butt
             if self.entity_id is not None:
                 self.async_write_ha_state()
 
-    async def _open_inbox(self) -> None:
+    async def _open_private_history(self) -> None:
         context = self._context
         if context is None or context.user_id is None or context.parent_id is not None:
-            raise HomeAssistantError("Open the private mailbox as a Home Assistant administrator")
+            raise HomeAssistantError("Open private history as a Home Assistant administrator")
         user = await self.hass.auth.async_get_user(context.user_id)
         if user is None or not user.is_active or not user.is_admin or not self.available:
-            raise HomeAssistantError("The private inbox is unavailable")
-        path = "/my-verisure?" + urlencode({"config_entry_id": self._entry.entry_id, "inbox": "1"})
+            raise HomeAssistantError("The private history is unavailable")
+        query = {"config_entry_id": self._entry.entry_id}
+        if self.source == _INBOX_REVIEW:
+            query["inbox"] = "1"
+            anchor, notification = "", "inbox"
+        else:
+            anchor, notification = "#incident-history", "incidents"
+        path = "/my-verisure?" + urlencode(query) + anchor
         spanish = self.hass.config.language.split("-")[0] == "es"
-        title = "Estado de lectura del buzón" if spanish else "Inbox read state"
-        text = "Abrir el buzón privado" if spanish else "Open the private inbox"
-        async_create(self.hass, f"[{text}]({path})", title=title, notification_id=f"{DOMAIN}_inbox_{self._entry.entry_id}")
+        title_en, title_es, text_en, text_es = _PRIVATE_LINKS[self.source]
+        title, text = (title_es, text_es) if spanish else (title_en, text_en)
+        async_create(self.hass, f"[{text}]({path})", title=title, notification_id=f"{DOMAIN}_{notification}_{self._entry.entry_id}")

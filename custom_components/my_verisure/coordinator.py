@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import time
-from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Mapping
 from contextlib import asynccontextmanager
 from functools import wraps
 from typing import Any, Concatenate, Dict, ParamSpec, TypeVar, cast
@@ -54,6 +54,9 @@ from .core.application.installation_snapshot_service import InstallationSnapshot
 from .core.application.device_inventory import physical_inventory
 from .core.application.legacy_installation_users import (
     LEGACY_USERS_UNAVAILABLE, LegacyUsersRepository, LegacyUsersScope, LegacyUsersView,
+)
+from .core.application.incident_history import (
+    INCIDENT_HISTORY_UNAVAILABLE, IncidentHistoryRepository, IncidentHistoryScope, IncidentHistoryView,
 )
 from .core.application.device_management_state import merge_confirmed_alias
 from .device import installation_device_enabled
@@ -859,15 +862,15 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         panel, caps = self._panel_capabilities_from_stored_data()
         return ManagementContext.from_snapshot(self.data or {}, self.installation_id, panel, caps)
 
-    def _legacy_users_context(self) -> ManagementContext:
+    def _private_installation_context(self, unavailable: str) -> ManagementContext:
         if not installation_device_enabled(self.hass, self.config_entry):
-            raise ManagementError(LEGACY_USERS_UNAVAILABLE)
-        return self._private_owner_context(LEGACY_USERS_UNAVAILABLE)
+            raise ManagementError(unavailable)
+        return self._private_owner_context(unavailable)
 
     @callback
     def legacy_users_scope(self) -> LegacyUsersScope | None:
         try:
-            return LegacyUsersScope.open(self._legacy_users_context(), self.get_session_hash())
+            return LegacyUsersScope.open(self._private_installation_context(LEGACY_USERS_UNAVAILABLE), self.get_session_hash())
         except ManagementError:
             return None
 
@@ -882,13 +885,45 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             if not user_allowed() or self.legacy_users_scope() != scope:
                 raise ManagementError(LEGACY_USERS_UNAVAILABLE)
 
+        async def read() -> LegacyUsersView:
+            repository = self.composition_root.get(cast(type[LegacyUsersRepository], LegacyUsersRepository))
+            return await repository.legacy_users(self._private_installation_context(LEGACY_USERS_UNAVAILABLE), scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def incident_history_scope(self) -> IncidentHistoryScope | None:
+        try:
+            return IncidentHistoryScope.open(
+                self._private_installation_context(INCIDENT_HISTORY_UNAVAILABLE), self.get_session_hash(),
+            )
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_read_incident_history(self, binding: str, user_allowed: Callable[[], bool]) -> IncidentHistoryView:
+        """Return one transient roster after rechecking permissions around the read."""
+        scope = self.incident_history_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.incident_history_scope() != scope:
+                raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
+
+        async def read() -> IncidentHistoryView:
+            repository = self.composition_root.get(cast(type[IncidentHistoryRepository], IncidentHistoryRepository))
+            return await repository.incident_history(self._private_installation_context(INCIDENT_HISTORY_UNAVAILABLE), scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
+
+    async def _async_read_private_installation(self, guard: Callable[[], None], read: Callable[[], Awaitable[_T]]) -> _T:
         state = self._get_operation_state()
         if state.lock.locked():
             raise ManagementError("Another panel operation is already in progress")
         async with state.lock:
             guard()
-            repository = self.composition_root.get(cast(type[LegacyUsersRepository], LegacyUsersRepository))
-            result = await repository.legacy_users(self._legacy_users_context(), scope, guard)
+            result = await read()
             async with state.publication_lock:
                 guard()
         return result

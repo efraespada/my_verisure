@@ -942,6 +942,9 @@
       "history_read_inbox_review": {
         "name": "Inbox read state"
       },
+      "history_read_incidents": {
+        "name": "Open Verisure incident history"
+      },
       "read_contact_states": {
         "name": "Read magnetic contacts"
       }

@@ -942,6 +942,9 @@
       "history_read_inbox_review": {
         "name": "Estado de lectura del buzón"
       },
+      "history_read_incidents": {
+        "name": "Abrir historial de incidencias de Verisure"
+      },
       "read_contact_states": {
         "name": "Consultar contactos magnéticos"
       }

@@ -31,6 +31,7 @@ import { InboxReadFlow } from "./inbox-read-flow.js";
 import { contactModel, contactsAllowed } from "./contact-states.js";
 import { remoteRevisionAllowed, remoteRevisionModel, remoteRevisionReport } from "./remote-revision.js";
 import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
+import { IncidentHistory, incidentHistoryScope } from "./incident-history.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
 if (!customElements.get("my-verisure-card-v1"))
@@ -60,6 +61,18 @@ const messages = {
     legacy_users_unavailable: "The secondary accounts could not be read.",
     legacy_users_intervention: "Open the official Verisure app to verify access to these accounts.",
     legacy_users_hide: "Hide secondary accounts",
+    incidents: "Verisure incident history",
+    incidents_read: "Read incidents",
+    incidents_hide: "Hide incidents",
+    incidents_empty: "Verisure returned no incidents.",
+    incidents_partial: "Incidents with missing or invalid references were omitted",
+    incidents_open: "Open",
+    incidents_closed: "Closed",
+    incidents_unknown: "Status unknown",
+    incidents_date_unknown: "Date unknown",
+    incidents_intervention: "Verify access to incident history in the official Verisure app.",
+    incidents_paused: "Verisure has paused requests. Wait before reading incidents again.",
+    incidents_unavailable: "Incident history could not be read.",
     contact_open: "Open", contact_closed: "Closed", contact_unknown: "Unknown", contact_reported_at: "Reported time",
     installation: "Installation",
     choose: "Choose an installation",
@@ -282,6 +295,18 @@ const messages = {
     legacy_users_unavailable: "No se pudieron consultar las cuentas secundarias.",
     legacy_users_intervention: "Verifica el acceso a estas cuentas en la app oficial de Verisure.",
     legacy_users_hide: "Ocultar cuentas secundarias",
+    incidents: "Historial de incidencias de Verisure",
+    incidents_read: "Consultar incidencias",
+    incidents_hide: "Ocultar incidencias",
+    incidents_empty: "Verisure no devolvió incidencias.",
+    incidents_partial: "Se omitieron incidencias con referencias incompletas",
+    incidents_open: "Abierta",
+    incidents_closed: "Cerrada",
+    incidents_unknown: "Estado desconocido",
+    incidents_date_unknown: "Fecha desconocida",
+    incidents_intervention: "Verifica el acceso al historial en la app oficial de Verisure.",
+    incidents_paused: "Verisure ha pausado las peticiones. Espera antes de consultar otra vez.",
+    incidents_unavailable: "No se pudo consultar el historial de incidencias.",
     contact_open: "Abierto", contact_closed: "Cerrado", contact_unknown: "Desconocido", contact_reported_at: "Fecha informada",
     installation: "Instalación",
     choose: "Elige una instalación",
@@ -730,7 +755,7 @@ class MyVerisurePanel extends LitElement {
     };
     this._routeChanged = () => {
       this._keyActivity?.clear();
-      this._legacyUsers?.clear();
+      this._clearInstallationReads();
       this._inboxRouteObserved = null;
       this._deviceRouteObserved = null;
       this._revision++;
@@ -770,7 +795,7 @@ class MyVerisurePanel extends LitElement {
     this._inboxRead?.dispose();
     this._keyring?.clear();
     this._keyActivity?.clear();
-    this._legacyUsers?.clear();
+    this._clearInstallationReads();
     this._protected = null;
     this._activation = null;
     this._assignment = null;
@@ -785,6 +810,7 @@ class MyVerisurePanel extends LitElement {
     this._keyring = null;
     this._keyActivity = null;
     this._legacyUsers = null;
+    this._incidents = null;
     this._privateOpen = false;
     this._controller?.dispose();
     this._controller = null;
@@ -792,7 +818,9 @@ class MyVerisurePanel extends LitElement {
   }
   updated(changes) {
     if (changes.has("hass")) {
-      if (changes.get("hass")?.user?.id !== this.hass?.user?.id) this._legacyUsers?.clear();
+      const previous = changes.get("hass")?.user;
+      const user = this.hass?.user;
+      if (previous?.id !== user?.id || previous?.is_admin !== user?.is_admin) this._clearInstallationReads();
       this._connect();
     }
     if (changes.has("route")) this._routeChanged();
@@ -805,7 +833,7 @@ class MyVerisurePanel extends LitElement {
     }
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
-    if (["#remote-inspection", "#secondary-accounts"].includes(anchor) && route.entryId
+    if (["#remote-inspection", "#secondary-accounts", "#incident-history"].includes(anchor) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -830,14 +858,14 @@ class MyVerisurePanel extends LitElement {
         }
         this._keyring?.reconcile(this._controller?.state.selected);
         this._keyActivity?.reconcile(selected);
-        this._legacyUsers?.reconcile(selected);
+        this._reconcileInstallationReads(selected);
         this._controller?.flushRoute(this._privateActive());
       },
     );
     const privateChanged = () => {
         const wasOpen = this._privateOpen;
         this._privateOpen = this._privateActive();
-      if (this._privateOpen) this._legacyUsers?.clear();
+      if (this._privateOpen) this._clearInstallationReads();
         this._revision++;
         if (wasOpen && !this._privateOpen) {
           this._clearPrivateInputs();
@@ -872,9 +900,10 @@ class MyVerisurePanel extends LitElement {
     this._inboxRead = new InboxReadFlow((...args) => this.hass.callApi(...args), privateChanged,
       (entry, selection) => this.hass.callWS({ type: "my_verisure/inbox/read_state", config_entry_id: entry, selection }));
     this._legacyUsers = new LegacyUsers((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._incidents = new IncidentHistory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
-    this._expiryTimer = setInterval(() => { this._protected.tick(); this._activation.tick(); this._assignment.tick(); this._tracking.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._inboxRead.tick(); this._keyring.reconcile(this._controller.state.selected); this._keyActivity.reconcile(this._controller.state.selected); this._legacyUsers.reconcile(this._controller.state.selected); }, 1000);
+    this._expiryTimer = setInterval(() => { this._protected.tick(); this._activation.tick(); this._assignment.tick(); this._tracking.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._inboxRead.tick(); this._keyring.reconcile(this._controller.state.selected); this._keyActivity.reconcile(this._controller.state.selected); this._reconcileInstallationReads(this._controller.state.selected); }, 1000);
     this._timer = setInterval(() => {
       if (!document.hidden) this._refresh();
     }, 15000);
@@ -895,6 +924,14 @@ class MyVerisurePanel extends LitElement {
     );
   }
   _privateActive() { return !!this._protected?.state.entryId || !!this._activation?.state.entryId || !!this._assignment?.state.entryId || !!this._tracking?.state.entryId || !!this._wifi?.state.entryId || !!this._words?.state.entryId || !!this._pins?.state.entryId || !!this._terminals?.state.entryId || !!this._visits?.state.entryId || !!this._batteries?.state.entryId || !!this._inboxRead?.state.entryId; }
+  _clearInstallationReads() {
+    this._legacyUsers?.clear();
+    this._incidents?.clear();
+  }
+  _reconcileInstallationReads(selected) {
+    this._legacyUsers?.reconcile(selected);
+    this._incidents?.reconcile(selected);
+  }
   _scheduleObservationExpiry() {
     clearTimeout(this._observationTimer); this._observationTimer = null;
     if (!this.isConnected || !this._controller) return;
@@ -1500,6 +1537,34 @@ class MyVerisurePanel extends LitElement {
       ${rows?.omitted ? html`<p role="status">${this._t("legacy_users_partial")} (${rows.omitted})</p>` : ""}
     </section>`;
   }
+  _incidentHistoryView(selected, busy) {
+    const scope = incidentHistoryScope(selected);
+    if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
+    const current = this._incidents?.state;
+    const state = current?.scope === scope && current.entry === selected.entry_id ? current : null;
+    const rows = state?.rows;
+    const format = rows ? new Intl.DateTimeFormat(this.hass.language, {
+      timeZone: "UTC", timeZoneName: "short", year: "numeric", month: "short", day: "numeric",
+      hour: "2-digit", minute: "2-digit",
+    }) : null;
+    return html`<section id="incident-history" aria-label=${this._t("incidents")}>
+      <h2>${this._t("incidents")}</h2>
+      ${this._button(this._t("incidents_read"), () => {
+        if (!this._privateActive() && this._controller.state.selected === selected) this._incidents.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("incidents_hide"), () => this._incidents.clear(), false) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${rows?.incidents.length ? html`<ul>${rows.incidents.map(row => {
+        const time = row.date === null ? null : new Date(row.date * 1000);
+        const status = row.open === null ? "incidents_unknown" : row.open ? "incidents_open" : "incidents_closed";
+        return html`<li>${time ? html`<time datetime=${time.toISOString()}>${format.format(time)}</time>`
+          : this._t("incidents_date_unknown")} · ${this._t(status)}</li>`;
+      })}</ul>` : ""}
+      ${rows && rows.incidents.length === 0 && rows.omitted === 0 ? html`<p>${this._t("incidents_empty")}</p>` : ""}
+      ${rows?.omitted ? html`<p role="status">${this._t("incidents_partial")} (${rows.omitted})</p>` : ""}
+    </section>`;
+  }
   _downloadRevisionReport(entry) {
     const location = window.location.href;
     const user = this.hass.user?.id;
@@ -1558,7 +1623,7 @@ class MyVerisurePanel extends LitElement {
       notice: "",
     };
     const privateOpen = this._privateActive();
-    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending;
+    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._incidents?.state?.pending;
     return html`<header>
         ${this.narrow
           ? html`<button
@@ -1610,6 +1675,7 @@ class MyVerisurePanel extends LitElement {
         ${this._keyringView(state.selected, busy)}
         ${this._keyActivityView(busy)}
         ${this._legacyUsersView(state.selected, busy)}
+        ${this._incidentHistoryView(state.selected, busy)}
         ${this._privateForm()}
         ${this._keyActivationForm()}
         ${this._keyAssignmentForm()}

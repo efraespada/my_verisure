@@ -75,6 +75,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
         if device is not None and not device.disabled:
             devices.append({**row, "device_id": device.id, "settings": coordinator.management_device_settings(row["reference"])})
     users = coordinator.legacy_users_scope() if view["reason"] is None else None
+    incidents = coordinator.incident_history_scope()
     return {"entries": entries, "selected": {**view, "entry_id": entry.entry_id, "devices": devices,
                                              "panel_delays": coordinator.management_panel_settings(), "routines": coordinator.management_routines(),
                                              "history": coordinator.management_history(),
@@ -82,6 +83,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
                                              "last_remote_revision": coordinator.management_remote_revision() if "get_last_remote_revision" in view["actions"] else {},
                                              "remote_revision_report_ref": coordinator.remote_revision_report_reference() if "get_last_remote_revision" in view["actions"] else None,
                                              "legacy_users_scope": users.binding if users is not None else None,
+                                             "incident_history_scope": incidents.binding if incidents is not None else None,
                                              "key_activity_view": coordinator.key_activity_view()}}
 
 

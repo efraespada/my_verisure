@@ -349,6 +349,20 @@ su [aceptación doméstica](../validation/2026-12-03-private-history-surfaces.md
 todavía está pendiente. Las acciones `list_activity`, `list_inbox` y
 `get_inbox_counts` devuelven datos privados como respuesta administrativa.
 
+### Historial de incidencias
+
+Si tu instalación tiene **Notificaciones inteligentes**, un administrador de HA
+puede abrir **My Verisure → Historial de incidencias de Verisure** con
+**Gestión de la instalación** habilitada y la cuenta propietaria de Verisure.
+En la ficha de la instalación, **Abrir historial de incidencias de Verisure**
+envía un enlace de HA a esa misma sección.
+
+Pulsa **Consultar incidencias** para ver la fecha en UTC y el estado que informa
+Verisure. Los resultados desaparecen al pulsar **Ocultar incidencias**, cambiar
+de instalación o pasados cinco minutos. Esta consulta tiene validación con
+datos sintéticos y está pendiente de comprobación en una instalación con el
+servicio habilitado. [Evidencia](../validation/2026-12-03-incident-history.md)
+
 ## Confort y previsión en el panel de desarrollo
 
 La rama incorpora **Consultar Confort y clima** cuando la instalación tiene

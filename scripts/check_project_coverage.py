@@ -33,6 +33,7 @@ COMPLETE_MODULES = (
     "remote_revision_download.py",
     "private_installation_http.py",
     "core/application/legacy_installation_users.py",
+    "core/application/incident_history.py",
     "legacy_users_entities.py",
     "legacy_users_read.py",
     "management_results.py",

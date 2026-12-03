@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: activity-inbox-and-incidents
-- Delivery: Shared private activity/ALARM/EVENT pages, focused key activity, counters, native controls and administrator panel implemented in the source candidate. The explicit ALARM/EVENT read-state control has synthetic HA, transport and compiled panel verification. Native NEWS remains open.
+- Delivery: Shared private activity/ALARM/EVENT pages, focused key activity, counters, native controls and administrator panel implemented in the source candidate. The explicit ALARM/EVENT read-state control has synthetic HA, transport and compiled panel verification. The Smart Notifications incident roster has a separate private read through the administrator panel and installation device.
 - Last verified: 2026-12-03, pinned HA service/registry tests and compiled synthetic browser; public contract snapshot dated 2026-12-02. No new authenticated household read
 - Owners: My Verisure maintainers
 - Scope: Private historical activity, inbox counters and messages, and incident details
@@ -56,7 +56,7 @@ Expose history by explicit source and range. Sources can share a view while keep
 | Counters | `NotificationsNotifier` exposes category/unread information. Message bodies require a separate source |
 | Inbox | `xSGetNotificationsInbox` reads ALARM/EVENT by category and zero-based page, under MAILBOX service 89. Native `notifications.*` supplies NEWS listing/detail/count/deletion. A rollout flag and `newDesignInbox` metadata select official presentation; neither proves a different transport or permission |
 | Inbox read state | `xSUpdateNotifications` takes READ/UNREAD and notification identities without an installation argument. The private HA form reviews one message from a current receipt. The adapter re-resolves a single displayed message on its exact scoped page before the write or SMS replay. Independent readback confirms the requested state. Reads never invoke this mutation |
-| Incidents | `xSSmartNotificationsOpenIncidenceList` supports existing authorized open-incident reconciliation. Additional reports need scope checks |
+| Incidents | `xSSmartNotificationsIncidenceList` reads one selected installation with active and visible service 520. The list shows provider occurrence time in UTC and the reported open flag. `xSSmartNotificationsOpenIncidenceList` serves live open-incident reconciliation. Incident detail, media and report generation have separate contracts |
 | Prompts | `xSGetPromptList` identifies informational prompts with their own lifetime |
 
 Resolve requested historical media through its supported adapter without triggering a capture. An unknown timestamp stays unknown. `notifications.setTopicsPush` and `pushNotifications.setPushEnabled` belong to the native device bridge. Review any future HA subscription independently of settings on other devices.
@@ -93,6 +93,15 @@ read-state review requires explicit confirmation. Per-message page provenance
 has its own lifetime through continuations. Following the link has no provider
 effect. The verified readback publishes a fresh scoped page and invalidates the
 previous collection and counters. [HA acceptance](../docs/validation/2026-12-03-inbox-read-ha.md)
+
+The incident roster uses one explicit read through the existing management
+client. The application policy bounds the response at 256 records, reconciles
+duplicate provider numbers in memory and projects date and open state only.
+Permission and installation/session scope are rechecked before dispatch and
+after receipt. It serves the private result through authenticated, uncacheable
+HTTP. The panel retains it for at most five minutes and clears it on control,
+scope or route loss. The installation button links to the same panel reader.
+[Incident history evidence](../docs/validation/2026-12-03-incident-history.md)
 
 ## 9. UI/UX and content contract
 
@@ -149,7 +158,13 @@ Document source availability, observed category coverage, filter bounds and priv
 
 ## 18. Implementation or maintenance sequence
 
-The [private history plan](../docs/superpowers/plans/2026-12-02-private-history-and-inbox.md) and [inbox read-state plan](../docs/superpowers/plans/2026-12-03-inbox-read-state.md) record the implementation and synthetic acceptance. Validate equivalent authorized household activity, ALARM/EVENT, counters and read-state changes independently. NEWS, deletion, historical media and expanded incident reports require their own contracts and acceptance.
+The [private history plan](../docs/superpowers/plans/2026-12-02-private-history-and-inbox.md),
+[inbox read-state plan](../docs/superpowers/plans/2026-12-03-inbox-read-state.md) and
+[incident history plan](../docs/superpowers/plans/2026-12-03-incident-history.md)
+record the implementation and synthetic acceptance. Validate equivalent
+authorized household activity, ALARM/EVENT, counters, read-state changes and
+incident history independently. NEWS, deletion, historical media and incident
+detail/report generation require their own scoped acceptance.
 
 ## 19. Definition of Done
 
