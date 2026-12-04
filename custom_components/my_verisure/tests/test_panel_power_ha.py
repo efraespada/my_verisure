@@ -37,13 +37,16 @@ async def power(hass, installation, monkeypatch):
 
     async def execute(query, variables, headers):
         calls.append(query)
-        assert " ".join(query.split()) == "query Status($numinst: String!) { xSStatus(numinst: $numinst) { status powerStatus wifiConnected } }"
+        assert " ".join(query.split()) == (
+            "query Status($numinst: String!) { xSStatus(numinst: $numinst) "
+            "{ status powerStatus wifiConnected exceptions { status deviceType alias } } }"
+        )
         assert variables == {"numinst": "test"}
         assert headers["numinst"] == "test"
         if hook := control.get("hook"):
             await hook()
         return {"data": {"xSStatus": {"status": control["status"], "powerStatus": control["power"],
-                                      "wifiConnected": control["wifi"]}}}
+                                      "wifiConnected": control["wifi"], "exceptions": control.get("exceptions")}}}
 
     async def apply(snapshot, *args, **kwargs):
         coordinator.async_set_updated_data(snapshot)

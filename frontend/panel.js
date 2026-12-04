@@ -39,6 +39,7 @@ import { DoorbellRoutingRead, doorbellScope } from "./doorbell-routing.js";
 import { ConectameStatusRead, conectameStatusScope } from "./conectame-status.js";
 import { activityEventDescription } from "./activity-event-description.js";
 import { panelPowerModel } from "./panel-power.js";
+import { PanelExceptionsRead, panelExceptionsScope } from "./panel-exceptions.js";
 import { InstallationAlias, installationAliasScope, validInstallationAlias } from "./installation-alias.js";
 import { ContactLanguage, contactLanguageScope } from "./contact-language.js";
 import { ActionPlans, actionPlanScope } from "./action-plans.js";
@@ -172,6 +173,21 @@ const messages = {
     panel_power_unknown: "Verisure has not reported panel power.",
     panel_power_stale: "The last power reading has expired.",
     panel_power_received: "Received by Home Assistant",
+    panel_exceptions: "Verisure panel alerts",
+    panel_exceptions_read: "Show alerts from the last poll",
+    panel_exceptions_hide: "Hide alerts",
+    panel_exceptions_unknown: "Verisure has not reported panel alerts.",
+    panel_exceptions_stale: "The last panel alerts reading has expired.",
+    panel_exceptions_unavailable: "Panel alerts are unavailable.",
+    panel_exceptions_clear: "Verisure reported no panel alerts.",
+    panel_exceptions_incomplete: "Verisure's alert list is incomplete.",
+    panel_exceptions_open_zone: "Open zone",
+    panel_exceptions_tamper: "Tamper",
+    panel_exceptions_low_battery: "Low battery",
+    panel_exceptions_ac_fault: "Mains power fault",
+    panel_exceptions_supervision: "Supervision fault",
+    panel_exceptions_battery_fault: "Battery fault",
+    panel_exceptions_unknown_kind: "Unrecognized alert",
     camera_family_samsung: "Samsung",
     camera_family_photo_detector: "Photo detectors",
     camera_family_vc4: "VC4",
@@ -636,6 +652,21 @@ const messages = {
     panel_power_unknown: "Verisure no ha informado de la alimentación del panel.",
     panel_power_stale: "La última lectura de alimentación ha caducado.",
     panel_power_received: "Recibido en Home Assistant",
+    panel_exceptions: "Avisos del panel Verisure",
+    panel_exceptions_read: "Ver avisos del último sondeo",
+    panel_exceptions_hide: "Ocultar avisos",
+    panel_exceptions_unknown: "Verisure no ha informado de avisos del panel.",
+    panel_exceptions_stale: "La última lectura de avisos del panel ha caducado.",
+    panel_exceptions_unavailable: "Los avisos del panel no están disponibles.",
+    panel_exceptions_clear: "Verisure ha informado de que no hay avisos del panel.",
+    panel_exceptions_incomplete: "La lista de avisos de Verisure está incompleta.",
+    panel_exceptions_open_zone: "Zona abierta",
+    panel_exceptions_tamper: "Manipulación",
+    panel_exceptions_low_battery: "Batería baja",
+    panel_exceptions_ac_fault: "Fallo de alimentación de red",
+    panel_exceptions_supervision: "Fallo de supervisión",
+    panel_exceptions_battery_fault: "Fallo de batería",
+    panel_exceptions_unknown_kind: "Aviso sin clasificar",
     camera_family_samsung: "Samsung",
     camera_family_photo_detector: "Fotodetectores",
     camera_family_vc4: "VC4",
@@ -1313,6 +1344,7 @@ class MyVerisurePanel extends LitElement {
     this._invoices = null;
     this._contract = null;
     this._wifiSignal = null;
+    this._panelExceptions = null;
     this._privateOpen = false;
     this._controller?.dispose();
     this._controller = null;
@@ -1339,7 +1371,7 @@ class MyVerisurePanel extends LitElement {
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
     const keypadRoute = /^#svk-sound(?:-[a-f0-9]{64})?$/.test(anchor);
-    if ((keypadRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#wifi-signal", "#panel-power", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
+    if ((keypadRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#wifi-signal", "#panel-power", "#panel-exceptions", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1420,6 +1452,8 @@ class MyVerisurePanel extends LitElement {
     this._invoices = new InvoicesRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._contract = new ContractDocument((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._wifiSignal = new WifiSignalRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._panelExceptions = new PanelExceptionsRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++,
+      undefined, () => this._controller.wall());
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
     this._expiryTimer = setInterval(() => { this._protected.tick(); this._activation.tick(); this._assignment.tick(); this._tracking.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._inboxRead.tick(); this._keyring.reconcile(this._controller.state.selected); this._keyActivity.reconcile(this._controller.state.selected); this._reconcileInstallationReads(this._controller.state.selected); }, 1000);
@@ -1459,6 +1493,7 @@ class MyVerisurePanel extends LitElement {
     this._invoices?.clear();
     this._contract?.clear();
     this._wifiSignal?.clear();
+    this._panelExceptions?.clear();
   }
   _reconcileInstallationReads(selected) {
     this._legacyUsers?.reconcile(selected);
@@ -1476,6 +1511,7 @@ class MyVerisurePanel extends LitElement {
     this._invoices?.reconcile(selected);
     this._contract?.reconcile(selected);
     this._wifiSignal?.reconcile(selected);
+    this._panelExceptions?.reconcile(selected);
   }
   _scheduleObservationExpiry() {
     clearTimeout(this._observationTimer); this._observationTimer = null;
@@ -1490,7 +1526,9 @@ class MyVerisurePanel extends LitElement {
     const expiries = current.map(row => row.observed_at + 300);
     const power = panelPowerModel(this._controller.state.selected, now);
     if (power?.state === "reported") expiries.push(power.expiresAt);
-    const reads = [this._doorbell, this._invoices, this._contract, this._wifiSignal].filter(read => read?.state);
+    const exceptions = this._panelExceptions?.reading();
+    if (exceptions?.state === "reported") expiries.push(exceptions.expires_at);
+    const reads = [this._doorbell, this._invoices, this._contract, this._wifiSignal, this._panelExceptions].filter(read => read?.state);
     const wait = Math.min(...reads.map(read => read.state.expiry - read.now()), (Math.min(...expiries) - now) * 1000);
     if (Number.isFinite(wait)) this._observationTimer = setTimeout(() => {
       this._observationTimer = null;
@@ -2160,6 +2198,34 @@ class MyVerisurePanel extends LitElement {
         : html`<p>${this._t("panel_power_" + power.state)}</p>`}
     </section>`;
   }
+  _panelExceptionsView(selected, busy) {
+    const scope = panelExceptionsScope(selected);
+    if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin !== true) return "";
+    const observed = this._panelExceptions?.state;
+    const state = observed?.scope === scope && observed.entry === selected.entry_id ? observed : null;
+    const reading = state ? this._panelExceptions.reading() : null;
+    return html`<section id="panel-exceptions" aria-label=${this._t("panel_exceptions")}>
+      <h2>${this._t("panel_exceptions")}</h2>
+      ${this._button(this._t("panel_exceptions_read"), () => {
+        if (!this._privateActive() && this._controller.state.selected === selected) this._panelExceptions.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("panel_exceptions_hide"), () => this._panelExceptions.clear()) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${reading ? html`<div aria-live="polite">
+        ${reading.state === "reported" ? html`
+          ${reading.alerts.length ? html`<ul>${reading.alerts.map(row => html`<li>
+            ${this._t("panel_exceptions_" + (row.kind === "unknown" ? "unknown_kind" : row.kind))}
+            ${row.alias ? html`<bdi>${row.alias}</bdi>` : ""}
+            ${row.device_type ? html`<bdi>${row.device_type}</bdi>` : ""}
+          </li>`)}</ul>` : ""}
+          ${reading.incomplete ? html`<p>${this._t("panel_exceptions_incomplete")}</p>`
+            : reading.alerts.length ? "" : html`<p>${this._t("panel_exceptions_clear")}</p>`}
+          <p>${this._t("panel_power_received")}${this._time(reading.observed_at)}</p>`
+          : html`<p>${this._t("panel_exceptions_" + reading.state)}</p>`}
+      </div>` : ""}
+    </section>`;
+  }
   _systemInformationView(selected, busy) {
     const scope = systemInformationScope(selected);
     if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
@@ -2639,6 +2705,7 @@ class MyVerisurePanel extends LitElement {
       || !!this._svkSound?.state?.pending
       || !!this._doorbell?.state?.pending
       || !!this._wifiSignal?.state?.pending
+      || !!this._panelExceptions?.state?.pending
       || !!this._conectameStatus?.state?.pending
       || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
       || !!this._invoices?.state?.pending || !!this._invoices?.state?.downloading
@@ -2707,6 +2774,7 @@ class MyVerisurePanel extends LitElement {
         ${this._doorbellView(state.selected, busy)}
         ${this._wifiSignalView(state.selected, busy)}
         ${this._panelPowerView(state.selected)}
+        ${this._panelExceptionsView(state.selected, busy)}
         ${this._incidentHistoryView(state.selected, busy)}
         ${this._invoicesView(state.selected, busy)}
         ${this._contractView(state.selected, busy)}

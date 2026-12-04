@@ -86,17 +86,19 @@ async def test_power_only_graphql_error_preserves_existing_alarm_status_without_
     client._execute_query_direct.assert_awaited_once()
 
 
-@pytest.mark.parametrize("optional_errors", [[], ["wifiConnected"], ["powerStatus"], ["wifiConnected", "powerStatus"]])
+@pytest.mark.parametrize("optional_errors", [[], ["wifiConnected"], ["powerStatus"], ["exceptions"],
+                                             ["wifiConnected", "powerStatus"]])
 async def test_optional_panel_diagnostics_are_independent_without_an_extra_read(tmp_path, optional_errors):
     client = AlarmClient(SessionManager(file_manager=FileManager(tmp_path)))
     client._get_current_credentials = Mock(return_value=("synthetic-session", {"user": "synthetic"}))
-    payload = {"data": {"xSStatus": {"status": "D", "powerStatus": "W", "wifiConnected": True}}}
+    payload = {"data": {"xSStatus": {"status": "D", "powerStatus": "W", "wifiConnected": True, "exceptions": []}}}
     if optional_errors:
         payload["errors"] = [{"path": ["xSStatus", field]} for field in optional_errors]
     client._execute_query_direct = AsyncMock(return_value=payload)
     state = await client.get_current_alarm_status("synthetic-house", "SDVFAST", "synthetic-caps")
     assert state["internal"]["total"]["status"] is False
-    for field, private in [("wifiConnected", "panel_wifi"), ("powerStatus", "panel_power")]:
+    for field, private in [("wifiConnected", "panel_wifi"), ("powerStatus", "panel_power"),
+                           ("exceptions", "panel_exceptions")]:
         assert (private in state) == (field not in optional_errors)
     client._execute_query_direct.assert_awaited_once()
 
@@ -124,6 +126,71 @@ async def test_command_preflight_can_select_legacy_status_only(tmp_path):
     result = await client._get_current_panel_status(
         "synthetic-house", "panel", "caps", "session", {"user": "synthetic"}, include_diagnostics=False,
     )
-    assert result == ("D", None, None)
+    assert result == ("D", None, None, None)
     assert "powerStatus" not in client._execute_query_direct.await_args.args[0]
     assert "wifiConnected" not in client._execute_query_direct.await_args.args[0]
+    assert "exceptions" not in client._execute_query_direct.await_args.args[0]
+
+
+@pytest.mark.parametrize("unknown", ["exceptions", "deviceType", "alias"])
+async def test_schema_without_exceptions_preserves_the_other_diagnostics(tmp_path, unknown):
+    client = AlarmClient(SessionManager(file_manager=FileManager(tmp_path)))
+    client._get_current_credentials = Mock(return_value=("session", {"user": "synthetic"}))
+    legacy = {"data": {"xSStatus": {"status": "D", "wifiConnected": True, "powerStatus": "W", "exceptions": []}}}
+    client._execute_query_direct = AsyncMock(side_effect=[
+        {"errors": [{"message": f'Cannot query field "{unknown}" on type "Synthetic".'}]}, legacy, legacy,
+    ])
+    for _ in range(2):
+        state = await client.get_current_alarm_status("synthetic-house", "SDVFAST", "synthetic-caps")
+        assert {"panel_power", "panel_wifi"}.issubset(state)
+        assert "panel_exceptions" not in state
+    queries = [call.args[0] for call in client._execute_query_direct.await_args_list]
+    assert ["exceptions { status deviceType alias }" in query for query in queries] == [True, False, False]
+
+
+async def test_missing_optional_schema_fields_can_be_removed_together(tmp_path):
+    client = AlarmClient(SessionManager(file_manager=FileManager(tmp_path)))
+    client._get_current_credentials = Mock(return_value=("session", {"user": "synthetic"}))
+    client._execute_query_direct = AsyncMock(side_effect=[
+        {"errors": [{"message": f'Cannot query field "{field}" on type "Synthetic".'}
+                    for field in ("powerStatus", "wifiConnected", "exceptions")]},
+        {"data": {"xSStatus": {"status": "D"}}},
+    ])
+    assert await client.get_current_alarm_status("synthetic-house", "SDVFAST", "synthetic-caps") == (
+        AlarmStatusService.from_panel_code("D")
+    )
+    assert client._execute_query_direct.await_count == 2
+    assert all(field not in client._execute_query_direct.await_args.args[0]
+               for field in ("powerStatus", "wifiConnected", "exceptions"))
+
+
+@pytest.mark.parametrize("failure", [["xSStatus", "exceptions", 0, "alias"],
+                                     ["xSStatus", "wifiConnected", "unexpected"], ["xSStatus", []]])
+async def test_resolver_errors_cannot_publish_partial_exception_rows(tmp_path, failure):
+    client = AlarmClient(SessionManager(file_manager=FileManager(tmp_path)))
+    client._get_current_credentials = Mock(return_value=("session", {"user": "synthetic"}))
+    client._execute_query_direct = AsyncMock(return_value={
+        "data": {"xSStatus": {"status": "D", "exceptions": []}},
+        "errors": [{"path": failure}],
+    })
+    if failure[1] == "exceptions":
+        state = await client.get_current_alarm_status("synthetic-house", "SDVFAST", "synthetic-caps")
+        assert "panel_exceptions" not in state and state == AlarmStatusService.from_panel_code("D")
+    else:
+        with pytest.raises(MyVerisureError):
+            await client.get_current_alarm_status("synthetic-house", "SDVFAST", "synthetic-caps")
+    client._execute_query_direct.assert_awaited_once()
+
+
+@pytest.mark.parametrize("errors", [
+    [{"message": 'Cannot query field "status" on type "PanelState".'}],
+    [{"message": 'Cannot query field "exceptions" on type "PanelState".'}, {"message": "Synthetic failure"}],
+    [{"message": None}], [None],
+])
+async def test_schema_failure_with_an_unknown_or_mandatory_error_is_not_retried(tmp_path, errors):
+    client = AlarmClient(SessionManager(file_manager=FileManager(tmp_path)))
+    client._get_current_credentials = Mock(return_value=("session", {"user": "synthetic"}))
+    client._execute_query_direct = AsyncMock(return_value={"errors": errors})
+    with pytest.raises(MyVerisureError):
+        await client.get_current_alarm_status("synthetic-house", "SDVFAST", "synthetic-caps")
+    client._execute_query_direct.assert_awaited_once()

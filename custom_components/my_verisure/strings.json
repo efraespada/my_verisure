@@ -927,6 +927,9 @@
       "open_panel_power": {
         "name": "Open Verisure panel power status"
       },
+      "open_panel_exceptions": {
+        "name": "Open Verisure panel alerts"
+      },
       "open_installation_alias": {
         "name": "Open Verisure installation alias"
       },

@@ -32,6 +32,7 @@ from .svk_sound_entities import async_discover_svk_sound
 from .doorbell_routing_entities import DoorbellRoutingButton
 from .credential_recovery import CredentialRecoveryButton, credential_recovery_available
 from .conectame_status_entities import ConectameStatusButton
+from .panel_exceptions_entities import PanelExceptionsButton
 from .panel_power_entities import PanelPowerButton
 from .installation_alias_entities import InstallationAliasButton
 from .contact_language_entities import ContactLanguageButton
@@ -191,6 +192,7 @@ async def async_setup_entry(
     async_discover_private_device_links(config_entry, async_add_entities, DoorbellRoutingButton)
     async_discover_private_installation_link(config_entry, async_add_entities, ConectameStatusButton)
     async_discover_private_installation_link(config_entry, async_add_entities, PanelPowerButton)
+    async_discover_private_installation_link(config_entry, async_add_entities, PanelExceptionsButton)
     async_discover_key_controls(hass, config_entry, async_add_entities)
     
     # Wait for coordinator data to be available

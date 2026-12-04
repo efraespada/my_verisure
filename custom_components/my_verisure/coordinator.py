@@ -75,6 +75,10 @@ from .core.application.svk_sound import (
 from .core.application.conectame_status import (
     CONECTAME_STATUS_UNAVAILABLE, ConectameStatus, ConectameStatusRepository, ConectameStatusScope,
 )
+from .core.application.panel_exceptions import (
+    PANEL_EXCEPTIONS_RECEIPT, PANEL_EXCEPTIONS_UNAVAILABLE, PanelExceptionsReceipt, PanelExceptionsView,
+    bind_panel_exceptions, panel_exceptions_scope, panel_exceptions_view,
+)
 from .core.application.panel_power import (
     POWER_UNAVAILABLE, PanelPowerReceipt, bind_panel_power, panel_power_scope, panel_power_view,
 )
@@ -534,6 +538,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             state.generation += 1
             options = getattr(getattr(self, "config_entry", None), "options", {})
             diagnostic_session = auth_hash if options.get(CONF_MANAGEMENT_ENABLED) is True else None
+            bind_panel_exceptions(snapshot, self.installation_id, diagnostic_session)
             bind_panel_power(snapshot, self.installation_id, diagnostic_session)
             bind_wifi_connection(snapshot, self.installation_id, diagnostic_session, self.wifi_form_generation())
             results = self.__dict__.get("_management_results")
@@ -1122,6 +1127,23 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             return await repository.conectame_status(self._private_installation_context(CONECTAME_STATUS_UNAVAILABLE), scope, guard)
 
         return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def panel_exceptions_scope(self) -> str | None:
+        try:
+            context = self._private_installation_context(PANEL_EXCEPTIONS_UNAVAILABLE)
+        except ManagementError:
+            return None
+        return panel_exceptions_scope(context, self.get_session_hash())
+
+    @callback
+    def read_panel_exceptions(self, binding: str, user_allowed: Callable[[], bool]) -> PanelExceptionsView:
+        scope = self.panel_exceptions_scope()
+        if scope is None or scope != binding or not user_allowed():
+            raise ManagementError(PANEL_EXCEPTIONS_UNAVAILABLE)
+        interval = self.update_interval or timedelta(minutes=DEFAULT_SCAN_INTERVAL)
+        return panel_exceptions_view((self.data or {}).get(PANEL_EXCEPTIONS_RECEIPT), scope,
+                                     time.time(), interval.total_seconds() + 60)
 
     @callback
     def management_panel_power(self) -> dict[str, str | float]:
@@ -2678,6 +2700,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             wifi = (self.data or {}).get("panel_wifi_receipt")
             if isinstance(wifi, WifiConnectionReceipt):
                 snapshot["panel_wifi_receipt"] = wifi
+            exceptions = (self.data or {}).get(PANEL_EXCEPTIONS_RECEIPT)
+            if isinstance(exceptions, PanelExceptionsReceipt):
+                snapshot[PANEL_EXCEPTIONS_RECEIPT] = exceptions
             await self._apply_snapshot_while_locked(snapshot, create_dummy_images=False)
             runtime = getattr(self, "_notification_runtime", None)
             if runtime is not None:

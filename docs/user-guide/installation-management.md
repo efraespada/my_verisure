@@ -124,6 +124,17 @@ Home Assistant la lectura. Abrir la vista reutiliza el sondeo habitual y la
 lectura caduca después de un intervalo de sondeo más un minuto.
 [Evidencia de la consulta](../validation/2026-12-04-panel-power-status.md)
 
+## Avisos del panel Verisure
+
+En My Verisure, pulsa **Ver avisos del último sondeo**. También puedes abrir la
+misma sección con **Abrir avisos del panel Verisure** en la ficha de la instalación.
+La vista requiere Gestión de la instalación y acceso de administrador en HA y
+de propietario en Verisure. Muestra los avisos que Verisure comunicó, como
+manipulación, zona abierta, batería baja o fallos de alimentación, y cuándo los
+recibió HA. Indica si la lectura falta, ha caducado o está incompleta. Para ver
+el sondeo más reciente, pulsa de nuevo. La vista consulta la lectura local de HA.
+[Evidencia de validación](../validation/2026-12-04-panel-exceptions.md)
+
 ## Estado del servicio Conéctame
 
 Desde la ficha de la instalación, **Abrir estado del servicio Conéctame** lleva

@@ -71,6 +71,7 @@ The implemented branch reads supported fields on demand and validates an explici
 |---|---|
 | Magnetic contacts | With service 531 and a compatible panel, one `xSGetDSRDevicesInfo` query reads the exact MG/MR magnetic projection. HA distinguishes open, closed and unknown and expires current observations at five minutes |
 | Panel power | With service 97 and management enabled, the existing `xSStatus` poll reports mains power, power restored, operating on battery or mains unavailable. Missing or unsupported codes remain unknown. The receipt expires after one configured poll interval plus one minute |
+| Panel exceptions | The same poll optionally selects `exceptions { status deviceType alias }`. The authenticated owner view shows the reported alerts and HA receipt time. Explicit empty, missing, expired and incomplete lists are distinct. Opening the panel or the installation card introduces no provider request |
 | Panel type, version and installation date | A private service-94 read uses the official System Information route. This is installation metadata. Sensor health and observed age have separate contracts. [System information](installation-and-device-settings.md) |
 | Remote inspection | A Spanish installation with System Status service 97 and an eligible maintenance source can read its latest `xSGetLastRemoteRevision` calendar date. One paced query uses its existing scoped IBS identity. The native installation card and panel show the date and a separate HA query receipt |
 | Remote inspection report | A recent `xSGetLastRemoteRevision` receipt authorizes a separate explicit `xSGetRemoteRevisionReport` request for exactly its observed date. The authenticated attachment is bounded to 8 MiB and requires current HA administrator, installation owner and service permissions |
@@ -83,6 +84,16 @@ The implemented branch reads supported fields on demand and validates an explici
 | Support | `mkCallMeMutation` and official channels require an explicit human action |
 
 Comfort separates indoor readings, outdoor weather and app display preferences. “Show on home screen” and “Show forecast” correspond to local presentation choices. A future weather entity needs a verified source and attribution. An operation name such as `xSAllInOne` provides insufficient measurement evidence.
+
+The panel exception list is installation-scoped and private to a current HA
+administrator with an active session, Verisure owner access, service 97 and
+management enabled. Display the bounded provider alias and device type as hints.
+The provider rows supply no stable device identifier in this operation. Preserve
+the reported order and repeated aliases. Separate low battery, battery fault, AC
+fault, tamper, supervision and open-zone indications. Keep unrecognized codes
+as unclassified alerts. The expiry uses the existing poll interval plus one
+minute. Its receipt remains in memory, separate from saved alarm state and
+automation. [Panel exceptions evidence](../docs/validation/2026-12-04-panel-exceptions.md)
 
 The latest remote inspection date shares the same on-demand administrator
 action on both surfaces. A separate local receipt expires at five minutes.
@@ -207,6 +218,7 @@ Document supported Comfort sources, visit permissions, valid shipment states and
 | Requirement | Given / When / Then |
 |---|---|
 | HEALTH-1 | One authorized read updates the panel and eligible device cards. An omitted or duplicate contact stays unknown. Failed, stale or revoked observations lose their current value |
+| HEALTH-1, HEALTH-3 (panel exceptions) | A regular poll returns the alert list. An eligible administrator can open it in either HA surface without another Verisure request. A missing, malformed or expired list cannot render the clear message |
 | HEALTH-2 | Forecast-only data produces no indoor sensor observation |
 | HEALTH-3 | A low-battery hint never establishes a battery percentage or clears tamper |
 | HEALTH-4 | Opening HA sends no DIY initialization or protection change |
@@ -221,6 +233,7 @@ Document supported Comfort sources, visit permissions, valid shipment states and
 | HEALTH-2, HEALTH-5–6 | Management client, typed thresholds and appointment intent. See `test_management_client.py`, `test_management_services.py` and the household receipt |
 | HEALTH-1 (magnetic state) | `contact_states.py`, `contact_results.py`, `contact_entities.py`, and the panel. Pure policy, native HA, browser and coverage evidence in the magnetic contact report |
 | HEALTH-1 (panel power) | `panel_power.py`, the existing alarm status client and coordinator, the administrator catalog and native installation link. Reported state, distinct alarm-command ordering, cached/restart behavior, partial provider errors and exact request count have synthetic evidence |
+| HEALTH-1, HEALTH-3 (panel exceptions) | `panel_exceptions.py`, the existing alarm status client and coordinator, the private HA response and native link. The application policy, private endpoint and native link require complete line and branch coverage |
 | HEALTH-1, HEALTH-6 (remote inspection) | `remote_revision.py`, `remote_revision_results.py`, `remote_revision_download.py` and the native and panel surfaces. Official date/PDF contracts, exact wire packets, receipt scope and synthetic acceptance in the remote inspection evidence |
 | HEALTH-1 (other diagnostics), HEALTH-3–4, HEALTH-7 | Proposed health and replacement policies, tested against the §14 and §16 cases as contracts are collected |
 

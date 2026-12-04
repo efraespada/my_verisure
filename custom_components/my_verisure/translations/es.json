@@ -927,6 +927,9 @@
       "open_panel_power": {
         "name": "Abrir alimentación del panel Verisure"
       },
+      "open_panel_exceptions": {
+        "name": "Abrir avisos del panel Verisure"
+      },
       "open_installation_alias": {
         "name": "Abrir alias de la instalación en Verisure"
       },
