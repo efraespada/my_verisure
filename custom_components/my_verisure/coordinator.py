@@ -54,7 +54,7 @@ from .core.application.coordinator_session_policy import (
     SessionAction,
 )
 from .core.application.installation_snapshot_service import InstallationSnapshotService
-from .core.application.device_inventory import physical_inventory
+from .core.application.device_inventory import inventory_rows, physical_inventory
 from .core.application.legacy_installation_users import (
     LEGACY_USERS_UNAVAILABLE, LegacyUsersRepository, LegacyUsersScope, LegacyUsersView,
 )
@@ -62,7 +62,11 @@ from .core.application.connected_camera_inventory import (
     CAMERA_INVENTORY_UNAVAILABLE, CameraFamily, CameraInventoryRepository, CameraInventoryScope,
 )
 from .core.application.smart_lock_status import (
-    SMART_LOCK_STATUS_UNAVAILABLE, SmartLockStatus, SmartLockStatusRepository, SmartLockStatusScope, smart_lock_targets,
+    SMART_LOCK_STATUS_UNAVAILABLE, SmartLockStatus, SmartLockStatusRepository, SmartLockStatusScope, SmartLockTarget,
+    smart_lock_targets,
+)
+from .core.application.smart_lock_settings import (
+    SMART_LOCK_SETTINGS_UNAVAILABLE, SmartLockSettings, SmartLockSettingsRepository, SmartLockSettingsScope,
 )
 from .core.application.system_information import (
     SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationRepository, SystemInformationScope,
@@ -977,16 +981,19 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         return await self._async_read_private_installation(guard, read)
 
     @callback
+    def _registered_smart_locks(self) -> tuple[SmartLockTarget, ...]:
+        registry = dr.async_get(self.hass)
+        entry_id = self.config_entry.entry_id
+        records = physical_inventory(self.data, self.installation_id)
+        return tuple(target for target in smart_lock_targets(entry_id, self.installation_id, records)
+                     if (device := registry.async_get_device_by_identifier((DOMAIN, target.reference), entry_id))
+                     is not None and not device.disabled)
+
+    @callback
     def smart_lock_status_scope(self) -> SmartLockStatusScope | None:
         try:
             context = self._private_installation_context(SMART_LOCK_STATUS_UNAVAILABLE)
-            registry = dr.async_get(self.hass)
-            entry_id = self.config_entry.entry_id
-            records = physical_inventory(self.data, self.installation_id)
-            targets = tuple(target for target in smart_lock_targets(entry_id, self.installation_id, records)
-                            if (device := registry.async_get_device_by_identifier((DOMAIN, target.reference), entry_id))
-                            is not None and not device.disabled)
-            return SmartLockStatusScope.open(context, self.get_session_hash(), targets)
+            return SmartLockStatusScope.open(context, self.get_session_hash(), self._registered_smart_locks())
         except ManagementError:
             return None
 
@@ -1003,6 +1010,35 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         async def read() -> list[SmartLockStatus]:
             repository = self.composition_root.get(cast(type[SmartLockStatusRepository], SmartLockStatusRepository))
             return await repository.smart_lock_status(self._private_installation_context(SMART_LOCK_STATUS_UNAVAILABLE), scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def smart_lock_settings_scope(self) -> SmartLockSettingsScope | None:
+        try:
+            context = self._private_installation_context(SMART_LOCK_SETTINGS_UNAVAILABLE)
+            raw_locks = sum(row.get("type") == "DR" for row in inventory_rows(self.data, self.installation_id))
+            return SmartLockSettingsScope.open(context, self.get_session_hash(), self._registered_smart_locks(), raw_locks == 1)
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_smart_lock_settings(
+        self, binding: str, reference: str, user_allowed: Callable[[], bool],
+    ) -> SmartLockSettings:
+        scope = self.smart_lock_settings_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE)
+        scope.target(reference)
+
+        def guard() -> None:
+            if not user_allowed() or self.smart_lock_settings_scope() != scope:
+                raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE)
+
+        async def read() -> SmartLockSettings:
+            repository = self.composition_root.get(cast(type[SmartLockSettingsRepository], SmartLockSettingsRepository))
+            context = self._private_installation_context(SMART_LOCK_SETTINGS_UNAVAILABLE)
+            return await repository.smart_lock_settings(context, scope, reference, guard)
 
         return await self._async_read_private_installation(guard, read)
 

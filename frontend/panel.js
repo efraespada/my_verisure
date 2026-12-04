@@ -33,6 +33,7 @@ import { remoteRevisionAllowed, remoteRevisionModel, remoteRevisionReport } from
 import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
 import { ConnectedCameraInventory, cameraCapabilities, cameraInventoryScope } from "./connected-camera-inventory.js";
 import { SmartLockStatusRead, smartLockStatusScope } from "./smart-lock-status.js";
+import { SmartLockSettingsRead, smartLockSettingsDevices, smartLockSettingsScope } from "./smart-lock-settings.js";
 import { SystemInformationRead, systemInformationFields, systemInformationScope } from "./system-information.js";
 import { SvkSoundRead, svkSoundDevices, svkSoundFields, svkSoundOptions, svkSoundPreset, svkSoundScope } from "./svk-sound.js";
 import { DoorbellRoutingRead, doorbellScope } from "./doorbell-routing.js";
@@ -97,6 +98,15 @@ const messages = {
     smart_lock_status_unnamed: "Lock without a reported name",
     smart_lock_status_reported: "Last reported lock state",
     smart_lock_status_no_time: "Observation time unavailable",
+    smart_lock_settings: "Verisure lock settings",
+    smart_lock_settings_read: "Read lock settings",
+    smart_lock_settings_hide: "Hide lock settings",
+    smart_lock_settings_unavailable: "The lock settings could not be read.",
+    smart_lock_settings_latch: "Door assistant delay",
+    smart_lock_settings_autolock: "Automatic locking",
+    smart_lock_settings_delay: "Automatic locking delay",
+    smart_lock_settings_on: "Enabled",
+    smart_lock_settings_off: "Disabled",
     smart_lock_state_unknown: "Unknown",
     smart_lock_state_unlocked: "Unlocked",
     smart_lock_state_locked: "Locked",
@@ -576,6 +586,15 @@ const messages = {
     smart_lock_status_unnamed: "Cerradura sin nombre informado",
     smart_lock_status_reported: "Último estado comunicado de la cerradura",
     smart_lock_status_no_time: "Hora de observación no disponible",
+    smart_lock_settings: "Ajustes de las cerraduras Verisure",
+    smart_lock_settings_read: "Consultar ajustes de la cerradura",
+    smart_lock_settings_hide: "Ocultar ajustes de la cerradura",
+    smart_lock_settings_unavailable: "No se pudieron consultar los ajustes de la cerradura.",
+    smart_lock_settings_latch: "Tiempo del asistente de puerta",
+    smart_lock_settings_autolock: "Cierre automático",
+    smart_lock_settings_delay: "Tiempo de cierre automático",
+    smart_lock_settings_on: "Activado",
+    smart_lock_settings_off: "Desactivado",
     smart_lock_state_unknown: "Desconocido",
     smart_lock_state_unlocked: "Desbloqueada",
     smart_lock_state_locked: "Bloqueada con llave",
@@ -1336,6 +1355,7 @@ class MyVerisurePanel extends LitElement {
     this._installationAlias = null;
     this._cameraInventory = null;
     this._smartLockStatus = null;
+    this._smartLockSettings = null;
     this._systemInformation = null;
     this._svkSound = null;
     this._doorbell = null;
@@ -1370,8 +1390,8 @@ class MyVerisurePanel extends LitElement {
     }
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
-    const keypadRoute = /^#svk-sound(?:-[a-f0-9]{64})?$/.test(anchor);
-    if ((keypadRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#wifi-signal", "#panel-power", "#panel-exceptions", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
+    const deviceSettingsRoute = /^#(?:svk-sound|smart-lock-settings)(?:-[a-f0-9]{64})?$/.test(anchor);
+    if ((deviceSettingsRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#wifi-signal", "#panel-power", "#panel-exceptions", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1444,6 +1464,7 @@ class MyVerisurePanel extends LitElement {
     this._installationAlias = new InstallationAlias((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._cameraInventory = new ConnectedCameraInventory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._smartLockStatus = new SmartLockStatusRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._smartLockSettings = new SmartLockSettingsRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._systemInformation = new SystemInformationRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._svkSound = new SvkSoundRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._doorbell = new DoorbellRoutingRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
@@ -1485,6 +1506,7 @@ class MyVerisurePanel extends LitElement {
     this._installationAlias?.clear();
     this._cameraInventory?.clear();
     this._smartLockStatus?.clear();
+    this._smartLockSettings?.clear();
     this._systemInformation?.clear();
     this._svkSound?.clear();
     this._doorbell?.clear();
@@ -1503,6 +1525,7 @@ class MyVerisurePanel extends LitElement {
     this._installationAlias?.reconcile(selected);
     this._cameraInventory?.reconcile(selected);
     this._smartLockStatus?.reconcile(selected);
+    this._smartLockSettings?.reconcile(selected);
     this._systemInformation?.reconcile(selected);
     this._svkSound?.reconcile(selected);
     this._doorbell?.reconcile(selected);
@@ -1528,7 +1551,8 @@ class MyVerisurePanel extends LitElement {
     if (power?.state === "reported") expiries.push(power.expiresAt);
     const exceptions = this._panelExceptions?.reading();
     if (exceptions?.state === "reported") expiries.push(exceptions.expires_at);
-    const reads = [this._doorbell, this._invoices, this._contract, this._wifiSignal, this._panelExceptions].filter(read => read?.state);
+    const reads = [this._doorbell, this._invoices, this._contract, this._wifiSignal, this._panelExceptions, this._smartLockSettings]
+      .filter(read => read?.state);
     const wait = Math.min(...reads.map(read => read.state.expiry - read.now()), (Math.min(...expiries) - now) * 1000);
     if (Number.isFinite(wait)) this._observationTimer = setTimeout(() => {
       this._observationTimer = null;
@@ -2188,6 +2212,38 @@ class MyVerisurePanel extends LitElement {
         </dl></div>`)}</div>` : ""}
     </section>`;
   }
+  _smartLockSettingsView(selected, busy) {
+    const devices = smartLockSettingsDevices(selected);
+    if (!devices.length || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin !== true) return "";
+    const current = this._smartLockSettings?.state;
+    const scope = smartLockSettingsScope(selected);
+    const state = current?.entry === selected.entry_id && current.scope === scope ? current : null;
+    const unknown = this._t("system_information_unknown");
+    const duration = value => value === null ? unknown : value < 60 ? `${value} s` : `${value / 60} min`;
+    return html`<section id="smart-lock-settings" aria-label=${this._t("smart_lock_settings")}>
+      <h2>${this._t("smart_lock_settings")}</h2>
+      ${state ? this._button(this._t("smart_lock_settings_hide"), () => this._smartLockSettings.clear()) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      <div class="grid">${devices.map(device => {
+        const row = state?.rows?.reference === device.reference ? state.rows : null;
+        return html`<my-verisure-card-v1 id=${"smart-lock-settings-" + device.reference.slice(9)}
+          .state=${cardState({ title: device.alias ?? this._t("smart_lock_status_unnamed"), headingLevel: 3 })}>
+          ${this._button(this._t("smart_lock_settings_read"), () => {
+            if (!this._privateActive() && this._controller.state.selected === selected) this._smartLockSettings.readLock(selected, device.reference);
+          }, busy)}
+          ${row ? html`<div aria-live="polite">
+            <dl class="routine-details">
+              <dt>${this._t("smart_lock_settings_latch")}</dt><dd>${row.latch === 0 ? this._t("smart_lock_settings_off") : row.latch ?? unknown}</dd>
+              <dt>${this._t("smart_lock_settings_autolock")}</dt><dd>${row.active === null ? unknown : this._t(row.active ? "smart_lock_settings_on" : "smart_lock_settings_off")}</dd>
+              <dt>${this._t("smart_lock_settings_delay")}</dt><dd>${duration(row.timeout)}</dd>
+            </dl>
+            <p>${this._t("svk_sound_received")}${this._time(row.receivedAt)}</p>
+          </div>` : ""}
+        </my-verisure-card-v1>`;
+      })}</div>
+    </section>`;
+  }
   _panelPowerView(selected) {
     const power = panelPowerModel(selected, this._controller?.wall());
     if (power === null || this.hass.user?.is_admin === false) return "";
@@ -2701,6 +2757,7 @@ class MyVerisurePanel extends LitElement {
     const privateOpen = this._privateActive();
     const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending || !!this._actionPlans?.state?.pending || !!this._contactLanguage?.state?.pending || !!this._installationAlias?.state?.pending || !!this._cameraInventory?.state?.pending
       || !!this._smartLockStatus?.state?.pending
+      || !!this._smartLockSettings?.state?.pending
       || !!this._systemInformation?.state?.pending
       || !!this._svkSound?.state?.pending
       || !!this._doorbell?.state?.pending
@@ -2769,6 +2826,7 @@ class MyVerisurePanel extends LitElement {
         ${this._installationAliasView(state.selected, busy)}
         ${this._cameraInventoryView(state.selected, busy)}
         ${this._smartLockStatusView(state.selected, busy)}
+        ${this._smartLockSettingsView(state.selected, busy)}
         ${this._systemInformationView(state.selected, busy)}
         ${this._svkSoundView(state.selected, busy)}
         ${this._doorbellView(state.selected, busy)}

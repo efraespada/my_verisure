@@ -21,6 +21,9 @@ from ..application.private_pdf import private_pdf_contents
 from .contract_document_client import ContractDocumentClient
 from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
 from ..application.smart_lock_status import SMART_LOCK_STATUS_UNAVAILABLE, SmartLockStatus, SmartLockStatusScope, smart_lock_status
+from ..application.smart_lock_settings import (
+    SMART_LOCK_SETTINGS_UNAVAILABLE, SmartLockSettings, SmartLockSettingsScope, lock_autolock, smart_lock_settings,
+)
 from ..application.system_information import SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationScope, system_information
 from ..application.doorbell_routing import DOORBELL_UNAVAILABLE, DoorbellRouting, DoorbellScope, doorbell_routing
 from ..application.svk_sound import (
@@ -393,6 +396,30 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError(SMART_LOCK_STATUS_UNAVAILABLE) from None
 
+    async def smart_lock_settings(
+        self, context: ManagementContext, scope: SmartLockSettingsScope, reference: str, guard: Callable[[], None],
+    ) -> SmartLockSettings:
+        target = scope.target(reference)
+        wire = self._private_management_wire(context, scope, guard)
+        legacy = context.panel in LEGACY_PANELS
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                if legacy:
+                    initial = await wire.read(q.DANALOCK_SETTINGS, expect_result=False, guard=guard,
+                                              deviceId=target.device_id, deviceType="DR")
+                    payload = await wire.wait_for_completion(initial, q.DANALOCK_SETTINGS_STATUS, {},
+                                                             accept_immediate=False, guard=guard)
+                else:
+                    payload = await wire.read(q.SMART_LOCK_SETTINGS, guard=guard,
+                                              deviceId=target.device_id, deviceType="DR", keytype="0")
+                settings, missing_autolock = smart_lock_settings(payload, target, legacy=legacy)
+                if missing_autolock and scope.unique_installation_lock:
+                    autolock = await wire.read(q.LOCK_AUTOLOCK_SETTINGS, expect_result=False, guard=guard)
+                    settings["autolock"] = lock_autolock(autolock)
+                return settings
+        except TimeoutError:
+            raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE) from None
+
     async def system_information(
         self, context: ManagementContext, scope: SystemInformationScope, guard: Callable[[], None],
     ) -> SystemInformation:
@@ -611,7 +638,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SystemInformationScope | ConectameStatusScope | SvkSoundScope | DoorbellScope | InvoiceScope | ContractAccess | WifiSignalScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SmartLockSettingsScope | SystemInformationScope | ConectameStatusScope | SvkSoundScope | DoorbellScope | InvoiceScope | ContractAccess | WifiSignalScope,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()

@@ -770,7 +770,7 @@
       "id": "smart-lock-management",
       "title": "Smart lock status, actions and settings",
       "status": "draft",
-      "scope": "Management branch lists eligible lock programs and exposes a private reported lock-state read from the panel and from installation and lock device cards. Official services 519 and 52, active DR slot and private scope are verified in the public contract and synthetic HA tests. A compatible Verisure resource, physical status timing, model, lock entity, settings and actuation remain unverified. The household Nuki Smart Lock Ultra uses Matter.",
+      "scope": "Management branch lists eligible lock programs and exposes a private reported lock-state read from the panel and from installation and lock device cards. Official services 519 and 52, active DR slot and private scope are verified in the public contract and synthetic HA tests. A separate service-519 settings read uses the selected lock, one direct partitioned query or bounded FAST/FSW status polling. The public settings route and synthetic HA acceptance distinguish lock-specific values from an eligible single-lock installation fallback. Compatible Verisure hardware, status and settings timing, model, lock entity, settings edits and actuation remain unverified. The household Nuki Smart Lock Ultra uses Matter.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-04",
       "specs": [
@@ -780,17 +780,24 @@
       "entrypoints": [
         "custom_components/my_verisure/smart_lock_status_entities.py",
         "custom_components/my_verisure/smart_lock_status_view.py",
+        "custom_components/my_verisure/smart_lock_settings_entities.py",
+        "custom_components/my_verisure/smart_lock_settings_view.py",
         "frontend/panel.js"
       ],
       "code": [
         "custom_components/my_verisure/core/application/smart_lock_status.py",
         "custom_components/my_verisure/core/api/management_queries.py",
-        "frontend/smart-lock-status.js"
+        "frontend/smart-lock-status.js",
+        "frontend/smart-lock-settings.js",
+        "custom_components/my_verisure/core/application/smart_lock_settings.py"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_smart_lock_status.py",
         "custom_components/my_verisure/tests/test_smart_lock_status_ha.py",
-        "frontend/smart-lock-status.test.js"
+        "frontend/smart-lock-status.test.js",
+        "frontend/smart-lock-settings.test.js",
+        "custom_components/my_verisure/core/tests/unit/test_smart_lock_settings.py",
+        "custom_components/my_verisure/tests/test_smart_lock_settings_ha.py"
       ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
@@ -799,7 +806,9 @@
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/validation/2026-12-02-connected-hardware-readiness.md",
         "docs/validation/2026-12-04-smart-lock-status.md",
-        "docs/superpowers/plans/2026-12-04-smart-lock-status.md"
+        "docs/superpowers/plans/2026-12-04-smart-lock-status.md",
+        "docs/validation/2026-12-04-smart-lock-settings.md",
+        "docs/superpowers/plans/2026-12-04-smart-lock-settings.md"
       ]
     },
     {

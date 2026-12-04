@@ -21,6 +21,7 @@ from .management_panel import async_setup_management_panel
 from .remote_revision_download import RemoteRevisionDownload
 from .connected_camera_inventory_view import ConnectedCameraInventoryView
 from .smart_lock_status_view import SmartLockStatusView
+from .smart_lock_settings_view import SmartLockSettingsView
 from .system_information_view import SystemInformationView
 from .svk_sound_view import SvkSoundView
 from .doorbell_routing_view import DoorbellRoutingView
@@ -138,6 +139,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.http.register_view(InstallationAliasView(hass))
     hass.http.register_view(ConnectedCameraInventoryView(hass))
     hass.http.register_view(SmartLockStatusView(hass))
+    hass.http.register_view(SmartLockSettingsView(hass))
     hass.http.register_view(SystemInformationView(hass))
     hass.http.register_view(SvkSoundView(hass))
     hass.http.register_view(DoorbellRoutingView(hass))

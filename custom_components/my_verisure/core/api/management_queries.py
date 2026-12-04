@@ -71,6 +71,23 @@ INCIDENT_THUMBNAILS = Query(
 )
 CONTACT_STATES = Query("xSGetDSRDevicesInfo", fields="res devices { zoneId magneticState { value timestamp } }")
 SMART_LOCK_STATUS = Query("xSGetLockCurrentMode", fields="res smartlockInfo { lockStatus deviceId statusTimestamp }")
+_LOCK_SETTINGS_FIELDS = "features { holdBackLatchTime autolock { active timeout } }"
+SMART_LOCK_SETTINGS = Query(
+    "xSGetSmartlockConfig", "numinst: String!, panel: String!, deviceId: String, keytype: String, deviceType: String",
+    "numinst: $numinst, panel: $panel, deviceId: $deviceId, keytype: $keytype, deviceType: $deviceType",
+    f"res zoneId {_LOCK_SETTINGS_FIELDS}", response_limit=65536,
+)
+DANALOCK_SETTINGS = Query(
+    "xSGetDanalockConfig", "numinst: String!, panel: String!, deviceId: String!, deviceType: String!",
+    "numinst: $numinst, panel: $panel, deviceId: $deviceId, deviceType: $deviceType",
+    "res referenceId", response_limit=65536,
+)
+DANALOCK_SETTINGS_STATUS = Query(
+    "xSGetDanalockConfigStatus", "numinst: String!, referenceId: String!, counter: Int!",
+    "numinst: $numinst, referenceId: $referenceId, counter: $counter", f"res deviceNumber {_LOCK_SETTINGS_FIELDS}",
+    response_limit=65536,
+)
+LOCK_AUTOLOCK_SETTINGS = Query("xSGetAutolockConfig", fields="active timeout", response_limit=65536)
 SYSTEM_INFORMATION = Query("xSGetSystemInformation", fields="res systemInfo { panelVersion panelType installationDate }")
 DOORBELL_ROUTING = Query("xSGetDoorbellConfig", fields="res config { bindings { action } }")
 SVK_SOUND = Query(

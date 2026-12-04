@@ -40,6 +40,7 @@ from ..application.management import ManagementRepository
 from ..application.legacy_installation_users import LegacyUsersRepository
 from ..application.connected_camera_inventory import CameraInventoryRepository
 from ..application.smart_lock_status import SmartLockStatusRepository
+from ..application.smart_lock_settings import SmartLockSettingsRepository
 from ..application.system_information import SystemInformationRepository
 from ..application.doorbell_routing import DoorbellRoutingRepository
 from ..application.svk_sound import SvkSoundRepository
@@ -171,6 +172,10 @@ class MyVerisureModule(Module):
     @provider
     def provide_smart_lock_status_repository(self, management: ManagementRepository) -> SmartLockStatusRepository:
         return cast(SmartLockStatusRepository, management)
+
+    @provider
+    def provide_smart_lock_settings_repository(self, management: ManagementRepository) -> SmartLockSettingsRepository:
+        return cast(SmartLockSettingsRepository, management)
 
     @singleton
     @provider

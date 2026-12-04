@@ -81,6 +81,14 @@ desconocido aparecen por separado. La apertura de la puerta se consulta en la
 sección de contactos magnéticos cuando existe un sensor compatible.
 [Evidencia de la consulta](../validation/2026-12-04-smart-lock-status.md)
 
+Para consultar los ajustes, abre **Ajustes de las cerraduras Verisure** y
+pulsa **Consultar ajustes de la cerradura** en la tarjeta correspondiente.
+La ficha de la cerradura tiene un acceso directo a esa tarjeta. La consulta
+muestra el ajuste del asistente de puerta, el estado del cierre automático y
+su tiempo cuando Verisure los informa. También indica cuándo recibió HA la
+lectura. Puedes ocultarla o volver a consultarla cuando caduque.
+[Evidencia de la consulta](../validation/2026-12-04-smart-lock-settings.md)
+
 ## Información del sistema Verisure
 
 Desde la ficha de la instalación, **Abrir información del sistema Verisure**

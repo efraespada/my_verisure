@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: smart-lock-management
-- Delivery: Private on-demand lock state and eligible lock program listings. Physical commands, settings and a HA lock entity require compatible hardware acceptance.
+- Delivery: Private on-demand lock state and settings reads, and eligible lock program listings. Physical commands, settings edits and a HA lock entity require compatible hardware acceptance.
 - Last verified: 2026-12-04, official web read contract and synthetic HA acceptance. Household hardware provenance verified on 2026-12-02.
 - Owners: My Verisure maintainers
 - Scope: Door lock state, explicit actuation, settings, auto-lock, calibration and schedules
@@ -21,6 +21,12 @@ The official client declares Smartlock and Danalock discovery, state, mode chang
 The household hardware check identified a Nuki Smart Lock Ultra, model 161, exposed through Matter. The owner confirmed this is the previously reported lock and belongs to another HA integration. It provides no target for validating Verisure Smartlock/Danalock. An eligible provider resource, permissions and authoritative state read remain unverified. Physical actuation needs its own authorized test and restoration conditions. [Hardware readiness](../docs/validation/2026-12-02-connected-hardware-readiness.md)
 
 The public 3.9.0 web client discovers the devices of service 519, updates the roster from `xSDeviceList` rows of type `DR` and gates its current-mode query on service 52. The HA candidate reuses its installation's existing `xSDeviceList` snapshot and makes one new provider call per explicit read. A selected HA administrator, current Verisure owner scope, both service grants and a unique active `DR` slot with an enabled HA device are required. The panel and the native installation and lock-device cards open the same view. [Status contract and verification](../docs/validation/2026-12-04-smart-lock-status.md)
+
+The service-519 settings route resolves one selected `DR` lock. The partitioned
+Smartlock read returns the configuration directly. The FAST/FSW Danalock read
+starts a query and polls its exact reference for the result. Both project the
+reported door assistant setting and auto-lock enablement and delay. [Settings
+contract and verification](../docs/validation/2026-12-04-smart-lock-settings.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -54,8 +60,8 @@ Start with the model and read-only state. Add each actuation only when provider 
 |---|---|
 | State | `xSGetLockCurrentMode` reads provider codes, device slots and the provider observation time. Codes 1 and 2 mean unlocked and locked. Unknown, blocked, busy, connection, battery and timeout remain distinct. Missing, ambiguous and unrelated replies never produce a lock state. Live identity and timing are pending by family |
 | Actuation | `xSChangeSmartlockMode` and status variants. A `lock:Boolean` input leaves the separate open capability unproven |
-| Configuration | Smartlock and Danalock get/edit operations and status variants |
-| Auto-lock | Configuration and `xSEditSmartlockAutolockStatus`. Confirm supported settings and readback |
+| Configuration | The private selected-device read uses `xSGetSmartlockConfig` on partitioned panels and `xSGetDanalockConfig` followed by its status query on FAST/FSW. A result must identify the selected lock slot |
+| Auto-lock | The selected-device configuration supplies enablement and the reported timeout. When its auto-lock member is absent, a partitioned installation with exactly one identified lock can use the installation-wide `xSGetAutolockConfig` fallback. Editing still requires contract and hardware acceptance |
 | Calibration | `xSCalibrateSmartlock` and status. Use an authorized guided procedure |
 | Schedules | DoorlockScheduler, scoped to hardware and [provider routines](provider-routines-and-schedules.md) |
 
@@ -63,11 +69,25 @@ Keep operation status idle, submitting, pending, confirmed, ambiguous or failed 
 
 ## 7. User-facing configuration
 
-The status view requires the installation-management opt-in. The native device and panel share the same private read. A HA lock entity requires confirmed model and device behavior. Present only supported HA lock features and configuration controls. Authorize manual and automated writes separately. Keep calibration in the official flow pending review.
+The status and settings views require the installation-management opt-in. In
+both views the installation and lock-device cards link to the same private
+read as the panel. The settings section shows the admitted lock cards and
+requires an explicit read for one lock. A HA lock entity requires confirmed
+model and device behavior. Present only supported HA lock features and
+configuration controls. Authorize manual and automated writes separately.
+Keep calibration in the official flow pending review.
 
 ## 8. Clean Architecture design
 
 `SmartLockStatusScope` binds the status repository to the current session, installation and enabled lock roster. The adapter owns the fixed query and shares the installation lock and transport pacing. Additional commands and settings require their own semantic ports and confirmation flow.
+
+`SmartLockSettingsScope` binds the settings repository to service 519 and
+the current registered targets. The separate private endpoint accepts an
+opaque target on a current authenticated administrator session. It checks
+authority before transmission, around each provider packet and before
+publishing. Settings expire in the frontend after five minutes. The
+application policy and both native and HTTP entry points require complete
+line and branch coverage.
 
 ## 9. UI/UX and content contract
 
@@ -106,6 +126,7 @@ Document supported models and capabilities, state freshness, readback, automatio
 | LOCK-3 | A verified boolean lock contract alone exposes no open action |
 | LOCK-4 | A lost unlock response causes a read and no repeated actuation |
 | LOCK-5 | Startup performs no calibration or motor work |
+| LOCK-5, LOCK-7 | An authorized administrator reads settings for one lock. A foreign slot or grant revocation discards the result. An absent auto-lock value triggers the aggregate fallback only for one unambiguous partitioned lock |
 | LOCK-6 | An ordinary Night command sends no lock action |
 | LOCK-7 | An entry cannot address another installation's lock |
 
@@ -115,6 +136,7 @@ Document supported models and capabilities, state freshness, readback, automatio
 |---|---|
 | LOCK-1–3 | Lock discovery, typed observation and action capacity, with per-family fixtures and authorized state reads |
 | LOCK-4–7 | Shared ordering, confirm/reconcile workflow and role/privacy policies, with §16 cases and separately authorized physical tests |
+| LOCK-5, LOCK-7 (settings read) | `smart_lock_settings.py`, the paced management adapter, private endpoint and native links. Wire, expiry and changed-authority evidence use an invented Verisure lock |
 
 ## 18. Implementation or maintenance sequence
 

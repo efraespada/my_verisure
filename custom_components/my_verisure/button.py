@@ -27,6 +27,7 @@ from .contract_document_entities import ContractDocumentButton
 from .wifi_signal_entities import WifiSignalButton
 from .connected_camera_inventory_entities import ConnectedCameraInventoryButton
 from .smart_lock_status_entities import async_discover_smart_lock_status
+from .smart_lock_settings_entities import SmartLockSettingsButton
 from .system_information_entities import SystemInformationButton
 from .svk_sound_entities import async_discover_svk_sound
 from .doorbell_routing_entities import DoorbellRoutingButton
@@ -187,6 +188,7 @@ async def async_setup_entry(
     async_discover_private_installation_link(config_entry, async_add_entities, InstallationAliasButton)
     async_discover_private_installation_link(config_entry, async_add_entities, ConnectedCameraInventoryButton)
     async_discover_smart_lock_status(config_entry, async_add_entities)
+    async_discover_private_device_links(config_entry, async_add_entities, SmartLockSettingsButton)
     async_discover_private_installation_link(config_entry, async_add_entities, SystemInformationButton)
     async_discover_svk_sound(config_entry, async_add_entities)
     async_discover_private_device_links(config_entry, async_add_entities, DoorbellRoutingButton)

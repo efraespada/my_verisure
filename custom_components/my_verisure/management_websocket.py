@@ -83,6 +83,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
     alias = coordinator.installation_alias_scope()
     cameras = coordinator.camera_inventory_scope()
     locks = coordinator.smart_lock_status_scope()
+    lock_settings = coordinator.smart_lock_settings_scope()
     information = coordinator.system_information_scope()
     keypad_sound = coordinator.svk_sound_scope()
     doorbell = coordinator.doorbell_scope() if view["reason"] is None else None
@@ -106,6 +107,8 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
                                              "installation_alias_scope": alias.binding if alias is not None else None,
                                              "camera_inventory_scope": cameras.binding if cameras is not None else None,
                                              "smart_lock_status_scope": locks.binding if locks is not None else None,
+                                             "smart_lock_settings_scope": lock_settings.binding if lock_settings is not None else None,
+                                             "smart_lock_settings_devices": [target.reference for target in lock_settings.targets] if lock_settings is not None else [],
                                              "system_information_scope": information.binding if information is not None else None,
                                              "svk_sound_scope": keypad_sound.binding if keypad_sound is not None else None,
                                              "svk_sound_devices": [target.reference for target in keypad_sound.targets] if keypad_sound is not None else [],
