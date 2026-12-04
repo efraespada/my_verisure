@@ -33,7 +33,7 @@ from ..application.sensor_suspensions import (
 from ..application.reader_quick_locking import (
     QUICK_LOCKING_UNAVAILABLE, ReaderQuickLocking, ReaderQuickLockingScope, reader_quick_locking,
 )
-from ..application.activity_detections import ACTIVITY_DETECTIONS_SERVICE, ActivityDetections, activity_detections
+from ..application.activity_detections import IMAGE_METADATA_SERVICE, ActivityDetections, activity_detections
 from ..application.activity_photos import (
     ACTIVITY_PHOTO_UNAVAILABLE, ActivityPhoto, ActivityPhotoOrigin, ActivityPhotoScope,
 )
@@ -69,16 +69,17 @@ from ..application.long_term_schedule import (
     LONG_TERM_SCHEDULE_UNAVAILABLE, LongTermPeriod, LongTermScheduleScope, long_term_period,
 )
 from ..application.incident_history import (
-    INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailObservation, IncidentHistoryObservation, IncidentHistoryScope,
+    INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailObservation, IncidentGallery, IncidentHistoryObservation, IncidentHistoryScope,
     IncidentImage, incident_detail_observation, incident_history_observation,
 )
+from ..application.incident_detections import INCIDENT_DETECTIONS_UNAVAILABLE, IncidentDetections, incident_detections
 from .incident_images import historical_image_size, incident_images
 from ..application.contact_states import ContactReadScope, contact_states
 from ..application.remote_revision import (
     REPORT_UNAVAILABLE, RemoteRevisionRead, RemoteRevisionReportRead, remote_revision, report_contents,
 )
 from ..application.exceptions import (
-    MyVerisureAuthenticationError, MyVerisureError, MyVerisureServiceBlockedError,
+    MyVerisureAuthenticationError, MyVerisureConnectionError, MyVerisureError, MyVerisureServiceBlockedError,
 )
 from ..application.key_rename import KeyRenameChallenge, KeyRenameIntent, KeyRenameVerificationRequired
 from ..application.key_assignment import KeyAssignmentRequest, KeyAssignmentResult, KeyAssignmentReview, KeyAssignmentSms
@@ -338,9 +339,35 @@ class ManagementClient(BaseClient):
 
     async def incident_images(
         self, context: ManagementContext, scope: IncidentHistoryScope, media_id: str, guard: Callable[[], None],
-    ) -> list[IncidentImage]:
+        *, include_detections: bool = False,
+    ) -> IncidentGallery:
+        if include_detections and IMAGE_METADATA_SERVICE not in context.services:
+            raise ManagementError(INCIDENT_DETECTIONS_UNAVAILABLE)
         result = await self._incident_read(context, scope, guard, q.INCIDENT_THUMBNAILS, {"mediaId": media_id})
-        return await asyncio.to_thread(incident_images, result)
+        images = await asyncio.to_thread(incident_images, result)
+        gallery: IncidentGallery = {"images": images}
+        if include_detections:
+            gallery["detections"] = await self._incident_detections(context, scope, media_id, images, guard)
+        return gallery
+
+    async def _incident_detections(
+        self, context: ManagementContext, scope: IncidentHistoryScope, media_id: str, images: list[IncidentImage],
+        guard: Callable[[], None],
+    ) -> IncidentDetections:
+        if not images:
+            return {"state": "empty", "frames": []}
+        try:
+            payload = await self._incident_read(context, scope, guard, q.INCIDENT_THUMBNAIL_METADATA, {"eventId": media_id})
+            if not isinstance(payload, Mapping):
+                raise ManagementError(INCIDENT_DETECTIONS_UNAVAILABLE)
+            dimensions = await asyncio.to_thread(lambda: [historical_image_size(image) for image in images])
+            return incident_detections(payload, media_id, dimensions)
+        except ManagementVerificationRequired:
+            return {"state": "verification", "frames": []}
+        except MyVerisureServiceBlockedError:
+            return {"state": "paused", "frames": []}
+        except (ManagementError, MyVerisureConnectionError):
+            return {"state": "unavailable", "frames": []}
 
     async def _incident_read(
         self, context: ManagementContext, scope: IncidentHistoryScope, guard: Callable[[], None],
@@ -462,7 +489,7 @@ class ManagementClient(BaseClient):
         self, context: ManagementContext, scope: ActivityPhotoScope, origin: ActivityPhotoOrigin,
         guard: Callable[[], None], *, include_detections: bool = False,
     ) -> ActivityPhoto:
-        if include_detections and ACTIVITY_DETECTIONS_SERVICE not in context.services:
+        if include_detections and IMAGE_METADATA_SERVICE not in context.services:
             raise ManagementError(ACTIVITY_PHOTO_UNAVAILABLE)
         wire = self._private_management_wire(context, scope, guard)
         picture: ActivityPhoto | None = None

@@ -126,6 +126,7 @@ COMPLETE_MODULES = (
     "routine_management_entities.py",
     "activity_photo_view.py",
     "core/application/activity_detections.py",
+    "core/application/incident_detections.py",
     "core/application/device_alias.py",
     "core/application/reader_quick_locking.py",
     "reader_quick_locking_view.py",

@@ -7,8 +7,10 @@ from hashlib import sha256
 import json
 import re
 from secrets import token_hex
-from typing import Protocol, TypedDict
+from typing import NotRequired, Protocol, TypedDict
 
+from .activity_detections import IMAGE_METADATA_SERVICE
+from .incident_detections import IncidentDetections
 from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementContext, ManagementError
 
 INCIDENT_HISTORY_UNAVAILABLE = "The incident history for this installation is unavailable"
@@ -40,6 +42,7 @@ _EVENT_KINDS = {
 @dataclass(frozen=True, repr=False)
 class IncidentHistoryScope:
     binding: str
+    allows_detections: bool = field(default=False, compare=False)
 
     @classmethod
     def open(cls, context: ManagementContext, session: object) -> "IncidentHistoryScope":
@@ -49,7 +52,7 @@ class IncidentHistoryScope:
                 or not isinstance(session, str) or not session):
             raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
         material = ("incident_history", context.installation_id, context.panel, context.capabilities, session)
-        return cls(sha256(json.dumps(material).encode()).hexdigest())
+        return cls(sha256(json.dumps(material).encode()).hexdigest(), IMAGE_METADATA_SERVICE in context.services)
 
     def require(self, context: ManagementContext, session: object) -> None:
         if self != self.open(context, session):
@@ -107,6 +110,11 @@ class IncidentImage(TypedDict):
     image: str
 
 
+class IncidentGallery(TypedDict):
+    images: list[IncidentImage]
+    detections: NotRequired[IncidentDetections]
+
+
 class IncidentHistoryRepository(Protocol):
     async def incident_history(
         self, context: ManagementContext, scope: IncidentHistoryScope, guard: Callable[[], None],
@@ -118,7 +126,8 @@ class IncidentHistoryRepository(Protocol):
 
     async def incident_images(
         self, context: ManagementContext, scope: IncidentHistoryScope, media_id: str, guard: Callable[[], None],
-    ) -> list[IncidentImage]: ...
+        *, include_detections: bool = False,
+    ) -> IncidentGallery: ...
 
 
 def _unix_time(value: object) -> int | None:

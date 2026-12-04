@@ -37,8 +37,13 @@ class IncidentImagesRead(PrivateInstallationSessionView):
         actor, allowed = self.actor(request, user_allowed)
         incident = require_private_reference(request, "X-My-Verisure-Incident", 32)
         photo = require_private_reference(request, "X-My-Verisure-Photo", 32)
-        images = await self.read_result(coordinator.async_read_incident_images(scope, actor, incident, photo, allowed))
+        detections = request.headers.getall("X-My-Verisure-Incident-Detections", [])
+        if detections and detections != ["include"]:
+            raise web.HTTPBadRequest(headers=NO_STORE)
+        gallery = await self.read_result(coordinator.async_read_incident_images(
+            scope, actor, incident, photo, allowed, include_detections=bool(detections),
+        ))
         return self.json(
-            {"entry_id": entry_id, "scope": scope, "reference": incident, "photo": photo, "images": images},
+            {"entry_id": entry_id, "scope": scope, "reference": incident, "photo": photo, **gallery},
             headers={**NO_STORE, "X-Content-Type-Options": "nosniff"},
         )

@@ -629,7 +629,9 @@ envía un enlace de HA a esa misma sección.
 Pulsa **Consultar incidencias** para ver la fecha en UTC y el estado que informa
 Verisure. En una fila compatible, **Consultar detalle** muestra la secuencia
 de sucesos con su fecha en UTC. Si un suceso incluye imágenes compatibles,
-**Ver fotos históricas** abre su galería en el detalle. **Ocultar fotos**
+**Ver fotos históricas** abre su galería en el detalle. Con el permiso
+correspondiente, **Ver fotos con detecciones** muestra los recuadros que
+Verisure informa para cada imagen. **Ocultar fotos**
 cierra la galería. Pulsa **Ocultar detalle** para volver al
 listado. Los resultados desaparecen al pulsar **Ocultar incidencias**, cambiar
 de instalación o pasados cinco minutos. Si caduca la selección, vuelve a
@@ -638,6 +640,7 @@ Queda pendiente comprobarlas en una instalación con el servicio habilitado.
 [Evidencia del historial](../validation/2026-12-03-incident-history.md)
 [Evidencia del detalle](../validation/2026-12-03-incident-detail.md)
 [Evidencia de fotos históricas](../validation/2026-12-03-incident-photos.md)
+[Evidencia de detecciones en incidencias](../validation/2026-12-04-incident-detections.md)
 
 ## Confort y previsión en el panel de desarrollo
 

@@ -15,8 +15,9 @@ from homeassistant.setup import async_setup_component
 
 from custom_components.my_verisure.core.api import management_client
 from custom_components.my_verisure.core.api.management_client import ManagementClient
-from custom_components.my_verisure.core.application.exceptions import MyVerisureServiceBlockedError
-from custom_components.my_verisure.core.application.management import ManagementError
+from custom_components.my_verisure.core.application.exceptions import MyVerisureConnectionError, MyVerisureServiceBlockedError
+from custom_components.my_verisure.core.application.incident_history import IncidentHistoryScope
+from custom_components.my_verisure.core.application.management import ManagementContext, ManagementError
 from custom_components.my_verisure.core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
 from custom_components.my_verisure.core.tests.image_fixtures import synthetic_jpeg_base64
 from custom_components.my_verisure.core.tests.unit.test_inbox_read_state_client import challenge
@@ -28,9 +29,11 @@ from .test_management_services import admin, installation  # noqa:F401
 ROOT = "xSSmartNotificationsIncidenceList"
 DETAIL_ROOT = "xSSmartNotificationsIncidence"
 PHOTOS_ROOT = "xSSmartNotificationsThumbnail"
+METADATA_ROOT = "xSSmartNotifThumbnailMetadata"
 HEADER = "X-My-Verisure-Scope"
 SELECTION_HEADER = "X-My-Verisure-Incident"
 PHOTO_HEADER = "X-My-Verisure-Photo"
+DETECTIONS_HEADER = "X-My-Verisure-Incident-Detections"
 GRANT = {"id_service": "520", "active": True, "visible": True}
 ROW = {"incidenceNumber": "synthetic-provider-number", "date": 1790000000, "open": False, "contactPhone": "synthetic-private"}
 DETAIL_NUMBER = 4172
@@ -53,11 +56,23 @@ async def incident_fixture(hass, installation, monkeypatch):
     calls = []
     behavior = {}
 
-    async def execute(query, variables, headers):
+    async def execute(query, variables, headers, **options):
         calls.append(query)
         assert headers["numinst"] == "test" and "Security" not in headers
         if hook := behavior.get("hook"):
             await hook()
+        if query.startswith("query mkSmartNotifThumbnailMetadata("):
+            assert query == ("query mkSmartNotifThumbnailMetadata($eventId: String!) { xSSmartNotifThumbnailMetadata(eventId: $eventId) "
+                             "{ res status eventId images { results { level type bbox { coordinateX coordinateY width height } } } } }")
+            assert variables == {"eventId": "synthetic-provider-gallery"}
+            assert options == {"response_limit": 64 * 1024}
+            if hook := behavior.get("metadata_hook"):
+                await hook()
+            return behavior.get("metadata", {"data": {METADATA_ROOT: {
+                "res": "OK", "status": "200", "eventId": "synthetic-provider-gallery",
+                "images": [{"id": "test-internal-frame", "results": [{"level": "HIGH_SCORING", "type": "person",
+                    "bbox": {"coordinateX": 1, "coordinateY": 1, "width": 1, "height": 1}}]}],
+            }}})
         if query.startswith("query xSSmartNotificationsThumbnail("):
             assert query == "query xSSmartNotificationsThumbnail($mediaId: String!) { xSSmartNotificationsThumbnail(mediaId: $mediaId) { image type } }"
             assert variables == {"mediaId": "synthetic-provider-gallery"}
@@ -387,3 +402,88 @@ async def test_gallery_uses_one_read_and_drops_expired_or_invalid_results(hass, 
     assert response.status == status and response.headers["Cache-Control"] == "no-store"
     assert "synthetic-private" not in await response.text()
     assert len(calls) == 3
+
+
+async def test_gallery_detections_require_two_positive_grants_and_the_exact_browser_selection(
+    hass, hass_client, hass_admin_user, incident_fixture,
+):
+    entry, _, _, stored, calls, behavior = incident_fixture
+    scope = incident_scope(hass, entry)
+    http = await hass_client()
+    incident = await select_incident(http, entry, scope, behavior)
+    photo = await select_photo(http, entry, scope, incident, behavior)
+    endpoint = f"/api/my_verisure/incident_images/{entry.entry_id}"
+    headers = {HEADER: scope, SELECTION_HEADER: incident, PHOTO_HEADER: photo, DETECTIONS_HEADER: "include"}
+    assert management_catalog(hass, entry.entry_id)["selected"]["incident_photo_detections"] is False
+    assert (await http.post(endpoint, headers=headers)).status == 404
+    assert (await http.post(endpoint, headers={**headers, DETECTIONS_HEADER: "unexpected"})).status == 400
+    stored["services"].append({"id_service": "529", "active": True, "visible": True})
+    assert management_catalog(hass, entry.entry_id)["selected"]["incident_photo_detections"] is True
+    another_session = await hass.auth.async_create_refresh_token(hass_admin_user, client_id="http://fixture.local")
+    other_http = await hass_client(hass.auth.async_create_access_token(another_session))
+    assert (await other_http.post(endpoint, headers=headers)).status == 404 and len(calls) == 2
+    plain = await http.post(endpoint, headers={HEADER: scope, SELECTION_HEADER: incident, PHOTO_HEADER: photo})
+    assert plain.status == 200 and "detections" not in await plain.json() and len(calls) == 3
+    response = await http.post(endpoint, headers=headers)
+    assert response.status == 200 and response.headers["Cache-Control"] == "no-store"
+    result = await response.json()
+    assert result["detections"] == {"state": "reported", "frames": [[
+        {"kind": "person", "left": 25, "top": 25, "width": 50, "height": 50},
+    ]]}
+    assert len(result["images"]) == 1 and len(calls) == 5
+    assert "synthetic-provider-gallery" not in repr(result) and "test-internal-frame" not in repr(result)
+
+
+@pytest.mark.parametrize(("problem", "expected"), [
+    ("wrong_event", "unavailable"), ("bad_payload", "unavailable"), ("challenge", "verification"),
+    ("paused", "paused"), ("connection", "unavailable"), ("empty", "empty"), ("grant_lost", None), ("photos_failed", None),
+])
+async def test_metadata_failure_and_revocation_preserve_only_authorized_results(
+    hass, hass_client, incident_fixture, problem, expected,
+):
+    entry, _, _, stored, calls, behavior = incident_fixture
+    grant = {"id_service": "529", "active": True, "visible": True}
+    stored["services"].append(grant)
+    scope = incident_scope(hass, entry)
+    http = await hass_client()
+    incident = await select_incident(http, entry, scope, behavior)
+    photo = await select_photo(http, entry, scope, incident, behavior)
+    if problem == "photos_failed":
+        behavior["photos"] = {"data": {PHOTOS_ROOT: [{"image": "invalid"}]}}
+    elif problem == "empty":
+        behavior["photos"] = {"data": {PHOTOS_ROOT: []}}
+    elif problem == "wrong_event":
+        behavior["metadata"] = {"data": {METADATA_ROOT: {"res": "OK", "eventId": "wrong", "images": []}}}
+    elif problem == "bad_payload":
+        behavior["metadata"] = {"data": {METADATA_ROOT: []}}
+    elif problem == "challenge":
+        behavior["metadata"] = challenge(METADATA_ROOT)
+    else:
+        async def hook():
+            if problem == "paused":
+                raise MyVerisureServiceBlockedError("synthetic-body")
+            if problem == "connection":
+                raise MyVerisureConnectionError("synthetic-body")
+            grant["active"] = False
+        behavior["metadata_hook"] = hook
+    headers = {HEADER: scope, SELECTION_HEADER: incident, PHOTO_HEADER: photo, DETECTIONS_HEADER: "include"}
+    response = await http.post(f"/api/my_verisure/incident_images/{entry.entry_id}", headers=headers)
+    assert len(calls) == (3 if problem in {"empty", "photos_failed"} else 4)
+    if expected is None:
+        assert response.status == 404
+        assert "images" not in await response.text()
+    else:
+        assert response.status == 200
+        body = await response.json()
+        assert bool(body["images"]) is (problem != "empty")
+        assert body["detections"] == {"state": expected, "frames": []}
+
+
+async def test_adapter_checks_image_metadata_authority_before_using_the_transport():
+    context = ManagementContext("fixture", "SDVFAST", "permissions", {"520": {}})
+    scope = IncidentHistoryScope.open(context, "session")
+    guard = Mock()
+    client = ManagementClient(Mock())
+    with pytest.raises(ManagementError):
+        await client.incident_images(context, scope, "synthetic-media", guard, include_detections=True)
+    guard.assert_not_called()

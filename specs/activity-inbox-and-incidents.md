@@ -57,7 +57,7 @@ Expose history by explicit source and range. Sources can share a view while keep
 | Counters | `NotificationsNotifier` exposes category/unread information. Message bodies require a separate source |
 | Inbox | `xSGetNotificationsInbox` reads ALARM/EVENT by category and zero-based page, under MAILBOX service 89. Native `notifications.*` supplies NEWS listing/detail/count/deletion. A rollout flag and `newDesignInbox` metadata select official presentation; neither proves a different transport or permission |
 | Inbox read state | `xSUpdateNotifications` takes READ/UNREAD and notification identities without an installation argument. The private HA form reviews one message from a current receipt. The adapter re-resolves a single displayed message on its exact scoped page before the write or SMS replay. Independent readback confirms the requested state. Reads never invoke this mutation |
-| Incidents | `xSSmartNotificationsIncidenceList` reads one selected installation with active and visible service 520. `xSSmartNotificationsIncidence` reads the selected event array and `xSSmartNotificationsThumbnail` returns the stills of a reviewed GraphQL photo event. History dates are shown in UTC. `xSSmartNotificationsOpenIncidenceList` serves live open-incident reconciliation. Report generation has a separate mutation and rollout policy |
+| Incidents | `xSSmartNotificationsIncidenceList` reads one selected installation with active and visible service 520. `xSSmartNotificationsIncidence` reads the selected event array and `xSSmartNotificationsThumbnail` returns the stills of a reviewed GraphQL photo event. An explicit service-529 read uses `xSSmartNotifThumbnailMetadata` for the same selected event's media identity. History dates are shown in UTC. `xSSmartNotificationsOpenIncidenceList` serves live open-incident reconciliation. Report generation has a separate mutation and rollout policy |
 | Prompts | `xSGetPromptList` identifies informational prompts with their own lifetime |
 
 Resolve requested historical media through its supported adapter without triggering a capture. An unknown timestamp stays unknown. `notifications.setTopicsPush` and `pushNotifications.setPushEnabled` belong to the native device bridge. Review any future HA subscription independently of settings on other devices.
@@ -120,6 +120,14 @@ discards metadata before sending the private, uncacheable response. The
 five-minute roster lifetime covers galleries as well as event lists. The
 provider has a distinct Media Platform branch for some events.
 [Historical photo and report evidence](../docs/validation/2026-12-03-incident-photos.md)
+
+An optional incident gallery metadata read uses the browser-bound photo
+selection and requires positive service 529 before dispatch and
+publication. The adapter verifies the media identity echoed by the
+metadata and matches frames by position when the counts agree. It
+shares bounded overlay geometry with Activity. Recoverable metadata
+failure preserves the sanitized stills and reports the metadata outcome.
+[Incident detection evidence](../docs/validation/2026-12-04-incident-detections.md)
 
 Activity keeps the provider signal and detector with a confirmed page. The
 private read requires the current instance, receipt and event reference.

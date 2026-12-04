@@ -6,7 +6,7 @@ from typing import Literal, TypedDict
 
 from .management import ManagementError
 
-ACTIVITY_DETECTIONS_SERVICE = "529"
+IMAGE_METADATA_SERVICE = "529"
 _UNAVAILABLE = "Verisure activity detections are unavailable"
 _ZONE = re.compile(r"[A-Z]{2,3}[0-9]{2,6}")
 _DECIMAL = re.compile(r"-?[0-9]{1,8}(?:\.[0-9]{1,8})?")
@@ -71,8 +71,13 @@ def activity_detections(
         raise ManagementError(_UNAVAILABLE)
     if not images:
         return {"state": "empty", "boxes": []}
-    first = images[0]
-    results = first.get("results") if isinstance(first, Mapping) else None
+    boxes = detection_boxes(images[0], image_size)
+    return {"state": "reported" if boxes else "empty", "boxes": boxes}
+
+
+def detection_boxes(frame: object, image_size: tuple[int, int]) -> list[DetectionBox]:
+    """Project one matched frame into bounded, image-relative coordinates."""
+    results = frame.get("results") if isinstance(frame, Mapping) else None
     if not isinstance(results, list) or len(results) > 32:
         raise ManagementError(_UNAVAILABLE)
     boxes = []
@@ -81,4 +86,4 @@ def activity_detections(
             raise ManagementError(_UNAVAILABLE)
         if row.get("level") != "LOW_SCORING":
             boxes.append(_box(row, image_size))
-    return {"state": "reported" if boxes else "empty", "boxes": boxes}
+    return boxes

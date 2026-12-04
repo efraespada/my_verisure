@@ -166,6 +166,80 @@ test("pending gallery responses are discarded when closing the detail or photo s
   }
 });
 
+test("annotated photos require the current grant and a separate explicit request", async () => {
+  const granted = { ...entry, incident_photo_detections: true }, queries = [];
+  const box = { kind: "person", left: 25, top: 20, width: 40, height: 50 };
+  const secondBox = { ...box, kind: "pet", left: 15 };
+  const images = [...gallery.images, { ...gallery.images[0], image: "YWJjZA==" }];
+  const detections = { state: "reported", frames: [[box], [secondBox]] };
+  const model = new IncidentHistory(async (path, request) => {
+    if (path.includes("/incident_history/")) return ok(reply);
+    if (path.includes("/incident_detail/")) return ok(timeline);
+    queries.push(request.headers);
+    return ok(request.headers["X-My-Verisure-Incident-Detections"] ? { ...gallery, images, detections } : gallery);
+  }, () => {});
+  await model.read(granted);
+  await model.readDetail(granted, reference);
+  await model.readPhotos(entry, reference, photo, true);
+  assert.equal(queries.length, 0);
+  await model.readPhotos(granted, reference, photo);
+  assert.equal(model.state.detail.photos.detections, null);
+  assert.equal(queries[0]["X-My-Verisure-Incident-Detections"], undefined);
+  await model.readPhotos(granted, reference, photo, true);
+  assert.deepEqual(model.state.detail.photos.detections, detections);
+  assert.equal(queries[1]["X-My-Verisure-Incident-Detections"], "include");
+  model.reconcile(entry);
+  assert.equal(model.state.detail.photos, null);
+});
+
+test("an annotated response must align to the current gallery and can fall back to plain photos", async () => {
+  const granted = { ...entry, incident_photo_detections: true };
+  const box = { kind: "person", left: 25, top: 20, width: 40, height: 50 };
+  for (const detections of [null, { state: "unknown", frames: [] }, { state: "reported", frames: null },
+    { state: "empty", frames: [[box]] }, { state: "reported", frames: [] }, { state: "reported", frames: [[]] },
+    { state: "reported", frames: [[{ ...box, width: 200 }]] }]) {
+    const model = new IncidentHistory(async path => {
+      if (path.includes("/incident_history/")) return ok(reply);
+      if (path.includes("/incident_detail/")) return ok(timeline);
+      return ok({ ...gallery, detections });
+    }, () => {});
+    await model.read(granted);
+    await model.readDetail(granted, reference);
+    await model.readPhotos(granted, reference, photo, true);
+    assert.equal(model.state.detail.photos.error, "incident_photos_unavailable");
+    assert.equal(model.state.detail.photos.value, null);
+  }
+  for (const state of ["empty", "unavailable", "verification", "paused"]) {
+    const model = new IncidentHistory(async path => {
+      if (path.includes("/incident_history/")) return ok(reply);
+      if (path.includes("/incident_detail/")) return ok(timeline);
+      return ok({ ...gallery, detections: { state, frames: [] } });
+    }, () => {});
+    await model.read(granted);
+    await model.readDetail(granted, reference);
+    await model.readPhotos(granted, reference, photo, true);
+    assert.equal(model.state.detail.photos.detections.state, state);
+    assert.deepEqual(model.state.detail.photos.value, ["data:image/png;base64,YWJjZA=="]);
+  }
+});
+
+test("grant loss drops a pending annotated response before it can appear", async () => {
+  const granted = { ...entry, incident_photo_detections: true };
+  let release;
+  const model = new IncidentHistory(async path => {
+    if (path.includes("/incident_history/")) return ok(reply);
+    if (path.includes("/incident_detail/")) return ok(timeline);
+    return new Promise(resolve => { release = resolve; });
+  }, () => {});
+  await model.read(granted);
+  await model.readDetail(granted, reference);
+  const pending = model.readPhotos(granted, reference, photo, true);
+  model.reconcile(entry);
+  release(ok({ ...gallery, detections: { state: "empty", frames: [] } }));
+  await pending;
+  assert.equal(model.state.detail.photos, null);
+});
+
 test("late detail cannot appear after hiding, replacing or expiring the roster", async () => {
   for (const interrupt of ["hide", "replace", "expire", "revoke", "expire-during-json", "hide-during-json", "rejected-after-hide"]) {
     let now = 0, requests = 0;

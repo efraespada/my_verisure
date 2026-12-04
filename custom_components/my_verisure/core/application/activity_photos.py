@@ -9,7 +9,7 @@ import json
 import re
 from typing import NotRequired, Protocol, TypedDict
 
-from .activity_detections import ACTIVITY_DETECTIONS_SERVICE, ActivityDetections
+from .activity_detections import IMAGE_METADATA_SERVICE, ActivityDetections
 from .management import ManagementAction, ManagementContext, ManagementError
 
 ACTIVITY_PHOTO_UNAVAILABLE = "The selected Verisure activity photo is unavailable"
@@ -44,7 +44,7 @@ class ActivityPhotoScope:
                 or not isinstance(session, str) or not session):
             raise ManagementError(ACTIVITY_PHOTO_UNAVAILABLE)
         material = ("activity-photo-v1", context.installation_id, context.panel, context.capabilities, session)
-        return cls(sha256(json.dumps(material).encode()).hexdigest(), ACTIVITY_DETECTIONS_SERVICE in context.services)
+        return cls(sha256(json.dumps(material).encode()).hexdigest(), IMAGE_METADATA_SERVICE in context.services)
 
     def require_context(self, context: ManagementContext, session: object) -> None:
         if self != self.open(context, session):

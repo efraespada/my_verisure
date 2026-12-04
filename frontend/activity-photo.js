@@ -1,26 +1,16 @@
 import { PrivateInstallationRead, privateInstallationScope } from "./private-installation-read.js";
 import { exact } from "./private-rest-flow.js";
 import { historyModel } from "./history.js";
+import { detectionBoxes, detectionStates } from "./image-detections.js";
 
 const unavailable = "activity_photo_unavailable";
 const maxEncoded = 4 * (Math.ceil(2 * 1024 * 1024 / 3) + 8);
 const digest = /^[a-f0-9]{64}$/;
-const kinds = new Set(["person", "pet", "bus", "bicycle", "car", "machinery", "motorcycle", "truck", "unknown"]);
-const detectionStates = new Set(["reported", "empty", "unavailable", "verification", "paused"]);
-
-function percentage(value) {
-  return Number.isFinite(value) && value >= 0 && value <= 100;
-}
-
 function detections(value) {
-  if (!exact(value, ["state", "boxes"]) || !detectionStates.has(value.state) || !Array.isArray(value.boxes)
-      || value.boxes.length > 32 || (value.state === "reported") !== (value.boxes.length > 0)) throw Error(unavailable);
-  for (const box of value.boxes) {
-    if (!exact(box, ["kind", "left", "top", "width", "height"]) || !kinds.has(box.kind)
-        || ![box.left, box.top, box.width, box.height].every(percentage) || box.width === 0 || box.height === 0
-        || box.left + box.width > 100.00000001 || box.top + box.height > 100.00000001) throw Error(unavailable);
-  }
-  return value;
+  if (!exact(value, ["state", "boxes"]) || !detectionStates.has(value.state)) throw Error(unavailable);
+  const boxes = detectionBoxes(value.boxes, unavailable);
+  if ((value.state === "reported") !== (boxes.length > 0)) throw Error(unavailable);
+  return { state: value.state, boxes };
 }
 
 function photoScope(selected) {

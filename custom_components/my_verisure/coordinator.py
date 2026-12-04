@@ -111,7 +111,7 @@ from .core.application.long_term_schedule import (
 )
 from .core.application.incident_history import (
     INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailObservation, IncidentDetailView, IncidentHistoryObservation,
-    IncidentHistoryRepository, IncidentHistoryScope, IncidentHistoryView, IncidentImage, IncidentSelections,
+    IncidentGallery, IncidentHistoryRepository, IncidentHistoryScope, IncidentHistoryView, IncidentSelections,
 )
 from .core.application.device_management_state import merge_confirmed_alias
 from .device import installation_device_enabled
@@ -1655,22 +1655,25 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     @_entry_operation
     async def async_read_incident_images(
         self, binding: str, actor: str, incident: str, photo: str, user_allowed: Callable[[], bool],
-    ) -> list[IncidentImage]:
+        *, include_detections: bool = False,
+    ) -> IncidentGallery:
         scope = self.incident_history_scope()
-        if scope is None or scope.binding != binding:
+        if scope is None or scope.binding != binding or include_detections and not scope.allows_detections:
             raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
         selections = self._incident_selection_state()
 
         def guard() -> None:
-            if not user_allowed() or self.incident_history_scope() != scope:
+            current = self.incident_history_scope()
+            if not user_allowed() or current is None or current != scope or include_detections and not current.allows_detections:
                 raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
             selections.require_photo(scope, actor, incident, photo, now=self.hass.loop.time())
 
-        async def read() -> list[IncidentImage]:
+        async def read() -> IncidentGallery:
             media_id = selections.require_photo(scope, actor, incident, photo, now=self.hass.loop.time())
             repository = self.composition_root.get(cast(type[IncidentHistoryRepository], IncidentHistoryRepository))
             return await repository.incident_images(
                 self._private_installation_context(INCIDENT_HISTORY_UNAVAILABLE), scope, media_id, guard,
+                include_detections=include_detections,
             )
 
         return await self._async_read_private_installation(guard, read)

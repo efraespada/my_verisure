@@ -80,6 +80,11 @@ INCIDENT_DETAIL = Query(
 INCIDENT_THUMBNAILS = Query(
     "xSSmartNotificationsThumbnail", "mediaId: String!", "mediaId: $mediaId", "image type",
 )
+INCIDENT_THUMBNAIL_METADATA = Query(
+    "xSSmartNotifThumbnailMetadata", "eventId: String!", "eventId: $eventId",
+    "res status eventId images { results { level type bbox { coordinateX coordinateY width height } } }",
+    operation_name="mkSmartNotifThumbnailMetadata", response_limit=64 * 1024,
+)
 CONTACT_STATES = Query("xSGetDSRDevicesInfo", fields="res devices { zoneId magneticState { value timestamp } }")
 SMART_LOCK_STATUS = Query("xSGetLockCurrentMode", fields="res smartlockInfo { lockStatus deviceId statusTimestamp }")
 _LOCK_SETTINGS_FIELDS = "features { holdBackLatchTime autolock { active timeout } }"

@@ -53,6 +53,9 @@ uses its own mutation.
 The historical gallery has no authenticated household compatibility or
 latency comparison yet. Media Platform, URL-backed stills, detection
 annotations and generated PDFs require their own authorized contracts and
-validation. PDF parity
+validation. The annotated GraphQL gallery now has an independent synthetic
+delivery. [Detection overlay evidence](2026-12-04-incident-detections.md)
+
+PDF parity
 requires an eligible incident and confirmation of the authenticated rollout
 and report labels; the evidence here is from public client source.

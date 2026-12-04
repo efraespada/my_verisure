@@ -49,6 +49,7 @@ import { ContactLanguage, contactLanguageScope } from "./contact-language.js";
 import { ActionPlans, actionPlanScope } from "./action-plans.js";
 import { LongTermSchedule, longTermScheduleScope } from "./long-term-schedule.js";
 import { IncidentHistory, incidentHistoryScope } from "./incident-history.js";
+import { historicalPhotoView } from "./historical-photo-view.js";
 import { InvoicesRead, invoiceScope } from "./invoices.js";
 import { ContractDocument, contractScope } from "./contract-document.js";
 import { WifiSignalRead, wifiSignalScope } from "./wifi-signal.js";
@@ -355,9 +356,12 @@ const messages = {
     incident_event_camera_detection: "Camera detection",
     incident_event_camera_report: "Camera image in report",
     incident_photos_show: "View historical photos",
+    incident_photos_with_detections: "View photos with detections",
     incident_photos_hide: "Hide photos",
     incident_photos_empty: "Verisure returned no photos for this event.",
     incident_photos_unavailable: "The historical photos could not be read.",
+    incident_detections_empty: "No detections reported for these photos.",
+    incident_detections_unavailable: "Detections are unavailable for these photos.",
     incident_photo: "Photo from Verisure",
     incident_event_wifi_sensing: "Wi-Fi sensing",
     incident_event_contact_round: "Contact round",
@@ -870,9 +874,12 @@ const messages = {
     incident_event_camera_detection: "Detección de cámara",
     incident_event_camera_report: "Imagen de cámara en el informe",
     incident_photos_show: "Ver fotos históricas",
+    incident_photos_with_detections: "Ver fotos con detecciones",
     incident_photos_hide: "Ocultar fotos",
     incident_photos_empty: "Verisure no devolvió fotos para este suceso.",
     incident_photos_unavailable: "No se pudieron consultar las fotos históricas.",
+    incident_detections_empty: "Verisure no informa de detecciones en estas fotos.",
+    incident_detections_unavailable: "Las detecciones de estas fotos no están disponibles.",
     incident_photo: "Foto de Verisure",
     incident_event_wifi_sensing: "Detección por Wi-Fi",
     incident_event_contact_round: "Ronda de contactos",
@@ -1269,6 +1276,8 @@ class MyVerisurePanel extends LitElement {
     }
     .activity-still img {
       display: block;
+      width: auto;
+      height: auto;
       max-width: 100%;
       max-height: 320px;
     }
@@ -1652,7 +1661,7 @@ class MyVerisurePanel extends LitElement {
     if (exceptions?.state === "reported") expiries.push(exceptions.expires_at);
     const photo = this._activityPhoto?.visible(this._controller.state.selected, this._controller.history());
     if (photo) expiries.push(photo.selection.expiresAt);
-    const reads = [this._doorbell, this._readerQuickLocking, this._invoices, this._contract, this._wifiSignal, this._panelExceptions,
+    const reads = [this._doorbell, this._readerQuickLocking, this._incidents, this._invoices, this._contract, this._wifiSignal, this._panelExceptions,
       this._smartLockSettings, this._sensorSuspensions, this._activityPhoto]
       .filter(read => read?.state);
     const wait = Math.min(...reads.map(read => read.state.expiry - read.now()), (Math.min(...expiries) - now) * 1000);
@@ -2796,7 +2805,7 @@ class MyVerisurePanel extends LitElement {
   }
   _incidentHistoryView(selected, busy) {
     const scope = incidentHistoryScope(selected);
-    if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
+    if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin !== true) return "";
     const current = this._incidents?.state;
     const state = current?.scope === scope && current.entry === selected.entry_id ? current : null;
     const rows = state?.rows;
@@ -2820,6 +2829,10 @@ class MyVerisurePanel extends LitElement {
       ${rows?.incidents.length ? html`<ul>${rows.incidents.map(row => {
         const status = row.open === null ? "incidents_unknown" : row.open ? "incidents_open" : "incidents_closed";
         const detail = state.detail?.reference === row.reference ? state.detail : null;
+        const detectionAccess = selected.incident_photo_detections === true;
+        const photos = detectionAccess || !detail?.photos?.includeDetections ? detail?.photos : null;
+        const detectionStatus = { empty: "incident_detections_empty", unavailable: "incident_detections_unavailable",
+          verification: "incidents_intervention", paused: "incidents_paused" };
         return html`<li>${renderTime(row.date)} · ${this._t(status)}
           ${row.reference ? this._button(this._t("incident_detail_read"), () => {
             if (!this._privateActive() && this._controller.state.selected === selected) this._incidents.readDetail(selected, row.reference);
@@ -2834,16 +2847,22 @@ class MyVerisurePanel extends LitElement {
                   if (!this._privateActive() && this._controller.state.selected === selected)
                     this._incidents.readPhotos(selected, row.reference, event.photo_reference);
                 }, busy) : ""}
+                ${event.photo_reference && detectionAccess ? this._button(this._t("incident_photos_with_detections"), () => {
+                  if (!this._privateActive() && this._controller.state.selected === selected)
+                    this._incidents.readPhotos(selected, row.reference, event.photo_reference, true);
+                }, busy) : ""}
               </li>`)}
               </ul>` : ""}
-            ${detail.photos ? html`
+            ${photos ? html`
               ${this._button(this._t("incident_photos_hide"), () => this._incidents.hidePhotos())}
-              ${detail.photos.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
-              ${detail.photos.error ? html`<p role="alert">${this._t(detail.photos.error)}</p>` : ""}
-              ${detail.photos.value?.length ? html`<div class="incident-gallery">${detail.photos.value.map(source => html`
-                <img src=${source} alt=${this._t("incident_photo")} decoding="async">
-              `)}</div>` : ""}
-              ${detail.photos.value?.length === 0 ? html`<p>${this._t("incident_photos_empty")}</p>` : ""}
+              ${photos.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+              ${photos.error ? html`<p role="alert">${this._t(photos.error)}</p>` : ""}
+              ${photos.value?.length ? html`<div class="incident-gallery">${photos.value.map((source, index) => photos.detections
+                ? historicalPhotoView(source, photos.detections.frames[index] ?? [], this._t("incident_photo"), this.hass?.language)
+                : html`<img src=${source} alt=${this._t("incident_photo")} decoding="async">`)}</div>` : ""}
+              ${photos.value?.length === 0 ? html`<p>${this._t("incident_photos_empty")}</p>` : ""}
+              ${photos.value?.length && photos.detections && photos.detections.state !== "reported"
+                ? html`<p role="status">${this._t(detectionStatus[photos.detections.state])}</p>` : ""}
             ` : ""}
           </my-verisure-card-v1>` : ""}
         </li>`;

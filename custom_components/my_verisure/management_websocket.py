@@ -124,6 +124,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
                                              "reader_quick_locking_devices": [target.reference for target in reader_quick_locking.targets] if reader_quick_locking is not None else [],
                                              "conectame_status_scope": conectame.binding if conectame is not None else None,
                                              "incident_history_scope": incidents.binding if incidents is not None else None,
+                                             "incident_photo_detections": bool(incidents and incidents.allows_detections),
                                              "invoice_scope": invoices.binding if invoices is not None else None,
                                              "contract_scope": contract.binding if contract is not None else None,
                                              "wifi_signal_scope": wifi_signal.binding if wifi_signal is not None else None,
