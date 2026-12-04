@@ -57,6 +57,9 @@ from .core.application.device_inventory import physical_inventory
 from .core.application.legacy_installation_users import (
     LEGACY_USERS_UNAVAILABLE, LegacyUsersRepository, LegacyUsersScope, LegacyUsersView,
 )
+from .core.application.connected_camera_inventory import (
+    CAMERA_INVENTORY_UNAVAILABLE, CameraFamily, CameraInventoryRepository, CameraInventoryScope,
+)
 from .core.application.installation_alias import (
     INSTALLATION_ALIAS_EXPIRED, INSTALLATION_ALIAS_UNAVAILABLE, InstallationAliasRepository,
     InstallationAliasReview, InstallationAliasScope, installation_alias_baseline,
@@ -907,6 +910,32 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         async def read() -> LegacyUsersView:
             repository = self.composition_root.get(cast(type[LegacyUsersRepository], LegacyUsersRepository))
             return await repository.legacy_users(self._private_installation_context(LEGACY_USERS_UNAVAILABLE), scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def camera_inventory_scope(self) -> CameraInventoryScope | None:
+        try:
+            return CameraInventoryScope.open(
+                self._private_installation_context(CAMERA_INVENTORY_UNAVAILABLE), self.get_session_hash(),
+            )
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_connected_camera_inventory(self, binding: str, user_allowed: Callable[[], bool]) -> list[CameraFamily]:
+        scope = self.camera_inventory_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(CAMERA_INVENTORY_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.camera_inventory_scope() != scope:
+                raise ManagementError(CAMERA_INVENTORY_UNAVAILABLE)
+
+        async def read() -> list[CameraFamily]:
+            repository = self.composition_root.get(cast(type[CameraInventoryRepository], CameraInventoryRepository))
+            context = self._private_installation_context(CAMERA_INVENTORY_UNAVAILABLE)
+            return await repository.connected_camera_inventory(context, scope, guard)
 
         return await self._async_read_private_installation(guard, read)
 

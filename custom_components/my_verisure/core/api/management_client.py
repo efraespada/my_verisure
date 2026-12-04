@@ -22,6 +22,9 @@ from ..application.legacy_program_membership import (
     MAX_WEEKLY_PROGRAMS, LegacyProgramCreation, LegacyProgramDeletion, legacy_program_members,
     legacy_program_roster_state, reviewed_program_members,
 )
+from ..application.connected_camera_inventory import (
+    CAMERA_INVENTORY_UNAVAILABLE, CameraFamily, CameraInventoryScope, camera_inventory,
+)
 from ..application.installation_alias import (
     INSTALLATION_ALIAS_UNAVAILABLE, InstallationAliasReview, InstallationAliasScope, InstallationAliasUnconfirmed,
     installation_alias,
@@ -81,6 +84,7 @@ from ..application.protected_user_pin_port import PinProviderResult
 from . import management_queries as q
 from .access_keys import key_activity_target, key_alias_input, key_alias_limit, key_inventory_references, key_reference, keyring_inventory
 from .base_client import BaseClient
+from .fields import DEFAULT_LANG
 from .inbox_read_state_client import InboxReadStateClient
 from .otp_authorization import OTPAuthorizationPolicy, PreparedOTPData
 from .protected_codewords_client import ProtectedCodewordsClient
@@ -292,6 +296,23 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError(LEGACY_USERS_UNAVAILABLE) from None
 
+    async def connected_camera_inventory(
+        self, context: ManagementContext, scope: CameraInventoryScope, guard: Callable[[], None],
+    ) -> list[CameraFamily]:
+        wire = self._private_management_wire(context, scope, guard)
+        user = self._get_current_credentials()[1].get("user")
+        if not isinstance(user, str) or not user.strip():
+            raise ManagementError(CAMERA_INVENTORY_UNAVAILABLE)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                payload = await wire.read(
+                    q.CONNECTED_CAMERA_INVENTORY, guard=guard, user=user, lang=DEFAULT_LANG,
+                    userCameraTypes=list(scope.camera_types),
+                )
+                return camera_inventory(payload)
+        except TimeoutError:
+            raise ManagementError(CAMERA_INVENTORY_UNAVAILABLE) from None
+
     async def read_installation_alias(
         self, context: ManagementContext, scope: InstallationAliasScope, guard: Callable[[], None],
     ) -> str | None:
@@ -427,7 +448,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()

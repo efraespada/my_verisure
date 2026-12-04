@@ -19,6 +19,7 @@ from .management_services import async_setup_management_services, async_unload_m
 from .management_websocket import async_setup_management_catalog
 from .management_panel import async_setup_management_panel
 from .remote_revision_download import RemoteRevisionDownload
+from .connected_camera_inventory_view import ConnectedCameraInventoryView
 from .installation_alias_view import InstallationAliasView
 from .contact_language_view import ContactLanguageView
 from .action_plan_overview_read import ActionPlanOverviewRead
@@ -126,6 +127,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.http.register_view(ActionPlanOverviewRead(hass))
     hass.http.register_view(ContactLanguageView(hass))
     hass.http.register_view(InstallationAliasView(hass))
+    hass.http.register_view(ConnectedCameraInventoryView(hass))
     hass.http.register_view(IncidentHistoryRead(hass))
     hass.http.register_view(IncidentDetailRead(hass))
     hass.http.register_view(IncidentImagesRead(hass))

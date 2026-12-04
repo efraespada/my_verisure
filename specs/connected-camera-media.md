@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: connected-camera-media
-- Delivery: Published photo snapshots and FCM baseline. Connected-camera video, gallery and settings remain in research
-- Last verified: 2026-12-02, household hardware provenance; provider contracts remain based on the 2026-11-24 audit
+- Delivery: Published photo snapshots and FCM baseline. The private connected camera inventory is implemented. Video, gallery and settings remain in research
+- Last verified: 2026-12-04, official list and settings contracts and synthetic camera inventory, permissions and privacy. Household hardware provenance has separate 2026-12-02 evidence
 - Owners: My Verisure maintainers
 - Scope: Connected Verisure and Arlo cameras, clips, streams, SD playback and settings
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -19,6 +19,14 @@ Add multimedia per camera family and verified entitlement. Preserve the existing
 The published integration serves YP/YR photo-detector snapshots and has validated FCM and polling completion for a selected camera. The official client declares connected camera lists, video tokens, linked Arlo authorization, privacy blacklists and detection metadata. Native `xsCameras` calls cover streaming, events, SD playback and settings. The backing transport and hardware behavior still need verification per family. [Photo baseline](installation-cameras-and-entity-identity.md) · [App audit](../docs/technical/2026-11-24-app-capability-audit.md)
 
 The household hardware check identified Reolink Elite WiFi W740 cameras exposed through Reolink and Frigate. The owner confirmed these are the previously reported video cameras and belong to other HA integrations. They provide no target for validating the Verisure/Arlo contracts. An eligible connected Verisure camera, entitlement and supported transport remain unverified. [Hardware readiness](../docs/validation/2026-12-02-connected-hardware-readiness.md)
+
+A private installation inventory now reads the six camera collections scoped
+to service 91, the authenticated owner and the installation's camera type
+filter. HA displays alias, reported model and individual capability flags. It
+distinguishes known empty, unreported and ambiguous rows. The transport omits
+credentials, stream URLs, thumbnails, native bridge payloads and private reasons.
+Provider identifiers are used only to reject ambiguous rows and stay outside
+the HA response. [Connected camera inventory evidence](../docs/validation/2026-12-04-connected-camera-inventory.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -50,11 +58,11 @@ Start with model and capability reads and the current photo baseline. Add existi
 
 | Area | Candidate contract and gate |
 |---|---|
-| Discovery and tokens | `mkGetAllCameras`, `VC4GenerateToken` and `VerisureCameraGenerateToken`. Verify availability, target and expiry |
+| Discovery and tokens | The private metadata inventory uses a minimal `mkGetAllCameras` projection. `VC4GenerateToken` and `VerisureCameraGenerateToken` require independent availability, target and expiry evidence |
 | Arlo | Create/confirm authorization, linked installation and revocation. Honor account scope and explicit consent |
 | Detection and privacy | Streaming blacklists and `mkGetDetectionMetadata`. Use only necessary fields and confirm support per family |
 | Native playback | `xsCameras.getEvents`, `startStreaming` and `startSDVideo`. Verify authenticated backing transport and codec |
-| Settings | General, event, time and SD settings, alias and Wi-Fi. Each requires model metadata and readback |
+| Settings | The official Samsung alias path uses `xSUpdateCameraAlias` with a serial and reviewed old alias. The PIR, VC4, Verisure and installation Arlo paths use `xSUpdateDevice`. The camera list checks online status before opening settings. Management requires verified model-specific admission and independent readback |
 | Destructive workflows | SD formatting and deletion stay in the official flow pending review |
 
 A stream progresses from authorized to preparing, playing, expired or closed. A photo remains a static snapshot. Talkback, night vision and other settings need their own evidence. Receiving a camera notification does not initiate a new image or stream.
@@ -62,6 +70,13 @@ A stream progresses from authorized to preparing, playing, expired or closed. A 
 ## 7. User-facing configuration
 
 Current photo configuration stays available. Proposed media is opt-in and on demand. Use private streams or downloads with expiry and a provisional cap of 64 MiB/120 seconds per download, subject to the verified media format. Use a typed settings screen per camera.
+
+**Open Verisure camera inventory** on the installation device links to the same
+administrator view as the panel. The explicit read makes one paced request and
+the catalog contains only its scope. The panel retains the inventory in memory
+for at most five minutes and clears it on hide, entry or scope change. Positive
+and negative flags describe what the provider reports. Active video and online
+status rely on a separately verified runtime transport.
 
 ## 8. Clean Architecture design
 

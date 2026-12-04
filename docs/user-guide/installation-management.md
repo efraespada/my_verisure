@@ -59,6 +59,17 @@ la ficha de Home Assistant. La revisión caduca a los cinco minutos. Si Verisure
 pide verificación, abre la app oficial y consulta el alias antes de repetir
 el cambio. [Evidencia de la validación](../validation/2026-12-04-installation-alias.md)
 
+## Inventario de cámaras Verisure
+
+Desde la ficha de la instalación, **Abrir inventario de cámaras Verisure**
+lleva a la misma vista del panel. Si Verisure ofrece este servicio y tienes
+habilitada Gestión de la instalación, pulsa **Consultar inventario de cámaras**.
+Abre el nombre de una cámara para ver el modelo y los permisos informados de
+vídeo, galería, ajustes y foto. El inventario caduca a los cinco minutos y se
+puede ocultar antes. El vídeo en directo y el cambio de alias de las cámaras
+siguen pendientes de verificar con equipos compatibles.
+[Evidencia de la consulta](../validation/2026-12-04-connected-camera-inventory.md)
+
 ## Tiempos del panel
 
 La rama añade **Tiempos de entrada y salida** al panel y **Consultar tiempos del

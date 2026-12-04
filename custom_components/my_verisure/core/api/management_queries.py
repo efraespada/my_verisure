@@ -267,6 +267,17 @@ _WEEKLY_FIELDS = "description action startDate endDate time repeat prenotificati
 _SCHEDULE_FIELDS = f"scheduleList {{ {_WEEKLY_FIELDS} }}"
 LEGACY_ROUTINES = Query("xSScheduler", fields=f"{_SCHEDULE_FIELDS} legal notifOnlyKo")
 LEGACY_PROGRAMS = Query("xSScheduler", fields=f"scheduleList {{ idSch {_WEEKLY_FIELDS} }} legal notifOnlyKo")
+_CAMERA_FLAGS = "config { name enabled }"
+CONNECTED_CAMERA_INVENTORY = Query(
+    "xSGetAllCameras", f"{_NUMINST}, user: String!, lang: String!, userCameraTypes: [String]",
+    f"{_NUMINST_ARG}, user: $user, lang: $lang, userCameraTypes: $userCameraTypes",
+    "res "
+    f"cameras {{ brand model alias serial {_CAMERA_FLAGS} }} "
+    f"pir {{ type deviceId alias {_CAMERA_FLAGS} }} "
+    f"vc4 {{ type serial alias {_CAMERA_FLAGS} }} "
+    f"verisure {{ type serial alias {_CAMERA_FLAGS} }} "
+    f"arlo {{ catalog {{ brand model alias serial {_CAMERA_FLAGS} }} custom {{ brand model alias serial {_CAMERA_FLAGS} }} }}",
+)
 INSTALLATION_ALIAS = Query("xSGetInstallationFullData", fields="res fullData { installationNumber alias }")
 SET_INSTALLATION_ALIAS = Query(
     "xSUpdateInstallationAlias", f"{_NUMINST}, alias: String!", f"{_NUMINST_ARG}, alias: $alias", mutation=True,

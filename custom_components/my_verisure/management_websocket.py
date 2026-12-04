@@ -79,6 +79,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
     action_plan = coordinator.action_plan_scope()
     language = coordinator.contact_language_scope()
     alias = coordinator.installation_alias_scope()
+    cameras = coordinator.camera_inventory_scope()
     incidents = coordinator.incident_history_scope()
     return {"entries": entries, "selected": {**view, "entry_id": entry.entry_id, "devices": devices,
                                              "panel_delays": coordinator.management_panel_settings(), "routines": coordinator.management_routines(),
@@ -91,6 +92,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
                                              "action_plan_scope": action_plan.binding if action_plan is not None else None,
                                              "contact_language_scope": language.binding if language is not None else None,
                                              "installation_alias_scope": alias.binding if alias is not None else None,
+                                             "camera_inventory_scope": cameras.binding if cameras is not None else None,
                                              "incident_history_scope": incidents.binding if incidents is not None else None,
                                              "key_activity_view": coordinator.key_activity_view()}}
 

@@ -31,6 +31,7 @@ import { InboxReadFlow } from "./inbox-read-flow.js";
 import { contactModel, contactsAllowed } from "./contact-states.js";
 import { remoteRevisionAllowed, remoteRevisionModel, remoteRevisionReport } from "./remote-revision.js";
 import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
+import { ConnectedCameraInventory, cameraCapabilities, cameraInventoryScope } from "./connected-camera-inventory.js";
 import { InstallationAlias, installationAliasScope, validInstallationAlias } from "./installation-alias.js";
 import { ContactLanguage, contactLanguageScope } from "./contact-language.js";
 import { ActionPlans, actionPlanScope } from "./action-plans.js";
@@ -65,6 +66,30 @@ const messages = {
     legacy_users_unavailable: "The secondary accounts could not be read.",
     legacy_users_intervention: "Open the official Verisure app to verify access to these accounts.",
     legacy_users_hide: "Hide secondary accounts",
+    camera_inventory: "Verisure camera inventory",
+    camera_inventory_read: "Read camera inventory",
+    camera_inventory_hide: "Hide camera inventory",
+    camera_inventory_unavailable: "The camera inventory could not be read.",
+    camera_inventory_verification: "Verify camera access in the official Verisure app.",
+    camera_inventory_paused: "Verisure is temporarily limiting requests.",
+    camera_inventory_reported: "Capabilities reported by Verisure",
+    camera_inventory_empty: "No cameras reported",
+    camera_inventory_unknown: "Verisure did not report this family",
+    camera_inventory_unnamed: "Camera without a reported name",
+    camera_inventory_omitted: "Cameras without an unambiguous identity",
+    camera_family_samsung: "Samsung",
+    camera_family_photo_detector: "Photo detectors",
+    camera_family_vc4: "VC4",
+    camera_family_verisure: "Verisure",
+    camera_family_arlo_linked: "Linked Arlo",
+    camera_family_arlo_installation: "Installation Arlo",
+    camera_cap_streaming: "Live video",
+    camera_cap_gallery: "Gallery",
+    camera_cap_settings: "Settings",
+    camera_cap_snapshot: "Snapshot",
+    camera_cap_streaming_blocked: "Streaming blacklist",
+    camera_cap_yes: "Yes",
+    camera_cap_no: "No",
     installation_alias: "Verisure installation alias",
     installation_alias_read: "Read installation alias",
     installation_alias_hide: "Hide installation alias",
@@ -391,6 +416,30 @@ const messages = {
     legacy_users_unavailable: "No se pudieron consultar las cuentas secundarias.",
     legacy_users_intervention: "Verifica el acceso a estas cuentas en la app oficial de Verisure.",
     legacy_users_hide: "Ocultar cuentas secundarias",
+    camera_inventory: "Inventario de cámaras Verisure",
+    camera_inventory_read: "Consultar inventario de cámaras",
+    camera_inventory_hide: "Ocultar inventario de cámaras",
+    camera_inventory_unavailable: "No se pudo consultar el inventario de cámaras.",
+    camera_inventory_verification: "Verifica el acceso a las cámaras en la app oficial de Verisure.",
+    camera_inventory_paused: "Verisure está limitando temporalmente las consultas.",
+    camera_inventory_reported: "Funciones comunicadas por Verisure",
+    camera_inventory_empty: "Sin cámaras informadas",
+    camera_inventory_unknown: "Verisure no ha informado de esta familia",
+    camera_inventory_unnamed: "Cámara sin nombre informado",
+    camera_inventory_omitted: "Cámaras sin identidad inequívoca",
+    camera_family_samsung: "Samsung",
+    camera_family_photo_detector: "Fotodetectores",
+    camera_family_vc4: "VC4",
+    camera_family_verisure: "Verisure",
+    camera_family_arlo_linked: "Arlo vinculadas",
+    camera_family_arlo_installation: "Arlo de la instalación",
+    camera_cap_streaming: "Vídeo en directo",
+    camera_cap_gallery: "Galería",
+    camera_cap_settings: "Ajustes",
+    camera_cap_snapshot: "Foto",
+    camera_cap_streaming_blocked: "Lista de bloqueo de vídeo",
+    camera_cap_yes: "Sí",
+    camera_cap_no: "No",
     installation_alias: "Alias de la instalación en Verisure",
     installation_alias_read: "Consultar alias de la instalación",
     installation_alias_hide: "Ocultar alias de la instalación",
@@ -1015,6 +1064,7 @@ class MyVerisurePanel extends LitElement {
     this._actionPlans = null;
     this._contactLanguage = null;
     this._installationAlias = null;
+    this._cameraInventory = null;
     this._incidents = null;
     this._privateOpen = false;
     this._controller?.dispose();
@@ -1038,7 +1088,7 @@ class MyVerisurePanel extends LitElement {
     }
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
-    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
+    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1109,6 +1159,7 @@ class MyVerisurePanel extends LitElement {
     this._actionPlans = new ActionPlans((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._contactLanguage = new ContactLanguage((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._installationAlias = new InstallationAlias((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._cameraInventory = new ConnectedCameraInventory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._incidents = new IncidentHistory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
@@ -1139,6 +1190,7 @@ class MyVerisurePanel extends LitElement {
     this._actionPlans?.clear();
     this._contactLanguage?.clear();
     this._installationAlias?.clear();
+    this._cameraInventory?.clear();
     this._incidents?.clear();
   }
   _reconcileInstallationReads(selected) {
@@ -1147,6 +1199,7 @@ class MyVerisurePanel extends LitElement {
     this._actionPlans?.reconcile(selected);
     this._contactLanguage?.reconcile(selected);
     this._installationAlias?.reconcile(selected);
+    this._cameraInventory?.reconcile(selected);
     this._incidents?.reconcile(selected);
   }
   _scheduleObservationExpiry() {
@@ -1754,6 +1807,37 @@ class MyVerisurePanel extends LitElement {
       ${rows?.omitted ? html`<p role="status">${this._t("legacy_users_partial")} (${rows.omitted})</p>` : ""}
     </section>`;
   }
+  _cameraInventoryView(selected, busy) {
+    const scope = cameraInventoryScope(selected);
+    if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
+    const current = this._cameraInventory?.state;
+    const state = current?.scope === scope && current.entry === selected.entry_id ? current : null;
+    const rows = state?.rows?.families;
+    const flag = value => this._t(value === null ? "unknown_state" : value ? "camera_cap_yes" : "camera_cap_no");
+    return html`<section id="connected-camera-inventory" aria-label=${this._t("camera_inventory")}>
+      <h2>${this._t("camera_inventory")}</h2>
+      ${this._button(this._t("camera_inventory_read"), () => {
+        if (!this._privateActive() && this._controller.state.selected === selected) this._cameraInventory.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("camera_inventory_hide"), () => this._cameraInventory.clear(), false) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${rows ? html`<div aria-live="polite">${rows.map(({ family, cameras, omitted }) => html`
+        <section>
+          <h3>${this._t("camera_family_" + family)}</h3>
+          ${cameras === null ? html`<p>${this._t("camera_inventory_unknown")}</p>` : ""}
+          ${cameras?.length === 0 && !omitted ? html`<p>${this._t("camera_inventory_empty")}</p>` : ""}
+          ${omitted ? html`<p>${this._t("camera_inventory_omitted")} (${omitted})</p>` : ""}
+          ${cameras?.map(camera => html`<details class="setting">
+            <summary><bdi>${camera.alias ?? camera.model ?? this._t("camera_inventory_unnamed")}</bdi></summary>
+            ${camera.brand || camera.model ? html`<p><bdi>${[camera.brand, camera.model].filter(value => value).join(" · ")}</bdi></p>` : ""}
+            <dl class="routine-details" aria-label=${this._t("camera_inventory_reported")}>
+              ${cameraCapabilities.map(capability => html`<dt>${this._t("camera_cap_" + capability)}</dt><dd>${flag(camera.capabilities[capability])}</dd>`)}
+            </dl>
+          </details>`) ?? ""}
+        </section>`)}</div>` : ""}
+    </section>`;
+  }
   _installationAliasView(selected, busy) {
     const scope = installationAliasScope(selected);
     if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
@@ -1994,7 +2078,7 @@ class MyVerisurePanel extends LitElement {
       notice: "",
     };
     const privateOpen = this._privateActive();
-    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending || !!this._actionPlans?.state?.pending || !!this._contactLanguage?.state?.pending || !!this._installationAlias?.state?.pending
+    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending || !!this._actionPlans?.state?.pending || !!this._contactLanguage?.state?.pending || !!this._installationAlias?.state?.pending || !!this._cameraInventory?.state?.pending
       || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
       || !!this._incidents?.state?.detail?.photos?.pending;
     return html`<header>
@@ -2052,6 +2136,7 @@ class MyVerisurePanel extends LitElement {
         ${this._actionPlansView(state.selected, busy)}
         ${this._contactLanguageView(state.selected, busy)}
         ${this._installationAliasView(state.selected, busy)}
+        ${this._cameraInventoryView(state.selected, busy)}
         ${this._incidentHistoryView(state.selected, busy)}
         ${this._privateForm()}
         ${this._keyActivationForm()}
