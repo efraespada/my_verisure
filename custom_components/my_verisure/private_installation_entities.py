@@ -73,4 +73,5 @@ def async_discover_private_installation_link(
             add([factory(coordinator, entry)])
 
     reconcile()
+    entry.async_on_unload(entry.async_on_state_change(reconcile))
     entry.async_on_unload(coordinator.async_add_listener(reconcile))

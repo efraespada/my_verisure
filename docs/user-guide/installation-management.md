@@ -81,6 +81,16 @@ desconocido aparecen por separado. La apertura de la puerta se consulta en la
 sección de contactos magnéticos cuando existe un sensor compatible.
 [Evidencia de la consulta](../validation/2026-12-04-smart-lock-status.md)
 
+## Información del sistema Verisure
+
+Desde la ficha de la instalación, **Abrir información del sistema Verisure**
+lleva a esa sección del panel. Con Gestión de la instalación habilitada y el
+servicio disponible, pulsa **Consultar información del sistema** para ver el
+tipo de panel, su versión y la fecha de instalación que comunica Verisure. Los
+campos ausentes aparecen como **No informado**. Puedes ocultar la consulta y la
+vista la retira al caducar o al perder los permisos.
+[Evidencia de la consulta](../validation/2026-12-04-system-information.md)
+
 ## Tiempos del panel
 
 La rama añade **Tiempos de entrada y salida** al panel y **Consultar tiempos del

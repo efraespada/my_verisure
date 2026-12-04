@@ -900,6 +900,9 @@
       "open_smart_lock_status": {
         "name": "Open Verisure smart lock status"
       },
+      "open_system_information": {
+        "name": "Open Verisure system information"
+      },
       "open_installation_alias": {
         "name": "Open Verisure installation alias"
       },

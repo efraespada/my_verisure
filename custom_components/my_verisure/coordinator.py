@@ -64,6 +64,9 @@ from .core.application.connected_camera_inventory import (
 from .core.application.smart_lock_status import (
     SMART_LOCK_STATUS_UNAVAILABLE, SmartLockStatus, SmartLockStatusRepository, SmartLockStatusScope, smart_lock_targets,
 )
+from .core.application.system_information import (
+    SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationRepository, SystemInformationScope,
+)
 from .core.application.installation_alias import (
     INSTALLATION_ALIAS_EXPIRED, INSTALLATION_ALIAS_UNAVAILABLE, InstallationAliasRepository,
     InstallationAliasReview, InstallationAliasScope, installation_alias_baseline,
@@ -970,6 +973,30 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         async def read() -> list[SmartLockStatus]:
             repository = self.composition_root.get(cast(type[SmartLockStatusRepository], SmartLockStatusRepository))
             return await repository.smart_lock_status(self._private_installation_context(SMART_LOCK_STATUS_UNAVAILABLE), scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def system_information_scope(self) -> SystemInformationScope | None:
+        try:
+            context = self._private_installation_context(SYSTEM_INFORMATION_UNAVAILABLE)
+            return SystemInformationScope.open(context, self.get_session_hash())
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_system_information(self, binding: str, user_allowed: Callable[[], bool]) -> SystemInformation:
+        scope = self.system_information_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(SYSTEM_INFORMATION_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.system_information_scope() != scope:
+                raise ManagementError(SYSTEM_INFORMATION_UNAVAILABLE)
+
+        async def read() -> SystemInformation:
+            repository = self.composition_root.get(cast(type[SystemInformationRepository], SystemInformationRepository))
+            return await repository.system_information(self._private_installation_context(SYSTEM_INFORMATION_UNAVAILABLE), scope, guard)
 
         return await self._async_read_private_installation(guard, read)
 

@@ -900,6 +900,9 @@
       "open_smart_lock_status": {
         "name": "Abrir estado de cerraduras Verisure"
       },
+      "open_system_information": {
+        "name": "Abrir información del sistema Verisure"
+      },
       "open_installation_alias": {
         "name": "Abrir alias de la instalación en Verisure"
       },

@@ -64,6 +64,7 @@ The implemented branch reads supported fields on demand and validates an explici
 | Area | Contract and evidence |
 |---|---|
 | Magnetic contacts | With service 531 and a compatible panel, one `xSGetDSRDevicesInfo` query reads the exact MG/MR magnetic projection. HA distinguishes open, closed and unknown and expires current observations at five minutes |
+| Panel type, version and installation date | A private service-94 read uses the official System Information route. This is installation metadata. Sensor health and observed age have separate contracts. [System information](installation-and-device-settings.md) |
 | Remote inspection | A Spanish installation with System Status service 97 and an eligible maintenance source can read its latest `xSGetLastRemoteRevision` calendar date. One paced query uses its existing scoped IBS identity. The native installation card and panel show the date and a separate HA query receipt |
 | Remote inspection report | A recent `xSGetLastRemoteRevision` receipt authorizes a separate explicit `xSGetRemoteRevisionReport` request for exactly its observed date. The authenticated attachment is bounded to 8 MiB and requires current HA administrator, installation owner and service permissions |
 | Additional system health | Independently validate the remaining DSR and review semantics before exposing them |

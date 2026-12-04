@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: installation-and-device-settings
-- Delivery: Supported device and installation aliases, sensor modes, chime, delays and manual WPA2 configuration implemented on the management branch
-- Last verified: 2026-12-04, public installation alias contract and synthetic read, change and restoration. Earlier household FAST program, delay and SSID reads have separate evidence
+- Delivery: System information read, supported device and installation aliases, sensor modes, chime, delays and manual WPA2 configuration on the management branch
+- Last verified: 2026-12-04, public system information contract and synthetic HA acceptance. Installation alias, household FAST program, delay and SSID evidence are recorded separately.
 - Owners: My Verisure maintainers
 - Scope: Installation, device, alarm panel and network configuration
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -21,6 +21,12 @@ The branch implements remote device rename, sensor-mode read/write, ShockSensor 
 The branch now also exposes explicit private Wi-Fi reads and manual WPA2 changes in the panel. The existing installation device's internal configuration link selects that entry in the same administrator panel; native Reconfigure retains the same private read/change handlers. Native menus use current positive capabilities. These source/UI changes are synthetic acceptance and are not installed in the household runtime. [Private Wi-Fi surfaces](../docs/validation/2026-12-02-private-wifi-surfaces.md)
 
 The native app and supplied screenshots showed two independent partial-mode checkboxes, fixed Total, the per-contact and general chime screens, the physical bell dependency and both entry points to delay settings. The Wi-Fi list requested phone location and still allowed manual network entry with permission denied. [Screen audit](../docs/technical/2026-11-24-configuration-screen-audit.md)
+
+The official service-94 system information screen reads the selected panel
+type, version and installation date. The panel and the native installation card
+share one private, on-demand read of those three fields. Missing fields are
+shown as unreported. The civil date is displayed as supplied by the provider.
+[System information evidence](../docs/validation/2026-12-04-system-information.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -58,6 +64,7 @@ The branch panel and native configuration entities share supported device contro
 | Partition delays | `xSGetAlarmPartitions` and `xSUpdateAlarmPartitions` with status. Service 511 and an observed mode ID. Keep other mode settings and use the panel's allowed values |
 | Participation | `xSGetDeviceProgram` and `xSUpdateDeviceProgram` with status. Map `TOTAL`, `PARTIALDAY` and `PARTIALNIGHT` from provider data to UI equivalents |
 | Alias | `xSUpdateDevice` and status cover supported FAST/FSW devices. Interactive installation alias uses service 90, a minimized `xSGetInstallationFullData` read and `xSUpdateInstallationAlias`. Connected camera aliases need their own identity and contract check |
+| System information | `xSGetSystemInformation` with service 94. Bound to the current HA administrator, Verisure owner, installation and session. The three technical fields travel over authenticated private HTTP and clear on expiry, navigation or loss of grant |
 | Chime and reader | `xSUpdateChime` and status are implemented for supported ShockSensors. `xSGetDoorbellConfig`, `xSEditDoorbellConfig`, `xSUpdMokSetting` and the panel bell need separate evidence |
 | Audio | `xSUpdateSVKConfig` and status are candidate contracts for real hardware profiles and levels |
 | Network | `xSGetConnectionConfig` and `xSGetWifiConnectionFast` cover reads in their families. FAST and CU WPA2 setters use distinct confirmation and SSID readback |
