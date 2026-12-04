@@ -927,6 +927,9 @@
       "open_doorbell_routing": {
         "name": "Abrir destinos del timbre Verisure"
       },
+      "open_reader_quick_locking": {
+        "name": "Abrir ajustes de cierre de lectores Verisure"
+      },
       "open_conectame_status": {
         "name": "Abrir estado del servicio Conéctame"
       },

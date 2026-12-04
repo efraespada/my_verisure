@@ -39,6 +39,7 @@ import { SensorSuspensionsRead, sensorSuspensionDevices, sensorSuspensionsScope 
 import { SystemInformationRead, systemInformationFields, systemInformationScope } from "./system-information.js";
 import { SvkSoundRead, svkSoundDevices, svkSoundFields, svkSoundOptions, svkSoundPreset, svkSoundScope } from "./svk-sound.js";
 import { DoorbellRoutingRead, doorbellScope } from "./doorbell-routing.js";
+import { ReaderQuickLockingRead, readerQuickLockingScope } from "./reader-quick-locking.js";
 import { ConectameStatusRead, conectameStatusScope } from "./conectame-status.js";
 import { activityEventDescription } from "./activity-event-description.js";
 import { panelPowerModel } from "./panel-power.js";
@@ -178,6 +179,20 @@ const messages = {
     doorbell_unavailable: "The doorbell destinations could not be read.",
     doorbell_verification: "Verify access in the official Verisure app.",
     doorbell_paused: "Verisure is temporarily limiting requests.",
+    quick_locking: "Closing the door without authentication",
+    quick_locking_read: "Read reader settings",
+    quick_locking_hide: "Hide reader settings",
+    quick_locking_reader: "Reader",
+    quick_locking_enabled: "Enabled on all reported readers",
+    quick_locking_disabled: "Disabled on all reported readers",
+    quick_locking_mixed: "Readers report different settings",
+    quick_locking_unknown: "Installation setting unconfirmed",
+    quick_locking_unreported: "Not reported",
+    quick_locking_empty: "No readers reported",
+    quick_locking_omitted: "Unattributed reader records",
+    quick_locking_unavailable: "The reader settings could not be read.",
+    quick_locking_verification: "Verify access in the official Verisure app.",
+    quick_locking_paused: "Verisure is temporarily limiting requests.",
     conectame_status: "Conéctame service status",
     conectame_status_read: "Read Conéctame status",
     conectame_status_hide: "Hide Conéctame status",
@@ -679,6 +694,20 @@ const messages = {
     doorbell_unavailable: "No se pudieron consultar los destinos del timbre.",
     doorbell_verification: "Verifica el acceso en la app oficial de Verisure.",
     doorbell_paused: "Verisure está limitando temporalmente las consultas.",
+    quick_locking: "Cerrar puerta sin autenticación",
+    quick_locking_read: "Consultar ajustes de lectores",
+    quick_locking_hide: "Ocultar ajustes de lectores",
+    quick_locking_reader: "Lector",
+    quick_locking_enabled: "Activado en todos los lectores informados",
+    quick_locking_disabled: "Desactivado en todos los lectores informados",
+    quick_locking_mixed: "Los lectores informan de ajustes distintos",
+    quick_locking_unknown: "Ajuste de la instalación sin confirmar",
+    quick_locking_unreported: "No informado",
+    quick_locking_empty: "Verisure no informa de lectores",
+    quick_locking_omitted: "Registros de lectores sin identificar",
+    quick_locking_unavailable: "No se pudieron consultar los ajustes de los lectores.",
+    quick_locking_verification: "Verifica el acceso en la app oficial de Verisure.",
+    quick_locking_paused: "Verisure está limitando temporalmente las consultas.",
     conectame_status: "Estado del servicio Conéctame",
     conectame_status_read: "Consultar estado de Conéctame",
     conectame_status_hide: "Ocultar estado de Conéctame",
@@ -1416,6 +1445,7 @@ class MyVerisurePanel extends LitElement {
     this._systemInformation = null;
     this._svkSound = null;
     this._doorbell = null;
+    this._readerQuickLocking = null;
     this._conectameStatus = null;
     this._incidents = null;
     this._invoices = null;
@@ -1447,7 +1477,7 @@ class MyVerisurePanel extends LitElement {
     }
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
-    const deviceSettingsRoute = /^#(?:svk-sound|smart-lock-settings)(?:-[a-f0-9]{64})?$/.test(anchor);
+    const deviceSettingsRoute = /^#(?:svk-sound|smart-lock-settings)(?:-[a-f0-9]{64})?$/.test(anchor) || anchor === "#reader-quick-locking";
     const suspensionRoute = /^#sensor-suspensions(?:-[a-f0-9]{64})?$/.test(anchor);
     if ((deviceSettingsRoute || suspensionRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#wifi-signal", "#panel-power", "#panel-exceptions", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
@@ -1529,6 +1559,7 @@ class MyVerisurePanel extends LitElement {
     this._systemInformation = new SystemInformationRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._svkSound = new SvkSoundRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._doorbell = new DoorbellRoutingRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._readerQuickLocking = new ReaderQuickLockingRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._conectameStatus = new ConectameStatusRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._incidents = new IncidentHistory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._invoices = new InvoicesRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
@@ -1574,6 +1605,7 @@ class MyVerisurePanel extends LitElement {
     this._systemInformation?.clear();
     this._svkSound?.clear();
     this._doorbell?.clear();
+    this._readerQuickLocking?.clear();
     this._conectameStatus?.clear();
     this._incidents?.clear();
     this._invoices?.clear();
@@ -1595,6 +1627,7 @@ class MyVerisurePanel extends LitElement {
     this._systemInformation?.reconcile(selected);
     this._svkSound?.reconcile(selected);
     this._doorbell?.reconcile(selected);
+    this._readerQuickLocking?.reconcile(selected);
     this._conectameStatus?.reconcile(selected);
     this._incidents?.reconcile(selected);
     this._invoices?.reconcile(selected);
@@ -1619,7 +1652,7 @@ class MyVerisurePanel extends LitElement {
     if (exceptions?.state === "reported") expiries.push(exceptions.expires_at);
     const photo = this._activityPhoto?.visible(this._controller.state.selected, this._controller.history());
     if (photo) expiries.push(photo.selection.expiresAt);
-    const reads = [this._doorbell, this._invoices, this._contract, this._wifiSignal, this._panelExceptions,
+    const reads = [this._doorbell, this._readerQuickLocking, this._invoices, this._contract, this._wifiSignal, this._panelExceptions,
       this._smartLockSettings, this._sensorSuspensions, this._activityPhoto]
       .filter(read => read?.state);
     const wait = Math.min(...reads.map(read => read.state.expiry - read.now()), (Math.min(...expiries) - now) * 1000);
@@ -2475,6 +2508,30 @@ class MyVerisurePanel extends LitElement {
       </div>` : ""}
     </section>`;
   }
+  _readerQuickLockingView(selected, busy) {
+    const scope = readerQuickLockingScope(selected);
+    if (!scope || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin !== true) return "";
+    const current = this._readerQuickLocking?.state;
+    const state = current?.entry === selected.entry_id && current.scope === scope ? current : null;
+    const result = state?.rows;
+    return html`<section id="reader-quick-locking" aria-label=${this._t("quick_locking")}>
+      <h2>${this._t("quick_locking")}</h2>
+      ${this._button(this._t("quick_locking_read"), () => {
+        if (!this._privateActive() && this._controller.state.selected === selected) this._readerQuickLocking.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("quick_locking_hide"), () => this._readerQuickLocking.clear()) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${result ? html`<div aria-live="polite">
+        <p>${this._t("quick_locking_" + result.state)}</p>
+        ${result.readers.length ? html`<dl class="routine-details">${result.readers.map(({ alias, enabled }) => html`
+          <dt><bdi>${alias ?? this._t("quick_locking_reader")}</bdi></dt>
+          <dd>${this._t(enabled === null ? "quick_locking_unreported" : enabled ? "yes" : "no")}</dd>`)}</dl>` : ""}
+        ${result.omitted ? html`<p>${this._t("quick_locking_omitted")} · ${result.omitted}</p>` : ""}
+        <p>${this._t("svk_sound_received")}${this._time(result.receivedAt)}</p>
+      </div>` : ""}
+    </section>`;
+  }
   _svkSoundView(selected, busy) {
     const devices = svkSoundDevices(selected);
     if (!devices.length || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
@@ -2893,6 +2950,7 @@ class MyVerisurePanel extends LitElement {
       || !!this._systemInformation?.state?.pending
       || !!this._svkSound?.state?.pending
       || !!this._doorbell?.state?.pending
+      || !!this._readerQuickLocking?.state?.pending
       || !!this._wifiSignal?.state?.pending
       || !!this._panelExceptions?.state?.pending
       || !!this._conectameStatus?.state?.pending
@@ -2963,6 +3021,7 @@ class MyVerisurePanel extends LitElement {
         ${this._systemInformationView(state.selected, busy)}
         ${this._svkSoundView(state.selected, busy)}
         ${this._doorbellView(state.selected, busy)}
+        ${this._readerQuickLockingView(state.selected, busy)}
         ${this._wifiSignalView(state.selected, busy)}
         ${this._panelPowerView(state.selected)}
         ${this._panelExceptionsView(state.selected, busy)}

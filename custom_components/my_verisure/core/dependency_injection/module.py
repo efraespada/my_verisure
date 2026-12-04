@@ -39,6 +39,7 @@ from ..api.management_client import ManagementClient
 from ..application.management import ManagementRepository
 from ..application.legacy_installation_users import LegacyUsersRepository
 from ..application.connected_camera_inventory import CameraInventoryRepository
+from ..application.reader_quick_locking import ReaderQuickLockingRepository
 from ..application.smart_lock_status import SmartLockStatusRepository
 from ..application.smart_lock_settings import SmartLockSettingsRepository
 from ..application.sensor_suspensions import SensorSuspensionsRepository
@@ -182,6 +183,10 @@ class MyVerisureModule(Module):
     @provider
     def provide_sensor_suspensions_repository(self, management: ManagementRepository) -> SensorSuspensionsRepository:
         return cast(SensorSuspensionsRepository, management)
+
+    @provider
+    def provide_reader_quick_locking_repository(self, management: ManagementRepository) -> ReaderQuickLockingRepository:
+        return cast(ReaderQuickLockingRepository, management)
 
     @provider
     def provide_activity_photo_repository(self, management: ManagementRepository) -> ActivityPhotoRepository:

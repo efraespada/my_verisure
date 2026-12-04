@@ -32,6 +32,7 @@ from .sensor_suspensions_entities import SensorSuspensionsButton
 from .system_information_entities import SystemInformationButton
 from .svk_sound_entities import async_discover_svk_sound
 from .doorbell_routing_entities import DoorbellRoutingButton
+from .reader_quick_locking_entities import ReaderQuickLockingButton
 from .credential_recovery import CredentialRecoveryButton, credential_recovery_available
 from .conectame_status_entities import ConectameStatusButton
 from .panel_exceptions_entities import PanelExceptionsButton
@@ -195,6 +196,7 @@ async def async_setup_entry(
     async_discover_private_installation_link(config_entry, async_add_entities, SystemInformationButton)
     async_discover_svk_sound(config_entry, async_add_entities)
     async_discover_private_device_links(config_entry, async_add_entities, DoorbellRoutingButton)
+    async_discover_private_device_links(config_entry, async_add_entities, ReaderQuickLockingButton)
     async_discover_private_installation_link(config_entry, async_add_entities, ConectameStatusButton)
     async_discover_private_installation_link(config_entry, async_add_entities, PanelPowerButton)
     async_discover_private_installation_link(config_entry, async_add_entities, PanelExceptionsButton)

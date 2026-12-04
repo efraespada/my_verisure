@@ -927,6 +927,9 @@
       "open_doorbell_routing": {
         "name": "Open Verisure doorbell destinations"
       },
+      "open_reader_quick_locking": {
+        "name": "Open Verisure reader closing settings"
+      },
       "open_conectame_status": {
         "name": "Open Conéctame service status"
       },

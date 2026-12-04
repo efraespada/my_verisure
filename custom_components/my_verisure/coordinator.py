@@ -78,6 +78,9 @@ from .core.application.system_information import (
     SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationRepository, SystemInformationScope,
 )
 from .core.application.doorbell_routing import DOORBELL_UNAVAILABLE, DoorbellRouting, DoorbellRoutingRepository, DoorbellScope, doorbell_readers
+from .core.application.reader_quick_locking import (
+    QUICK_LOCKING_UNAVAILABLE, ReaderQuickLocking, ReaderQuickLockingRepository, ReaderQuickLockingScope, quick_locking_targets,
+)
 from .core.application.svk_sound import (
     SVK_SOUND_EXPIRED, SVK_SOUND_UNAVAILABLE, SvkSoundLevels, SvkSoundRepository, SvkSoundReview,
     SvkSoundScope, SvkSoundSettings, SvkSoundSnapshot, svk_sound_targets,
@@ -1102,6 +1105,37 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             return SvkSoundScope.open(context, self.get_session_hash(), targets)
         except ManagementError:
             return None
+
+    @callback
+    def reader_quick_locking_scope(self) -> ReaderQuickLockingScope | None:
+        try:
+            context = self._private_installation_context(QUICK_LOCKING_UNAVAILABLE)
+            entry = self.config_entry.entry_id
+            inventory = physical_inventory(self.data, self.installation_id)
+            registry = dr.async_get(self.hass)
+            targets = tuple(target for target in quick_locking_targets(entry, self.installation_id, inventory)
+                            if (device := registry.async_get_device_by_identifier((DOMAIN, target.reference), entry))
+                            is not None and not device.disabled)
+            return ReaderQuickLockingScope.open(context, self.get_session_hash(), targets)
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_reader_quick_locking(self, binding: str, user_allowed: Callable[[], bool]) -> ReaderQuickLocking:
+        scope = self.reader_quick_locking_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(QUICK_LOCKING_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.reader_quick_locking_scope() != scope:
+                raise ManagementError(QUICK_LOCKING_UNAVAILABLE)
+
+        async def read() -> ReaderQuickLocking:
+            context = self._private_installation_context(QUICK_LOCKING_UNAVAILABLE)
+            repository = self.composition_root.get(cast(type[ReaderQuickLockingRepository], ReaderQuickLockingRepository))
+            return await repository.reader_quick_locking(context, scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
 
     @callback
     def doorbell_scope(self) -> DoorbellScope | None:

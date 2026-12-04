@@ -89,6 +89,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
     information = coordinator.system_information_scope()
     keypad_sound = coordinator.svk_sound_scope()
     doorbell = coordinator.doorbell_scope() if view["reason"] is None else None
+    reader_quick_locking = coordinator.reader_quick_locking_scope() if view["reason"] is None else None
     conectame = coordinator.conectame_status_scope()
     incidents = coordinator.incident_history_scope()
     invoices = coordinator.invoice_scope()
@@ -119,6 +120,8 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
                                              "svk_sound_scope": keypad_sound.binding if keypad_sound is not None else None,
                                              "svk_sound_devices": [target.reference for target in keypad_sound.targets] if keypad_sound is not None else [],
                                              "doorbell_scope": doorbell.binding if doorbell is not None else None,
+                                             "reader_quick_locking_scope": reader_quick_locking.binding if reader_quick_locking is not None else None,
+                                             "reader_quick_locking_devices": [target.reference for target in reader_quick_locking.targets] if reader_quick_locking is not None else [],
                                              "conectame_status_scope": conectame.binding if conectame is not None else None,
                                              "incident_history_scope": incidents.binding if incidents is not None else None,
                                              "invoice_scope": invoices.binding if invoices is not None else None,

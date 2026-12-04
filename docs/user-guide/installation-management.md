@@ -122,6 +122,15 @@ si la respuesta carece de destinos, si Verisure no los informa o si alguno
 no coincide con los dispositivos registrados en HA. La hora indica cuándo
 llegó la consulta. [Evidencia](../validation/2026-12-04-doorbell-routing.md)
 
+## Cerrar puerta sin autenticación
+
+En un panel particionado compatible, abre este apartado desde la ficha
+del lector, la ficha de la instalación o el panel de My Verisure. Pulsa
+**Consultar ajustes de lectores** para ver el ajuste guardado de cada
+lector y el resumen de la instalación. Una lectura incompleta deja el
+ajuste general sin confirmar. Consultar este apartado no acciona la puerta.
+[Evidencia](../validation/2026-12-04-reader-quick-locking.md)
+
 ## Alimentación del panel Verisure
 
 Abre **Alimentación del panel Verisure** en el panel o desde la ficha de la
