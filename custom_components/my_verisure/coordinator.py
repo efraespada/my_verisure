@@ -66,8 +66,9 @@ from .core.application.smart_lock_status import (
     smart_lock_targets,
 )
 from .core.application.smart_lock_settings import (
-    SMART_LOCK_REVIEW_EXPIRED, SMART_LOCK_SETTINGS_UNAVAILABLE, SmartLockAssistantReview, SmartLockSettings,
-    SmartLockSettingsRepository, SmartLockSettingsScope, lock_settings_baseline, valid_assistant_time,
+    SMART_LOCK_REVIEW_EXPIRED, SMART_LOCK_SETTINGS_UNAVAILABLE, SmartLockAutolockChange, SmartLockChange,
+    SmartLockSettings, SmartLockSettingsRepository, SmartLockSettingsReview, SmartLockSettingsScope,
+    lock_settings_baseline, valid_assistant_time,
 )
 from .core.application.sensor_suspensions import (
     SENSOR_SUSPENSIONS_UNAVAILABLE, SensorSuspensions, SensorSuspensionsRepository, SensorSuspensionsScope, suspension_targets,
@@ -263,7 +264,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         self._installation_alias_review: InstallationAliasReview | None = None
         self._svk_sound_review: SvkSoundReview | None = None
         self._reader_quick_locking_review: QuickLockingReview | None = None
-        self._smart_lock_assistant_review: SmartLockAssistantReview | None = None
+        self._smart_lock_settings_review: SmartLockSettingsReview | None = None
         
         project_root = Path(hass.config.path(STORAGE_DIR)) / f"my_verisure_{entry.entry_id}"
         session_file = project_root / "data" / "session.json"
@@ -1043,8 +1044,8 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     @_entry_operation
     async def async_smart_lock_settings(
         self, binding: str, reference: str, actor: str, user_allowed: Callable[[], bool], *,
-        prepare: bool = False, update: tuple[str, int] | None = None,
-    ) -> tuple[SmartLockSettings, str | None, bool | None]:
+        prepare: bool = False, prepare_autolock: bool = False, update: tuple[str, SmartLockChange] | None = None,
+    ) -> tuple[SmartLockSettings, SmartLockSettingsReview | None, bool | None]:
         scope = self.smart_lock_settings_scope()
         if scope is None or scope.binding != binding:
             raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE)
@@ -1054,32 +1055,38 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             if not user_allowed() or self.smart_lock_settings_scope() != scope:
                 raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE)
 
-        async def read_or_change() -> tuple[SmartLockSettings, str | None, bool | None]:
+        async def read_or_change() -> tuple[SmartLockSettings, SmartLockSettingsReview | None, bool | None]:
             repository = self.composition_root.get(cast(type[SmartLockSettingsRepository], SmartLockSettingsRepository))
             context = self._private_installation_context(SMART_LOCK_SETTINGS_UNAVAILABLE)
             if update is None:
-                self._smart_lock_assistant_review = None
-                settings = await repository.smart_lock_settings(context, scope, reference, guard)
+                self._smart_lock_settings_review = None
+                snapshot = await repository.smart_lock_settings(
+                    context, scope, reference, guard, include_calibration=prepare_autolock and scope.unique_installation_lock,
+                )
+                settings = snapshot.settings
                 if prepare and context.panel in PARTITION_PANELS and valid_assistant_time(settings["hold_back_latch_time"]):
-                    token = token_hex(16)
-                    self._smart_lock_assistant_review = SmartLockAssistantReview(
-                        token, scope, reference, actor, lock_settings_baseline(settings), monotonic() + 300,
+                    prepared_review = SmartLockSettingsReview(
+                        token_hex(16), scope, reference, actor, lock_settings_baseline(settings), monotonic() + 300,
+                        calibration_type=snapshot.calibration_type if snapshot.autolock_available(scope) else None,
                     )
-                    return settings, token, None
+                    self._smart_lock_settings_review = prepared_review
+                    return settings, prepared_review, None
                 return settings, None, None
-            review = self._smart_lock_assistant_review
+            review = self._smart_lock_settings_review
             if review is None:
                 raise ManagementError(SMART_LOCK_REVIEW_EXPIRED)
-            token, seconds = update
+            token, change = update
             review.require(scope, reference, actor, token, monotonic())
-            self._smart_lock_assistant_review = None
+            if isinstance(change, SmartLockAutolockChange) and review.calibration_type is None:
+                raise ManagementError(SMART_LOCK_REVIEW_EXPIRED)
+            self._smart_lock_settings_review = None
 
             def require_current_review() -> None:
                 guard()
                 if monotonic() >= review.deadline:
                     raise ManagementError(SMART_LOCK_REVIEW_EXPIRED)
 
-            settings, changed = await repository.change_smart_lock_assistant(context, review, seconds, require_current_review)
+            settings, changed = await repository.change_smart_lock_settings(context, review, change, require_current_review)
             return settings, None, changed
 
         return await self._async_read_private_installation(guard, read_or_change)
@@ -3114,7 +3121,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         self._installation_alias_review = None
         self._svk_sound_review = None
         self._reader_quick_locking_review = None
-        self._smart_lock_assistant_review = None
+        self._smart_lock_settings_review = None
         owner = self.__dict__.get("_cleanup_task")
         if owner is None:
             owner = asyncio.create_task(self._async_cleanup_owned(), name="my_verisure_entry_cleanup")

@@ -109,6 +109,13 @@ permite **Ajustar asistente de apertura**. Elige la duración y pulsa
 **Confirmar y guardar asistente de apertura**. La tarjeta muestra el valor
 después de que Verisure lo confirme mediante una nueva lectura.
 
+Con una sola cerradura identificada en la instalación y una lectura completa,
+la tarjeta ofrece **Ajustar cierre automático** y **Ajustar demora del cierre
+automático**. Selecciona un cambio y pulsa **Confirmar y guardar cierre
+automático**. El resultado se confirma mediante una lectura nueva del ajuste
+y del inventario de cerraduras.
+[Evidencia del cierre automático](../validation/2026-12-04-lock-autolock.md)
+
 ## Información del sistema Verisure
 
 Desde la ficha de la instalación, **Abrir información del sistema Verisure**

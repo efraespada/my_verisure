@@ -25,8 +25,9 @@ from .contract_document_client import ContractDocumentClient
 from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
 from ..application.smart_lock_status import SMART_LOCK_STATUS_UNAVAILABLE, SmartLockStatus, SmartLockStatusScope, SmartLockTarget, smart_lock_status
 from ..application.smart_lock_settings import (
-    SMART_LOCK_SETTINGS_UNAVAILABLE, SmartLockAssistantReview, SmartLockAssistantUnconfirmed, SmartLockSettings,
-    SmartLockSettingsScope, lock_autolock, smart_lock_settings,
+    SMART_LOCK_SETTINGS_UNAVAILABLE, SmartLockAutolockChange, SmartLockChange, SmartLockSettings, SmartLockSettingsReview,
+    SmartLockSettingsScope, SmartLockSettingsUnconfirmed, SmartLockSnapshot, lock_autolock, lock_calibration,
+    require_unique_lock, smart_lock_settings,
 )
 from ..application.sensor_suspensions import (
     SENSOR_SUSPENSIONS_UNAVAILABLE, SensorSuspensions, SensorSuspensionsScope, SuspensionTarget, sensor_suspensions,
@@ -450,56 +451,76 @@ class ManagementClient(BaseClient):
 
     async def smart_lock_settings(
         self, context: ManagementContext, scope: SmartLockSettingsScope, reference: str, guard: Callable[[], None],
-    ) -> SmartLockSettings:
+        *, include_calibration: bool = False,
+    ) -> SmartLockSnapshot:
         target = scope.target(reference)
         wire = self._private_management_wire(context, scope, guard)
         legacy = context.panel in LEGACY_PANELS
         try:
             async with asyncio.timeout(_OPERATION_SECONDS):
-                return await self._read_smart_lock_settings(wire, scope, target, legacy, guard)
+                return await self._read_smart_lock_settings(wire, scope, target, legacy, guard,
+                                                            include_calibration=include_calibration)
         except TimeoutError:
             raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE) from None
 
     @staticmethod
     async def _read_smart_lock_settings(
         wire: _ManagementRequest, scope: SmartLockSettingsScope, target: SmartLockTarget,
-        legacy: bool, guard: Callable[[], None],
-    ) -> SmartLockSettings:
+        legacy: bool, guard: Callable[[], None], *, include_calibration: bool = False,
+    ) -> SmartLockSnapshot:
         if legacy:
             initial = await wire.read(q.DANALOCK_SETTINGS, expect_result=False, guard=guard,
                                       deviceId=target.device_id, deviceType="DR")
             payload = await wire.wait_for_completion(initial, q.DANALOCK_SETTINGS_STATUS, {},
                                                      accept_immediate=False, guard=guard)
         else:
-            payload = await wire.read(q.SMART_LOCK_SETTINGS, guard=guard,
+            query = q.SMART_LOCK_REVIEW_SETTINGS if include_calibration else q.SMART_LOCK_SETTINGS
+            payload = await wire.read(query, guard=guard,
                                       deviceId=target.device_id, deviceType="DR", keytype="0")
         settings, missing_autolock = smart_lock_settings(payload, target, legacy=legacy)
         if missing_autolock and scope.unique_installation_lock:
             autolock = await wire.read(q.LOCK_AUTOLOCK_SETTINGS, expect_result=False, guard=guard)
             settings["autolock"] = lock_autolock(autolock)
-        return settings
+        calibration = lock_calibration(payload) if include_calibration and not legacy and not missing_autolock else None
+        return SmartLockSnapshot(settings, calibration)
 
-    async def change_smart_lock_assistant(
-        self, context: ManagementContext, review: SmartLockAssistantReview, seconds: int, guard: Callable[[], None],
+    async def change_smart_lock_settings(
+        self, context: ManagementContext, review: SmartLockSettingsReview, change: SmartLockChange, guard: Callable[[], None],
     ) -> tuple[SmartLockSettings, bool]:
         if context.panel not in PARTITION_PANELS:
             raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE)
         scope = review.scope
+        autolock = change if isinstance(change, SmartLockAutolockChange) else None
+        if autolock is not None and (not scope.unique_installation_lock or review.calibration_type is None):
+            raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE)
         target = scope.target(review.reference)
         wire = self._private_management_wire(context, scope, guard)
         attempted = accepted = False
         try:
             async with asyncio.timeout(_OPERATION_SECONDS):
-                current = await self._read_smart_lock_settings(wire, scope, target, False, guard)
-                patch = review.input_for(current, seconds)
-                if current["hold_back_latch_time"] == seconds:
-                    return current, False
+                current = await self._read_smart_lock_settings(wire, scope, target, False, guard,
+                                                               include_calibration=autolock is not None)
+                values: dict[str, Any]
+                if isinstance(change, SmartLockAutolockChange):
+                    values = review.autolock_input_for(current, change)
+                    if change.matches(current.settings):
+                        return current.settings, False
+                    require_unique_lock(await wire.read(q.SMART_LOCK_ROSTER, guard=guard), target)
+                    query = q.SET_SMART_LOCK_AUTOLOCK
+                else:
+                    patch = review.input_for(current.settings, change)
+                    if current.settings["hold_back_latch_time"] == change:
+                        return current.settings, False
+                    values = {"deviceId": target.device_id, "deviceType": "DR", "input": patch}
+                    query = q.SET_SMART_LOCK_ASSISTANT
                 attempted = True
-                initial = await wire.read(q.SET_SMART_LOCK_ASSISTANT, expect_result=False, guard=guard,
-                                          deviceId=target.device_id, deviceType="DR", input=patch)
+                initial = await wire.read(query, expect_result=False, guard=guard, **values)
                 accepted = initial.get("res") in ("OK", "WAIT")
                 await wire.wait_for_completion(initial, q.SMART_LOCK_ASSISTANT_STATUS, {}, accept_immediate=True, guard=guard)
-                observed = await self._read_smart_lock_settings(wire, scope, target, False, guard)
+                observed = await self._read_smart_lock_settings(wire, scope, target, False, guard,
+                                                                include_calibration=autolock is not None)
+                if autolock is not None:
+                    require_unique_lock(await wire.read(q.SMART_LOCK_ROSTER, guard=guard), target)
         except ManagementVerificationRequired as exc:
             if not accepted:
                 raise
@@ -508,11 +529,13 @@ class ManagementClient(BaseClient):
             raise
         except (MyVerisureError, TimeoutError):
             if attempted:
-                raise SmartLockAssistantUnconfirmed(SMART_LOCK_SETTINGS_UNAVAILABLE) from None
+                raise SmartLockSettingsUnconfirmed(SMART_LOCK_SETTINGS_UNAVAILABLE) from None
             raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE) from None
-        if not review.confirmed(observed, seconds):
-            raise SmartLockAssistantUnconfirmed(SMART_LOCK_SETTINGS_UNAVAILABLE)
-        return observed, True
+        confirmed = (review.autolock_confirmed(observed, change) if isinstance(change, SmartLockAutolockChange)
+                     else review.confirmed(observed.settings, change))
+        if not confirmed:
+            raise SmartLockSettingsUnconfirmed(SMART_LOCK_SETTINGS_UNAVAILABLE)
+        return observed.settings, True
 
     async def sensor_suspensions(
         self, context: ManagementContext, scope: SensorSuspensionsScope, target: SuspensionTarget | None,

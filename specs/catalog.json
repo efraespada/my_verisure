@@ -840,7 +840,7 @@
       "id": "smart-lock-management",
       "title": "Smart lock status, actions and settings",
       "status": "draft",
-      "scope": "Management branch lists eligible lock programs and exposes a private reported lock-state read from the panel and from installation and lock device cards. Official services 519 and 52, active DR slot and private scope are verified in the public contract and synthetic HA tests. A separate service-519 settings read uses the selected lock, one direct partitioned query or bounded FAST/FSW status polling. The public settings route and synthetic HA acceptance distinguish lock-specific values from an eligible single-lock installation fallback. On eligible partitioned locks, the private review edits door assistance with independent readback. Compatible Verisure hardware, live timing and write acceptance, model, lock entity, other settings edits and actuation remain unverified. The household Nuki Smart Lock Ultra uses Matter.",
+      "scope": "Management branch lists eligible lock programs and exposes a private reported lock-state read from the panel and from installation and lock device cards. Official services 519 and 52, active DR slot and private scope are verified in the public contract and synthetic HA tests. A separate service-519 settings read uses the selected lock, one direct partitioned query or bounded FAST/FSW status polling. The public settings route and synthetic HA acceptance distinguish lock-specific values from an eligible single-lock installation fallback. On eligible partitioned locks, the private review edits door assistance with independent readback. The automatic locking review requires one fresh roster target on a partitioned installation, updates only enablement or delay and confirms preserved settings independently. Compatible Verisure hardware, live timing and write acceptance, model, lock entity, other settings edits and actuation remain unverified. The household Nuki Smart Lock Ultra uses Matter.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-04",
       "specs": [
@@ -880,7 +880,8 @@
         "docs/validation/2026-12-04-smart-lock-settings.md",
         "docs/superpowers/plans/2026-12-04-smart-lock-settings.md",
         "docs/validation/2026-12-04-lock-door-assistant.md",
-        "docs/superpowers/plans/2026-12-04-lock-door-assistant.md"
+        "docs/superpowers/plans/2026-12-04-lock-door-assistant.md",
+        "docs/validation/2026-12-04-lock-autolock.md"
       ]
     },
     {

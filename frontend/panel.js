@@ -35,7 +35,7 @@ import { remoteRevisionAllowed, remoteRevisionModel, remoteRevisionReport } from
 import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
 import { ConnectedCameraInventory, cameraCapabilities, cameraInventoryScope } from "./connected-camera-inventory.js";
 import { SmartLockStatusRead, smartLockStatusScope } from "./smart-lock-status.js";
-import { SmartLockSettingsRead, doorAssistantTimes, smartLockSettingsDevices, smartLockSettingsScope } from "./smart-lock-settings.js";
+import { SmartLockSettingsRead, doorAssistantTimes, smartLockAutolockTimes, smartLockSettingsDevices, smartLockSettingsScope } from "./smart-lock-settings.js";
 import { SensorSuspensionsRead, sensorSuspensionDevices, sensorSuspensionsScope } from "./sensor-suspensions.js";
 import { SystemInformationRead, systemInformationFields, systemInformationScope } from "./system-information.js";
 import { MaintenanceHistoryRead, maintenanceHistoryScope } from "./maintenance-history.js";
@@ -119,6 +119,10 @@ const messages = {
     smart_lock_assistant_save: "Confirm and save door assistant",
     smart_lock_assistant_discard: "Discard proposed change",
     smart_lock_assistant_saved: "Verisure confirmed the saved door assistant setting.",
+    smart_lock_autolock_saved: "Verisure confirmed the saved automatic locking setting.",
+    smart_lock_autolock_choose: "Set automatic locking",
+    smart_lock_autolock_delay: "Set automatic locking delay",
+    smart_lock_autolock_save: "Confirm and save automatic locking",
     smart_lock_assistant_same: "Verisure confirmed that the setting already matched.",
     smart_lock_assistant_unconfirmed: "The save could not be confirmed. Read the lock settings before trying again.",
     smart_lock_assistant_accepted_verification: "Verisure accepted the change. Verify access in the official app and read the lock settings again.",
@@ -657,6 +661,10 @@ const messages = {
     smart_lock_assistant_save: "Confirmar y guardar asistente de apertura",
     smart_lock_assistant_discard: "Descartar el cambio propuesto",
     smart_lock_assistant_saved: "Verisure confirmó el ajuste guardado del asistente de apertura.",
+    smart_lock_autolock_saved: "Verisure confirmó el ajuste guardado del cierre automático.",
+    smart_lock_autolock_choose: "Ajustar cierre automático",
+    smart_lock_autolock_delay: "Ajustar demora del cierre automático",
+    smart_lock_autolock_save: "Confirmar y guardar cierre automático",
     smart_lock_assistant_same: "Verisure confirmó que el ajuste ya tenía ese valor.",
     smart_lock_assistant_unconfirmed: "No se pudo confirmar el guardado. Consulta los ajustes antes de intentarlo de nuevo.",
     smart_lock_assistant_accepted_verification: "Verisure aceptó el cambio. Verifica el acceso en la app oficial y vuelve a consultar los ajustes.",
@@ -2427,20 +2435,32 @@ class MyVerisurePanel extends LitElement {
             </dl>
             <p>${this._t("svk_sound_received")}${this._time(row.receivedAt)}</p>
             ${typeof row.changed === "boolean" ? html`<p role="status">${this._t(row.changed
-              ? "smart_lock_assistant_saved" : "smart_lock_assistant_same")}</p>` : ""}
+              ? (row.autolockChanged ? "smart_lock_autolock_saved" : "smart_lock_assistant_saved") : "smart_lock_assistant_same")}</p>` : ""}
             ${row.review && selected.smart_lock_assistant_edit === true ? html`
               <label>${this._t("smart_lock_assistant_choose")}
                 <select ?disabled=${busy} @change=${event => this._smartLockSettings.chooseAssistant(Number(event.currentTarget.value))}>
-                  ${doorAssistantTimes.map(seconds => html`<option value=${seconds} .selected=${seconds === (state.draft ?? row.latch)}>
+                  ${doorAssistantTimes.map(seconds => html`<option value=${seconds} .selected=${seconds === (state.draft?.seconds ?? row.latch)}>
                     ${seconds === 0 ? this._t("smart_lock_settings_off") : duration(seconds)}
                   </option>`)}
                 </select>
               </label>
+              ${row.autolockEditable ? html`
+                <label>${this._t("smart_lock_autolock_choose")}
+                  <select ?disabled=${busy} @change=${event => this._smartLockSettings.chooseAutolock("active", event.currentTarget.value === "on")}>
+                    <option value="off" .selected=${!(state.draft?.active ?? row.active)}>${this._t("smart_lock_settings_off")}</option>
+                    <option value="on" .selected=${state.draft?.active ?? row.active}>${this._t("smart_lock_settings_on")}</option>
+                  </select>
+                </label>
+                <label>${this._t("smart_lock_autolock_delay")}
+                  <select ?disabled=${busy} @change=${event => this._smartLockSettings.chooseAutolock("timeout_seconds", Number(event.currentTarget.value))}>
+                    ${smartLockAutolockTimes.map(seconds => html`<option value=${seconds} .selected=${seconds === (state.draft?.timeout_seconds ?? row.timeout)}>${duration(seconds)}</option>`)}
+                  </select>
+                </label>` : ""}
               ${state.draft === undefined ? "" : html`<div class="actions">
-                ${this._button(this._t("smart_lock_assistant_save"), () => {
-                  if (!this._privateActive() && this._controller.state.selected === selected) this._smartLockSettings.saveAssistant(selected, device.reference);
+                ${this._button(this._t(state.draft.seconds === undefined ? "smart_lock_autolock_save" : "smart_lock_assistant_save"), () => {
+                  if (!this._privateActive() && this._controller.state.selected === selected) this._smartLockSettings.saveSettings(selected, device.reference);
                 }, busy)}
-                ${this._button(this._t("smart_lock_assistant_discard"), () => this._smartLockSettings.cancelAssistant(), busy)}
+                ${this._button(this._t("smart_lock_assistant_discard"), () => this._smartLockSettings.cancelChange(), busy)}
               </div>`}` : ""}
           </div>` : ""}
         </my-verisure-card-v1>`;

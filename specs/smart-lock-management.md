@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: smart-lock-management
-- Delivery: Private on-demand lock state and settings reads, and eligible lock program listings. Physical commands, settings edits and a HA lock entity require compatible hardware acceptance.
+- Delivery: Private on-demand lock state and settings reads, eligible lock program listings, and reviewed door assistant and single-lock automatic locking settings. Physical and household acceptance remains open for compatible Verisure hardware.
 - Last verified: 2026-12-04, official web read contract and synthetic HA acceptance. Household hardware provenance verified on 2026-12-02.
 - Owners: My Verisure maintainers
 - Scope: Door lock state, explicit actuation, settings, auto-lock, calibration and schedules
@@ -62,7 +62,7 @@ Start with the model and read-only state. Add each actuation only when provider 
 | Actuation | `xSChangeSmartlockMode` and status variants. A `lock:Boolean` input leaves the separate open capability unproven |
 | Configuration | The private selected-device read uses `xSGetSmartlockConfig` on partitioned panels and `xSGetDanalockConfig` followed by its status query on FAST/FSW. A result must identify the selected lock slot |
 | Door assistant | The eligible partitioned selected-lock read prepares a five-minute private review. A confirmed change uses `xSEditSmartlockConfig` for one lock and independently checks the reported duration and unchanged observed auto-lock settings. FAST/FSW edits and household acceptance remain open |
-| Auto-lock | The selected-device configuration supplies enablement and the reported timeout. When its auto-lock member is absent, a partitioned installation with exactly one identified lock can use the installation-wide `xSGetAutolockConfig` fallback. Editing still requires contract and hardware acceptance |
+| Auto-lock | The selected-device configuration supplies enablement and the reported timeout. When its auto-lock member is absent, a partitioned installation with exactly one identified lock can use the installation-wide `xSGetAutolockConfig` fallback for display. A reviewed `xSEditSmartlockAutolock` change requires an authoritative selected-lock baseline and a fresh roster with exactly one matching lock. It edits enablement or an official delay preset and preserves the other setting, hold-back duration and calibration. The installation-wide contract and synthetic behavior are verified. Compatible household hardware and multi-lock behavior remain open |
 | Calibration | `xSCalibrateSmartlock` and status. Use an authorized guided procedure |
 | Schedules | DoorlockScheduler, scoped to hardware and [provider routines](provider-routines-and-schedules.md) |
 
@@ -83,7 +83,11 @@ entry surfaces. The permitted durations are 0, 3, 5, 10 and 15 seconds.
 The review binds the displayed baseline to the current HA and Verisure
 sessions. A conflicting or expired review stops before any mutation.
 After a submitted change, independent settings readback is required to
-show a confirmed result. [Door assistant evidence](../docs/validation/2026-12-04-lock-door-assistant.md)
+show a confirmed result. The automatic locking editor requires a single
+registered lock on the partitioned installation. An explicit review shows and
+saves either enablement or delay. The available delays are 30 seconds and 1,
+5, 10, 15, 20 or 30 minutes. A fresh roster must match the selected lock
+before dispatch and after readback. [Door assistant evidence](../docs/validation/2026-12-04-lock-door-assistant.md) · [Automatic locking evidence](../docs/validation/2026-12-04-lock-autolock.md)
 
 ## 8. Clean Architecture design
 
@@ -135,6 +139,7 @@ Document supported models and capabilities, state freshness, readback, automatio
 | LOCK-4 | A lost unlock response causes a read and no repeated actuation |
 | LOCK-5 | Startup performs no calibration or motor work |
 | LOCK-5, LOCK-7 | An authorized administrator reads settings for one lock. A foreign slot or grant revocation discards the result. An absent auto-lock value triggers the aggregate fallback only for one unambiguous partitioned lock |
+| LOCK-4–5, LOCK-7 | One reviewed automatic locking setting sends at most one installation-wide mutation. A missing, replaced or extra lock stops dispatch, and a conflicting roster or setting after dispatch keeps the result unconfirmed |
 | LOCK-6 | An ordinary Night command sends no lock action |
 | LOCK-7 | An entry cannot address another installation's lock |
 

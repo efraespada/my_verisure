@@ -26,9 +26,12 @@ _START = "xSGetDanalockConfig"
 _POLL = "xSGetDanalockConfigStatus"
 _FALLBACK = "xSGetAutolockConfig"
 _SET = "xSEditSmartlockConfig"
+_SET_AUTO = "xSEditSmartlockAutolock"
+_ROSTER = "xSDeviceList"
 _STATUS = "xSEditSmartlockAutolockStatus"
 _REVIEW = "X-My-Verisure-Review"
 _FEATURES = "features { holdBackLatchTime autolock { active timeout } }"
+_FRESH_LOCK = {"type": "DR", "idService": "519", "id": "synthetic-private-lock", "code": "03"}
 
 
 @pytest.fixture
@@ -43,9 +46,10 @@ def settings(locks, monkeypatch):
         root = query.split("(")[0].split()[-1]
         calls.append((root, variables))
         if root == _SETTINGS:
+            features = _FEATURES if "calibrationType" not in query else _FEATURES.replace("autolock", "calibrationType autolock")
             assert query == (f"query {_SETTINGS}($numinst: String!, $panel: String!, $deviceId: String, $keytype: String, "
                              f"$deviceType: String) {{ {_SETTINGS}(numinst: $numinst, panel: $panel, deviceId: $deviceId, "
-                             f"keytype: $keytype, deviceType: $deviceType) {{ res zoneId {_FEATURES} }} }}")
+                             f"keytype: $keytype, deviceType: $deviceType) {{ res zoneId {features} }} }}")
             assert variables == {"numinst": "test", "panel": headers["panel"], "deviceId": "03", "deviceType": "DR", "keytype": "0"}
         elif root == _START:
             assert query == (f"query {_START}($numinst: String!, $panel: String!, $deviceId: String!, $deviceType: String!) "
@@ -67,6 +71,18 @@ def settings(locks, monkeypatch):
             assert query == (f"query {_STATUS}($numinst: String!, $referenceId: String!, $counter: Int!) "
                              f"{{ {_STATUS}(numinst: $numinst, referenceId: $referenceId, counter: $counter) {{ res }} }}")
             assert variables == {"numinst": "test", "referenceId": "synthetic-only-reference", "counter": 1}
+        elif root == _ROSTER:
+            assert query == ("query xSDeviceList($numinst: String!, $panel: String!) { xSDeviceList(numinst: $numinst, panel: $panel) "
+                             "{ res devices { id code type idService } } }")
+            assert variables == {"numinst": "test", "panel": headers["panel"]}
+        elif root == _SET_AUTO:
+            assert query == ("mutation xSEditSmartlockAutolock($numinst: String!, $panel: String!, $autoLockActive: Boolean, "
+                             "$autoLockTimeOut: String, $holdBackLatchTime: Int, $doorStatusCalibration: Int) "
+                             "{ xSEditSmartlockAutolock(numinst: $numinst, panel: $panel, autoLockActive: $autoLockActive, "
+                             "autoLockTimeOut: $autoLockTimeOut, holdBackLatchTime: $holdBackLatchTime, "
+                             "doorStatusCalibration: $doorStatusCalibration) { res referenceId } }")
+            assert variables == {"numinst": "test", "panel": headers["panel"], "holdBackLatchTime": 5,
+                                 "doorStatusCalibration": 2, **control["expected_patch"]}
         else:
             assert root == _FALLBACK and variables == {"numinst": "test"}
             assert query == f"query {_FALLBACK}($numinst: String!) {{ {_FALLBACK}(numinst: $numinst) {{ active timeout }} }}"
@@ -75,13 +91,17 @@ def settings(locks, monkeypatch):
         if control.get("challenge") == root:
             return challenge(root)
         defaults = {
-            _SETTINGS: {"res": "OK", "zoneId": "DR03", "features": {"holdBackLatchTime": control.get("current_seconds", 5),
-                                                                   "autolock": {"active": False, "timeout": "1800"}}},
+            _SETTINGS: {"res": "OK", "zoneId": "DR03", "features": {
+                "holdBackLatchTime": control.get("current_seconds", 5), "calibrationType": control.get("calibration", 2),
+                "autolock": {"active": control.get("current_active", False), "timeout": control.get("current_timeout", "1800")},
+            }},
             _START: {"res": "WAIT", "referenceId": "synthetic-only-reference"},
             _POLL: {"res": "OK", "deviceNumber": 3, "features": {"holdBackLatchTime": 5,
                                                                "autolock": {"active": False, "timeout": "1800"}}},
             _FALLBACK: {"active": True, "timeout": "300"},
             _SET: {"res": "WAIT", "referenceId": "synthetic-only-reference"},
+            _SET_AUTO: {"res": "WAIT", "referenceId": "synthetic-only-reference"},
+            _ROSTER: {"res": "OK", "devices": [_FRESH_LOCK]},
             _STATUS: {"res": "OK"},
         }
         return {"data": {root: control.get(root, defaults[root])}}
@@ -107,6 +127,97 @@ async def review_assistant(hass_client, settings):
     read = await response.json()
     assert read["changed"] is None and len(read["review"]) == 32
     return client, path, {**headers, _REVIEW: read["review"]}
+
+
+async def review_autolock(hass_client, settings):
+    entry, coordinator, _, stored, *_ = settings
+    stored["panel"] = "SDVECUD"
+    path, headers = route(entry, coordinator)
+    client = await hass_client()
+    response = await client.post(path, headers={**headers, _REVIEW: "settings"})
+    assert response.status == 200 and response.headers["Cache-Control"] == "no-store"
+    result = await response.json()
+    assert result["autolock_editable"] is True and len(result["review"]) == 32
+    assert "calibration" not in repr(result).lower()
+    return client, path, {**headers, _REVIEW: result["review"]}
+
+
+@pytest.mark.parametrize(("initial_active", "body", "patch", "changed_value", "expected"), [
+    (False, {"active": True}, {"autoLockActive": True}, {"current_active": True}, {"active": True, "timeout_seconds": 1800}),
+    (True, {"active": False}, {"autoLockActive": False}, {"current_active": False}, {"active": False, "timeout_seconds": 1800}),
+    (False, {"timeout_seconds": 30}, {"autoLockTimeOut": "30"}, {"current_timeout": "30"}, {"active": False, "timeout_seconds": 30}),
+])
+async def test_autolock_write_checks_fresh_roster_and_preserves_every_other_setting(hass_client, settings, initial_active, body, patch, changed_value, expected):
+    *_, calls, control = settings
+    control["current_active"] = initial_active
+    client, path, headers = await review_autolock(hass_client, settings)
+    control["expected_patch"] = patch
+
+    async def accept(root):
+        if root == _SET_AUTO:
+            control.update(changed_value)
+
+    control["hook"] = accept
+    response = await client.put(path, headers=headers, json=body)
+    result = await response.json()
+    assert response.status == 200 and result["changed"] is True and result["review"] is None
+    assert result["settings"] == {"hold_back_latch_time": 5, "autolock": expected}
+    assert [root for root, _ in calls] == [_SETTINGS, _SETTINGS, _ROSTER, _SET_AUTO, _STATUS, _SETTINGS, _ROSTER]
+    assert (await client.put(path, headers=headers, json=body)).status == 404
+
+
+@pytest.mark.parametrize(("failure", "status", "sent"), [
+    ("same", 200, False), ("other_lock", 404, False), ("calibration_changed", 404, False),
+    ("verification", 409, True), ("verification_after_acceptance", 428, True),
+    ("uncertain", 412, True), ("new_lock_after_write", 412, True),
+])
+async def test_autolock_stops_before_conflict_and_requires_reconciliation_after_dispatch(hass_client, settings, failure, status, sent):
+    *_, calls, control = settings
+    client, path, headers = await review_autolock(hass_client, settings)
+    control["expected_patch"] = {"autoLockActive": True}
+    if failure == "other_lock":
+        control[_ROSTER] = {"res": "OK", "devices": [_FRESH_LOCK, {**_FRESH_LOCK, "code": "04"}]}
+    elif failure == "calibration_changed":
+        control["calibration"] = 1
+    elif failure == "verification":
+        control["challenge"] = _SET_AUTO
+    elif failure == "verification_after_acceptance":
+        control["challenge"] = _STATUS
+
+    async def accept(root):
+        if root == _SET_AUTO and failure == "new_lock_after_write":
+            control["current_active"] = True
+            control[_ROSTER] = {"res": "OK", "devices": [_FRESH_LOCK, {**_FRESH_LOCK, "code": "04"}]}
+
+    control["hook"] = accept
+    response = await client.put(path, headers=headers, json={"active": failure != "same"})
+    assert response.status == status
+    assert [root for root, _ in calls].count(_SET_AUTO) == int(sent)
+    assert (await client.put(path, headers=headers, json={"active": True})).status == 404
+
+
+@pytest.mark.parametrize("reason", ["legacy", "two_locks", "unknown_calibration", "aggregate_only", "old_client"])
+async def test_autolock_requires_one_selected_lock_with_an_authoritative_review(hass_client, settings, reason):
+    entry, coordinator, _, stored, _, _, calls, control = settings
+    stored["panel"] = "SDVFAST" if reason == "legacy" else "SDVECUD"
+    if reason == "two_locks":
+        stored["devices"].append({"type": "DR", "id_service": "519", "code": "04", "id": "another-lock", "is_active": False})
+    elif reason == "unknown_calibration":
+        control["calibration"] = None
+    elif reason == "aggregate_only":
+        control[_SETTINGS] = {"res": "OK", "zoneId": "DR03", "features": {"holdBackLatchTime": 5, "calibrationType": 2}}
+    path, headers = route(entry, coordinator)
+    client = await hass_client()
+    preparation = "request" if reason == "old_client" else "settings"
+    response = await client.post(path, headers={**headers, _REVIEW: preparation})
+    result = await response.json()
+    assert response.status == 200 and result.get("autolock_editable") in (None, False)
+    assert bool(result["review"]) == (reason != "legacy")
+    if reason == "aggregate_only":
+        assert result["settings"]["autolock"] == {"active": True, "timeout_seconds": 300}
+    review = result["review"] or "0" * 32
+    assert (await client.put(path, headers={**headers, _REVIEW: review}, json={"active": True})).status == 404
+    assert all(root not in {_ROSTER, _SET_AUTO} for root, _ in calls)
 
 
 @pytest.mark.parametrize("immediate", [False, True])
@@ -198,7 +309,7 @@ async def test_token_expires_and_cannot_be_submitted_from_another_browser(
     other = await hass_client(hass.auth.async_create_access_token(token))
     assert (await other.put(path, headers=headers, json={"seconds": 10})).status == 404
     coordinator = settings[1]
-    monkeypatch.setattr("custom_components.my_verisure.coordinator.monotonic", lambda: coordinator._smart_lock_assistant_review.deadline)
+    monkeypatch.setattr("custom_components.my_verisure.coordinator.monotonic", lambda: coordinator._smart_lock_settings_review.deadline)
     assert (await client.put(path, headers=headers, json={"seconds": 10})).status == 404
     assert [root for root, _ in calls] == [_SETTINGS]
 
@@ -206,7 +317,7 @@ async def test_token_expires_and_cannot_be_submitted_from_another_browser(
 async def test_competing_save_and_expiry_during_preflight_cannot_submit(hass_client, settings, monkeypatch):
     _, coordinator, _, _, _, _, calls, control = settings
     client, path, headers = await review_assistant(hass_client, settings)
-    deadline = coordinator._smart_lock_assistant_review.deadline
+    deadline = coordinator._smart_lock_settings_review.deadline
     now = deadline - 1
     monkeypatch.setattr("custom_components.my_verisure.coordinator.monotonic", lambda: now)
     entered, finish = asyncio.Event(), asyncio.Event()

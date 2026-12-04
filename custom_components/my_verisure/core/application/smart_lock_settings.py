@@ -60,7 +60,7 @@ class SmartLockSettings(TypedDict):
     autolock: LockAutoLock
 
 
-class SmartLockAssistantUnconfirmed(ManagementError):
+class SmartLockSettingsUnconfirmed(ManagementError):
     """A submitted change requires a fresh selected-lock read."""
 
 
@@ -68,14 +68,61 @@ def valid_assistant_time(value: object) -> TypeGuard[int]:
     return type(value) is int and value in DOOR_ASSISTANT_TIMES
 
 
+def valid_autolock_time(value: object) -> TypeGuard[int]:
+    return type(value) is int and str(value) in _AUTOLOCK_DELAYS
+
+
 @dataclass(frozen=True, repr=False)
-class SmartLockAssistantReview:
+class SmartLockSnapshot:
+    settings: SmartLockSettings
+    calibration_type: int | None
+
+    def autolock_available(self, scope: SmartLockSettingsScope) -> bool:
+        return (scope.unique_installation_lock and scope.targets[0].identity is not None and self.calibration_type is not None
+                and valid_assistant_time(self.settings["hold_back_latch_time"])
+                and type(self.settings["autolock"]["active"]) is bool
+                and valid_autolock_time(self.settings["autolock"]["timeout_seconds"]))
+
+
+def lock_calibration(payload: Mapping[str, object]) -> int | None:
+    features = payload.get("features")
+    value = features.get("calibrationType") if isinstance(features, Mapping) else None
+    return value if type(value) is int and -(2**31) <= value < 2**31 else None
+
+
+@dataclass(frozen=True)
+class SmartLockAutolockChange:
+    active: bool | None = None
+    timeout_seconds: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.active is None:
+            if not valid_autolock_time(self.timeout_seconds):
+                raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE)
+        elif type(self.active) is not bool or self.timeout_seconds is not None:
+            raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE)
+
+    def patch(self) -> dict[str, bool | str]:
+        if self.active is not None:
+            return {"autoLockActive": self.active}
+        return {"autoLockTimeOut": str(self.timeout_seconds)}
+
+    def matches(self, settings: SmartLockSettings) -> bool:
+        autolock = settings["autolock"]
+        if self.active is not None:
+            return autolock["active"] == self.active
+        return autolock["timeout_seconds"] == self.timeout_seconds
+
+
+@dataclass(frozen=True, repr=False)
+class SmartLockSettingsReview:
     token: str
     scope: SmartLockSettingsScope
     reference: str
     actor: str
     baseline: tuple[int | None, bool | None, int | None]
     deadline: float
+    calibration_type: int | None = None
 
     def require(self, scope: SmartLockSettingsScope, reference: str, actor: str, token: str, now: float) -> None:
         if (scope != self.scope or reference != self.reference or actor != self.actor
@@ -91,19 +138,57 @@ class SmartLockAssistantReview:
     def confirmed(self, observed: SmartLockSettings, seconds: int) -> bool:
         return lock_settings_baseline(observed) == (seconds, *self.baseline[1:])
 
+    def autolock_input_for(
+        self, current: SmartLockSnapshot, change: SmartLockAutolockChange,
+    ) -> dict[str, bool | str | int]:
+        hold_back = current.settings["hold_back_latch_time"]
+        if (self.calibration_type is None or current.calibration_type != self.calibration_type
+                or not current.autolock_available(self.scope) or not valid_assistant_time(hold_back)
+                or lock_settings_baseline(current.settings) != self.baseline):
+            raise ManagementError(SMART_LOCK_REVIEW_EXPIRED)
+        return {"holdBackLatchTime": hold_back, "doorStatusCalibration": self.calibration_type, **change.patch()}
+
+    def autolock_confirmed(self, observed: SmartLockSnapshot, change: SmartLockAutolockChange) -> bool:
+        hold_back, active, timeout = self.baseline
+        expected = (hold_back, active if change.active is None else change.active,
+                    timeout if change.timeout_seconds is None else change.timeout_seconds)
+        return observed.calibration_type == self.calibration_type and lock_settings_baseline(observed.settings) == expected
+
+
+SmartLockChange = int | SmartLockAutolockChange
+
 
 def lock_settings_baseline(settings: SmartLockSettings) -> tuple[int | None, bool | None, int | None]:
     return settings["hold_back_latch_time"], settings["autolock"]["active"], settings["autolock"]["timeout_seconds"]
 
 
+def require_unique_lock(payload: Mapping[str, object], target: SmartLockTarget) -> None:
+    """Prove that the installation-wide operation can affect only the reviewed lock."""
+    devices = payload.get("devices")
+    if not isinstance(devices, list) or len(devices) > 256 or target.identity is None:
+        raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE)
+    locks: list[Mapping[str, object]] = []
+    for row in devices:
+        if not isinstance(row, Mapping) or not isinstance(row.get("type"), str) or not row["type"]:
+            raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE)
+        if row["type"] == "DR":
+            locks.append(row)
+    if len(locks) != 1:
+        raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE)
+    lock = locks[0]
+    if (lock.get("idService"), lock.get("type"), lock.get("id"), lock.get("code")) != (*target.identity, target.device_id):
+        raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE)
+
+
 class SmartLockSettingsRepository(Protocol):
     async def smart_lock_settings(
         self, context: ManagementContext, scope: SmartLockSettingsScope, reference: str, guard: Callable[[], None],
-    ) -> SmartLockSettings:
+        *, include_calibration: bool = False,
+    ) -> SmartLockSnapshot:
         ...
 
-    async def change_smart_lock_assistant(
-        self, context: ManagementContext, review: SmartLockAssistantReview, seconds: int, guard: Callable[[], None],
+    async def change_smart_lock_settings(
+        self, context: ManagementContext, review: SmartLockSettingsReview, change: SmartLockChange, guard: Callable[[], None],
     ) -> tuple[SmartLockSettings, bool]:
         ...
 

@@ -8,12 +8,12 @@ import pytest
 from custom_components.my_verisure.core.api.management_client import ManagementClient
 from custom_components.my_verisure.core.application.management import ManagementContext, ManagementError
 from custom_components.my_verisure.core.application.smart_lock_settings import (
-    SmartLockAssistantReview, SmartLockSettingsScope, lock_autolock, lock_settings_baseline, smart_lock_settings,
-    valid_assistant_time,
+    SmartLockAutolockChange, SmartLockSettingsReview, SmartLockSettingsScope, SmartLockSnapshot, lock_autolock,
+    lock_calibration, lock_settings_baseline, require_unique_lock, smart_lock_settings, valid_assistant_time,
 )
 from custom_components.my_verisure.core.application.smart_lock_status import SmartLockTarget
 
-_TARGET = SmartLockTarget("physical_synthetic", 3, "Synthetic lock", "03")
+_TARGET = SmartLockTarget("physical_synthetic", 3, "Synthetic lock", "03", ("519", "DR", "synthetic-lock"))
 _CONTEXT = ManagementContext("synthetic", "SDVECUD", "caps", {"519": {}})
 
 
@@ -99,7 +99,7 @@ def test_review_targets_only_the_official_assistant_presets_and_binds_the_baseli
     baseline = smart_lock_settings({"zoneId": "DR03", "features": {
         "holdBackLatchTime": 5, "autolock": {"active": False, "timeout": 1800},
     }}, _TARGET, legacy=False)[0]
-    review = SmartLockAssistantReview("0" * 32, scope, _TARGET.reference, "actor", lock_settings_baseline(baseline), 300)
+    review = SmartLockSettingsReview("0" * 32, scope, _TARGET.reference, "actor", lock_settings_baseline(baseline), 300)
     review.require(scope, _TARGET.reference, "actor", "0" * 32, 299)
     for offered in (0, 3, 5, 10, 15):
         assert review.input_for(baseline, offered) == {"holdBackLatchTime": offered}
@@ -121,8 +121,62 @@ def test_review_targets_only_the_official_assistant_presets_and_binds_the_baseli
 async def test_protected_transport_refuses_legacy_patch_before_provider_admission():
     legacy = replace(_CONTEXT, panel="SDVFAST")
     scope = SmartLockSettingsScope.open(legacy, "session", (_TARGET,), False)
-    review = SmartLockAssistantReview("0" * 32, scope, _TARGET.reference, "actor", (5, False, 1800), 300)
+    review = SmartLockSettingsReview("0" * 32, scope, _TARGET.reference, "actor", (5, False, 1800), 300)
     guard = Mock()
     with pytest.raises(ManagementError):
-        await ManagementClient(Mock()).change_smart_lock_assistant(legacy, review, 10, guard)
+        await ManagementClient(Mock()).change_smart_lock_settings(legacy, review, 10, guard)
+    guard.assert_not_called()
+
+
+@pytest.mark.parametrize("value", [{"active": 1}, {"active": True, "timeout_seconds": 30}, {},
+                                  {"timeout_seconds": "30"}, {"timeout_seconds": 15}])
+def test_autolock_change_encodes_only_one_approved_field(value):
+    with pytest.raises(ManagementError):
+        SmartLockAutolockChange(**value)
+
+
+@pytest.mark.parametrize(("features", "result"), [(None, None), ({"calibrationType": 2}, 2),
+                                                  ({"calibrationType": True}, None), ({"calibrationType": 2**31}, None)])
+def test_private_calibration_observation_is_an_exact_graphql_integer(features, result):
+    assert lock_calibration({"features": features}) == result
+
+
+def test_installation_wide_autolock_requires_fresh_and_unique_matching_roster():
+    lock = {"idService": "519", "type": "DR", "id": "synthetic-lock", "code": "03"}
+    contact = {"idService": "426", "type": "MG", "id": "unrelated-synthetic", "code": "07"}
+    require_unique_lock({"devices": [lock, contact]}, _TARGET)
+    for rows in (None, [], [lock] * 257, [lock, lock], [lock, {}], [lock, 1], [lock, {"type": ""}],
+                 [{**lock, "id": "replaced-lock"}], [{**lock, "code": "04"}]):
+        with pytest.raises(ManagementError):
+            require_unique_lock({"devices": rows}, _TARGET)
+    with pytest.raises(ManagementError):
+        require_unique_lock({"devices": [lock]}, replace(_TARGET, identity=None))
+
+
+def test_autolock_review_checks_exact_calibration_and_unchanged_counterpart():
+    scope = SmartLockSettingsScope.open(_CONTEXT, "session", (_TARGET,), True)
+    settings = {"hold_back_latch_time": 5, "autolock": {"active": False, "timeout_seconds": 1800}}
+    observed = SmartLockSnapshot(settings, 2)
+    review = SmartLockSettingsReview("0" * 32, scope, _TARGET.reference, "actor", lock_settings_baseline(settings), 300, 2)
+    update = SmartLockAutolockChange(active=True)
+    assert observed.autolock_available(scope)
+    assert not observed.autolock_available(replace(scope, targets=(replace(_TARGET, identity=None),)))
+    assert not SmartLockSnapshot({**settings, "autolock": {"active": False, "timeout_seconds": None}}, 2).autolock_available(scope)
+    assert review.autolock_input_for(observed, update) == {"holdBackLatchTime": 5, "doorStatusCalibration": 2, "autoLockActive": True}
+    changed = {**settings, "autolock": {"active": True, "timeout_seconds": 1800}}
+    assert review.autolock_confirmed(SmartLockSnapshot(changed, 2), update)
+    assert not review.autolock_confirmed(SmartLockSnapshot(changed, 1), update)
+    assert not review.autolock_confirmed(SmartLockSnapshot({**changed, "autolock": {"active": True, "timeout_seconds": 30}}, 2), update)
+    for current in (SmartLockSnapshot(settings, 1), SmartLockSnapshot({**settings, "hold_back_latch_time": 4}, 2),
+                    SmartLockSnapshot({**settings, "hold_back_latch_time": 10}, 2)):
+        with pytest.raises(ManagementError):
+            review.autolock_input_for(current, update)
+
+
+async def test_installation_wide_edit_without_unique_scope_fails_before_provider_admission():
+    scope = SmartLockSettingsScope.open(_CONTEXT, "session", (_TARGET,), False)
+    review = SmartLockSettingsReview("0" * 32, scope, _TARGET.reference, "actor", (5, False, 1800), 300, 2)
+    guard = Mock()
+    with pytest.raises(ManagementError):
+        await ManagementClient(Mock()).change_smart_lock_settings(_CONTEXT, review, SmartLockAutolockChange(active=False), guard)
     guard.assert_not_called()

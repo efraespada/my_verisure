@@ -106,6 +106,9 @@ SMART_LOCK_SETTINGS = Query(
     "numinst: $numinst, panel: $panel, deviceId: $deviceId, keytype: $keytype, deviceType: $deviceType",
     f"res zoneId {_LOCK_SETTINGS_FIELDS}", response_limit=65536,
 )
+SMART_LOCK_REVIEW_SETTINGS = replace(
+    SMART_LOCK_SETTINGS, fields="res zoneId features { holdBackLatchTime calibrationType autolock { active timeout } }",
+)
 DANALOCK_SETTINGS = Query(
     "xSGetDanalockConfig", "numinst: String!, panel: String!, deviceId: String!, deviceType: String!",
     "numinst: $numinst, panel: $panel, deviceId: $deviceId, deviceType: $deviceType",
@@ -120,6 +123,13 @@ LOCK_AUTOLOCK_SETTINGS = Query("xSGetAutolockConfig", fields="active timeout", r
 SET_SMART_LOCK_ASSISTANT = Query(
     "xSEditSmartlockConfig", "numinst: String!, panel: String!, deviceId: String!, deviceType: String!, input: SmartlockConfigInput!",
     "numinst: $numinst, panel: $panel, deviceId: $deviceId, deviceType: $deviceType, input: $input",
+    "res referenceId", mutation=True, response_limit=65536,
+)
+SET_SMART_LOCK_AUTOLOCK = Query(
+    "xSEditSmartlockAutolock", "numinst: String!, panel: String!, autoLockActive: Boolean, autoLockTimeOut: String, "
+    "holdBackLatchTime: Int, doorStatusCalibration: Int",
+    "numinst: $numinst, panel: $panel, autoLockActive: $autoLockActive, autoLockTimeOut: $autoLockTimeOut, "
+    "holdBackLatchTime: $holdBackLatchTime, doorStatusCalibration: $doorStatusCalibration",
     "res referenceId", mutation=True, response_limit=65536,
 )
 SMART_LOCK_ASSISTANT_STATUS = Query(
@@ -221,6 +231,7 @@ RENAME_STATUS = _status("xSUpdateDeviceStatus")
 DEVICE_ALIAS_INVENTORY = Query(
     "xSDeviceList", _PANEL, _PANEL_ARG, "res devices { id code name type idService }", response_limit=128 * 1024,
 )
+SMART_LOCK_ROSTER = replace(DEVICE_ALIAS_INVENTORY, fields="res devices { id code type idService }", response_limit=65536)
 READER_QUICK_LOCKING = Query(
     "xSDeviceList", f"{_PANEL}, filterByType: String", f"{_PANEL_ARG}, filterByType: $filterByType",
     "res devices { id code type idService config { flags { quickLocking } } }", response_limit=64 * 1024,

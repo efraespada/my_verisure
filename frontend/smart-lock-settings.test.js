@@ -82,7 +82,7 @@ test("reject foreign, unbounded and inconsistent observations", async () => {
 
 const editable = { ...entry, smart_lock_assistant_edit: true };
 const review = "c".repeat(32);
-const reviewed = { ...packet, review, changed: null };
+const reviewed = { ...packet, review, changed: null, autolock_editable: false };
 const saved = { ...packet, settings: { ...settings, hold_back_latch_time: 10 }, review: null, changed: true };
 
 test("the selected review waits for a deliberate save and then uses the independent result", async () => {
@@ -92,24 +92,24 @@ test("the selected review waits for a deliberate save and then uses the independ
     return Response.json(calls.length === 1 ? reviewed : saved);
   }, () => {}, () => 0);
   model.chooseAssistant(10);
-  model.cancelAssistant();
-  await model.saveAssistant(editable, reference);
+  model.cancelChange();
+  await model.saveSettings(editable, reference);
   assert.equal(calls.length, 0);
   await model.readLock(editable, reference);
-  assert.equal(calls[0][1].headers["X-My-Verisure-Review"], "request");
+  assert.equal(calls[0][1].headers["X-My-Verisure-Review"], "settings");
   model.chooseAssistant(7);
-  await model.saveAssistant(editable, reference);
+  await model.saveSettings(editable, reference);
   assert.equal(calls.length, 1);
   model.chooseAssistant(10);
-  await model.saveAssistant(entry, reference);
-  await model.saveAssistant(editable, "physical_" + "0".repeat(64));
-  await model.saveAssistant({ ...editable, devices: [] }, reference);
+  await model.saveSettings(entry, reference);
+  await model.saveSettings(editable, "physical_" + "0".repeat(64));
+  await model.saveSettings({ ...editable, devices: [] }, reference);
   assert.equal(calls.length, 1);
-  model.cancelAssistant();
+  model.cancelChange();
   assert.equal(model.state.draft, undefined);
   model.chooseAssistant(10);
   assert.equal(calls.length, 1);
-  await model.saveAssistant(editable, reference);
+  await model.saveSettings(editable, reference);
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[1][1], {
     method: "PUT", cache: "no-store", redirect: "error", body: '{"seconds":10}',
@@ -117,9 +117,63 @@ test("the selected review waits for a deliberate save and then uses the independ
       "X-My-Verisure-Device": reference.slice(9), "X-My-Verisure-Review": review },
   });
   assert.deepEqual(model.state.rows, { reference, latch: 10, active: false, timeout: 1800,
-    receivedAt: 1700000000, review: null, changed: true });
-  await model.saveAssistant(editable, reference);
+    receivedAt: 1700000000, review: null, changed: true, autolockChanged: false });
+  await model.saveSettings(editable, reference);
   assert.equal(calls.length, 2);
+});
+
+test("enabling, disabling and changing the delay send one explicit field", async () => {
+  for (const [field, value] of [["active", true], ["active", false], ["timeout_seconds", 30]]) {
+    let packets = 0;
+    const observed = { ...settings, autolock: { ...settings.autolock, [field]: value } };
+    const model = new SmartLockSettingsRead(async (url, request) => {
+      assert.equal(url, "/api/my_verisure/smart_lock_settings/synthetic-entry");
+      if (++packets === 1) return Response.json({ ...reviewed, autolock_editable: true });
+      assert.equal(request.method, "PUT");
+      assert.deepEqual(JSON.parse(request.body), { [field]: value });
+      return Response.json({ ...packet, settings: observed, review: null, changed: true });
+    }, () => {}, () => 0);
+    model.chooseAutolock(field, value);
+    await model.readLock(editable, reference);
+    model.state.pending = true;
+    model.chooseAutolock(field, value);
+    model.state.pending = false;
+    for (const [invalid, bad] of [["seconds", 30], ["active", "true"], ["timeout_seconds", 31]]) model.chooseAutolock(invalid, bad);
+    assert.equal(model.state.draft, undefined);
+    model.chooseAutolock(field, value);
+    assert.equal(packets, 1);
+    await model.saveSettings(editable, reference);
+    assert.equal(packets, 2);
+    assert.equal(model.state.rows.autolockChanged, true);
+    assert.equal(model.state.rows.changed, true);
+  }
+});
+
+test("an automatic closing review requires known activity and a valid delay", async () => {
+  const unavailable = new SmartLockSettingsRead(async () => Response.json(reviewed), () => {}, () => 0);
+  await unavailable.readLock(editable, reference);
+  unavailable.chooseAutolock("active", true);
+  assert.equal(unavailable.state.draft, undefined);
+  unavailable.state.draft = { active: true };
+  await unavailable.saveSettings(editable, reference);
+  assert.equal(unavailable.state.rows.autolockEditable, false);
+
+  for (const result of [{ ...reviewed, autolock_editable: "yes" }, { ...reviewed, autolock_editable: true, review: null },
+    { ...reviewed, autolock_editable: true, settings: { ...settings, autolock: { active: null, timeout_seconds: 30 } } },
+    { ...reviewed, autolock_editable: true, settings: { ...settings, autolock: { active: true, timeout_seconds: null } } }]) {
+    const model = new SmartLockSettingsRead(async () => Response.json(result), () => {}, () => 0);
+    await model.readLock(editable, reference);
+    assert.equal(model.state.error, "smart_lock_settings_unavailable");
+  }
+  for (const [field, value] of [["active", true], ["timeout_seconds", 30]]) {
+    let packets = 0;
+    const model = new SmartLockSettingsRead(async () => Response.json(++packets === 1
+      ? { ...reviewed, autolock_editable: true } : { ...packet, review: null, changed: true }), () => {}, () => 0);
+    await model.readLock(editable, reference);
+    model.chooseAutolock(field, value);
+    await model.saveSettings(editable, reference);
+    assert.equal(model.state.error, "smart_lock_settings_unavailable");
+  }
 });
 
 test("malformed reviews and unsupported current values never open the editor", async () => {
@@ -149,7 +203,7 @@ test("save distinguishes intervention, uncertain results and foreign confirmatio
     const model = new SmartLockSettingsRead(async () => ++packets === 1 ? Response.json(reviewed) : result, () => {}, () => 0);
     await model.readLock(editable, reference);
     model.chooseAssistant(10);
-    await model.saveAssistant(editable, reference);
+    await model.saveSettings(editable, reference);
     assert.equal(model.state.error, error);
     assert.equal(model.state.rows, null);
     assert.equal(packets, 2);

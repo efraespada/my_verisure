@@ -32,6 +32,7 @@ class SmartLockTarget:
     slot: int
     alias: str | None
     device_id: str
+    identity: tuple[str, str, str] | None = None
 
 
 def smart_lock_targets(
@@ -44,7 +45,7 @@ def smart_lock_targets(
     candidates = [(int(device.code), device.code, device) for device in locks if device.code and _CODE.fullmatch(device.code)]
     counts = Counter(slot for slot, _, _ in candidates)
     return tuple(sorted((
-        SmartLockTarget(physical_reference(entry_id, installation_id, device), slot, _valid_alias(device.alias), device_id)
+        SmartLockTarget(physical_reference(entry_id, installation_id, device), slot, _valid_alias(device.alias), device_id, device.identity)
         for slot, device_id, device in candidates if slot and device.active and counts[slot] == 1
     ), key=lambda row: row.slot))
 
