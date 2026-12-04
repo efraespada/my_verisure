@@ -55,6 +55,9 @@ from .core.application.coordinator_session_policy import (
 )
 from .core.application.installation_snapshot_service import InstallationSnapshotService
 from .core.application.device_inventory import inventory_rows, physical_inventory
+from .core.application.partitioned_installation_users import (
+    PARTITIONED_USERS_UNAVAILABLE, PartitionedUser, PartitionedUsersRepository, PartitionedUsersScope,
+)
 from .core.application.legacy_installation_users import (
     LEGACY_USERS_UNAVAILABLE, LegacyUsersRepository, LegacyUsersScope, LegacyUsersView,
 )
@@ -955,6 +958,30 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         if not installation_device_enabled(self.hass, self.config_entry):
             raise ManagementError(unavailable)
         return self._private_owner_context(unavailable)
+
+    @callback
+    def partitioned_users_scope(self) -> PartitionedUsersScope | None:
+        try:
+            context = self._private_installation_context(PARTITIONED_USERS_UNAVAILABLE)
+            return PartitionedUsersScope.open(context, self.get_session_hash())
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_partitioned_users(self, binding: str, user_allowed: Callable[[], bool]) -> list[PartitionedUser]:
+        scope = self.partitioned_users_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(PARTITIONED_USERS_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.partitioned_users_scope() != scope:
+                raise ManagementError(PARTITIONED_USERS_UNAVAILABLE)
+
+        async def read() -> list[PartitionedUser]:
+            repository = self.composition_root.get(cast(type[PartitionedUsersRepository], PartitionedUsersRepository))
+            return await repository.partitioned_users(self._private_installation_context(PARTITIONED_USERS_UNAVAILABLE), scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
 
     @callback
     def legacy_users_scope(self) -> LegacyUsersScope | None:

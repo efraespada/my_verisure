@@ -23,6 +23,9 @@ from ..application.wifi_signal import WIFI_SIGNAL_UNAVAILABLE, WifiSignal, WifiS
 from ..application.private_pdf import private_pdf_contents
 from .contract_document_client import ContractDocumentClient
 from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
+from ..application.partitioned_installation_users import (
+    PARTITIONED_USERS_UNAVAILABLE, PartitionedUser, PartitionedUsersScope, partitioned_users,
+)
 from ..application.smart_lock_status import SMART_LOCK_STATUS_UNAVAILABLE, SmartLockStatus, SmartLockStatusScope, SmartLockTarget, smart_lock_status
 from ..application.smart_lock_settings import (
     SMART_LOCK_SETTINGS_UNAVAILABLE, SmartLockAutolockChange, SmartLockChange, SmartLockSettings, SmartLockSettingsReview,
@@ -417,6 +420,16 @@ class ManagementClient(BaseClient):
                 return legacy_users_view(result, context.installation_id, session.get("user"))
         except TimeoutError:
             raise ManagementError(LEGACY_USERS_UNAVAILABLE) from None
+
+    async def partitioned_users(
+        self, context: ManagementContext, scope: PartitionedUsersScope, guard: Callable[[], None],
+    ) -> list[PartitionedUser]:
+        wire = self._private_management_wire(context, scope, guard, recheck_on_admission=True)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                return partitioned_users(await wire._fetch(q.PRIVATE_INSTALLATION_USERS, {}, guard=guard))
+        except TimeoutError:
+            raise ManagementError(PARTITIONED_USERS_UNAVAILABLE) from None
 
     async def connected_camera_inventory(
         self, context: ManagementContext, scope: CameraInventoryScope, guard: Callable[[], None],
@@ -948,7 +961,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SmartLockSettingsScope | SensorSuspensionsScope | ReaderQuickLockingScope | ActivityPhotoScope | ActivityExportScope | SystemInformationScope | ComfortScope | MaintenanceHistoryScope | ConectameStatusScope | SvkSoundScope | DoorbellScope | InvoiceScope | ContractAccess | WifiSignalScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | PartitionedUsersScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SmartLockSettingsScope | SensorSuspensionsScope | ReaderQuickLockingScope | ActivityPhotoScope | ActivityExportScope | SystemInformationScope | ComfortScope | MaintenanceHistoryScope | ConectameStatusScope | SvkSoundScope | DoorbellScope | InvoiceScope | ContractAccess | WifiSignalScope,
                                  guard: Callable[[], None], *, recheck_on_admission: bool = False) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()

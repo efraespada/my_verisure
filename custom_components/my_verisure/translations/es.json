@@ -891,6 +891,9 @@
       "open_remote_revision_report": {
         "name": "Abrir informe de revisión remota"
       },
+      "open_partitioned_installation_users": {
+        "name": "Abrir usuarios de la instalación Verisure"
+      },
       "open_legacy_installation_users": {
         "name": "Abrir cuentas secundarias de Verisure"
       },

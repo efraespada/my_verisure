@@ -22,6 +22,15 @@ Inspect and explicitly manage access resources for one installation. Treat a phy
 
 `list_installation_users` uses `xSUsers` on supported partitioned panels and returns alias, role, app access, PIN presence and mode permissions when available. That read has synthetic coverage. The household follow-up still returned the legacy delay contract; a compatible partitioned Verisure target has not been identified. [Management guide](../docs/user-guide/installation-management.md) · [Hardware readiness](../docs/validation/2026-12-02-connected-hardware-readiness.md)
 
+The installation device and My Verisure panel now share a private,
+administrator-only partitioned user view. The catalog supplies its scope
+without reading the roster. A single explicit `xSUsers` request returns the
+reported roles, app access, PIN presence and individual arming and disarming
+permissions. Fresh local panel names can label exact IDs without an
+additional provider request. Unknown and empty permissions stay distinct.
+The standard service and the legacy secondary account view remain available
+under their existing contracts. [Private partitioned user validation](../docs/validation/2026-12-04-partitioned-installation-users.md)
+
 The branch panel embeds the existing private key-alias reconfiguration flow through HA REST. Synthetic acceptance covers explicit installation/key/alias confirmation, masked-phone selection, acknowledged SMS before the private code field, cancellation, expiry, concurrency and no automatic replay. The HA REST harness verifies serialized forms, send failure, flow deletion and non-administrator denial. Household `1a59d42` verified opening and cancelling the embedded form for a single key. The household SMS and save evidence comes from the earlier native reconfiguration cycle. [Inline flow evidence](../docs/validation/2026-12-02-inline-key-alias.md) · [Household Keyring](../docs/validation/2026-12-04-keyring-household-ha.md)
 
 ## 3. Actors, surfaces and terminology

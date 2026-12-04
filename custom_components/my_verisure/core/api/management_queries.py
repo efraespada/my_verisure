@@ -302,6 +302,7 @@ INSTALLATION_USERS = Query(
     "xSUsers", _PANEL, _PANEL_ARG,
     f"alias role appAccess hasPin {_USER_MODE_PERMISSIONS}",
 )
+PRIVATE_INSTALLATION_USERS = replace(INSTALLATION_USERS, response_limit=256 * 1024)
 LEGACY_INSTALLATION_USERS = Query(
     "xSSecondUsers", "numinst: String", _NUMINST_ARG, "res users { login installations { numinst } }",
 )

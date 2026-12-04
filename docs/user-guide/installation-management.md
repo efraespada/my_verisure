@@ -403,6 +403,16 @@ datos para vincular alguna cuenta, el panel indica cuántas omitió. Pulsa
 también al cambiar de instalación, perder acceso o caducar la consulta.
 Si Verisure pide verificación, continúa en la app oficial.
 
+### Usuarios y permisos en paneles particionados
+
+En un panel compatible, abre **Usuarios de la instalación Verisure** desde
+la ficha de la instalación o desde el panel de My Verisure. Pulsa
+**Consultar usuarios de la instalación** y abre un usuario para ver su rol,
+acceso a la app, presencia de PIN y permisos para conectar y desconectar cada
+modo. La vista usa los nombres de particiones y modos que HA haya leído
+recientemente. Si faltan, muestra el identificador que devolvió Verisure.
+La consulta caduca a los cinco minutos.
+
 Para cambiar el nombre de un aviso de Conéctame, ejecuta `list_routines` con
 la fuente `protect_me`. Si el aviso devuelve `reminder_ref`, úsala en
 `rename_reminder` con el nombre deseado. Incluye también su `reminder_state`

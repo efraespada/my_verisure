@@ -33,6 +33,7 @@ import { InboxReadFlow } from "./inbox-read-flow.js";
 import { contactModel, contactsAllowed } from "./contact-states.js";
 import { remoteRevisionAllowed, remoteRevisionModel, remoteRevisionReport } from "./remote-revision.js";
 import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
+import { PartitionedUsersRead, partitionedUsersScope, partitionPermissionLabels } from "./partitioned-users.js";
 import { ConnectedCameraInventory, cameraCapabilities, cameraInventoryScope } from "./connected-camera-inventory.js";
 import { SmartLockStatusRead, smartLockStatusScope } from "./smart-lock-status.js";
 import { SmartLockSettingsRead, doorAssistantTimes, smartLockAutolockTimes, smartLockSettingsDevices, smartLockSettingsScope } from "./smart-lock-settings.js";
@@ -88,6 +89,30 @@ const messages = {
     legacy_users_unavailable: "The secondary accounts could not be read.",
     legacy_users_intervention: "Open the official Verisure app to verify access to these accounts.",
     legacy_users_hide: "Hide secondary accounts",
+    partitioned_users: "Verisure installation users",
+    partitioned_users_read: "Read installation users",
+    partitioned_users_hide: "Hide installation users",
+    partitioned_users_empty: "Verisure reported no installation users.",
+    partitioned_users_unavailable: "The installation users could not be read.",
+    partitioned_users_verification: "Verify access in the official Verisure app.",
+    partitioned_users_paused: "Verisure is temporarily limiting requests.",
+    partitioned_users_unnamed: "User",
+    partitioned_users_role: "Role",
+    partitioned_users_owner: "Owner",
+    partitioned_users_admin: "Administrator",
+    partitioned_users_restricted: "Restricted",
+    partitioned_users_minimum: "Minimum access",
+    partitioned_users_app: "App access",
+    partitioned_users_pin: "PIN configured",
+    partitioned_users_permissions: "Permissions by mode",
+    partitioned_users_permissions_empty: "Verisure reported no mode entries.",
+    partitioned_users_permissions_unknown: "Verisure did not report usable mode permissions.",
+    partitioned_users_mode: "Mode",
+    partitioned_users_enter: "Arm",
+    partitioned_users_leave: "Disarm",
+    partitioned_users_yes: "Yes",
+    partitioned_users_no: "No",
+    partitioned_users_unknown: "Unknown",
     camera_inventory: "Verisure camera inventory",
     camera_inventory_read: "Read camera inventory",
     camera_inventory_hide: "Hide camera inventory",
@@ -645,6 +670,30 @@ const messages = {
     legacy_users_unavailable: "No se pudieron consultar las cuentas secundarias.",
     legacy_users_intervention: "Verifica el acceso a estas cuentas en la app oficial de Verisure.",
     legacy_users_hide: "Ocultar cuentas secundarias",
+    partitioned_users: "Usuarios de la instalación Verisure",
+    partitioned_users_read: "Consultar usuarios de la instalación",
+    partitioned_users_hide: "Ocultar usuarios de la instalación",
+    partitioned_users_empty: "Verisure no ha comunicado usuarios de la instalación.",
+    partitioned_users_unavailable: "No se pudieron consultar los usuarios de la instalación.",
+    partitioned_users_verification: "Verifica el acceso en la app oficial de Verisure.",
+    partitioned_users_paused: "Verisure está limitando temporalmente las consultas.",
+    partitioned_users_unnamed: "Usuario",
+    partitioned_users_role: "Rol",
+    partitioned_users_owner: "Propietario",
+    partitioned_users_admin: "Administrador",
+    partitioned_users_restricted: "Restringido",
+    partitioned_users_minimum: "Acceso mínimo",
+    partitioned_users_app: "Acceso a la app",
+    partitioned_users_pin: "PIN configurado",
+    partitioned_users_permissions: "Permisos por modo",
+    partitioned_users_permissions_empty: "Verisure no ha comunicado entradas por modo.",
+    partitioned_users_permissions_unknown: "Verisure no ha comunicado permisos por modo que se puedan mostrar.",
+    partitioned_users_mode: "Modo",
+    partitioned_users_enter: "Conectar",
+    partitioned_users_leave: "Desconectar",
+    partitioned_users_yes: "Sí",
+    partitioned_users_no: "No",
+    partitioned_users_unknown: "Desconocido",
     camera_inventory: "Inventario de cámaras Verisure",
     camera_inventory_read: "Consultar inventario de cámaras",
     camera_inventory_hide: "Ocultar inventario de cámaras",
@@ -1409,6 +1458,11 @@ class MyVerisurePanel extends LitElement {
       flex-wrap: wrap;
       margin-top: 8px;
     }
+    .user-permissions {
+      table-layout: fixed;
+      width: 100%;
+      overflow-wrap: anywhere;
+    }
     .status {
       border-inline-start: 4px solid var(--primary-color, #03a9f4);
       padding: 12px;
@@ -1526,6 +1580,7 @@ class MyVerisurePanel extends LitElement {
     this._keyring = null;
     this._keyActivity = null;
     this._legacyUsers = null;
+    this._partitionedUsers = null;
     this._longTermSchedule = null;
     this._actionPlans = null;
     this._contactLanguage = null;
@@ -1576,7 +1631,7 @@ class MyVerisurePanel extends LitElement {
     const deviceRoute = route.entryId + anchor;
     const deviceSettingsRoute = /^#(?:svk-sound|smart-lock-settings)(?:-[a-f0-9]{64})?$/.test(anchor) || anchor === "#reader-quick-locking";
     const suspensionRoute = /^#sensor-suspensions(?:-[a-f0-9]{64})?$/.test(anchor);
-    if ((deviceSettingsRoute || suspensionRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#comfort", "#maintenance-history", "#doorbell-routing", "#wifi-signal", "#panel-power", "#panel-exceptions", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
+    if ((deviceSettingsRoute || suspensionRoute || ["#remote-inspection", "#secondary-accounts", "#installation-users", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#comfort", "#maintenance-history", "#doorbell-routing", "#wifi-signal", "#panel-power", "#panel-exceptions", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(suspensionRoute ? "#sensor-suspensions" : anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1644,6 +1699,7 @@ class MyVerisurePanel extends LitElement {
     this._inboxRead = new InboxReadFlow((...args) => this.hass.callApi(...args), privateChanged,
       (entry, selection) => this.hass.callWS({ type: "my_verisure/inbox/read_state", config_entry_id: entry, selection }));
     this._legacyUsers = new LegacyUsers((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._partitionedUsers = new PartitionedUsersRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._longTermSchedule = new LongTermSchedule((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._actionPlans = new ActionPlans((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._contactLanguage = new ContactLanguage((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
@@ -1695,6 +1751,7 @@ class MyVerisurePanel extends LitElement {
     this._controller?.clearComfort();
     this._comfortThresholds?.clear();
     this._legacyUsers?.clear();
+    this._partitionedUsers?.clear();
     this._longTermSchedule?.clear();
     this._actionPlans?.clear();
     this._contactLanguage?.clear();
@@ -1722,6 +1779,7 @@ class MyVerisurePanel extends LitElement {
     if (this._controller.comfortObservation().current) this._comfortThresholds?.reconcile(selected);
     else this._comfortThresholds?.clear();
     this._legacyUsers?.reconcile(selected);
+    this._partitionedUsers?.reconcile(selected);
     this._longTermSchedule?.reconcile(selected);
     this._actionPlans?.reconcile(selected);
     this._contactLanguage?.reconcile(selected);
@@ -1755,6 +1813,8 @@ class MyVerisurePanel extends LitElement {
     const revision = remoteRevisionModel(this._controller.state.selected, now);
     if (revision.observedAt !== null) current.push({ observed_at: revision.observedAt });
     const expiries = current.map(row => row.observed_at + 300);
+    const delays = this._controller.panelDelays();
+    if (delays.kind === "partitioned" && delays.read.state === "confirmed") expiries.push(delays.read.observed_at + 300);
     const power = panelPowerModel(this._controller.state.selected, now);
     if (power?.state === "reported") expiries.push(power.expiresAt);
     const exceptions = this._panelExceptions?.reading();
@@ -1762,7 +1822,7 @@ class MyVerisurePanel extends LitElement {
     const photo = this._activityPhoto?.visible(this._controller.state.selected, this._controller.history());
     if (photo) expiries.push(photo.selection.expiresAt);
     const reads = [this._doorbell, this._readerQuickLocking, this._incidents, this._invoices, this._contract, this._wifiSignal, this._panelExceptions,
-      this._smartLockSettings, this._sensorSuspensions, this._activityPhoto, this._comfortThresholds]
+      this._smartLockSettings, this._sensorSuspensions, this._activityPhoto, this._comfortThresholds, this._partitionedUsers]
       .filter(read => read?.state);
     const comfort = this._controller.comfortObservation().current;
     const comfortWait = comfort ? comfort.expires - this._controller.now() : Infinity;
@@ -2442,6 +2502,48 @@ class MyVerisurePanel extends LitElement {
       ${rows?.accounts.length ? html`<ul>${rows.accounts.map(account => html`<li>${account}</li>`)}</ul>` : ""}
       ${rows && rows.accounts.length === 0 && rows.omitted === 0 ? html`<p>${this._t("legacy_users_empty")}</p>` : ""}
       ${rows?.omitted ? html`<p role="status">${this._t("legacy_users_partial")} (${rows.omitted})</p>` : ""}
+    </section>`;
+  }
+  _partitionedUsersView(selected, busy) {
+    const scope = partitionedUsersScope(selected);
+    if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin !== true) return "";
+    const flow = this._partitionedUsers, current = flow?.state;
+    const state = current?.scope === scope && current.entry === selected.entry_id ? current : null;
+    const labels = partitionPermissionLabels(selected, this._controller.wall());
+    const unknown = this._t("partitioned_users_unknown"), none = this._t("partitioned_users_permissions_empty");
+    const unavailable = this._t("partitioned_users_permissions_unknown");
+    const flag = value => value === null ? unknown : this._t(value ? "partitioned_users_yes" : "partitioned_users_no");
+    const roles = { OWNER: "partitioned_users_owner", ADMIN: "partitioned_users_admin",
+      RESTRICTED: "partitioned_users_restricted", MINIMUM: "partitioned_users_minimum" };
+    return html`<section id="installation-users" aria-label=${this._t("partitioned_users")}>
+      <h2>${this._t("partitioned_users")}</h2>
+      ${this._button(this._t("partitioned_users_read"), () => {
+        if (this._partitionedUsers === flow && !this._privateActive() && this._controller.state.selected === selected) flow.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("partitioned_users_hide"), () => flow.clear(), false) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${state?.rows?.length === 0 ? html`<p>${this._t("partitioned_users_empty")}</p>` : ""}
+      ${state?.rows?.map((row, index) => html`<details class="setting">
+        <summary><bdi>${row.alias ?? this._t("partitioned_users_unnamed") + " " + (index + 1)}</bdi></summary>
+        <dl class="routine-details">
+          <dt>${this._t("partitioned_users_role")}</dt><dd>${Object.hasOwn(roles, row.role) ? this._t(roles[row.role]) : row.role ?? unknown}</dd>
+          <dt>${this._t("partitioned_users_app")}</dt><dd>${flag(row.app_access)}</dd>
+          <dt>${this._t("partitioned_users_pin")}</dt><dd>${flag(row.has_pin)}</dd>
+        </dl>
+        <h3>${this._t("partitioned_users_permissions")}</h3>
+        ${row.partitions === null ? html`<p>${unavailable}</p>` : row.partitions.length === 0 ? html`<p>${none}</p>`
+          : row.partitions.map(partition => html`<h4><bdi>${labels.partition(partition.id)}</bdi></h4>
+            ${partition.modes === null ? html`<p>${unavailable}</p>` : partition.modes.length === 0 ? html`<p>${none}</p>`
+              : html`<table class="user-permissions" aria-label=${labels.partition(partition.id)}>
+                <thead><tr><th scope="col">${this._t("partitioned_users_mode")}</th>
+                  <th scope="col">${this._t("partitioned_users_enter")}</th><th scope="col">${this._t("partitioned_users_leave")}</th></tr></thead>
+                <tbody>${partition.modes.map(mode => html`<tr>
+                  <th scope="row"><bdi>${labels.mode(partition.id, mode.id)}</bdi></th>
+                  <td>${flag(mode.enter)}</td><td>${flag(mode.leave)}</td>
+                </tr>`)}</tbody>
+              </table>`}`)}
+      </details>`) ?? ""}
     </section>`;
   }
   _cameraInventoryView(selected, busy) {
@@ -3213,7 +3315,7 @@ class MyVerisurePanel extends LitElement {
       notice: "",
     };
     const privateOpen = this._privateActive();
-    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending || !!this._actionPlans?.state?.pending || !!this._contactLanguage?.state?.pending || !!this._installationAlias?.state?.pending || !!this._cameraInventory?.state?.pending
+    const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._partitionedUsers?.state?.pending || !!this._longTermSchedule?.state?.pending || !!this._actionPlans?.state?.pending || !!this._contactLanguage?.state?.pending || !!this._installationAlias?.state?.pending || !!this._cameraInventory?.state?.pending
       || !!this._smartLockStatus?.state?.pending
       || !!this._smartLockSettings?.state?.pending
       || !!this._sensorSuspensions?.state?.pending
@@ -3284,6 +3386,7 @@ class MyVerisurePanel extends LitElement {
         ${this._keyringView(state.selected, busy)}
         ${this._keyActivityView(busy)}
         ${this._legacyUsersView(state.selected, busy)}
+        ${this._partitionedUsersView(state.selected, busy)}
         ${this._longTermScheduleView(state.selected, busy)}
         ${this._actionPlansView(state.selected, busy)}
         ${this._contactLanguageView(state.selected, busy)}

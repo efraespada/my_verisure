@@ -22,6 +22,7 @@ from .history_management_entities import async_discover_history_reads
 from .contact_entities import ContactReadButton, async_discover_contact_controls
 from .remote_revision_entities import RemoteRevisionButton, RemoteRevisionReportButton, async_discover_remote_revision
 from .legacy_users_entities import async_discover_legacy_users
+from .partitioned_users_entities import PartitionedUsersButton
 from .invoices_entities import InvoicesButton
 from .contract_document_entities import ContractDocumentButton
 from .wifi_signal_entities import WifiSignalButton
@@ -183,6 +184,7 @@ async def async_setup_entry(
     async_discover_remote_revision(hass, config_entry, async_add_entities, RemoteRevisionButton)
     async_discover_remote_revision(hass, config_entry, async_add_entities, RemoteRevisionReportButton)
     async_discover_legacy_users(config_entry, async_add_entities)
+    async_discover_private_installation_link(config_entry, async_add_entities, PartitionedUsersButton)
     async_discover_private_installation_link(config_entry, async_add_entities, InvoicesButton)
     async_discover_private_installation_link(config_entry, async_add_entities, ContractDocumentButton)
     async_discover_private_installation_link(config_entry, async_add_entities, WifiSignalButton)

@@ -38,6 +38,7 @@ from ..api.device_manager import DeviceManager
 from ..api.management_client import ManagementClient
 from ..application.management import ManagementRepository
 from ..application.legacy_installation_users import LegacyUsersRepository
+from ..application.partitioned_installation_users import PartitionedUsersRepository
 from ..application.connected_camera_inventory import CameraInventoryRepository
 from ..application.reader_quick_locking import ReaderQuickLockingRepository
 from ..application.smart_lock_status import SmartLockStatusRepository
@@ -165,6 +166,10 @@ class MyVerisureModule(Module):
         return ManagementClient(session_manager, profile)
 
     @singleton
+    @provider
+    def provide_partitioned_users_repository(self, management: ManagementRepository) -> PartitionedUsersRepository:
+        return cast(PartitionedUsersRepository, management)
+
     @provider
     def provide_legacy_users_repository(self, management: ManagementRepository) -> LegacyUsersRepository:
         return cast(LegacyUsersRepository, management)
