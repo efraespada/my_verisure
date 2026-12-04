@@ -139,7 +139,7 @@ async def test_external_photo_unknown_metadata_never_fetches_or_saves_images(
 
 
 @pytest.mark.parametrize(
-    "timestamp", [None, float("nan"), float("inf"), True, 1, time.time() + 120]
+    "timestamp", [None, float("nan"), float("inf"), True, 1, "future"]
 )
 async def test_missing_stale_or_future_notification_time_prevents_queries(
     tmp_path, timestamp
@@ -148,6 +148,10 @@ async def test_missing_stale_or_future_notification_time_prevents_queries(
     value._execute_query_direct = AsyncMock(
         side_effect=AssertionError("no provider reads")
     )
+    # Construct relative time at execution, not collection: a full HA campaign
+    # can take longer than the provider's 60-second future tolerance.
+    if timestamp == "future":
+        timestamp = time.time() + 120
     assert (
         await value.get_existing_photo(
             "house",

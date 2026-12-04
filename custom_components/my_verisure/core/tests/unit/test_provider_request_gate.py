@@ -22,6 +22,7 @@ from custom_components.my_verisure.core.api.provider_request_gate import (
     retry_after_seconds,
 )
 from custom_components.my_verisure.core.application.exceptions import (
+    MyVerisureConnectionError,
     MyVerisureServiceBlockedError,
 )
 from custom_components.my_verisure.core.file_manager import FileManager
@@ -83,10 +84,71 @@ def http(monkeypatch):
     return responses, sessions, mocked
 
 
+@pytest.mark.parametrize("status, content_type, length, chunks, reason", [
+    (200, "application/json", 11, [b'{"data":', b'{} }'], None),
+    (200, "application/graphql-response+json", None, [b'{"data":{}}'], None),
+    (302, "application/json", None, [], "redirected"),
+    (200, "text/html", None, [], "content type"),
+    (200, "application/json", 17, [], "too large"),
+    (200, "application/json", None, [b"x" * 10, b"x" * 7], "too large"),
+    (200, "application/json", None, [b"[]"], "unsupported"),
+    (200, "application/json", None, [b'{"truncated"'], "Connection failed"),
+])
+async def test_bounded_provider_json_never_follows_a_redirect(gate, http, status, content_type, length, chunks, reason):
+    async def stream(size):
+        assert size == 65536
+        for chunk in chunks:
+            yield chunk
+
+    response = Response(status)
+    response.content_type = content_type
+    response.content_length = length
+    response.content = SimpleNamespace(iter_chunked=stream)
+    http[0].append(response)
+    read = BaseClient(SimpleNamespace())._execute_query_direct("query sample", response_limit=16)
+    if reason is None:
+        assert await read == {"data": {}}
+    else:
+        with pytest.raises(MyVerisureConnectionError, match=reason):
+            await read
+    http[1][0].post.assert_called_once()
+    assert http[1][0].post.call_args.kwargs["allow_redirects"] is False
+    assert http[1][0].post.call_args.args == (base_client.VERISURE_GRAPHQL_URL,)
+    http[1][0].close.assert_awaited_once()
+    response.json.assert_not_awaited()
+
+
 async def test_legacy_block_stops_before_creating_http_session(gate, http):
     manager = SimpleNamespace(is_service_blocked=lambda: True)
     with pytest.raises(MyVerisureServiceBlockedError):
         await BaseClient(manager)._execute_query_direct("mutation synthetic")
+    http[2].assert_not_called()
+
+
+async def test_request_can_expire_in_the_shared_queue_without_opening_http(gate, http):
+    shared, clock = gate
+    deadline = clock.monotonic + 1
+    requesting = asyncio.Event()
+
+    def require_current_request():
+        if clock.monotonic >= deadline:
+            raise TimeoutError("Synthetic request expired")
+
+    async def request():
+        requesting.set()
+        return await BaseClient(SimpleNamespace())._execute_query_direct(
+            "query synthetic", before_send=require_current_request,
+        )
+
+    async with shared.async_request():
+        pending = asyncio.create_task(request())
+        await requesting.wait()
+        assert not pending.done()
+        http[2].assert_not_called()
+        clock.monotonic = deadline
+
+    with pytest.raises(TimeoutError, match="Synthetic request expired"):
+        await pending
     http[2].assert_not_called()
 
 

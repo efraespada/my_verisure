@@ -10,6 +10,18 @@ query Status($numinst: String!) {
 }
 """
 
+PANEL_STATUS_DIAGNOSTICS = {
+    "powerStatus": "powerStatus",
+    "wifiConnected": "wifiConnected",
+    "exceptions": "exceptions { status deviceType alias }",
+}
+
+
+def panel_status_query(diagnostics: set[str]) -> str:
+    """Select only fixed fields on the existing panel status operation."""
+    selection = "".join(f"        {field}\n" for key, field in PANEL_STATUS_DIAGNOSTICS.items() if key in diagnostics)
+    return PANEL_STATUS_QUERY.replace("        status\n", f"        status\n{selection}")
+
 CHECK_ALARM_QUERY = """
 query CheckAlarm($numinst: String!, $panel: String!) {
     xSCheckAlarm(numinst: $numinst, panel: $panel) {

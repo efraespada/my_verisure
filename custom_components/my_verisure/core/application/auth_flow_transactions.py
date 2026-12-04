@@ -98,19 +98,14 @@ class AuthFlowTransactionService:
                 last_error = error
         raise RuntimeError("configuration rollback could not be confirmed") from last_error
 
-    async def rollback_reauthentication(
+    async def restore_reauthentication_session(
         self,
         *,
-        entry: Any,
-        previous_data: dict[str, Any],
         session: SessionTransactionPort,
         session_snapshot: dict[str, object] | None,
         session_bytes: bytes | None,
-        update_entry: UpdateEntry,
-        reload_entry: ReloadEntry,
-        get_entry: GetEntry,
     ) -> None:
-        """Restore session and entry state, proving both after reload."""
+        """Restore credentials and the session file before changing an entry."""
         try:
             if session_snapshot is not None:
                 await session.async_restore_transaction_state(
@@ -142,6 +137,22 @@ class AuthFlowTransactionService:
             if not cleanup_confirmed:
                 raise RuntimeError("session cleanup could not be confirmed") from error
 
+    async def rollback_reauthentication(
+        self,
+        *,
+        entry: Any,
+        previous_data: dict[str, Any],
+        session: SessionTransactionPort,
+        session_snapshot: dict[str, object] | None,
+        session_bytes: bytes | None,
+        update_entry: UpdateEntry,
+        reload_entry: ReloadEntry,
+        get_entry: GetEntry,
+    ) -> None:
+        """Restore session and entry after a candidate local commit."""
+        await self.restore_reauthentication_session(
+            session=session, session_snapshot=session_snapshot, session_bytes=session_bytes,
+        )
         await self._restore_entry_and_confirm(
             entry=entry,
             previous_data=previous_data,

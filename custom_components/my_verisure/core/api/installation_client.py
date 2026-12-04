@@ -106,6 +106,7 @@ query xSDeviceList($numinst: String!, $panel: String!) {
     devices {
       id
       code
+      zoneId
       name
       type
       subtype

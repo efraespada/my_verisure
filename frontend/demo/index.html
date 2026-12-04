@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>My Verisure · Synthetic panel acceptance</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      --primary-color: #087cb8;
+      --primary-text-color: #202124;
+      --secondary-text-color: #52616e;
+      --primary-background-color: #f5f7f9;
+      --card-background-color: #fff;
+      --divider-color: #dbe1e6;
+      --ha-card-border-radius: 16px;
+      --ha-card-border-width: 1px;
+    }
+    aside {
+      padding: 10px 24px;
+      background: #fff2c6;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    aside button {
+      min-height: 44px;
+      font: inherit;
+    }
+    .dark {
+      --primary-color: #64c8ff;
+      --app-header-background-color: #18374a;
+      --primary-text-color: #edf2f7;
+      --secondary-text-color: #b3c2cf;
+      --primary-background-color: #121923;
+      --card-background-color: #1d2938;
+      --ha-card-background: #1d2938;
+      --divider-color: #3b4a5a;
+    }
+    #receipt {
+      margin: 0;
+    }
+  </style>
+  <aside>
+    <strong>SYNTHETIC HA TRANSPORT · NO PROVIDER ACCESS</strong
+    ><button id="theme">Cambiar tema</button
+    ><button id="failure">Simular fallo</button
+    ><button id="gate">Cambiar permiso</button
+    ><button id="expireComfort">Simular caducidad de Confort</button
+    ><button id="comfortVariant">Cambiar datos Confort</button
+    ><button id="expireDelays">Simular caducidad de tiempos</button
+    ><button id="expireWifi">Simular caducidad de Wi-Fi</button
+    ><button id="expireRoutines">Simular caducidad de rutinas</button
+    ><button id="routineConflict">Simular conflicto de rutinas</button
+    ><button id="routineConsent">Cambiar consentimiento de avisos</button
+    ><button id="historyFailure">Simular fallo de historial</button
+    ><button id="historyChallenge">Simular verificación de lectura</button
+    ><button id="historyCounts">Cambiar contadores desconocidos</button
+    ><button id="historyCap">Simular límite de colección</button
+    ><button id="expireHistory">Simular caducidad de historial</button
+    ><label>Palabras sintéticas <select id="wordScenario">
+      <option value="standard">Cambio y lectura posterior con SMS</option>
+      <option value="read_sms">Consulta con SMS</option>
+      <option value="all_sms">SMS en las cuatro fases</option>
+      <option value="nested">Lectura previa intercalada</option>
+      <option value="no_sms">Sin desafío</option>
+      <option value="send_failure">Envío sin confirmación</option>
+      <option value="conflict">Conflicto antes de escribir</option>
+      <option value="readback_failure">Escritura aceptada, lectura fallida</option>
+    </select></label
+    ><button id="expireWords">Simular caducidad de palabras</button
+    ><button id="mount">Desconectar panel</button
+    ><a href="/?config_entry_id=synthetic-one">Ficha nativa · Instalación de prueba</a
+    ><a href="/?config_entry_id=synthetic-two">Ficha nativa · Segunda instalación</a
+    ><a href="/?config_entry_id=invalid%20entry">Probar enlace inválido</a
+    ><button id="expirePin">Simular caducidad de PIN</button>
+    <label><input id="pinChanges" type="checkbox"/> Habilitar cambio de PIN solo en esta fixture</label>
+    <button id="pinRevoke">Revocar PIN y publicar catálogo</button>
+    <label>PIN sintético <select id="pinScenario"><option value="standard">SMS por fases</option><option value="all_sms">Todas las fases con SMS</option><option value="nested">Lectura previa con SMS anidado</option><option value="no_sms">Sin SMS</option><option value="empty">Lista vacía</option><option value="conflict">Conflicto previo</option><option value="send_failure">Fallo de envío</option><option value="status_failure">Estado sin confirmar</option><option value="readback_failure">Lectura posterior fallida</option></select></label>
+    <label>Terminales sintéticos <select id="terminalScenario"><option value="ordinary">Consulta sin SMS</option><option value="native_proof">Verificación nativa requerida</option><option value="sms">Consulta con SMS</option><option value="empty">Lista vacía</option><option value="unknown">Lista desconocida</option><option value="send_failure">Fallo de envío</option><option value="read_failure">Fallo al verificar lectura</option></select></label>
+    <button id="terminalRevoke">Revocar terminales y publicar catálogo</button>
+    <label>Visitas sintéticas <select id="visitScenario"><option value="ordinary">Sin SMS</option><option value="read_sms">Lectura con SMS</option><option value="write_sms">Guardado con SMS</option><option value="all_sms">Todas las fases con SMS</option><option value="nested">Lectura y capacidad anidadas con dos códigos privados</option><option value="empty">Lista vacía</option><option value="unknown">Lista desconocida</option><option value="read_only">Solo lectura</option><option value="unscheduled">Visita sin reservar</option><option value="no_slots">Sin horarios</option><option value="unknown_slots">Horarios desconocidos</option><option value="conflict">Conflicto previo</option><option value="send_failure">Envío sin confirmación</option><option value="readback_failure">Aceptado sin comprobación</option><option value="native_proof">Verificación nativa</option><option value="readback_native">Aceptado y comprobación nativa</option></select></label>
+    <button id="visitRevoke">Revocar visitas y publicar catálogo</button>
+    <span id="receipt" role="status">0 requests · 0 commands</span>
+    <label>Pilas sintéticas <select id="batteryScenario"><option value="ordinary">Todos los estados</option><option value="read_sms">SMS en lectura</option><option value="shipment_sms">SMS en envío</option><option value="nested">SMS anidados</option><option value="all_sms">SMS en cada fase</option><option value="source_removed">Caso deja de ser elegible</option><option value="empty">Sin tareas</option><option value="unknown">Lista desconocida</option><option value="non_digital">Solo casos no digitales</option><option value="duplicate">Identidades duplicadas</option><option value="native_proof">Verificación nativa</option><option value="send_failure">Fallo de envío SMS</option><option value="read_failure">Lectura no disponible</option><option value="unidentified">Envío no identificado</option><option value="empty_history">Historial vacío</option><option value="unknown_history">Historial desconocido</option></select></label>
+    <button id="batteryRevoke">Revocar pilas y publicar catálogo</button>
+    <a href="/?config_entry_id=synthetic-one&amp;key_device_id=22222222222222222222222222222222">Ficha nativa · Llave sintética</a>
+    <a href="/?config_entry_id=synthetic-one&amp;inbox=1">Ficha nativa · Buzón sintético</a>
+  </aside>
+  <my-verisure-panel></my-verisure-panel>
+  <script type="module" src="./demo.js"></script>
+</html>

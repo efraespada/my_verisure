@@ -3,18 +3,27 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
+from hashlib import sha256
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 import probatio
 
 from homeassistant.config_entries import (
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
 )
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import UnknownFlow
+from homeassistant.helpers.selector import (
+    SelectSelector, SelectSelectorConfig, SelectSelectorMode,
+    TextSelector, TextSelectorConfig, TextSelectorType,
+)
 
 from .core.application.exceptions import (
     MyVerisureAuthenticationError,
@@ -23,6 +32,7 @@ from .core.application.exceptions import (
     MyVerisureError,
     MyVerisureOTPError,
     MyVerisurePersistenceError,
+    MyVerisureServiceBlockedError,
     MyVerisureTimeoutError,
 )
 from homeassistant.helpers.storage import STORAGE_DIR
@@ -44,7 +54,26 @@ from .core.application.polling import (
     normalize_scan_interval,
 )
 from .core.application.auth_flow_transactions import AuthFlowTransactionService
+from .core.application.key_rename import KeyRenameChallenge, KeyRenameVerificationRequired
+from .core.application.management import ManagementAction, ManagementError, validate_key_alias
+from .wifi_config_flow import WifiConfigFlow
+from .codewords_config_flow import CodewordsConfigFlow
+from . import user_pin_config_flow as pin_forms
+from .user_pin_config_flow import UserPinConfigFlow
+from .terminals_config_flow import TerminalsConfigFlow
+from .visits_config_flow import VisitsConfigFlow
+from .batteries_config_flow import BatteriesConfigFlow
+from .keyring import async_key_rename_options, key_device_identity
+from .key_activation_config_flow import KeyActivationConfigFlow
+from .key_assignment_config_flow import KeyAssignmentConfigFlow
+from .key_tracking_config_flow import KeyTrackingConfigFlow
+from .inbox_read_config_flow import InboxReadConfigFlow
+from .core.application.inbox_read_state import InboxSelection
+from .core.application.management_access import (
+    AUTOMATION_WRITE_ACTIONS, ManagementAccess, parse_automation_actions,
+)
 from .core.application.models.camera_refresh import CameraRefresh
+from .coordinator import MyVerisureDataUpdateCoordinator
 from .core.const import (
     CONF_USER,
     CONF_PASSWORD,
@@ -62,6 +91,8 @@ from .core.const import (
     CONF_PUSH_STATE_REFRESH,
     CONF_EXTERNAL_PHOTO_UPDATES,
     CONF_ADVANCED_EVENT_BUS,
+    CONF_MANAGEMENT_ENABLED,
+    CONF_AUTOMATION_ACTIONS,
 )
 
 
@@ -91,7 +122,26 @@ class MyVerisureConfigFlowHandler(
         self._reauth_session_snapshot: dict[str, object] | None = None
         self._reauth_session_bytes: bytes | None = None
         self._reauth_entry_data: dict[str, Any] | None = None
+        self._reauth_identity: tuple[str, str] | None = None
+        self._flow_closed = False
         self._auth_flow_transactions = AuthFlowTransactionService()
+        self._key_rename_options: dict[str, str] = {}
+        self._key_rename_challenge: KeyRenameChallenge | None = None
+        self._key_rename_expiry: asyncio.TimerHandle | None = None
+        self._key_device_id: str | None = None
+        self._key_device_deadline = 0.0
+        self._key_device_session: bytes | None = None
+        self._key_device_expiry: asyncio.TimerHandle | None = None
+        self._key_activation_flow: KeyActivationConfigFlow | None = None
+        self._key_assignment_flow: KeyAssignmentConfigFlow | None = None
+        self._key_tracking_flow: KeyTrackingConfigFlow | None = None
+        self._inbox_read_flow: InboxReadConfigFlow | None = None
+        self._wifi_flow: WifiConfigFlow | None = None
+        self._codewords_flow: CodewordsConfigFlow | None = None
+        self._user_pin_flow: UserPinConfigFlow | None = None
+        self._terminals_flow: TerminalsConfigFlow | None = None
+        self._visits_flow: VisitsConfigFlow | None = None
+        self._batteries_flow: BatteriesConfigFlow | None = None
 
     @staticmethod
     def _mask_phone(phone: str) -> str:
@@ -224,7 +274,7 @@ class MyVerisureConfigFlowHandler(
             data_schema=probatio.Schema(
                 {
                     probatio.Required(CONF_USER): str,
-                    probatio.Required(CONF_PASSWORD): str,
+                    probatio.Required(CONF_PASSWORD): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
                 }
             ),
             errors=errors,
@@ -356,7 +406,7 @@ class MyVerisureConfigFlowHandler(
                 errors["base"] = "otp_invalid"
                 return self.async_show_form(
                     step_id="otp_verification",
-                    data_schema=probatio.Schema({probatio.Required(CONF_OTP_CODE): str}),
+                    data_schema=probatio.Schema({probatio.Required(CONF_OTP_CODE): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))}),
                     errors=errors,
                 )
 
@@ -445,7 +495,7 @@ class MyVerisureConfigFlowHandler(
             step_id="otp_verification",
             data_schema=probatio.Schema(
                 {
-                    probatio.Required(CONF_OTP_CODE): str,
+                    probatio.Required(CONF_OTP_CODE): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
                 }
             ),
             errors=errors,
@@ -581,21 +631,6 @@ class MyVerisureConfigFlowHandler(
             errors=errors,
         )
 
-    async def _rollback_reauthentication(
-        self, existing_entry: ConfigEntry, previous_data: dict[str, Any]
-    ) -> None:
-        """Delegate reauthentication rollback and confirmation."""
-        await self._auth_flow_transactions.rollback_reauthentication(
-            entry=existing_entry,
-            previous_data=dict(self._reauth_entry_data or previous_data),
-            session=self.session_manager,
-            session_snapshot=self._reauth_session_snapshot,
-            session_bytes=self._reauth_session_bytes,
-            update_entry=self.hass.config_entries.async_update_entry,
-            reload_entry=self.hass.config_entries.async_reload,
-            get_entry=self.hass.config_entries.async_get_entry,
-        )
-
     async def _rollback_or_abort_reauthentication(
         self, *, preserve_cancellation: bool = False
     ) -> ConfigFlowResult | None:
@@ -607,7 +642,11 @@ class MyVerisureConfigFlowHandler(
             return await self._async_abort_with_cleanup(reason="cannot_persist")
         try:
             await asyncio.shield(
-                self._rollback_reauthentication(existing_entry, dict(existing_entry.data))
+                self._auth_flow_transactions.restore_reauthentication_session(
+                    session=self.session_manager,
+                    session_snapshot=self._reauth_session_snapshot,
+                    session_bytes=self._reauth_session_bytes,
+                )
             )
         except asyncio.CancelledError:
             raise
@@ -637,40 +676,33 @@ class MyVerisureConfigFlowHandler(
         return None
 
     async def _finish_reauthentication(self) -> ConfigFlowResult:
-        """Commit reauthentication through the application transaction service."""
-        session_manager = (await self._async_ensure_composition()).get(SessionManager)
+        """Verify the existing installation under the renewed session before saving."""
+        root = await self._async_ensure_composition()
+        session_manager = root.get(SessionManager)
         existing_entry = self.hass.config_entries.async_get_entry(
             self.context["entry_id"]
         )
         if existing_entry is None:
             return await self._async_abort_with_cleanup(reason="cannot_persist")
-        if not session_manager.is_session_valid():
-            try:
-                await asyncio.shield(
-                    self._rollback_reauthentication(existing_entry, dict(existing_entry.data))
-                )
-            except asyncio.CancelledError:
-                raise
-            except BaseException:
-                LOGGER.error("Could not confirm invalid-session rollback")
-                return await self._async_abort_with_cleanup(reason="cannot_persist")
-            return self.async_show_form(
-                step_id="reauth_confirm",
-                data_schema=probatio.Schema(
-                    {
-                        probatio.Required(CONF_USER, default=self.user): str,
-                        probatio.Required(CONF_PASSWORD): str,
-                    }
-                ),
-                errors={"base": "authentication_required"},
-            )
+        previous_data = self._reauth_entry_data
+        token = session_manager.get_current_hash_token()
+        if (self._flow_closed or previous_data is None or dict(existing_entry.data) != previous_data
+                or not token or not session_manager.is_session_valid()):
+            return await self._reject_reauthentication("authentication_required")
+        try:
+            installations = await root.get(InstallationUseCase).get_installations()
+        except MyVerisureConnectionError:
+            return await self._reject_reauthentication("cannot_connect")
+        except MyVerisureError:
+            return await self._reject_reauthentication("cannot_get_installations")
+        if not any(item.numinst == previous_data[CONF_INSTALLATION_ID] for item in installations):
+            return await self._reject_reauthentication("installation_not_found")
+        if (self._flow_closed or self.hass.config_entries.async_get_entry(existing_entry.entry_id) is not existing_entry
+                or dict(existing_entry.data) != previous_data or not session_manager.is_session_valid()
+                or session_manager.get_current_hash_token() != token):
+            return await self._reject_reauthentication("authentication_required")
 
-        previous_data = dict(self._reauth_entry_data or existing_entry.data)
-        updated_data = {
-            **previous_data,
-            CONF_USER: self.user,
-            CONF_PASSWORD: self.password,
-        }
+        updated_data = {**previous_data, CONF_PASSWORD: self.password}
         try:
             committed = await self._auth_flow_transactions.commit_reauthentication(
                 entry=existing_entry,
@@ -689,17 +721,691 @@ class MyVerisureConfigFlowHandler(
             LOGGER.error("Could not confirm reauthentication rollback")
             return await self._async_abort_with_cleanup(reason="cannot_persist")
         if not committed:
-            return self.async_show_form(
-                step_id="reauth_confirm",
-                data_schema=probatio.Schema(
-                    {
-                        probatio.Required(CONF_USER, default=self.user): str,
-                        probatio.Required(CONF_PASSWORD): str,
-                    }
-                ),
-                errors={"base": "cannot_persist"},
-            )
+            return self._show_reauthentication({"base": "cannot_persist"})
         return await self._async_abort_with_cleanup(reason="reauth_successful")
+
+    def _show_reauthentication(self, errors: dict[str, str]) -> ConfigFlowResult:
+        self.password = ""
+        self._reauth_entry_data = self._reauth_session_snapshot = self._reauth_session_bytes = None
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=probatio.Schema({probatio.Required(CONF_PASSWORD): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))}),
+            errors=errors,
+        )
+
+    async def _reject_reauthentication(self, error: str) -> ConfigFlowResult:
+        rollback_result = await self._rollback_or_abort_reauthentication()
+        if rollback_result is not None:
+            return rollback_result
+        if self._flow_closed:
+            return await self._async_abort_with_cleanup(reason="reauth_cancelled")
+        return self._show_reauthentication({"base": error})
+
+    def _management_coordinator(self) -> MyVerisureDataUpdateCoordinator | None:
+        entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+        if (
+            entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED
+            or not isinstance(coordinator := getattr(entry, "runtime_data", None), MyVerisureDataUpdateCoordinator)
+            or coordinator.config_entry is not entry
+            or coordinator.installation_id != entry.data.get("installation_id")
+            or getattr(coordinator, "_closing", False)
+        ):
+            return None
+        return coordinator
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Open the private installation configuration for an active entry."""
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="wifi_installation_unavailable")
+        if coordinator.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
+            return self.async_abort(reason="management_disabled")
+        if user_input is None:
+            selection = dict(self.context).get("my_verisure_inbox_selection")
+            if isinstance(selection, InboxSelection):
+                user_id = dict(self.context).get("my_verisure_inbox_user")
+                user = await self.hass.auth.async_get_user(user_id) if isinstance(user_id, str) else None
+                if user is None:
+                    return self.async_abort(reason="inbox_read_unavailable")
+                self._inbox_read_flow = InboxReadConfigFlow(
+                    coordinator, user, selection, self.async_show_form, self.async_abort, self._expire_key_device_flow,
+                )
+                return self._inbox_read_flow.start()
+            tracking_target = dict(self.context).get("my_verisure_key_tracking_device_id")
+            if isinstance(tracking_target, str):
+                self._key_tracking_flow = KeyTrackingConfigFlow(
+                    coordinator, tracking_target, self.async_show_form, self.async_abort, self._expire_key_device_flow,
+                )
+                return await self._key_tracking_flow.start()
+            assignment_target = dict(self.context).get("my_verisure_key_assignment_device_id")
+            if isinstance(assignment_target, str):
+                self._key_assignment_flow = KeyAssignmentConfigFlow(
+                    coordinator, assignment_target, self.async_show_form, self.async_abort, self._expire_key_device_flow,
+                )
+                return await self._key_assignment_flow.start()
+            activation_target = dict(self.context).get("my_verisure_key_activation_device_id")
+            if isinstance(activation_target, str):
+                self._key_activation_flow = KeyActivationConfigFlow(
+                    coordinator, activation_target, self.async_show_form, self.async_abort, self._expire_key_device_flow,
+                )
+                return await self._key_activation_flow.start()
+            target = dict(self.context).get("my_verisure_key_device_id")
+            if isinstance(target, str):
+                self._key_device_id = target
+                self._key_device_deadline = self.hass.loop.time() + 300
+                return await self.async_step_key_rename()
+            return await self.async_step_installation_management()
+        return await self._async_manage_wifi(coordinator, "reconfigure", user_input)
+
+    async def async_step_installation_management(self) -> ConfigFlowResult:
+        """Choose an available private configuration flow."""
+        coordinator = self._management_coordinator()
+        if coordinator is None or coordinator.last_update_success is not True:
+            return self.async_abort(reason="management_unavailable")
+        if coordinator.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
+            return self.async_abort(reason="management_disabled")
+        options = [step for step, action in (
+            ("wifi_status", ManagementAction.GET_WIFI_CONFIGURATION),
+            ("alarm_wifi", ManagementAction.SET_WIFI_CONFIGURATION),
+            ("key_rename", ManagementAction.RENAME_KEY),
+        ) if coordinator.management_action_available(action)]
+        try:
+            coordinator.codewords_form_context()
+        except ManagementError:
+            pass
+        else:
+            options.append("codewords")
+        try:
+            coordinator.user_pin_form_context()
+        except ManagementError:
+            pass
+        else:
+            options.append("user_pin")
+        try:
+            coordinator.terminals_form_context()
+        except ManagementError:
+            pass
+        else:
+            options.append("terminals")
+        try:
+            coordinator.visit_form_context()
+        except ManagementError:
+            pass
+        else:
+            options.append("visits")
+        try:
+            coordinator.battery_form_context()
+        except ManagementError:
+            pass
+        else:
+            options.append("batteries")
+        if not options:
+            return self.async_abort(reason="management_unavailable")
+        return self.async_show_menu(step_id="installation_management", menu_options=options)
+
+    async def async_step_codewords(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="codewords_unavailable")
+        try:
+            coordinator.codewords_form_context()
+        except ManagementError:
+            return self.async_abort(reason="codewords_unavailable")
+        return self.async_show_menu(step_id="codewords", menu_options=["codewords_read", "codewords_change"])
+
+    @callback
+    def _expire_codewords_flow(self) -> None:
+        try:
+            self.hass.config_entries.flow.async_abort(self.flow_id)
+        except UnknownFlow:
+            pass
+
+    async def _codewords_step(self, command: str, user_input: dict[str, Any] | None, mode: str | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="codewords_unavailable")
+        if self._codewords_flow is None:
+            self._codewords_flow = CodewordsConfigFlow(self.hass, coordinator, self.async_show_form, self.async_abort, self._expire_codewords_flow)
+        return await self._codewords_flow.async_step(coordinator, command, user_input, mode=mode)
+
+    async def async_step_codewords_read(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._codewords_step("read", user_input, "read")
+
+    async def async_step_codewords_change(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._codewords_step("change", user_input, "change")
+
+    async def async_step_codewords_view(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._codewords_step("view", user_input)
+
+    async def async_step_codewords_read_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._codewords_step("send", user_input)
+
+    async_step_codewords_preflight_phone = async_step_codewords_read_phone
+    async_step_codewords_write_phone = async_step_codewords_read_phone
+    async_step_codewords_readback_phone = async_step_codewords_read_phone
+
+    async def async_step_codewords_read_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._codewords_step("verify", user_input)
+
+    async_step_codewords_preflight_verify = async_step_codewords_read_verify
+    async_step_codewords_write_verify = async_step_codewords_read_verify
+    async_step_codewords_readback_verify = async_step_codewords_read_verify
+    async_step_codewords_write_resume = async_step_codewords_read_verify
+
+    async def async_step_terminals(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="terminals_unavailable")
+        try:
+            coordinator.terminals_form_context()
+        except ManagementError:
+            return self.async_abort(reason="terminals_unavailable")
+        return self.async_show_menu(step_id="terminals", menu_options=["terminals_read"])
+
+    @callback
+    def _expire_terminals_flow(self) -> None:
+        try:
+            self.hass.config_entries.flow.async_abort(self.flow_id)
+        except UnknownFlow:
+            pass
+
+    async def _terminals_step(self, command: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="terminals_unavailable")
+        if self._terminals_flow is None:
+            self._terminals_flow = TerminalsConfigFlow(self.hass, coordinator, self.async_show_form, self.async_abort, self._expire_terminals_flow)
+        return await self._terminals_flow.async_step(coordinator, command, user_input)
+
+    async def async_step_terminals_read(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._terminals_step("read", user_input)
+
+    async def async_step_terminals_select(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._terminals_step("select", user_input)
+
+    async def async_step_terminals_view(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._terminals_step("view", user_input)
+
+    async def async_step_terminals_read_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._terminals_step("send", user_input)
+
+    async def async_step_terminals_read_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._terminals_step("verify", user_input)
+
+    async def async_step_batteries(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason='batteries_unavailable')
+        try:
+            coordinator.battery_form_context()
+        except ManagementError:
+            return self.async_abort(reason='batteries_unavailable')
+        return self.async_show_menu(step_id='batteries', menu_options=['batteries_read'])
+
+    @callback
+    def _expire_batteries_flow(self) -> None:
+        try:
+            self.hass.config_entries.flow.async_abort(self.flow_id)
+        except UnknownFlow:
+            pass
+
+    async def _batteries_step(self, command: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason='batteries_unavailable')
+        if self._batteries_flow is None:
+            self._batteries_flow = BatteriesConfigFlow(self.hass, coordinator, self.async_show_form, self.async_abort, self._expire_batteries_flow)
+        return await self._batteries_flow.async_step(coordinator, command, user_input)
+
+    async def async_step_batteries_read(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._batteries_step('read', user_input)
+
+    async def async_step_batteries_overview(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._batteries_step('overview', user_input)
+
+    async def async_step_batteries_select(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._batteries_step('select', user_input)
+
+    async def async_step_batteries_view(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._batteries_step('view', user_input)
+
+    async def async_step_batteries_delivery(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._batteries_step('delivery', user_input)
+
+    async def async_step_batteries_history(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._batteries_step('history', user_input)
+
+    async def async_step_batteries_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._batteries_step('send', user_input)
+
+    async def async_step_batteries_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._batteries_step('verify', user_input)
+
+    async_step_batteries_nested_verify = async_step_batteries_verify
+
+    async def async_step_visits(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="visits_unavailable")
+        try:
+            coordinator.visit_form_context()
+        except ManagementError:
+            return self.async_abort(reason="visits_unavailable")
+        return self.async_show_menu(step_id="visits", menu_options=["visits_read"])
+
+    @callback
+    def _expire_visits_flow(self) -> None:
+        try:
+            self.hass.config_entries.flow.async_abort(self.flow_id)
+        except UnknownFlow:
+            pass
+
+    async def _visits_step(self, command: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="visits_unavailable")
+        if self._visits_flow is None:
+            self._visits_flow = VisitsConfigFlow(self.hass, coordinator, self.async_show_form, self.async_abort, self._expire_visits_flow)
+        return await self._visits_flow.async_step(coordinator, command, user_input)
+
+    async def async_step_visits_read(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("read", user_input)
+
+    async def async_step_visits_select(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("select", user_input)
+
+    async def async_step_visits_view(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("view", user_input)
+
+    async def async_step_visits_date(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("date", user_input)
+
+    async def async_step_visits_cancel(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("cancel", user_input)
+
+    async def async_step_visits_slots(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("slots", user_input)
+
+    async def async_step_visits_review(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("review", user_input)
+
+    async def async_step_visits_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("send", user_input)
+
+    async def async_step_visits_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._visits_step("verify", user_input)
+
+    async_step_visits_nested_verify = async_step_visits_verify
+    async_step_visits_readback_phone = async_step_visits_phone
+    async_step_visits_readback_verify = async_step_visits_verify
+
+    async def async_step_user_pin(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="user_pin_unavailable")
+        try:
+            coordinator.user_pin_form_context()
+        except ManagementError:
+            return self.async_abort(reason="user_pin_unavailable")
+        options = ["user_pin_read"]
+        if pin_forms.PIN_CHANGE_CONFIRMATION_APPROVED is True:
+            options.append("user_pin_change")
+        return self.async_show_menu(step_id="user_pin", menu_options=options)
+
+    @callback
+    def _expire_user_pin_flow(self) -> None:
+        try:
+            self.hass.config_entries.flow.async_abort(self.flow_id)
+        except UnknownFlow:
+            pass
+
+    async def _user_pin_step(self, command: str, user_input: dict[str, Any] | None, mode: str | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="user_pin_unavailable")
+        if self._user_pin_flow is None:
+            self._user_pin_flow = UserPinConfigFlow(self.hass, coordinator, self.async_show_form, self.async_abort,
+                self._expire_user_pin_flow, lambda: pin_forms.PIN_CHANGE_CONFIRMATION_APPROVED)
+        return await self._user_pin_flow.async_step(coordinator, command, user_input, mode=mode)
+
+    async def async_step_user_pin_read(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("read", user_input, "read")
+
+    async def async_step_user_pin_change(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("change", user_input, "change")
+
+    async def async_step_user_pin_select(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("select", user_input)
+
+    async def async_step_user_pin_view(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("view", user_input)
+
+    async def async_step_user_pin_edit(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("edit", user_input)
+
+    async def async_step_user_pin_review(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("review", user_input)
+
+    async def async_step_user_pin_read_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("send", user_input)
+
+    async_step_user_pin_preflight_phone = async_step_user_pin_read_phone
+    async_step_user_pin_write_phone = async_step_user_pin_read_phone
+    async_step_user_pin_status_phone = async_step_user_pin_read_phone
+    async_step_user_pin_readback_phone = async_step_user_pin_read_phone
+
+    async def async_step_user_pin_read_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._user_pin_step("verify", user_input)
+
+    async_step_user_pin_preflight_verify = async_step_user_pin_read_verify
+    async_step_user_pin_write_verify = async_step_user_pin_read_verify
+    async_step_user_pin_status_verify = async_step_user_pin_read_verify
+    async_step_user_pin_readback_verify = async_step_user_pin_read_verify
+    async_step_user_pin_write_resume = async_step_user_pin_read_verify
+
+    def _wifi_private_flow(self) -> WifiConfigFlow:
+        if self._wifi_flow is None:
+            coordinator = self._management_coordinator()
+            assert coordinator is not None
+            self._wifi_flow = WifiConfigFlow(self.hass, self.async_show_form, self.async_abort, self._expire_wifi_flow, coordinator.config_entry)
+        return self._wifi_flow
+
+    @callback
+    def _expire_wifi_flow(self) -> None:
+        try:
+            self.hass.config_entries.flow.async_abort(self.flow_id)
+        except UnknownFlow:
+            pass
+
+    async def async_step_wifi_status(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="wifi_installation_unavailable")
+        return await self._wifi_private_flow().async_read(coordinator, user_input)
+
+    async def async_step_alarm_wifi(
+        self, user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Change the panel Wi-Fi network without persisting its password."""
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="wifi_installation_unavailable")
+        return await self._async_manage_wifi(coordinator, "alarm_wifi", user_input)
+
+    async def _async_manage_wifi(
+        self, coordinator: MyVerisureDataUpdateCoordinator, step_id: str, user_input: dict[str, Any] | None,
+    ) -> ConfigFlowResult:
+        return await self._wifi_private_flow().async_step(coordinator, step_id, user_input)
+
+    def _key_device_available(self, coordinator: MyVerisureDataUpdateCoordinator) -> bool:
+        if self._key_device_id is None:
+            return True
+        if self.hass.loop.time() >= self._key_device_deadline:
+            return False
+        try:
+            coordinator.keyring_form_context(rename=True)
+        except ManagementError:
+            return False
+        token = coordinator.get_session_hash()
+        return (key_device_identity(self.hass, coordinator.config_entry, self._key_device_id) is not None
+                and isinstance(token, str) and bool(token)
+                and (self._key_device_session is None or self._key_device_session == sha256(token.encode()).digest()))
+
+    @callback
+    def _expire_key_device_flow(self) -> None:
+        try:
+            self.hass.config_entries.flow.async_abort(self.flow_id)
+        except UnknownFlow:
+            pass
+
+    async def _key_activation_step(self, step: str, values: dict[str, Any] | None) -> ConfigFlowResult:
+        if self._key_activation_flow is None:
+            return self.async_abort(reason="key_activation_expired")
+        return await self._key_activation_flow.step(step, values)
+
+    async def async_step_key_activation_enable(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_activation_step("key_activation_enable", user_input)
+
+    async def async_step_key_activation_disable(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_activation_step("key_activation_disable", user_input)
+
+    async def async_step_key_activation_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_activation_step("key_activation_phone", user_input)
+
+    async def async_step_key_activation_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_activation_step("key_activation_verify", user_input)
+
+    async def async_step_key_activation_tracking_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_activation_step("key_activation_tracking_phone", user_input)
+
+    async def async_step_key_activation_tracking_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_activation_step("key_activation_tracking_verify", user_input)
+
+    async def _key_assignment_step(self, step: str, values: dict[str, Any] | None) -> ConfigFlowResult:
+        if self._key_assignment_flow is None:
+            return self.async_abort(reason="key_assignment_expired")
+        return await self._key_assignment_flow.step(step, values)
+
+    async def async_step_key_assignment_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_assignment_step("key_assignment_user", user_input)
+
+    async def async_step_key_assignment_review(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_assignment_step("key_assignment_review", user_input)
+
+    async def async_step_key_assignment_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_assignment_step("key_assignment_phone", user_input)
+
+    async def async_step_key_assignment_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_assignment_step("key_assignment_verify", user_input)
+
+    async def _key_tracking_step(self, step: str, values: dict[str, Any] | None) -> ConfigFlowResult:
+        if self._key_tracking_flow is None:
+            return self.async_abort(reason="key_tracking_expired")
+        return await self._key_tracking_flow.step(step, values)
+
+    async def _inbox_read_step(self, step: str, values: dict[str, Any] | None) -> ConfigFlowResult:
+        if self._inbox_read_flow is None:
+            return self.async_abort(reason="inbox_read_expired")
+        return await self._inbox_read_flow.step(step, values)
+
+    async def async_step_inbox_mark_read(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._inbox_read_step("inbox_mark_read", user_input)
+
+    async def async_step_inbox_mark_unread(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._inbox_read_step("inbox_mark_unread", user_input)
+
+    async def async_step_inbox_read_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._inbox_read_step("inbox_read_phone", user_input)
+
+    async def async_step_inbox_read_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._inbox_read_step("inbox_read_verify", user_input)
+
+    async def async_step_key_tracking_review(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_tracking_step("key_tracking_review", user_input)
+
+    async def async_step_key_tracking_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_tracking_step("key_tracking_phone", user_input)
+
+    async def async_step_key_tracking_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_tracking_step("key_tracking_verify", user_input)
+
+    async def async_step_key_tracking_followup_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_tracking_step("key_tracking_followup_phone", user_input)
+
+    async def async_step_key_tracking_followup_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._key_tracking_step("key_tracking_followup_verify", user_input)
+
+    async def async_step_key_rename(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Choose a supported key and submit a private alias edit."""
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="wifi_installation_unavailable")
+        if coordinator.config_entry.options.get(CONF_MANAGEMENT_ENABLED) is not True:
+            return self.async_abort(reason="management_disabled")
+        if not self._key_device_available(coordinator):
+            return self.async_abort(reason="key_rename_expired")
+        errors: dict[str, str] = {}
+        try:
+            if not self._key_rename_options:
+                if self._key_device_id is None:
+                    listing = await coordinator.async_manage_installation(ManagementAction.LIST_KEYS, frozenset(), {})
+                    labels = {item["key_ref"]: item["alias"] for item in listing["items"] if "key_ref" in item}
+                    counts = Counter(labels.values())
+                    self._key_rename_options = {
+                        ref: f"{label} ({ref[:8]})" if counts[label] > 1 else label for ref, label in labels.items()
+                    }
+                else:
+                    self._key_rename_options = await async_key_rename_options(coordinator, self._key_device_id)
+                    token = coordinator.get_session_hash()
+                    if not isinstance(token, str) or not self._key_device_available(coordinator):
+                        return self.async_abort(reason="key_rename_expired")
+                    self._key_device_session = sha256(token.encode()).digest()
+                    self._key_device_expiry = self.hass.loop.call_at(self._key_device_deadline, self._expire_key_device_flow)
+                if not self._key_rename_options:
+                    return self.async_abort(reason="key_rename_unavailable")
+            if user_input is not None:
+                reference = user_input.get("key_ref")
+                if not isinstance(reference, str) or reference not in self._key_rename_options:
+                    return self.async_abort(reason="key_rename_unavailable")
+                try:
+                    alias = validate_key_alias(user_input["key_alias"])
+                except ManagementError:
+                    errors["key_alias"] = "key_alias_invalid"
+                else:
+                    if user_input["key_confirm"] is not True:
+                        errors["key_confirm"] = "key_confirm_required"
+                    else:
+                        await coordinator.async_manage_installation(ManagementAction.RENAME_KEY, frozenset(), {
+                            "key_ref": reference, "alias": alias,
+                        })
+                        return self.async_abort(reason="key_rename_successful")
+        except KeyRenameVerificationRequired as required:
+            self._key_rename_challenge = required.challenge
+            remaining = max(0, required.challenge.expires_at - monotonic())
+            self._key_rename_expiry = self.hass.loop.call_later(remaining, self._clear_key_verification)
+            return await self.async_step_key_rename_phone()
+        except MyVerisureServiceBlockedError:
+            return self.async_abort(reason="key_rename_provider_blocked")
+        except MyVerisureError:
+            return self.async_abort(reason="key_rename_unconfirmed")
+        return self.async_show_form(
+            step_id="key_rename",
+            data_schema=probatio.Schema({
+                probatio.Required("key_ref"): probatio.In(self._key_rename_options),
+                probatio.Required("key_alias"): TextSelector(),
+                probatio.Required("key_confirm", default=False): bool,
+            }),
+            errors=errors,
+        )
+
+    async def async_step_key_rename_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Send a single SMS to a masked destination from this operation."""
+        challenge = self._key_rename_challenge
+        if challenge is None or challenge.expired:
+            return self.async_abort(reason="key_rename_expired")
+        coordinator = self._management_coordinator()
+        if self._key_device_id is not None and (coordinator is None or not self._key_device_available(coordinator)):
+            return self.async_abort(reason="key_rename_expired")
+        if user_input is not None:
+            result = await self._async_finish_key_verification(
+                ManagementAction.SEND_KEY_RENAME_SMS, challenge, {"phone": user_input[CONF_PHONE_ID]},
+            )
+            if result is not None:
+                return result
+            return await self.async_step_key_rename_verify()
+        return self.async_show_form(
+            step_id="key_rename_phone",
+            data_schema=probatio.Schema({probatio.Required(CONF_PHONE_ID): probatio.In(challenge.phone_options)}),
+        )
+
+    async def async_step_key_rename_verify(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Use the code only in the pending alias operation."""
+        challenge = self._key_rename_challenge
+        if challenge is None or challenge.expired:
+            return self.async_abort(reason="key_rename_expired")
+        coordinator = self._management_coordinator()
+        if self._key_device_id is not None and (coordinator is None or not self._key_device_available(coordinator)):
+            return self.async_abort(reason="key_rename_expired")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            code = user_input[CONF_OTP_CODE]
+            if is_valid_otp_code(code):
+                result = await self._async_finish_key_verification(
+                    ManagementAction.CONFIRM_KEY_RENAME, challenge, {"code": code},
+                )
+                return result if result is not None else self.async_abort(reason="key_rename_successful")
+            errors[CONF_OTP_CODE] = "otp_invalid"
+        return self.async_show_form(
+            step_id="key_rename_verify",
+            data_schema=probatio.Schema({
+                probatio.Required(CONF_OTP_CODE): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+            }),
+            errors=errors,
+        )
+
+    async def _async_finish_key_verification(
+        self, action: ManagementAction, challenge: KeyRenameChallenge, values: dict[str, Any],
+    ) -> ConfigFlowResult | None:
+        coordinator = self._management_coordinator()
+        if coordinator is None:
+            return self.async_abort(reason="wifi_installation_unavailable")
+        try:
+            await coordinator.async_manage_installation(action, frozenset(), {"challenge": challenge, **values})
+        except MyVerisureServiceBlockedError:
+            return self.async_abort(reason="key_rename_provider_blocked")
+        except MyVerisureError:
+            reason = "key_rename_sms_unconfirmed" if action is ManagementAction.SEND_KEY_RENAME_SMS else "key_rename_unconfirmed"
+            return self.async_abort(reason=reason)
+        return None
+
+    @callback
+    def _clear_key_verification(self) -> None:
+        self._key_rename_challenge = None
+        if self._key_rename_expiry is not None:
+            self._key_rename_expiry.cancel()
+            self._key_rename_expiry = None
+
+    @callback
+    def async_remove(self) -> None:
+        """Discard the private challenge when the flow closes."""
+        self._flow_closed = True
+        self.password = ""
+        self._otp_phones.clear()
+        if getattr(self, "auth_use_case", None) is not None:
+            self.auth_use_case.invalidate_otp_challenge()
+        self._clear_key_verification()
+        if self._key_activation_flow is not None:
+            self._key_activation_flow.close()
+            self._key_activation_flow = None
+        if self._key_assignment_flow is not None:
+            self._key_assignment_flow.close()
+            self._key_assignment_flow = None
+        if self._key_tracking_flow is not None:
+            self._key_tracking_flow.close()
+            self._key_tracking_flow = None
+        if self._inbox_read_flow is not None:
+            self._inbox_read_flow.close()
+            self._inbox_read_flow = None
+        self._key_rename_options.clear()
+        self._key_device_session = None
+        if self._key_device_expiry is not None:
+            self._key_device_expiry.cancel()
+            self._key_device_expiry = None
+        if self._wifi_flow is not None:
+            self._wifi_flow.close()
+        if self._codewords_flow is not None:
+            self._codewords_flow.close()
+        if self._user_pin_flow is not None:
+            self._user_pin_flow.close()
+        if self._terminals_flow is not None:
+            self._terminals_flow.close()
+        if self._visits_flow is not None:
+            self._visits_flow.close()
+        if self._batteries_flow is not None:
+            self._batteries_flow.close()
+        super().async_remove()
 
     async def async_step_reauth(
         self, user_input: dict[str, Any] | None = None
@@ -710,9 +1416,10 @@ class MyVerisureConfigFlowHandler(
         )
         if existing_entry is None:
             return await self._async_abort_with_cleanup(reason="unknown")
-
-        self.user = existing_entry.data[CONF_USER]
-        self.password = existing_entry.data[CONF_PASSWORD]
+        user, installation = (existing_entry.data.get(key) for key in (CONF_USER, CONF_INSTALLATION_ID))
+        if not isinstance(user, str) or not user.strip() or not isinstance(installation, str) or not installation.strip():
+            return await self._async_abort_with_cleanup(reason="cannot_persist")
+        self._reauth_identity = (user, installation)
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
@@ -722,20 +1429,20 @@ class MyVerisureConfigFlowHandler(
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            self.user = user_input[CONF_USER]
+            entry_for_snapshot = self.hass.config_entries.async_get_entry(
+                self.context["entry_id"]
+            )
+            if (self._flow_closed or self._reauth_identity is None or entry_for_snapshot is None
+                    or tuple(entry_for_snapshot.data.get(key) for key in (CONF_USER, CONF_INSTALLATION_ID)) != self._reauth_identity):
+                return await self._async_abort_with_cleanup(reason="cannot_persist")
+            self.user = self._reauth_identity[0]
             self.password = user_input[CONF_PASSWORD]
             self._reauth_mode = True
+            self._reauth_entry_data = dict(entry_for_snapshot.data)
             root = await self._async_ensure_composition()
             self.auth_use_case = root.get(AuthUseCase)
             self.session_manager = root.get(SessionManager)
             await self.session_manager.async_load_session_from_disk()
-
-            entry_for_snapshot = self.hass.config_entries.async_get_entry(
-                self.context["entry_id"]
-            )
-            if entry_for_snapshot is None:
-                return await self._async_abort_with_cleanup(reason="cannot_persist")
-            self._reauth_entry_data = dict(entry_for_snapshot.data)
             try:
                 (
                     self._reauth_session_snapshot,
@@ -743,25 +1450,7 @@ class MyVerisureConfigFlowHandler(
                 ) = await self.session_manager.async_capture_transaction_state()
                 auth_result = await self.auth_use_case.login(self.user, self.password)
                 if auth_result.success:
-                    if self.session_manager.is_session_valid():
-                        return await self._finish_reauthentication()
-                    existing_entry = self.hass.config_entries.async_get_entry(
-                        self.context["entry_id"]
-                    )
-                    if existing_entry is None:
-                        return await self._async_abort_with_cleanup(reason="cannot_persist")
-                    try:
-                        await asyncio.shield(
-                            self._rollback_reauthentication(
-                                existing_entry, self._reauth_entry_data or {}
-                            )
-                        )
-                    except asyncio.CancelledError:
-                        raise
-                    except BaseException:
-                        LOGGER.error("Could not confirm invalid-session rollback")
-                        return await self._async_abort_with_cleanup(reason="cannot_persist")
-                    errors["base"] = "authentication_required"
+                    return await self._finish_reauthentication()
                 else:
                     rollback_result = await self._rollback_or_abort_reauthentication()
                     if rollback_result is not None:
@@ -815,16 +1504,7 @@ class MyVerisureConfigFlowHandler(
                 LOGGER.error("Reauthentication failed")
                 errors["base"] = "unknown"
 
-        return self.async_show_form(
-            step_id="reauth_confirm",
-            data_schema=probatio.Schema(
-                {
-                    probatio.Required(CONF_USER, default=self.user): str,
-                    probatio.Required(CONF_PASSWORD): str,
-                }
-            ),
-            errors=errors,
-        )
+        return self._show_reauthentication(errors)
 
 
 class MyVerisureOptionsFlowHandler(OptionsFlow):
@@ -852,7 +1532,13 @@ class MyVerisureOptionsFlowHandler(OptionsFlow):
             if invalid_push or invalid_bus or not is_valid_scan_interval(interval):
                 errors["base"] = "invalid_options"
             else:
-                return self.async_create_entry(title="", data=options)
+                try:
+                    selected = parse_automation_actions(options.get(CONF_AUTOMATION_ACTIONS, []))
+                except ManagementError:
+                    errors["base"] = "invalid_automation_actions"
+                else:
+                    options[CONF_AUTOMATION_ACTIONS] = sorted(action.value for action in selected)
+                    return self.async_create_entry(title="", data=options)
 
         return self.async_show_form(
             step_id="init",
@@ -896,6 +1582,20 @@ class MyVerisureOptionsFlowHandler(OptionsFlow):
                         CONF_ADVANCED_EVENT_BUS,
                         default=options.get(CONF_ADVANCED_EVENT_BUS, False),
                     ): bool,
+                    probatio.Optional(
+                        CONF_MANAGEMENT_ENABLED,
+                        default=options.get(CONF_MANAGEMENT_ENABLED, False),
+                    ): bool,
+                    probatio.Optional(
+                        CONF_AUTOMATION_ACTIONS,
+                        default=sorted(action.value for action in ManagementAccess.from_settings(
+                            True, options.get(CONF_AUTOMATION_ACTIONS, []),
+                        ).automation_actions),
+                    ): SelectSelector(SelectSelectorConfig(
+                        options=sorted(action.value for action in AUTOMATION_WRITE_ACTIONS),
+                        multiple=True, mode=SelectSelectorMode.DROPDOWN,
+                        translation_key="automation_management_actions",
+                    )),
                     probatio.Optional(
                         CONF_DEV_MODE,
                         default=options.get(CONF_DEV_MODE, False),

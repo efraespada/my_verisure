@@ -1,6 +1,7 @@
 """Dependency injection module for My Verisure integration."""
 
 import logging
+from typing import cast
 
 
 from injector import Module, provider, singleton
@@ -34,6 +35,39 @@ from ..use_cases.implementations.create_dummy_camera_images_use_case_impl import
 from ..config_manager import ConfigManager
 from ..log_manager import LogManager
 from ..api.device_manager import DeviceManager
+from ..api.management_client import ManagementClient
+from ..application.management import ManagementRepository
+from ..application.legacy_installation_users import LegacyUsersRepository
+from ..application.partitioned_installation_users import PartitionedUsersRepository
+from ..application.connected_camera_inventory import CameraInventoryRepository
+from ..application.reader_quick_locking import ReaderQuickLockingRepository
+from ..application.smart_lock_status import SmartLockStatusRepository
+from ..application.smart_lock_settings import SmartLockSettingsRepository
+from ..application.sensor_suspensions import SensorSuspensionsRepository
+from ..application.activity_photos import ActivityPhotoRepository
+from ..application.system_information import SystemInformationRepository
+from ..application.comfort_observation import ComfortRepository
+from ..application.maintenance_history import MaintenanceHistoryRepository
+from ..application.activity_export import ActivityExportRepository
+from ..application.doorbell_routing import DoorbellRoutingRepository
+from ..application.svk_sound import SvkSoundRepository
+from ..application.conectame_status import ConectameStatusRepository
+from ..application.installation_alias import InstallationAliasRepository
+from ..application.contact_language import ContactLanguageRepository
+from ..application.action_plan_overview import ActionPlanRepository
+from ..application.long_term_schedule import LongTermScheduleRepository
+from ..application.incident_history import IncidentHistoryRepository
+from ..application.invoices import InvoiceRepository
+from ..application.contract_document import ContractRepository
+from ..application.wifi_signal import WifiSignalRepository
+from ..application.remote_revision import RemoteRevisionReportRepository
+from ..application.protected_codewords_port import CodewordsRepository
+from ..application.protected_user_pin_port import UserPinRepository
+from ..application.protected_key_activation_port import ProtectedKeyRepository
+from ..application.inbox_read_state import InboxReadStateRepository
+from ..application.trusted_terminals_port import TerminalsRepository
+from ..application.protected_visits_port import VisitRepository
+from ..application.protected_batteries_port import BatteryRepository
 from ..file_manager import FileManager
 from ..session_manager import SessionManager
 from ..application.auth_session_persistence import AuthSessionPersistence
@@ -122,6 +156,164 @@ class MyVerisureModule(Module):
     def provide_alarm_client(self, session_manager: SessionManager, profile: ProfileContext) -> AlarmClient:
         """Provide AlarmClient with the graph-owned session manager."""
         return AlarmClient(session_manager=session_manager, profile_context=profile)
+
+    @singleton
+    @provider
+    def provide_management_client(
+        self, session_manager: SessionManager, profile: ProfileContext,
+    ) -> ManagementRepository:
+        """Bind the management port to the authenticated provider adapter."""
+        return ManagementClient(session_manager, profile)
+
+    @singleton
+    @provider
+    def provide_partitioned_users_repository(self, management: ManagementRepository) -> PartitionedUsersRepository:
+        return cast(PartitionedUsersRepository, management)
+
+    @provider
+    def provide_legacy_users_repository(self, management: ManagementRepository) -> LegacyUsersRepository:
+        return cast(LegacyUsersRepository, management)
+
+    @singleton
+    @provider
+    def provide_camera_inventory_repository(self, management: ManagementRepository) -> CameraInventoryRepository:
+        return cast(CameraInventoryRepository, management)
+
+    @singleton
+    @provider
+    def provide_smart_lock_status_repository(self, management: ManagementRepository) -> SmartLockStatusRepository:
+        return cast(SmartLockStatusRepository, management)
+
+    @provider
+    def provide_smart_lock_settings_repository(self, management: ManagementRepository) -> SmartLockSettingsRepository:
+        return cast(SmartLockSettingsRepository, management)
+
+    @provider
+    def provide_sensor_suspensions_repository(self, management: ManagementRepository) -> SensorSuspensionsRepository:
+        return cast(SensorSuspensionsRepository, management)
+
+    @provider
+    def provide_reader_quick_locking_repository(self, management: ManagementRepository) -> ReaderQuickLockingRepository:
+        return cast(ReaderQuickLockingRepository, management)
+
+    @provider
+    def provide_activity_photo_repository(self, management: ManagementRepository) -> ActivityPhotoRepository:
+        return cast(ActivityPhotoRepository, management)
+
+    @provider
+    def provide_activity_export_repository(self, management: ManagementRepository) -> ActivityExportRepository:
+        return cast(ActivityExportRepository, management)
+
+    @singleton
+    @provider
+    def provide_system_information_repository(self, management: ManagementRepository) -> SystemInformationRepository:
+        return cast(SystemInformationRepository, management)
+
+    @provider
+    def provide_comfort_repository(self, management: ManagementRepository) -> ComfortRepository:
+        return cast(ComfortRepository, management)
+
+    @provider
+    def provide_maintenance_history_repository(self, management: ManagementRepository) -> MaintenanceHistoryRepository:
+        return cast(MaintenanceHistoryRepository, management)
+
+    @singleton
+    @provider
+    def provide_svk_sound_repository(self, management: ManagementRepository) -> SvkSoundRepository:
+        return cast(SvkSoundRepository, management)
+
+    @singleton
+    @provider
+    def provide_doorbell_routing_repository(self, management: ManagementRepository) -> DoorbellRoutingRepository:
+        return cast(DoorbellRoutingRepository, management)
+
+    @singleton
+    @provider
+    def provide_conectame_status_repository(self, management: ManagementRepository) -> ConectameStatusRepository:
+        return cast(ConectameStatusRepository, management)
+
+    @singleton
+    @provider
+    def provide_installation_alias_repository(self, management: ManagementRepository) -> InstallationAliasRepository:
+        return cast(InstallationAliasRepository, management)
+
+    @singleton
+    @provider
+    def provide_contact_language_repository(self, management: ManagementRepository) -> ContactLanguageRepository:
+        return cast(ContactLanguageRepository, management)
+
+    @singleton
+    @provider
+    def provide_action_plan_repository(self, management: ManagementRepository) -> ActionPlanRepository:
+        return cast(ActionPlanRepository, management)
+
+    @singleton
+    @provider
+    def provide_long_term_schedule_repository(self, management: ManagementRepository) -> LongTermScheduleRepository:
+        return cast(LongTermScheduleRepository, management)
+
+    @singleton
+    @provider
+    def provide_incident_history_repository(self, management: ManagementRepository) -> IncidentHistoryRepository:
+        return cast(IncidentHistoryRepository, management)
+
+    @singleton
+    @provider
+    def provide_invoice_repository(self, management: ManagementRepository) -> InvoiceRepository:
+        return cast(InvoiceRepository, management)
+
+    @singleton
+    @provider
+    def provide_contract_repository(self, management: ManagementRepository) -> ContractRepository:
+        return cast(ContractRepository, management)
+
+    @singleton
+    @provider
+    def provide_wifi_signal_repository(self, management: ManagementRepository) -> WifiSignalRepository:
+        return cast(WifiSignalRepository, management)
+
+    @singleton
+    @provider
+    def provide_remote_revision_report_repository(self, management: ManagementRepository) -> RemoteRevisionReportRepository:
+        return cast(RemoteRevisionReportRepository, management)
+
+    @singleton
+    @provider
+    def provide_codewords_repository(self, management: ManagementRepository) -> CodewordsRepository:
+        """Private credentials reuse the exact existing session and request pacing."""
+        return cast(CodewordsRepository, management)
+
+    @singleton
+    @provider
+    def provide_terminals_repository(self, management: ManagementRepository) -> TerminalsRepository:
+        """Private terminal reads reuse the existing entry's paced client."""
+        return cast(TerminalsRepository, management)
+
+    @singleton
+    @provider
+    def provide_visit_repository(self, management: ManagementRepository) -> VisitRepository:
+        return cast(VisitRepository, management)
+
+    @singleton
+    @provider
+    def provide_battery_repository(self, management: ManagementRepository) -> BatteryRepository:
+        return cast(BatteryRepository, management)
+
+    @singleton
+    @provider
+    def provide_user_pin_repository(self, management: ManagementRepository) -> UserPinRepository:
+        """Private PIN shares the existing entry's session, pacing and admission."""
+        return cast(UserPinRepository, management)
+
+    @singleton
+    @provider
+    def provide_protected_key_repository(self, management: ManagementRepository) -> ProtectedKeyRepository:
+        return cast(ProtectedKeyRepository, management)
+
+    @singleton
+    @provider
+    def provide_inbox_read_state_repository(self, management: ManagementRepository) -> InboxReadStateRepository:
+        return cast(InboxReadStateRepository, management)
 
     @singleton
     @provider

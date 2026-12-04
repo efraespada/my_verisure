@@ -18,6 +18,12 @@ Reload YAML / restart as needed, reproduce the issue, then download **Home Assis
 | OTP loop | Phone selected receives SMS; OTP entered before expiry |
 | Reauth requests SMS | Complete the new phone/device-bound challenge in the reauthentication flow; retain the existing entry and do not reuse an old SMS code |
 
+After setting your password in Verisure, choose **Update password in Home Assistant**
+in the My Verisure panel or installation device. Open **Settings → Repairs**
+and complete the reauthentication for your existing installation. Home
+Assistant confirms access to that installation before saving the local password.
+[Recovery verification](../validation/2026-12-04-credential-recovery.md)
+
 Session files live under the HA config directory (see coordinator session path pattern).
 
 ## Connection / GraphQL errors

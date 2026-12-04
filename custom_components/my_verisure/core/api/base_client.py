@@ -5,6 +5,7 @@ https://github.com/tonylofgren/aurora-smart-home
 """
 
 import asyncio
+from collections.abc import Callable
 import json
 import logging
 import time
@@ -20,10 +21,27 @@ from .exceptions import (
     MyVerisureTimeoutError,
 )
 from ..session_manager import SessionManager
+from .key_packet_timing import KeyPacketTiming, key_packet_timing
 from .native_profile import ProfileContext
 from .provider_request_gate import ProviderRequestGate, get_provider_request_gate
 
 _LOGGER = logging.getLogger(__name__)
+
+
+async def _bounded_json(response: aiohttp.ClientResponse, limit: int) -> Dict[str, Any]:
+    if response.content_type not in {"application/json", "application/graphql-response+json"}:
+        raise MyVerisureConnectionError("Provider content type is unsupported")
+    if response.content_length is not None and response.content_length > limit:
+        raise MyVerisureConnectionError("Provider response is too large")
+    body = bytearray()
+    async for chunk in response.content.iter_chunked(65536):
+        if len(body) + len(chunk) > limit:
+            raise MyVerisureConnectionError("Provider response is too large")
+        body.extend(chunk)
+    result = await asyncio.to_thread(json.loads, body)
+    if not isinstance(result, dict):
+        raise MyVerisureConnectionError("Provider response is unsupported")
+    return result
 
 
 class BaseClient:
@@ -105,11 +123,17 @@ class BaseClient:
         query: str,
         variables: Optional[Dict[str, Any]] = None,
         headers: Optional[Dict[str, str]] = None,
+        *,
+        response_limit: int | None = None,
+        before_send: Callable[[], None] | None = None,
     ) -> Dict[str, Any]:
         """Admit one provider request before creating any HTTP resources."""
         gate = get_provider_request_gate()
+        timing = key_packet_timing(query, response_limit=response_limit)
         async with gate.async_request(self._resolve_session_manager()):
-            return await self._execute_admitted_query(query, variables, headers, gate)
+            if before_send is not None:
+                before_send()
+            return await self._execute_admitted_query(query, variables, headers, gate, response_limit=response_limit, timing=timing)
 
     async def _execute_admitted_query(
         self,
@@ -117,10 +141,14 @@ class BaseClient:
         variables: Optional[Dict[str, Any]],
         headers: Optional[Dict[str, str]],
         gate: ProviderRequestGate,
+        *,
+        response_limit: int | None = None,
+        timing: KeyPacketTiming | None = None,
     ) -> Dict[str, Any]:
         """Execute exactly once while holding origin admission, including close."""
         _session = aiohttp.ClientSession(
-            timeout=aiohttp.ClientTimeout(total=30, connect=10)
+            timeout=aiohttp.ClientTimeout(total=30, connect=10),
+            trace_configs=[timing.trace()] if timing is not None else None,
         )
         
         try:
@@ -131,6 +159,7 @@ class BaseClient:
                 VERISURE_GRAPHQL_URL,
                 json=request_data,
                 headers=request_headers,
+                allow_redirects=response_limit is None,
             ) as response:
                 if response.status in (403, 429):
                     retry_after = (getattr(response, "headers", None) or {}).get(
@@ -155,6 +184,11 @@ class BaseClient:
                 if response.status >= 400:
                     raise MyVerisureConnectionError("HTTP request failed") from None
 
+                if response_limit is not None:
+                    if not 200 <= response.status < 300:
+                        raise MyVerisureConnectionError("Provider response was redirected")
+                    return await _bounded_json(response, response_limit)
+
                 result = await response.json()
                 return result
 
@@ -177,5 +211,7 @@ class BaseClient:
             _LOGGER.error("Direct GraphQL query failed")
             raise MyVerisureConnectionError("Connection failed") from None
         finally:
+            if timing is not None:
+                timing.report()
             if not _session.closed:
                 await _session.close()

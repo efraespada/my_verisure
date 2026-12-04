@@ -145,6 +145,14 @@ a manual review item.
 
 ## 10. Failure, recovery and cleanup
 
+The management branch provides an administrator action on the panel and
+installation device to open the existing Core repair for a stored credential.
+The native form pins the configured login and selected installation. After
+login or acknowledged SMS, a fresh installation-list response must contain
+the registered installation under the same valid session. Only then may HA
+save the new local password and reload. Failure before commit restores the
+session without reloading unchanged entry data. [Recovery verification](../docs/validation/2026-12-04-credential-recovery.md)
+
 Invalid credentials produce an actionable auth error. Connection/cooldown errors
 retain their types. Failed persistence rolls back credentials. A later nullable
 device field failing setup does not justify claiming SMS verification failed.

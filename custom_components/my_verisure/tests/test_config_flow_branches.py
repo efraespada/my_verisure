@@ -1,5 +1,6 @@
 """Additional Home Assistant config-flow branch coverage."""
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -332,7 +333,7 @@ async def test_reauth_otp_updates_entry_only_after_verification(
     entry.add_to_hass(hass)
 
     auth = _FakeAuthUseCase(error=MyVerisureOTPError("OTP required"))
-    root = _FakeRoot(auth, [])
+    root = _FakeRoot(auth, [SimpleNamespace(numinst="home-1")])
     auth.get_available_phones = lambda: [
         {
             "id": 7,
@@ -372,7 +373,7 @@ async def test_reauth_otp_updates_entry_only_after_verification(
         assert result["step_id"] == "reauth_confirm"
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
-            {"user": "[REDACTED]", "password": "[REDACTED]"},
+            {"password": "[REDACTED]"},
         )
         assert result["step_id"] == "phone_selection"
         assert entry.data["user"] == "[REDACTED]"
@@ -413,7 +414,7 @@ async def test_reauth_reload_failure_rolls_back_entry_data(
     auth = _FakeAuthUseCase(
         result=AuthResult(success=True, message="authenticated", hash="[REDACTED]")
     )
-    root = _FakeRoot(auth, [])
+    root = _FakeRoot(auth, [SimpleNamespace(numinst="home-1")])
     root.values["session"].is_authenticated = True
 
     with (
@@ -433,7 +434,7 @@ async def test_reauth_reload_failure_rolls_back_entry_data(
         )
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
-            {"user": "[REDACTED]", "password": "[REDACTED]"},
+            {"password": "[REDACTED]"},
         )
 
     assert result["type"] == expected_type
@@ -481,7 +482,7 @@ async def test_reauth_failure_preserves_active_session_credentials(
         )
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
-            {"user": "[REDACTED]", "password": "[REDACTED]"},
+            {"password": "[REDACTED]"},
         )
 
     assert result["type"] == "form"
@@ -526,7 +527,7 @@ async def test_reauth_persistence_failure_maps_to_cannot_persist(
         )
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
-            {"user": "[REDACTED]", "password": "[REDACTED]"},
+            {"password": "[REDACTED]"},
         )
 
     assert result["type"] == "form"

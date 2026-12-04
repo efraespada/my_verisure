@@ -5,6 +5,7 @@
     "@efraespada"
   ],
   "config_flow": true,
+  "dependencies": ["frontend", "http", "panel_custom"],
   "documentation": "https://github.com/efraespada/my_verisure",
   "issue_tracker": "https://github.com/efraespada/my_verisure/issues",
   "integration_type": "hub",

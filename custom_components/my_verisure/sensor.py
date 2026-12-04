@@ -22,6 +22,7 @@ from .core.application.notifications import BINDING_STATES
 from .core.const import LOGGER, ENTITY_NAMES
 from .coordinator import MyVerisureDataUpdateCoordinator
 from .device import get_device_info
+from .remote_revision_entities import RemoteRevisionSensor, async_discover_remote_revision
 
 
 def _alarm_snapshot(coordinator: MyVerisureDataUpdateCoordinator):
@@ -85,6 +86,7 @@ async def async_setup_entry(
             )
         )
     async_add_entities(entities)
+    async_discover_remote_revision(hass, config_entry, async_add_entities, RemoteRevisionSensor)
 
 
 class MyVerisureNotificationDiagnosticSensor(SensorEntity):

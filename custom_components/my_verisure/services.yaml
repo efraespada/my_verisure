@@ -78,3 +78,1058 @@ refresh_camera_images:
         entity:
           integration: my_verisure
           domain: camera
+
+rename_device:
+  name: "Rename Verisure device"
+  description: "Change the remote name after Verisure confirms the request."
+  fields:
+    device_id:
+      name: "Device"
+      description: "Choose one physical Verisure device."
+      required: true
+      selector:
+        device:
+          integration: my_verisure
+    alias:
+      name: "Remote name"
+      description: "Use 1–11 letters, numbers or spaces."
+      required: true
+      selector:
+        text:
+
+get_sensor_modes:
+  name: "Read sensor modes"
+  description: "Read this sensor’s participation in the Verisure alarm modes."
+  fields:
+    device_id:
+      name: "Device"
+      description: "Choose one physical Verisure device."
+      required: true
+      selector:
+        device:
+          integration: my_verisure
+
+set_sensor_modes:
+  name: "Set sensor modes"
+  description: "Change participation in partial day, partial night, or both."
+  fields:
+    device_id:
+      name: "Device"
+      description: "Choose one physical Verisure device."
+      required: true
+      selector:
+        device:
+          integration: my_verisure
+    partial_day:
+      name: "Partial day"
+      description: "Include the sensor in partial day."
+      selector:
+        boolean:
+    partial_night:
+      name: "Partial night"
+      description: "Include the sensor in partial night."
+      selector:
+        boolean:
+
+set_device_chime:
+  name: "Set device chime"
+  description: "Enable or disable the chime for one compatible detector."
+  fields:
+    device_id:
+      name: "Device"
+      description: "Choose one physical Verisure device."
+      required: true
+      selector:
+        device:
+          integration: my_verisure
+    enabled:
+      name: "Enabled"
+      description: "Enable chime for this detector. The panel bell must also be on."
+      required: true
+      selector:
+        boolean:
+
+get_entry_exit_delays:
+  name: "Read entry and exit times"
+  description: "Read the panel’s times by mode or partition."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+set_entry_exit_delays:
+  name: "Set entry and exit times"
+  description: "Change the four times offered for a compatible legacy panel."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    entry_time_total:
+      name: "Total entry"
+      description: "Time in seconds from the read action’s write options."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 9999
+          mode: box
+          unit_of_measurement: s
+    exit_time_total:
+      name: "Total exit"
+      description: "Time in seconds from the read action’s write options."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 9999
+          mode: box
+          unit_of_measurement: s
+    entry_time_partial:
+      name: "Partial entry"
+      description: "Time in seconds from the read action’s write options."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 9999
+          mode: box
+          unit_of_measurement: s
+    exit_time_partial:
+      name: "Partial exit"
+      description: "Time in seconds from the read action’s write options."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 9999
+          mode: box
+          unit_of_measurement: s
+
+    expected:
+      name: "Expected current times"
+      description: "Optional complete four-field snapshot from the read action. A conflicting value stops the change before mutation."
+      example:
+        entry_time_total: 30
+        exit_time_total: 60
+        entry_time_partial: 45
+        exit_time_partial: 90
+      selector:
+        object:
+
+get_wifi_configuration:
+  name: "Read configured Wi-Fi"
+  description: "Read the current network name in the action response."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+list_keys:
+  name: "List keys and remotes"
+  description: "Read names, types and configuration flags for physical access keys."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+rename_key:
+  name: "Rename key or remote"
+  description: "Change the alias of a compatible key or remote. Use Reconfigure when Verisure requires SMS verification."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    key_ref:
+      name: "Key reference"
+      description: "Copy key_ref from List keys and remotes."
+      required: true
+      selector:
+        text:
+    alias:
+      name: "New alias"
+      description: "Use the maximum alias length returned for this key or remote."
+      required: true
+      selector:
+        text:
+
+list_installation_users:
+  name: "List installation users"
+  description: "Read the alias, role and available alarm permissions on compatible partitioned panels."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+list_maintenance:
+  name: "List maintenance appointments"
+  description: "Read scheduled maintenance appointments."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+list_battery_replacements:
+  name: "List battery replacements"
+  description: "Read guided battery replacement tasks."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+get_battery_delivery:
+  name: "Read battery delivery"
+  description: "Read the courier and expected delivery date for a guided battery replacement."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    case_ref:
+      name: "Battery replacement reference"
+      description: "Copy case_ref from List battery replacements."
+      required: true
+      selector:
+        text:
+
+get_battery_delivery_history:
+  name: "Read battery delivery history"
+  description: "Read the delivery milestones for a guided battery replacement."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    case_ref:
+      name: "Battery replacement reference"
+      description: "Copy case_ref from List battery replacements."
+      required: true
+      selector:
+        text:
+
+list_activity:
+  name: "Read private activity"
+  description: "Read one bounded historical page without emitting live events or downloading media. Provider time zone is unverified."
+  fields:
+    cursor:
+      name: "Current continuation"
+      description: "Optional cursor from the administrator catalog. Use it alone with the installation to continue the same fresh collection."
+      selector:
+        text:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    offset:
+      name: "Record offset"
+      description: "Zero for a new page. Provider offset navigation may overlap while new events arrive."
+      selector:
+        number:
+          min: 0
+          max: 10000
+          mode: box
+    limit:
+      name: "Maximum records"
+      description: "At most 30 records in this explicit query."
+      selector:
+        number:
+          min: 1
+          max: 30
+          mode: box
+    date_from:
+      name: "Provider date from"
+      description: "Optional first provider date. With no dates the provider uses LASTMONTH."
+      selector:
+        date:
+    date_to:
+      name: "Provider date to"
+      description: "Optional last provider date, using the official 23:59:00 boundary without a time-zone conversion."
+      selector:
+        date:
+    signal_types:
+      name: "Provider signal types"
+      description: "Optional list of integer types. [0] reads all types; it cannot be combined with specific types."
+      example: [31, 32]
+      selector:
+        object:
+
+list_inbox:
+  name: "Read private inbox"
+  description: "Read one ALARM or EVENT page without marking messages read. Native NEWS transport is separate."
+  fields:
+    cursor:
+      name: "Current continuation"
+      description: "Optional cursor from the administrator catalog. Use it alone with the installation to continue the same fresh category."
+      selector:
+        text:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    category:
+      name: "Category"
+      selector:
+        select:
+          options:
+            - label: "Alarm"
+              value: ALARM
+            - label: "Event"
+              value: EVENT
+    page:
+      name: "Page"
+      description: "Zero-based provider page."
+      selector:
+        number:
+          min: 0
+          max: 9999
+          mode: box
+
+get_inbox_counts:
+  name: "Read inbox counters"
+  description: "Read reported GraphQL category counts. This does not read bodies or count native NEWS."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+list_routines:
+  name: "List routines"
+  description: "Read configured smart routines and reminders."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    variant:
+      name: "Routines source"
+      description: "Choose legacy schedules, Smart Routines, Conéctame or lock schedules."
+      selector:
+        select:
+          options:
+            - label: "Legacy schedules"
+              value: legacy
+            - label: "Smart Routines"
+              value: smart
+            - label: "Conéctame"
+              value: protect_me
+            - label: "Door lock"
+              value: door_lock
+
+activate_smart_routine:
+  name: Activate a configured Smart Routine
+  description: Activate the reviewed Day or Night group and verify its current definition and state in Verisure.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    routine_ref:
+      name: Group reference
+      description: Copy activation.routine_ref from the selected group in a fresh Smart Routines list.
+      required: true
+      selector:
+        text:
+    expected:
+      name: Observed group state
+      description: Copy activation.routine_state from the same group and read.
+      required: true
+      selector:
+        text:
+
+set_program_active:
+  name: Set weekly program activation
+  description: Change activation of a reviewed FAST or FSW partial or perimeter program and confirm its definition in Verisure.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    program_ref:
+      name: Program reference
+      description: Copy program_ref from the selected program in a fresh panel routine list.
+      required: true
+      selector:
+        text:
+    expected:
+      name: Observed program state
+      description: Copy program_state from the same program and read.
+      required: true
+      selector:
+        text:
+    active:
+      name: Enable the program
+      required: true
+      selector:
+        boolean:
+
+edit_program:
+  name: Edit an existing weekly program
+  description: Save a reviewed FAST or FSW program's name, validity dates, local time and weekdays while preserving its action and activation.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    program_ref:
+      name: Program reference
+      description: Copy program_ref from the selected program in a fresh panel routine list.
+      required: true
+      selector:
+        text:
+    expected:
+      name: Observed program state
+      description: Copy program_state from the same program and read.
+      required: true
+      selector:
+        text:
+    name:
+      name: Program name
+      required: true
+      selector:
+        text:
+    start_date:
+      name: Valid from
+      required: true
+      selector:
+        date:
+    end_date:
+      name: Valid until
+      description: Supply an ISO calendar date or explicit null in YAML for indefinite validity.
+      required: true
+      example: null
+      selector:
+        date:
+    time:
+      name: Local time
+      description: Supply HH:MM in the program's local wall-clock time.
+      required: true
+      example: "20:30"
+      selector:
+        text:
+    days:
+      name: Weekdays
+      description: Seven bits in Monday-to-Sunday order, with at least one 1.
+      required: true
+      example: "1111100"
+      selector:
+        text:
+
+create_program:
+  name: Create a weekly program
+  description: Create a FAST or FSW program in an available partial or perimeter mode. Verisure determines its initial activation.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    expected:
+      name: Reviewed roster state
+      description: Copy program_roster.state from a fresh panel routine list.
+      required: true
+      selector:
+        text:
+    mode:
+      name: Program mode
+      description: Use an available value from program_roster.actions in the same list.
+      required: true
+      selector:
+        select:
+          options:
+            - label: Partial day
+              value: ARMDAY
+            - label: Partial night
+              value: ARMNIGHT
+            - label: Perimeter
+              value: PERI
+    name:
+      name: Program name
+      required: true
+      selector:
+        text:
+    start_date:
+      name: Valid from
+      description: Choose today or a later date on one of the selected weekdays.
+      required: true
+      selector:
+        date:
+    end_date:
+      name: Valid until
+      description: Supply an ISO calendar date or explicit null in YAML for indefinite validity.
+      required: true
+      selector:
+        date:
+    time:
+      name: Local time
+      description: Supply HH:MM in the program's local wall-clock time.
+      required: true
+      selector:
+        text:
+    days:
+      name: Weekdays
+      description: Seven bits in Monday-to-Sunday order, with at least one 1.
+      required: true
+      example: "1111100"
+      selector:
+        text:
+
+delete_program:
+  name: Delete a weekly program
+  description: Permanently remove a reviewed FAST or FSW weekly partial or perimeter program from Verisure.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    program_ref:
+      name: Program reference
+      description: Copy program_ref from the selected program in a fresh panel routine list.
+      required: true
+      selector:
+        text:
+    expected:
+      name: Observed program state
+      description: Copy program_state from the same program and read.
+      required: true
+      selector:
+        text:
+    roster:
+      name: Reviewed roster state
+      description: Copy program_roster.state from the same list.
+      required: true
+      selector:
+        text:
+
+set_routine_notifications:
+  name: "Set routine notifications"
+  description: "Choose whether Verisure sends notifications only for failures of scheduled routines."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    only_failures:
+      name: "Notify only about failures"
+      required: true
+      selector:
+        boolean:
+    expected:
+      name: "Observed preference"
+      description: "Optional last-read value. Reject the change if Verisure now reports a different value."
+      selector:
+        boolean:
+
+rename_reminder:
+  name: "Rename Conéctame reminder"
+  description: "Change the name of a compatible Conéctame reminder."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    reminder_ref:
+      name: "Reminder reference"
+      description: "Copy reminder_ref from List routines with the Conéctame source selected."
+      required: true
+      selector:
+        text:
+    expected:
+      name: "Observed reminder state"
+      description: "Optional reminder_state from the latest Conéctame read. Reject changes to a different definition."
+      selector:
+        text:
+    name:
+      name: "New name"
+      required: true
+      selector:
+        text:
+
+set_reminder_active:
+  name: Set Conéctame reminder activation
+  description: Change the activation of an eligible reminder after comparing its current complete definition with the reviewed state.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    reminder_ref:
+      name: Reminder reference
+      description: Copy reminder_ref from List routines with the Conéctame source selected.
+      required: true
+      selector:
+        text:
+    active:
+      name: Active
+      required: true
+      selector:
+        boolean:
+    expected:
+      name: Observed reminder state
+      description: Copy reminder_state from the latest Conéctame read.
+      required: true
+      selector:
+        text:
+
+set_reminder_schedule:
+  name: Set Conéctame reminder schedule
+  description: Change the validity dates, local time and weekdays of an eligible reminder after comparing its complete definition with the reviewed state.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    reminder_ref:
+      name: Reminder reference
+      description: Copy reminder_ref from List routines with the Conéctame source selected.
+      required: true
+      selector:
+        text:
+    expected:
+      name: Observed reminder state
+      description: Copy reminder_state from the latest Conéctame read.
+      required: true
+      selector:
+        text:
+    start_date:
+      name: First date
+      required: true
+      selector:
+        date:
+    end_date:
+      name: End date or null
+      description: Enter YYYY-MM-DD or provide end_date as null in YAML for an indefinite schedule.
+      required: true
+      selector:
+        text:
+    time:
+      name: Local time
+      description: Enter a time in HH:MM format using a 24-hour clock.
+      required: true
+      selector:
+        text:
+    days:
+      name: Weekdays
+      description: Enter seven 0 or 1 digits from Monday to Sunday with at least one 1.
+      required: true
+      selector:
+        text:
+
+create_reminder:
+  name: Create Conéctame reminder
+  description: Create a provider reminder after reviewing the current Conéctame list. Home Assistant verifies the new reminder before confirming.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    expected:
+      name: Observed reminder list
+      description: Copy creation.expected from a fresh List routines response with the Conéctame source selected.
+      required: true
+      selector:
+        text:
+    name:
+      name: Reminder name
+      required: true
+      selector:
+        text:
+    condition:
+      name: Alarm mode to check
+      description: Choose one of the conditions returned by List routines. The reminder reports when the alarm differs from that mode.
+      required: true
+      selector:
+        select:
+          options:
+            - value: TOTAL
+              label: Total
+            - value: PARCIAL
+              label: Partial
+            - value: PERIMETRAL
+              label: Perimeter
+    start_date:
+      name: First date
+      description: Choose today or a later date on one of the selected weekdays.
+      required: true
+      selector:
+        date:
+    end_date:
+      name: End date or null
+      description: Enter YYYY-MM-DD or provide end_date as null in YAML for an indefinite schedule.
+      required: true
+      selector:
+        text:
+    time:
+      name: Local time
+      description: Enter a time in HH:MM format using a 24-hour clock.
+      required: true
+      selector:
+        text:
+    days:
+      name: Weekdays
+      description: Enter seven 0 or 1 digits from Monday to Sunday with at least one 1.
+      required: true
+      selector:
+        text:
+
+delete_reminder:
+  name: Delete Conéctame reminder
+  description: Permanently remove a reviewed Conéctame reminder and verify its absence from the provider roster.
+  fields:
+    config_entry_id:
+      name: Installation
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    reminder_ref:
+      name: Reminder reference
+      description: Copy deletion.reminder_ref from the selected reminder in a fresh Conéctame list.
+      required: true
+      selector:
+        text:
+    expected:
+      name: Observed deletion state
+      description: Copy deletion.expected from the same reminder and read.
+      required: true
+      selector:
+        text:
+
+get_contact_states:
+  name: Read magnetic contacts
+  description: Read reported open or closed states for the installation's eligible magnetic contacts.
+  fields:
+    config_entry_id:
+      name: Integration entry
+      description: Home Assistant entry for the selected Verisure installation.
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+get_last_remote_revision:
+  name: Read last remote inspection
+  description: Read the last remote inspection date reported by Verisure for the selected installation.
+  fields:
+    config_entry_id:
+      name: Integration entry
+      description: Home Assistant entry for the selected Verisure installation.
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+get_comfort:
+  name: "Read comfort and climate"
+  description: "Read compatible Verisure climate devices and the installation forecast."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+list_maintenance_history:
+  name: "List maintenance history"
+  description: "Read historical maintenance dates and call types."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+
+set_partition_delays:
+  name: "Set partition entry and exit times"
+  description: "Change the entry or exit time of a mode on a compatible partitioned panel."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    partition_id:
+      name: "Partition ID"
+      description: "Use the partition ID from Read entry and exit times."
+      required: true
+      selector:
+        text:
+    mode_id:
+      name: "Mode ID"
+      description: "Use a mode ID listed for that partition."
+      required: true
+      selector:
+        text:
+    entry_time:
+      name: "Entry time"
+      description: "Choose an offered entry time in seconds, or leave unchanged."
+      selector:
+        number:
+          min: 0
+          max: 9999
+          mode: box
+          unit_of_measurement: s
+    exit_time:
+      name: "Exit time"
+      description: "Choose an offered exit time in seconds, or leave unchanged."
+      selector:
+        number:
+          min: 0
+          max: 9999
+          mode: box
+          unit_of_measurement: s
+
+    expected:
+      name: "Expected current mode times"
+      description: "Optional entry_time and exit_time snapshot. A conflicting value stops the change before mutation."
+      example:
+        entry_time: 30
+        exit_time: 60
+      selector:
+        object:
+
+get_comfort_thresholds:
+  name: "Read comfort alert thresholds"
+  description: "Read the temperature and humidity limits for one discovered climate device."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    device_ref:
+      name: "Climate device reference"
+      description: "Copy the device_ref value from Read comfort and climate."
+      required: true
+      selector:
+        text:
+
+set_comfort_thresholds:
+  name: "Set comfort alert thresholds"
+  description: "Change and verify the four alert limits for one discovered climate device."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      description: "Choose the My Verisure integration entry."
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    device_ref:
+      name: "Climate device reference"
+      description: "Copy the device_ref value from Read comfort and climate."
+      required: true
+      selector:
+        text:
+    temperature_min:
+      name: "Minimum temperature"
+      description: "The lower temperature limit."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 40
+          mode: box
+          unit_of_measurement: "°C"
+    temperature_max:
+      name: "Maximum temperature"
+      description: "The upper temperature limit."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 40
+          mode: box
+          unit_of_measurement: "°C"
+    humidity_min:
+      name: "Minimum humidity"
+      description: "The lower relative humidity limit."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: box
+          unit_of_measurement: "%"
+    humidity_max:
+      name: "Maximum humidity"
+      description: "The upper relative humidity limit."
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: box
+          unit_of_measurement: "%"
+
+list_maintenance_slots:
+  name: "List maintenance appointment slots"
+  description: "Read available time slots for a specific technical visit."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    appointment_ref:
+      name: "Appointment reference"
+      description: "Copy the appointment_ref value from List maintenance appointments."
+      required: true
+      selector:
+        text:
+    date_from:
+      name: "From date"
+      required: true
+      selector:
+        date:
+    expected_revision:
+      name: "Observed appointment revision"
+      description: "Optional revision from List maintenance appointments. Reject if the visit changed."
+      selector:
+        text:
+
+schedule_maintenance:
+  name: "Schedule or reschedule maintenance"
+  description: "Book a currently available slot for a specific technical visit."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    appointment_ref:
+      name: "Appointment reference"
+      description: "Copy the appointment_ref value from List maintenance appointments."
+      required: true
+      selector:
+        text:
+    date:
+      name: "Date"
+      description: "Use a date from List maintenance appointment slots."
+      required: true
+      selector:
+        date:
+    slot:
+      name: "Time slot"
+      description: "Copy the time slot exactly as it appears in the response."
+      required: true
+      selector:
+        text:
+    expected_revision:
+      name: "Observed appointment revision"
+      description: "Optional revision from List maintenance appointments. Reject if the visit changed."
+      selector:
+        text:
+    confirm:
+      name: "Confirm the booking"
+      required: true
+      selector:
+        boolean:
+
+cancel_maintenance:
+  name: "Cancel maintenance appointment"
+  description: "Cancel a scheduled technical visit for this installation."
+  fields:
+    config_entry_id:
+      name: "Installation"
+      required: true
+      selector:
+        config_entry:
+          integration: my_verisure
+    appointment_ref:
+      name: "Appointment reference"
+      description: "Copy the appointment_ref value from List maintenance appointments."
+      required: true
+      selector:
+        text:
+    reason:
+      name: "Cancellation reason"
+      required: true
+      selector:
+        select:
+          options:
+            - label: "I am unavailable"
+              value: canNot
+            - label: "I no longer want the visit"
+              value: dontWant
+    expected_revision:
+      name: "Observed appointment revision"
+      description: "Optional revision from List maintenance appointments. Reject if the visit changed."
+      selector:
+        text:
+    confirm:
+      name: "Confirm the cancellation"
+      required: true
+      selector:
+        boolean:

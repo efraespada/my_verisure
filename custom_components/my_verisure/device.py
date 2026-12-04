@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
 
 from .core.const import DOMAIN, DEVICE_INFO
 from .entity_registry_migration import async_migrate_alarm_entity
+from .core.application.management_links import management_panel_link
 
 
 def get_device_info(config_entry: ConfigEntry) -> DeviceInfo:
@@ -23,8 +24,14 @@ def get_device_info(config_entry: ConfigEntry) -> DeviceInfo:
         manufacturer=DEVICE_INFO["manufacturer"],
         model=DEVICE_INFO["model"],
         sw_version=DEVICE_INFO["sw_version"],
-        configuration_url=DEVICE_INFO["configuration_url"],
+        configuration_url=management_panel_link(entry_id),
     )
+
+
+@callback
+def installation_device_enabled(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
+    return device is not None and not device.disabled
 
 
 async def async_setup_device(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
@@ -57,5 +64,5 @@ async def async_setup_device(hass: HomeAssistant, config_entry: ConfigEntry) -> 
         manufacturer=DEVICE_INFO["manufacturer"],
         model=DEVICE_INFO["model"],
         sw_version=DEVICE_INFO["sw_version"],
-        configuration_url=DEVICE_INFO["configuration_url"],
+        configuration_url=management_panel_link(entry_id),
     )

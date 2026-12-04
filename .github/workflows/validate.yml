@@ -7,6 +7,25 @@ on:
     - cron: "0 0 * * 0"
 
 jobs:
+  frontend-quality:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "10.34.0"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Verify the locked panel consumer
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm test
+          pnpm check
+
   python-quality:
     runs-on: ubuntu-24.04
     steps:

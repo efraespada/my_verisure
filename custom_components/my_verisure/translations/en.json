@@ -33,14 +33,587 @@
       },
       "reauth_confirm": {
         "title": "Re-authenticate",
-        "description": "Your My Verisure credentials have expired. Please re-enter them.",
+        "description": "Enter the password for the linked account. Home Assistant checks that it can still access this installation.",
         "data": {
-          "user": "User ID (DNI/NIE)",
           "password": "Password"
+        }
+      },
+      "reconfigure": {
+        "title": "Change alarm Wi-Fi",
+        "description": "Enter a compatible WPA2 network. The panel may lose connectivity while applying the change.",
+        "data": {
+          "wifi_ssid": "Network name (SSID)",
+          "wifi_passphrase": "WPA2 passphrase",
+          "wifi_confirm": "Apply the change to my alarm"
+        }
+      },
+      "alarm_wifi": {
+        "title": "Change alarm Wi-Fi",
+        "description": "Enter a compatible WPA2 network. The panel may lose connectivity while applying the change.",
+        "data": {
+          "wifi_ssid": "Network name (SSID)",
+          "wifi_passphrase": "WPA2 passphrase",
+          "wifi_confirm": "Apply the change to my alarm"
+        }
+      },
+      "installation_management": {
+        "title": "Installation management",
+        "menu_options": {
+          "alarm_wifi": "Alarm Wi-Fi",
+          "key_rename": "Rename a key or remote",
+          "wifi_status": "Read Wi-Fi network",
+          "codewords": "Private codewords",
+          "user_pin": "Private users and PIN",
+          "terminals": "Private terminals",
+          "visits": "Private maintenance visits",
+          "batteries": "Private battery tasks"
+        }
+      },
+      "key_assignment_user": {
+        "title": "Assign key in Verisure",
+        "description": "**Key** {key}\n\n**Current user** {current_user}\n\nChoose a user with room for this key.",
+        "data": {
+          "assignment_user": "Destination user"
+        }
+      },
+      "key_assignment_review": {
+        "title": "Confirm assignment",
+        "description": "**Key** {key}\n\n**Current user** {current_user}\n\n**New user** {new_user}",
+        "data": {
+          "assignment_confirm": "Confirm the change in Verisure"
+        }
+      },
+      "key_assignment_phone": {
+        "title": "Send verification SMS",
+        "description": "Choose a masked phone for this change.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "key_assignment_verify": {
+        "title": "Verify and save",
+        "description": "Verisure acknowledged the SMS. Enter the six-digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "key_tracking_review": {
+        "title": "Key tracking and alerts",
+        "description": "**Key** {key}\n\nReview the new settings before saving. Email and push changes require tracking to be enabled.",
+        "data": {
+          "controlled": "Tracking",
+          "email": "Email alerts",
+          "push": "Push alerts",
+          "tracking_confirm": "Confirm this change in Verisure"
+        }
+      },
+      "key_tracking_phone": {
+        "title": "Send verification SMS",
+        "description": "Choose a masked phone for this change.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "key_tracking_verify": {
+        "title": "Verify and save",
+        "description": "Verisure acknowledged the SMS. Enter the six-digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "key_tracking_followup_phone": {
+        "title": "Verify the additional save",
+        "description": "Verisure accepted the initial change and requires verification for the additional save. Choose a masked phone.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "key_tracking_followup_verify": {
+        "title": "Complete the additional save",
+        "description": "Verisure acknowledged the SMS for the additional save. Enter the six-digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "key_activation_enable": {
+        "title": "Activate key",
+        "description": "Confirm that you want to activate {key_alias_markdown} in Verisure.",
+        "data": {
+          "key_activation_confirm": "Confirm activation"
+        }
+      },
+      "key_activation_disable": {
+        "title": "Deactivate key",
+        "description": "Confirm that you want to deactivate {key_alias_markdown} in Verisure.",
+        "data": {
+          "key_activation_confirm": "Confirm deactivation"
+        }
+      },
+      "key_activation_phone": {
+        "title": "Send verification SMS",
+        "description": "Choose a masked phone for this change.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "key_activation_verify": {
+        "title": "Verify and save",
+        "description": "Verisure acknowledged the SMS. Enter the six-digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "key_activation_tracking_phone": {
+        "title": "Send tracking verification SMS",
+        "description": "Verisure reported the new activation. Choose a masked phone to verify the tracking step.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "key_activation_tracking_verify": {
+        "title": "Verify tracking",
+        "description": "The tracking SMS send was acknowledged. Enter its six-digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "key_rename": {
+        "title": "Change a key or remote alias",
+        "description": "Select the key and enter its new alias. Verisure may request SMS verification.",
+        "data": {
+          "key_ref": "Key or remote",
+          "key_alias": "New alias",
+          "key_confirm": "Save the alias"
+        }
+      },
+      "key_rename_phone": {
+        "title": "Send a verification code",
+        "description": "Choose one of the phone numbers Verisure offers for this change.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "key_rename_verify": {
+        "title": "Confirm the alias change",
+        "description": "Enter the six-digit code you received from Verisure.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "wifi_status": {
+        "title": "Configured Wi-Fi network",
+        "description": "Network reported by Verisure: **{ssid}**. This private query expires after five minutes. It does not establish connection quality."
+      },
+      "codewords": {
+        "title": "Private codewords",
+        "menu_options": {
+          "codewords_read": "Read codewords",
+          "codewords_change": "Change one codeword"
+        }
+      },
+      "codewords_view": {
+        "title": "Privately read codewords",
+        "description": "Verisure word: {securitas}\n\nYour word: {customer}\n\nDuress word: {coercion}\n\n— means unavailable. Close this query to hide the values."
+      },
+      "codewords_change": {
+        "title": "Change one codeword",
+        "description": "The current state and saved result will be checked. Verisure may request SMS for each read or change. New words use 2–20 ASCII letters.",
+        "data": {
+          "word_kind": "Word to change",
+          "word_value": "New word",
+          "word_repeat": "Repeat new word",
+          "word_confirm": "Apply the change to the selected word"
+        }
+      },
+      "codewords_read_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to read the codewords. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "codewords_read_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to read the codewords. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "codewords_preflight_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to check the state before changing it. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "codewords_preflight_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to check the state before changing it. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "codewords_write_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to change the selected word. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "codewords_write_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to change the selected word. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "codewords_readback_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to verify the saved result. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "codewords_readback_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to verify the saved result. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "codewords_write_resume": {
+        "title": "Resume change confirmation",
+        "description": "The preflight read is now verified. Re-enter the earlier SMS code for the change, which differs from the read code. The previously entered code was not retained.",
+        "data": {
+          "otp_code": "Change SMS code"
+        }
+      },
+      "user_pin": {
+        "title": "Private users and PIN",
+        "menu_options": {
+          "user_pin_read": "Read users and PIN presence",
+          "user_pin_change": "Change one user PIN"
+        }
+      },
+      "user_pin_select": {
+        "title": "Select an installation user",
+        "description": "Choose the numbered user. The saved PIN value cannot be read.",
+        "data": {
+          "user_ref": "User"
+        }
+      },
+      "user_pin_view": {
+        "title": "Private user details",
+        "description": "Alias: {alias}\n\nRole: {role}\n\nPIN configured: {has_pin}\n\nApp access: {app_access}\n\nAssigned access devices: {assignments}\n\nThe saved PIN is private and cannot be read. Close this query to hide the details."
+      },
+      "user_pin_edit": {
+        "title": "Enter a new PIN",
+        "description": "Use four eligible digits. The duress code is derived together with the PIN and will be reviewed next.",
+        "data": {
+          "pin_value": "New PIN",
+          "pin_repeat": "Repeat new PIN"
+        }
+      },
+      "user_pin_review": {
+        "title": "Review the PIN change",
+        "description": "User: {alias}\n\nDerived duress code: {duress}\n\nThe PIN you entered and this duress code will be submitted together. Verisure may request SMS for each read or change. Completion will confirm the operation and reread PIN presence and unchanged user details; the saved PIN value cannot be compared.",
+        "data": {
+          "pin_confirm": "Apply this PIN and its derived duress code"
+        }
+      },
+      "user_pin_write_resume": {
+        "title": "Resume PIN confirmation",
+        "description": "The preflight read is now verified. Re-enter the earlier SMS code for the PIN change, which differs from the read code. The previously entered code was discarded.",
+        "data": {
+          "otp_code": "Change SMS code"
+        }
+      },
+      "user_pin_read_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to read the users. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "user_pin_read_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to read the users. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "user_pin_preflight_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to check the current user before changing it. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "user_pin_preflight_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to check the current user before changing it. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "user_pin_write_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to change the selected PIN. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "user_pin_write_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to change the selected PIN. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "user_pin_status_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to check completion of the PIN operation. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "user_pin_status_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to check completion of the PIN operation. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "user_pin_readback_phone": {
+        "title": "Request SMS verification",
+        "description": "Choose a phone to check PIN presence and preserved user details. Continue to request the SMS.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "user_pin_readback_verify": {
+        "title": "Enter the private code",
+        "description": "Verisure acknowledged SMS delivery to check PIN presence and preserved user details. Enter its 6–8 digit code.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "terminals": {
+        "title": "Private terminals",
+        "menu_options": {
+          "terminals_read": "Read terminals"
+        }
+      },
+      "terminals_select": {
+        "title": "Private terminals",
+        "description": "Choose a terminal. Details are hidden when this query closes or expires.",
+        "data": {
+          "terminal_ref": "Terminal"
+        }
+      },
+      "terminals_view": {
+        "title": "Private terminals",
+        "description": "Alias: {alias}\n\nModel: {name}\n\nBrand: {brand}\n\nOS version: {OSVersion}\n\nReported status: {status}\n\nReported biometrics: {biometric}\n\nReported last access: {timeStampLastAccess}\n\nReported authorization date: {authorizationDate}\n\nReported expiry date: {expirationDate}\n\nValues reported by Verisure; dates alone do not confirm current authorization. Close this query to hide them."
+      },
+      "terminals_read_phone": {
+        "title": "Verisure SMS verification",
+        "description": "Choose a phone to request an SMS for this terminal query.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "terminals_read_verify": {
+        "title": "Verisure SMS verification",
+        "description": "Verisure acknowledged delivery. Enter the code received for this query.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "visits": {
+        "title": "Private maintenance visits",
+        "menu_options": {
+          "visits_read": "Read visits"
+        }
+      },
+      "visits_select": {
+        "title": "Private maintenance visits",
+        "description": "Choose a visit. Details are hidden on close or expiry.",
+        "data": {
+          "visit_ref": "Visit"
+        }
+      },
+      "visits_view": {
+        "title": "Private maintenance visits",
+        "description": "Reported by Verisure: {details}. Absent fields were not returned; null means unknown. A duration may have no reported unit.",
+        "data": {
+          "visit_action": "Action"
+        }
+      },
+      "visits_date": {
+        "title": "Private maintenance visits",
+        "description": "Choose the date from which to read available slots. This query does not book a visit.",
+        "data": {
+          "date_from": "From date"
+        }
+      },
+      "visits_cancel": {
+        "title": "Private maintenance visits",
+        "description": "Choose the reason. You will review the cancellation before confirming it.",
+        "data": {
+          "reason": "Reason"
+        }
+      },
+      "visits_slots": {
+        "title": "Private maintenance visits",
+        "description": "Choose an offered slot. Selecting it does not book the visit yet.",
+        "data": {
+          "slot_ref": "Offered date and time window"
+        }
+      },
+      "visits_review": {
+        "title": "Private maintenance visits",
+        "description": "Current visit: {details}. Requested change: {change}. Confirm to submit it to Verisure; we will then verify the result.",
+        "data": {
+          "confirm": "I confirm this change"
+        }
+      },
+      "visits_phone": {
+        "title": "Private maintenance visits",
+        "description": "Verisure requires verification. The SMS has not been sent yet. Choose a masked phone to request it.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "visits_verify": {
+        "title": "Private maintenance visits",
+        "description": "Verisure acknowledged SMS delivery. Enter its code in this private field.",
+        "data": {
+          "otp_code": "SMS code"
+        }
+      },
+      "visits_nested_verify": {
+        "title": "Private maintenance visits",
+        "description": "The verification read also requires SMS and Verisure acknowledged delivery. Enter its code and re-enter the original save code. Each field belongs to its own SMS; codes are not retained between steps.",
+        "data": {
+          "otp_code": "Current read code",
+          "write_otp_code": "Original save code"
+        }
+      },
+      "visits_readback_phone": {
+        "title": "Private maintenance visits",
+        "description": "Verisure accepted the change. It requires another SMS to verify the result; it has not been sent yet. Do not repeat the change.",
+        "data": {
+          "phone_id": "Phone"
+        }
+      },
+      "visits_readback_verify": {
+        "title": "Private maintenance visits",
+        "description": "Verisure accepted the change and acknowledged the verification SMS. Enter that private code to read the result.",
+        "data": {
+          "otp_code": "Verification SMS code"
+        }
+      },
+      "batteries": {
+        "title": "Private battery tasks",
+        "menu_options": {
+          "batteries_read": "Read battery tasks"
+        }
+      },
+      "batteries_overview": {
+        "title": "Private battery tasks",
+        "description": "Reported case counts: {summary}. Null means unavailable, zero means none. Opening this view does not start physical replacement.",
+        "data": {
+          "battery_action": "Action"
+        }
+      },
+      "batteries_select": {
+        "title": "Private battery tasks",
+        "description": "Choose a reported task. This selection is local.",
+        "data": {
+          "task_ref": "Task"
+        }
+      },
+      "batteries_view": {
+        "title": "Private battery tasks",
+        "description": "Reported task: {details}. Omitted fields were not returned; null means unknown. A case state does not establish restored protection.",
+        "data": {
+          "battery_action": "Action"
+        }
+      },
+      "batteries_delivery": {
+        "title": "Private battery tasks",
+        "description": "Reported shipment: {details}. Dates retain the provider spelling; their time basis is not established here.",
+        "data": {
+          "battery_action": "Action"
+        }
+      },
+      "batteries_history": {
+        "title": "Private battery tasks",
+        "description": "Reported shipment history: {details}. Null means unavailable and an empty list means no returned events. Event times retain their provider spelling.",
+        "data": {
+          "battery_action": "Action"
+        }
+      },
+      "batteries_phone": {
+        "title": "Private battery tasks",
+        "description": "Choose a masked destination explicitly. No SMS has been sent for this request yet.",
+        "data": {
+          "phone_id": "SMS destination"
+        }
+      },
+      "batteries_verify": {
+        "title": "Private battery tasks",
+        "description": "Verisure acknowledged SMS delivery. Enter the code for this read.",
+        "data": {
+          "otp_code": "Current read SMS code"
+        }
+      },
+      "batteries_nested_verify": {
+        "title": "Private battery tasks",
+        "description": "Verisure acknowledged both messages. Enter the current case-list code and re-enter the original shipment-read code. Both inputs are discarded on interruption.",
+        "data": {
+          "otp_code": "Current read SMS code",
+          "resource_otp_code": "Original shipment-read SMS code"
+        }
+      },
+      "inbox_mark_read": {
+        "title": "Mark as read",
+        "description": "Review the message \"{message_markdown}\" from {date_markdown} and confirm its change of state.",
+        "data": {
+          "inbox_confirm": "Confirm this change in Verisure"
+        }
+      },
+      "inbox_mark_unread": {
+        "title": "Mark as unread",
+        "description": "Review the message \"{message_markdown}\" from {date_markdown} and confirm its change of state.",
+        "data": {
+          "inbox_confirm": "Confirm this change in Verisure"
+        }
+      },
+      "inbox_read_phone": {
+        "title": "Send inbox verification SMS",
+        "description": "Choose a masked phone.",
+        "data": {
+          "phone_id": "Verification phone"
+        }
+      },
+      "inbox_read_verify": {
+        "title": "Verify the inbox change",
+        "description": "Verisure acknowledged the SMS. Enter the code you received.",
+        "data": {
+          "otp_code": "SMS code"
         }
       }
     },
     "error": {
+      "key_tracking_busy": "The review is already being submitted.",
+      "key_tracking_confirm_required": "Confirm the reviewed change.",
+      "key_tracking_invalid_settings": "Choose an available change to the key settings.",
+      "key_assignment_busy": "The review is already being submitted.",
+      "key_assignment_user_invalid": "Choose a user from the list.",
+      "key_assignment_confirm_required": "Confirm the reviewed change.",
+      "key_activation_busy": "The review is already being submitted.",
+      "key_activation_confirm_required": "Confirm the reviewed change.",
       "invalid_auth": "Invalid authentication",
       "cannot_connect": "Failed to connect",
       "cannot_persist": "Could not persist the authenticated session",
@@ -55,11 +628,120 @@
       "authentication_required": "Authentication must be completed before selecting an installation",
       "otp_failed": "Failed to send OTP code",
       "otp_reauth_required": "Two-factor authentication required again. Please reconfigure the integration to provide a new OTP code.",
-      "session_expired": "Your session has expired. Please reconfigure the integration to authenticate again."
+      "session_expired": "Your session has expired. Please reconfigure the integration to authenticate again.",
+      "wifi_invalid_network": "Check the network name and WPA2 passphrase.",
+      "wifi_confirm_required": "Confirm that you want to apply the change.",
+      "key_alias_invalid": "Enter a valid alias of 1 to 25 characters.",
+      "key_confirm_required": "Confirm that you want to save the alias.",
+      "codewords_input_invalid": "Check the word, its repetition or the code for this step.",
+      "codewords_confirm_required": "Confirm the change to the selected word.",
+      "user_pin_input_invalid": "Check the fields for this private step.",
+      "user_pin_confirm_required": "Confirm the PIN and its derived duress code.",
+      "terminals_input_invalid": "Check the current form fields.",
+      "visits_input_invalid": "Check the current form fields.",
+      "batteries_input_invalid": "Use the choices and private fields of this current form.",
+      "inbox_busy": "An inbox operation is in progress.",
+      "inbox_confirm_required": "Confirm the change before continuing."
     },
     "abort": {
       "already_configured": "Account is already configured",
-      "reauth_successful": "Re-authentication was successful"
+      "reauth_successful": "Re-authentication was successful",
+      "reauth_cancelled": "Reauthentication was closed before the password was saved.",
+      "management_disabled": "Enable Installation management in the options.",
+      "wifi_installation_unavailable": "The installation is not loaded.",
+      "wifi_provider_blocked": "Verisure paused requests. Check the current network before repeating.",
+      "wifi_change_unconfirmed": "Verisure did not confirm the change. Check the current network before repeating.",
+      "reconfigure_successful": "Verisure confirmed the Wi-Fi network.",
+      "key_rename_expired": "Verification expired. Open Reconfigure to start again.",
+      "key_rename_unavailable": "There are no keys or remotes available to rename.",
+      "key_rename_provider_blocked": "Verisure paused requests. Wait and check the current alias before repeating.",
+      "key_rename_sms_unconfirmed": "Verisure did not confirm delivery. Wait before requesting another code.",
+      "key_assignment_unavailable": "Assignment is unavailable for this key.",
+      "key_assignment_no_users": "No identifiable user has a free compatible slot.",
+      "key_tracking_unavailable": "Tracking and alert editing is unavailable for this key.",
+      "key_tracking_expired": "Read the key again and open a new review.",
+      "key_tracking_paused": "Verisure has paused requests.",
+      "key_tracking_sms_unconfirmed": "Verisure did not confirm the SMS send.",
+      "key_tracking_saved": "Verisure confirmed the key settings.",
+      "key_tracking_unconfirmed": "Read the current key settings before repeating the change.",
+      "key_tracking_partial": "Verisure accepted the initial change. Read the current key settings before taking further action.",
+      "key_assignment_expired": "Read the key again and open a new review.",
+      "key_assignment_paused": "Verisure has paused requests.",
+      "key_assignment_sms_unconfirmed": "Verisure did not confirm the SMS send.",
+      "key_assignment_saved": "Verisure confirmed the assignment.",
+      "key_assignment_unconfirmed": "Read the current assignment before repeating the change.",
+      "key_activation_unavailable": "Activation is unavailable for this key.",
+      "key_activation_expired": "Read the key again and open a new review.",
+      "key_activation_paused": "Verisure has paused requests.",
+      "key_activation_sms_unconfirmed": "Verisure did not confirm the SMS send.",
+      "key_activation_enabled": "Verisure confirmed that the key is active.",
+      "key_activation_disabled": "Verisure confirmed that the key is inactive.",
+      "key_activation_tracking_unconfirmed": "Verisure reported the new activation. The tracking step remains unconfirmed. Read the key before retrying.",
+      "key_activation_unconfirmed": "Read the current activation before repeating the change.",
+      "key_rename_unconfirmed": "Verisure did not confirm the change. Check the current alias before repeating.",
+      "key_rename_successful": "Verisure confirmed the alias.",
+      "wifi_form_expired": "This private Wi-Fi form is no longer current. Open a new form to review and confirm the change.",
+      "management_unavailable": "Current installation management permissions are unavailable.",
+      "wifi_read_closed": "Private Wi-Fi query closed.",
+      "wifi_read_unconfirmed": "The current Wi-Fi network could not be confirmed. Retry explicitly when available.",
+      "codewords_closed": "Private query closed.",
+      "codewords_verified": "Verisure verified the requested value and the other words through a new read.",
+      "codewords_expired": "This private form is no longer current. Open a new one.",
+      "codewords_unavailable": "Private codeword management is unavailable.",
+      "codewords_unconfirmed": "The result could not be confirmed. Read the current state before repeating.",
+      "codewords_conflict": "The words changed during this operation. Read their current state before another change.",
+      "codewords_readback_unconfirmed": "Verisure accepted the change, but its readback was not confirmed. Check the result through a new query; the write will not be repeated.",
+      "codewords_paused": "Verisure paused requests. Wait before starting another query.",
+      "codewords_paused_after_write": "Verisure accepted the change and paused verification. Wait and read the result without repeating the write.",
+      "user_pin_closed": "Private user query closed.",
+      "user_pin_empty": "Verisure returned an empty user list.",
+      "user_pin_operation_confirmed": "Verisure confirmed the PIN operation. A new read confirmed PIN presence and preserved user details. The saved PIN value is not readable.",
+      "user_pin_expired": "This private form is no longer current. Open a new one.",
+      "user_pin_unavailable": "Private user and PIN management is unavailable.",
+      "user_pin_changes_unavailable": "PIN changes are currently unavailable. You can read the users and PIN presence.",
+      "user_pin_unconfirmed": "The result could not be confirmed. Read the current user before repeating.",
+      "user_pin_conflict": "The user changed during this operation. Read the current details before another change.",
+      "user_pin_readback_unconfirmed": "Verisure completed the operation, but its user readback was not confirmed. Read the current result without repeating the change.",
+      "user_pin_operation_unconfirmed": "Verisure accepted the change, but completion was not confirmed. Read the current result without repeating the change.",
+      "user_pin_paused": "Verisure paused requests. Wait before another query.",
+      "user_pin_paused_after_write": "Verisure accepted the change and paused verification. Wait and read the result without repeating the change.",
+      "terminals_unavailable": "Terminal inventory is unavailable.",
+      "terminals_expired": "This query expired. Open a new one.",
+      "terminals_unconfirmed": "The terminal query could not be completed.",
+      "terminals_paused": "Verisure paused requests. Wait for the pause before trying again.",
+      "terminals_empty": "Verisure returned an empty terminal list.",
+      "terminals_unknown": "Verisure did not provide the terminal list.",
+      "terminals_closed": "Private query closed.",
+      "terminals_intervention_required": "Continue terminal verification in the official Verisure app.",
+      "visits_unavailable": "Maintenance visits are unavailable.",
+      "visits_expired": "The private query expired or lost permission. Open a new read before repeating a change.",
+      "visits_unknown": "Verisure did not provide the visit list.",
+      "visits_empty": "Verisure returned an empty visit list.",
+      "visits_no_slots": "Verisure offered no slots for this query. No visit was booked.",
+      "visits_slots_unknown": "Availability is incomplete. No visit was booked.",
+      "visits_confirmed": "The visit change was confirmed by a fresh Verisure read.",
+      "visits_unchanged": "The visit already matches your request. No change was sent.",
+      "visits_closed": "The private query was closed and its details hidden.",
+      "visits_conflict": "The visit or offer changed. Read the current information before confirming another change.",
+      "visits_unconfirmed": "The operation could not be confirmed. Read current visits before repeating a change.",
+      "visits_readback_unconfirmed": "Verisure accepted the change, but confirmation did not finish. Read current visits; do not repeat the change.",
+      "visits_paused": "Verisure paused requests. Wait before trying another query.",
+      "visits_readback_paused": "Verisure accepted the change and paused confirmation. Wait and read current visits; do not repeat the change.",
+      "visits_intervention_required": "Continue verification in the official Verisure app. No alternative SMS was requested.",
+      "visits_readback_intervention_required": "Verisure accepted the change. Check the result in the official app; do not repeat the change.",
+      "batteries_closed": "The private battery view was closed.",
+      "batteries_expired": "The private battery view expired or lost its current scope. Open a new read.",
+      "batteries_unavailable": "This private battery read is unavailable. Open a new read to reconcile current data.",
+      "batteries_paused": "Verisure has paused these operations. Respect the provider pause before a new read.",
+      "batteries_official_app_required": "Continue this verification in the official app. No alternative SMS is sent.",
+      "inbox_read_unavailable": "The private inbox is unavailable.",
+      "inbox_read_expired": "The inbox review has expired.",
+      "inbox_read_saved": "Verisure confirmed the read state.",
+      "inbox_read_accepted": "Verisure accepted the change. Read the inbox to confirm the read state.",
+      "inbox_read_unconfirmed": "The read state is unconfirmed. Read the message before retrying.",
+      "inbox_read_sms_unconfirmed": "The SMS send could not be confirmed.",
+      "inbox_read_intervention": "Complete verification in the official Verisure app.",
+      "inbox_read_paused": "Verisure paused operations. Try again later."
     }
   },
   "options": {
@@ -75,19 +757,24 @@
           "notification_observation": "Show notifications and confirmed results",
           "push_state_refresh": "Update alarm state after notifications",
           "external_photo_updates": "Import photos requested outside Home Assistant",
-          "advanced_event_bus": "Advanced event bus export"
+          "advanced_event_bus": "Advanced event bus export",
+          "management_enabled": "Installation management",
+          "automation_actions": "Allowed automation changes"
         },
         "data_description": {
           "push_enabled": "Receives notifications through an independent receiver. Device verification by SMS may be requested again.",
           "notification_observation": "Shows event entities and permits optional event bus publication. Reception and explicitly enabled refreshes continue independently.",
           "push_state_refresh": "Uses a bounded current-state check when Verisure reports an alarm change. Requires notification reception.",
           "external_photo_updates": "Imports existing photos from matching camera notifications, including requests made in the official app. Requires notification reception.",
-          "advanced_event_bus": "Mirrors the same safe events on my_verisure_event. Choose one event source per automation. Requires notification observation."
+          "advanced_event_bus": "Mirrors the same safe events on my_verisure_event. Choose one event source per automation. Requires notification observation.",
+          "management_enabled": "Enables on-demand administrative actions to read or change Verisure settings.",
+          "automation_actions": "With no selection, automations can only read. Requires Installation management. Selected changes still check provider permissions and confirmation; an SMS challenge stops with intervention required and sends no SMS."
         }
       }
     },
     "error": {
-      "invalid_options": "Enable notification reception before selecting alarm refresh or external photo updates. Enable notification observation before selecting advanced event bus export."
+      "invalid_options": "Enable notification reception before selecting alarm refresh or external photo updates. Enable notification observation before selecting advanced event bus export.",
+      "invalid_automation_actions": "Select only supported automation actions."
     }
   },
   "entity": {
@@ -144,6 +831,9 @@
       }
     },
     "sensor": {
+      "last_remote_revision": {
+        "name": "Last remote inspection"
+      },
       "push_last_received": {
         "name": "Last notification received"
       },
@@ -170,6 +860,191 @@
     "binary_sensor": {
       "push_connected": {
         "name": "Notification connection"
+      },
+      "reported_contact_state": {
+        "name": "Reported contact state"
+      }
+    },
+    "text": {
+      "device_alias": {
+        "name": "Name in Verisure"
+      }
+    },
+    "switch": {
+      "device_partial_day": {
+        "name": "Participation in day mode"
+      },
+      "device_partial_night": {
+        "name": "Participation in night mode"
+      },
+      "device_chime": {
+        "name": "Contact chime"
+      },
+      "routine_notifications": {
+        "name": "Notify only routine failures"
+      }
+    },
+    "button": {
+      "read_last_remote_revision": {
+        "name": "Read last remote inspection"
+      },
+      "open_remote_revision_report": {
+        "name": "Open remote inspection report"
+      },
+      "open_partitioned_installation_users": {
+        "name": "Open Verisure installation users"
+      },
+      "open_legacy_installation_users": {
+        "name": "Open Verisure secondary accounts"
+      },
+      "open_verisure_invoices": {
+        "name": "Open Verisure invoices"
+      },
+      "open_verisure_contract": {
+        "name": "Open Verisure installation contract"
+      },
+      "open_verisure_wifi_signal": {
+        "name": "Open Verisure panel Wi-Fi signal"
+      },
+      "open_connected_camera_inventory": {
+        "name": "Open Verisure camera inventory"
+      },
+      "open_smart_lock_status": {
+        "name": "Open Verisure smart lock status"
+      },
+      "open_smart_lock_settings": {
+        "name": "Open Verisure lock settings"
+      },
+      "open_sensor_suspensions": {
+        "name": "Open Verisure sensor suspensions"
+      },
+      "open_system_information": {
+        "name": "Open Verisure system information"
+      },
+      "open_comfort": {
+        "name": "Open Comfort and weather"
+      },
+      "open_maintenance_history": {
+        "name": "Open Verisure maintenance history"
+      },
+      "open_svk_sound": {
+        "name": "Open Verisure keypad sound levels"
+      },
+      "open_credential_recovery": {
+        "name": "Update password in Home Assistant"
+      },
+      "open_doorbell_routing": {
+        "name": "Open Verisure doorbell destinations"
+      },
+      "open_reader_quick_locking": {
+        "name": "Open Verisure reader closing settings"
+      },
+      "open_conectame_status": {
+        "name": "Open Conéctame service status"
+      },
+      "open_panel_power": {
+        "name": "Open Verisure panel power status"
+      },
+      "open_panel_exceptions": {
+        "name": "Open Verisure panel alerts"
+      },
+      "open_installation_alias": {
+        "name": "Open Verisure installation alias"
+      },
+      "open_contact_language": {
+        "name": "Open installation contact details"
+      },
+      "open_action_plans": {
+        "name": "Open action plans"
+      },
+      "open_long_term_schedule": {
+        "name": "Open long-term connection schedule"
+      },
+      "device_read_program": {
+        "name": "Read participation"
+      },
+      "panel_read_delays": {
+        "name": "Read panel times"
+      },
+      "routine_read_smart": {
+        "name": "Read Smart Routines"
+      },
+      "routine_read_legacy": {
+        "name": "Read panel routines"
+      },
+      "routine_read_protect_me": {
+        "name": "Read Conéctame reminders"
+      },
+      "open_conectame_editor": {
+        "name": "Manage Conéctame reminders"
+      },
+      "open_smart_routine_editor": {
+        "name": "Review Smart Routines"
+      },
+      "open_legacy_program_editor": {
+        "name": "Manage weekly programs"
+      },
+      "routine_read_door_lock": {
+        "name": "Read lock schedules"
+      },
+      "history_read_activity": {
+        "name": "Read activity"
+      },
+      "history_read_activity_review": {
+        "name": "Open Verisure activity history"
+      },
+      "history_read_inbox_alarm": {
+        "name": "Read alarm inbox"
+      },
+      "history_read_inbox_event": {
+        "name": "Read event inbox"
+      },
+      "history_read_counts": {
+        "name": "Read inbox counters"
+      },
+      "key_verisure_activity": {
+        "name": "Key activity in Verisure"
+      },
+      "key_verisure_tracking": {
+        "name": "Key tracking and alerts"
+      },
+      "key_verisure_assignment": {
+        "name": "Assign key in Verisure"
+      },
+      "key_verisure_activation": {
+        "name": "Activation in Verisure"
+      },
+      "key_verisure_name": {
+        "name": "Name in Verisure"
+      },
+      "history_read_inbox_review": {
+        "name": "Inbox read state"
+      },
+      "history_read_incidents": {
+        "name": "Open Verisure incident history"
+      },
+      "read_contact_states": {
+        "name": "Read magnetic contacts"
+      }
+    },
+    "select": {
+      "panel_entry_time_total": {
+        "name": "Total entry delay"
+      },
+      "panel_exit_time_total": {
+        "name": "Total exit delay"
+      },
+      "panel_entry_time_partial": {
+        "name": "Partial entry delay"
+      },
+      "panel_exit_time_partial": {
+        "name": "Partial exit delay"
+      },
+      "panel_entry_time": {
+        "name": "{partition} · {mode} entry delay"
+      },
+      "panel_exit_time": {
+        "name": "{partition} · {mode} exit delay"
       }
     }
   },
@@ -217,6 +1092,83 @@
     },
     "camera_authentication_required": {
       "message": "Authenticate with Verisure again before requesting a new photo."
+    },
+    "management_intervention_required": {
+      "message": "Verisure requires owner verification. Continue through Reconfigure or the official app. Read the current state before repeating a change."
+    },
+    "routine_intervention_required": {
+      "message": "Verisure requires personal verification. Complete this operation in the official app."
+    },
+    "history_intervention_required": {
+      "message": "Continue verification for this read in the official Verisure app."
+    },
+    "management_confirmation_intervention_required": {
+      "message": "Verisure accepted the operation but requires owner verification to read its result. Read the current state through Reconfigure or the official app; do not repeat the change."
+    }
+  },
+  "selector": {
+    "automation_management_actions": {
+      "options": {
+        "rename_device": "Device name in Verisure",
+        "set_sensor_modes": "Partial-mode participation",
+        "set_device_chime": "Contact chime",
+        "set_entry_exit_delays": "Entry and exit times",
+        "set_partition_delays": "Partition entry and exit times",
+        "set_comfort_thresholds": "Comfort alert thresholds",
+        "rename_key": "Key or remote alias",
+        "set_routine_notifications": "Routine notifications",
+        "activate_smart_routine": "Smart Routine activation",
+        "set_program_active": "Weekly program activation",
+        "edit_program": "Weekly program name and schedule",
+        "create_program": "Weekly program creation",
+        "delete_program": "Weekly program deletion",
+        "rename_reminder": "Conéctame reminder name",
+        "set_reminder_active": "Conéctame reminder activation",
+        "set_reminder_schedule": "Conéctame reminder schedule",
+        "create_reminder": "Conéctame reminder creation",
+        "delete_reminder": "Conéctame reminder deletion",
+        "schedule_maintenance": "Book or change a maintenance visit",
+        "cancel_maintenance": "Cancel a maintenance visit"
+      }
+    },
+    "codeword_kind": {
+      "options": {
+        "securitas": "Verisure word",
+        "customer": "Your word",
+        "coercion": "Duress word"
+      }
+    },
+    "visits_action": {
+      "options": {
+        "slots": "Read available slots",
+        "cancel": "Cancel this visit",
+        "back": "Choose another visit",
+        "close": "Hide and close"
+      }
+    },
+    "visits_cancellation_reason": {
+      "options": {
+        "canNot": "I am unavailable",
+        "dontWant": "I no longer want the visit"
+      }
+    },
+    "batteries_action": {
+      "options": {
+        "select": "Choose a task",
+        "refresh": "Read current tasks again",
+        "close": "Close private view",
+        "back": "Back to task overview",
+        "delivery": "Read shipment details",
+        "history": "Read shipment history"
+      }
+    }
+  },
+  "device": {
+    "keyring": {
+      "name": "Keyring"
+    },
+    "keyring_item": {
+      "name": "Key or remote {reference}"
     }
   }
 }

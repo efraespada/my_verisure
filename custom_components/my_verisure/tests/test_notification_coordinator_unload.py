@@ -32,6 +32,16 @@ from custom_components.my_verisure.core.session_manager import SessionManager
 pytestmark = [pytest.mark.homeassistant, pytest.mark.asyncio]
 
 
+async def test_entry_cleanup_closes_shared_panel_results_after_draining_operations(local_entry):
+    value = local_entry.coordinator
+    results = Mock()
+    value._panel_settings_results = results
+    await value.async_cleanup()
+    results.close.assert_called_once()
+    await value.async_cleanup()
+    results.close.assert_called_once()
+
+
 @pytest.fixture
 async def local_entry(hass, tmp_path, monkeypatch):
     """Use actual private stores and binding, with no provider transport."""

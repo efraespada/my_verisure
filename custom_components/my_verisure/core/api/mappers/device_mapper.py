@@ -37,6 +37,7 @@ def device_from_dto(dto: DeviceDTO) -> Device:
         is_active=dto.is_active,
         serial_number=dto.serial_number,
         config=config_from_dto(dto.config) if dto.config else None,
+        zone_id=dto.zone_id,
     )
 
 
@@ -52,6 +53,7 @@ def device_to_dto(value: Device) -> DeviceDTO:
         is_active=value.is_active,
         serial_number=value.serial_number,
         config=config_to_dto(value.config) if value.config else None,
+        zone_id=value.zone_id,
     )
 
 
