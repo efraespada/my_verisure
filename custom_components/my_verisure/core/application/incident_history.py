@@ -13,6 +13,7 @@ from .activity_detections import IMAGE_METADATA_SERVICE
 from .incident_detections import IncidentDetections
 from .incident_event_context import IncidentEventContext, incident_event_context
 from .incident_occupancy_report import OccupancyReport, prepare_occupancy_report
+from .incident_reported_status import IncidentReportedStatus, incident_reported_status
 from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementContext, ManagementError
 
 INCIDENT_HISTORY_UNAVAILABLE = "The incident history for this installation is unavailable"
@@ -86,12 +87,14 @@ class IncidentObservedEvent:
 class IncidentDetailObservation:
     incidence_date: int | None
     events: list[IncidentObservedEvent]
+    summary: IncidentReportedStatus
     report: OccupancyReport | None = None
 
 
 class IncidentDetailView(TypedDict):
     incidence_date: int | None
     events: list[IncidentEventView]
+    summary: IncidentReportedStatus
     report_reference: NotRequired[str]
 
 
@@ -193,7 +196,9 @@ def incident_detail_observation(payload: object, number: int, panel: str) -> Inc
         rows.append(row)
     if len(dates) > 1:
         raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
-    return IncidentDetailObservation(next(iter(dates), None), events, prepare_occupancy_report(number, rows[::-1], panel))
+    return IncidentDetailObservation(
+        next(iter(dates), None), events, incident_reported_status(rows), prepare_occupancy_report(number, rows[::-1], panel),
+    )
 
 
 @dataclass(repr=False)
@@ -271,7 +276,7 @@ class IncidentSelections:
         roster.detail = incident
         roster.photos = {ref: media_id for media_id, ref in references.items()}
         roster.report = None
-        result: IncidentDetailView = {"incidence_date": detail.incidence_date, "events": visible}
+        result: IncidentDetailView = {"incidence_date": detail.incidence_date, "events": visible, "summary": detail.summary.copy()}
         if detail.report is not None:
             reference = token_hex(16)
             roster.report = reference, detail.report

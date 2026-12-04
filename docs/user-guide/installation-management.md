@@ -640,6 +640,11 @@ de instalación o pasados cinco minutos. Si caduca la selección, vuelve a
 consultar el historial. Estas consultas se han validado con datos sintéticos.
 Queda pendiente comprobarlas en una instalación con el servicio habilitado.
 
+**Estado según el detalle** resume el resultado que indican los sucesos de
+la incidencia. Por ejemplo, si Verisure confirmó una intrusión y luego cerró
+la incidencia, el detalle muestra ambos datos. La lista muestra el estado
+abierto o cerrado de su propia consulta.
+
 En una incidencia compatible, **Descargar informe de ocupación** solicita el
 PDF a Verisure y lo envía a las descargas del navegador. La opción aparece en
 el detalle cuando Verisure informa de un caso de ocupación. Se aplica el mismo
@@ -648,6 +653,7 @@ permiso y caducidad que al detalle.
 [Evidencia del historial](../validation/2026-12-03-incident-history.md)
 [Evidencia del detalle](../validation/2026-12-03-incident-detail.md)
 [Evidencia del contexto de los sucesos](../validation/2026-12-04-incident-event-context.md)
+[Evidencia del estado informado en el detalle](../validation/2026-12-04-incident-reported-status.md)
 [Evidencia de fotos históricas](../validation/2026-12-03-incident-photos.md)
 [Evidencia de detecciones en incidencias](../validation/2026-12-04-incident-detections.md)
 [Evidencia del informe de ocupación](../validation/2026-12-04-incident-occupancy-report.md)

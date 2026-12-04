@@ -277,7 +277,8 @@ async def select_report(client, entry, scope, behavior):
     })
     assert result.status == 200
     body = await result.json()
-    assert body.keys() == {"entry_id", "scope", "reference", "incidence_date", "events", "report_reference"}
+    assert body.keys() == {"entry_id", "scope", "reference", "incidence_date", "events", "summary", "report_reference"}
+    assert body["summary"] == {"stage": "responder_verification", "intrusion_confirmed": False}
     assert "synthetic-private" not in repr(body)
     report = body["report_reference"]
     assert len(report) == 32 and report != reference
@@ -395,7 +396,7 @@ async def test_selected_detail_is_one_private_read_in_the_same_browser_session(
     assert result == {"entry_id": entry.entry_id, "scope": scope, "reference": reference, "incidence_date": 1780000000, "events": [
         {"date": 1780000060, "kind": "closed", "photo_reference": None},
         {"date": 1780000003, "kind": "intrusion_signal", "photo_reference": None},
-    ]}
+    ], "summary": {"stage": "closed", "intrusion_confirmed": False}}
     assert "synthetic-private" not in repr(result) and "synthetic-private" not in caplog.text
     assert reference not in repr(management_catalog(hass, entry.entry_id))
     assert len(calls) == 2
@@ -444,6 +445,7 @@ async def test_context_is_bounded_to_the_private_detail_and_uses_the_same_provid
         })
         result = await response.json()
     assert response.status == 200 and response.headers["Cache-Control"] == "no-store"
+    assert result["summary"] == {"stage": "intrusion_confirmed", "intrusion_confirmed": True}
     assert [(event["kind"], event.get("context")) for event in result["events"]] == [
         ("confirmed_intrusion", None), ("verification", {"verification_method": "landline"}),
         ("contact_round", {"contact_position": 3}),

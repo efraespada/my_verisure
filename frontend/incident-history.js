@@ -2,6 +2,7 @@ import { PrivateInstallationRead, privateInstallationScope } from "./private-ins
 import { exact } from "./private-rest-flow.js";
 import { detectionBoxes, detectionStates } from "./image-detections.js";
 import { incidentKinds, validIncidentContext } from "./incident-events.js";
+import { validIncidentSummary } from "./incident-summary.js";
 
 const errors = { 409: "incidents_intervention", 503: "incidents_paused", unavailable: "incidents_unavailable" };
 const validDate = date => date === null || (Number.isInteger(date) && date > 0 && date <= 253402300799);
@@ -72,14 +73,19 @@ export class IncidentHistory extends PrivateInstallationRead {
       unavailable: "incident_detail_unavailable",
       project: result => {
         const fields = ["entry_id", "scope", "reference", "incidence_date", "events"];
-        const report = result.report_reference;
+        const { report_reference: report, summary } = result;
         if (report !== undefined) fields.push("report_reference");
+        if (summary !== undefined) fields.push("summary");
         if (!exact(result, fields) || result.reference !== reference || report !== undefined && !validReference(report)
           || !validDate(result.incidence_date) || !Array.isArray(result.events) || !result.events.length
-          || result.events.length > 256 || result.events.some(row => !validEvent(row))) throw Error("incident_detail_unavailable");
+          || result.events.length > 256 || result.events.some(row => !validEvent(row))
+          || summary !== undefined && (!validIncidentSummary(summary)
+            || summary.intrusion_confirmed !== result.events.some(row => row.kind === "confirmed_intrusion"))) {
+          throw Error("incident_detail_unavailable");
+        }
         return { date: result.incidence_date, events: result.events.map(row => row.context
           ? { ...row, context: { ...row.context } } : { ...row }),
-          ...(report === undefined ? {} : { report }) };
+          ...(report === undefined ? {} : { report }), ...(summary === undefined ? {} : { summary: { ...summary } }) };
       },
     });
   }

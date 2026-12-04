@@ -116,6 +116,13 @@ expire after five minutes, and a fresh roster supersedes the earlier one.
 [Incident detail evidence](../docs/validation/2026-12-03-incident-detail.md)
 [Event context evidence](../docs/validation/2026-12-04-incident-event-context.md)
 
+The same selected detail shows the stage supported by the first decisive
+template in reverse provider order. The roster continues to display its
+separately reported open flag. Confirmed intrusion remains visible in the
+detail after a later closure. An incident without a decisive event shows an
+unreported result. Contact feedback appears as a bounded category for the
+corresponding no-contact stages. [Reported status evidence](../docs/validation/2026-12-04-incident-reported-status.md)
+
 The historical photo read requires a reference minted for an event in the
 latest selected incident detail. The adapter uses the authorized installation
 header and one exact media ID. It verifies a bounded JPEG/PNG array and
@@ -225,6 +232,7 @@ Document source availability, observed category coverage, filter bounds and priv
 | HIST-2–4, HIST-7 | Activity photo policy and HA route tests cover page provenance, bounded static image validation, invalidated reads and private delivery. A compiled panel fixture checks inline display, absence of a read on navigation and removal on permission loss. [Activity photo evidence](../docs/validation/2026-12-04-activity-photos.md) |
 | HIST-4, HIST-7 | Occupancy report constructor and private attachment route verify the template, event projection, scoped reference, PDF validation and concurrent request handling. [Occupancy report evidence](../docs/validation/2026-12-04-incident-occupancy-report.md) |
 | HIST-2–4, HIST-7 | Selected incident event context verifies exact template matches, allowlisted values and typed UI rendering with the existing single query and private access. [Event context evidence](../docs/validation/2026-12-04-incident-event-context.md) |
+| HIST-2, HIST-4, HIST-7 | Incident status projection verifies decisive-template order, later closure, separately reported intrusion and private delivery. [Reported status evidence](../docs/validation/2026-12-04-incident-reported-status.md) |
 
 ## 18. Implementation or maintenance sequence
 
@@ -240,7 +248,8 @@ tracks the separate timeline thumbnail delivery. The [occupancy report plan](../
 tracks the separate PDF. NEWS, deletion, Media Platform and the real-intrusion
 report retain their scoped acceptance gates.
 The [event context plan](../docs/superpowers/plans/2026-12-04-incident-event-context.md)
-records the contextual timeline delivery.
+records the contextual timeline delivery. The [reported status plan](../docs/superpowers/plans/2026-12-04-incident-reported-status.md)
+records the separate detail summary and verification.
 
 ## 19. Definition of Done
 

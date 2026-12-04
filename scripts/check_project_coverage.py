@@ -51,6 +51,7 @@ COMPLETE_MODULES = (
     "core/application/legacy_installation_users.py",
     "core/application/incident_history.py",
     "core/application/incident_event_context.py",
+    "core/application/incident_reported_status.py",
     "core/application/incident_occupancy_report.py",
     "incident_history_read.py",
     "core/api/incident_images.py",

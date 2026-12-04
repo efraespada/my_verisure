@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { IncidentHistory, incidentHistoryScope } from "./incident-history.js";
 import { incidentEventText, incidentKinds } from "./incident-events.js";
+import { incidentSummaryText } from "./incident-summary.js";
 
 const scope = "b".repeat(64);
 const entry = { entry_id: "fixture", reason: null, incident_history_scope: scope };
@@ -141,6 +142,69 @@ test("event context is exact, typed, and specific to the event kind", async () =
     await model.readDetail(entry, reference);
     assert.equal(model.state.detail.value, null);
     assert.equal(model.state.detail.error, "incident_detail_unavailable");
+  }
+});
+
+const summaryDetail = (summary, confirmed) => ({
+  ...timeline, summary, events: confirmed ? [
+    ...timeline.events, { date: 1790000000, kind: "confirmed_intrusion", photo_reference: null },
+  ] : timeline.events,
+});
+
+test("the detail reports a closed case and earlier intrusion independently of the roster", async () => {
+  const summary = { stage: "closed_without_contact", intrusion_confirmed: true, contact_feedback: "opening" };
+  const reads = [];
+  const model = new IncidentHistory(async path => {
+    reads.push(path);
+    return ok(path.includes("/incident_history/") ? reply : summaryDetail(summary, true));
+  }, () => {});
+  await model.read(entry);
+  assert.equal(model.state.rows.incidents[0].open, false);
+  assert.equal(reads.length, 1);
+  await model.readDetail(entry, reference);
+  const projected = model.state.detail.value.summary;
+  assert.deepEqual(projected, summary);
+  assert.notEqual(projected, summary);
+  assert.equal(reads.length, 2);
+  assert.equal(incidentSummaryText(projected, "es-ES"),
+    "Cerrada tras una ronda sin respuesta · Intrusión confirmada por Verisure · Apertura de una puerta o ventana comunicada");
+  assert.equal(incidentSummaryText(projected, "en"),
+    "Closed after an unanswered contact round · Intrusion confirmed by Verisure · Open door or window reported");
+  assert.equal(incidentSummaryText({ stage: "intrusion_confirmed", intrusion_confirmed: true }), "Intrusion confirmed by Verisure");
+  assert.equal(incidentSummaryText({ stage: "unreported", intrusion_confirmed: false }, "es"), "Sin resultado informado en el detalle");
+  model.hideDetail();
+  assert.equal(model.state.detail, null);
+});
+
+test("the incident summary admits only bounded consistent stages and contact feedback", async () => {
+  const closed = { stage: "closed", intrusion_confirmed: false };
+  const contactVerification = { stage: "contact_feedback_verification", intrusion_confirmed: false };
+  const closedWithoutContact = { stage: "closed_without_contact", intrusion_confirmed: false };
+  const fixtures = [
+    [closed, false, true], [{ ...closed, stage: "unreported" }, false, true],
+    [{ ...closed, stage: "responder_verification" }, false, true],
+    [{ stage: "intrusion_confirmed", intrusion_confirmed: true }, true, true],
+    [closedWithoutContact, false, true],
+    [{ ...contactVerification, contact_feedback: "authorized_person" }, false, true],
+    [{ ...closedWithoutContact, contact_feedback: "animal" }, false, true],
+    [null, false, false], [{}, false, false], [{ ...closed, stage: ["closed"] }, false, false],
+    [{ ...closed, stage: "constructor" }, false, false], [{ ...closed, intrusion_confirmed: 0 }, false, false],
+    [{ ...closed, stage: "intrusion_confirmed" }, false, false],
+    [{ stage: "unreported", intrusion_confirmed: true }, true, false],
+    [{ ...closed, intrusion_confirmed: true }, false, false], [closed, true, false],
+    [contactVerification, false, false], [{ ...closed, raw: "private" }, false, false],
+    [{ ...closed, contact_feedback: "opening" }, false, false],
+    [{ ...closedWithoutContact, contact_feedback: {} }, false, false],
+    [{ ...closedWithoutContact, contact_feedback: "private" }, false, false],
+    [{ ...closedWithoutContact, contact_feedback: "opening", contactName: "private" }, false, false],
+  ];
+  for (const [summary, confirmed, valid] of fixtures) {
+    const model = new IncidentHistory(async path => ok(path.includes("/incident_history/")
+      ? reply : summaryDetail(summary, confirmed)), () => {});
+    await model.read(entry);
+    await model.readDetail(entry, reference);
+    assert.equal(model.state.detail.error, valid ? "" : "incident_detail_unavailable");
+    assert.deepEqual(model.state.detail.value?.summary, valid ? summary : undefined);
   }
 });
 

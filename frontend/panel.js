@@ -50,6 +50,7 @@ import { ActionPlans, actionPlanScope } from "./action-plans.js";
 import { LongTermSchedule, longTermScheduleScope } from "./long-term-schedule.js";
 import { IncidentHistory, incidentHistoryScope } from "./incident-history.js";
 import { incidentEventText } from "./incident-events.js";
+import { incidentSummaryText } from "./incident-summary.js";
 import { historicalPhotoView } from "./historical-photo-view.js";
 import { InvoicesRead, invoiceScope } from "./invoices.js";
 import { ContractDocument, contractScope } from "./contract-document.js";
@@ -351,6 +352,7 @@ const messages = {
     incident_detail_read: "Read details",
     incident_detail: "Incident details",
     incident_detail_hide: "Hide details",
+    incident_detail_status: "Reported detail status",
     incident_detail_unavailable: "Incident details could not be read. Refresh the incident history before trying again.",
     incident_occupancy_report_download: "Download occupancy report",
     incident_occupancy_report_unavailable: "The occupancy report could not be downloaded.",
@@ -860,6 +862,7 @@ const messages = {
     incident_detail_read: "Consultar detalle",
     incident_detail: "Detalle de la incidencia",
     incident_detail_hide: "Ocultar detalle",
+    incident_detail_status: "Estado según el detalle",
     incident_detail_unavailable: "No se pudo consultar el detalle. Actualiza el historial antes de volver a intentarlo.",
     incident_occupancy_report_download: "Descargar informe de ocupación",
     incident_occupancy_report_unavailable: "No se pudo descargar el informe de ocupación.",
@@ -2837,7 +2840,8 @@ class MyVerisurePanel extends LitElement {
             ${detail.report?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
             ${detail.report?.error ? html`<p role="alert">${this._t(detail.report.error)}</p>` : ""}
             ${detail.report?.value ? html`<p role="status">${this._t("incident_occupancy_report_downloaded")}</p>` : ""}
-            ${detail.value ? html`<p>${renderTime(detail.value.date)}</p><ul>
+            ${detail.value ? html`<p>${renderTime(detail.value.date)}</p>
+              ${detail.value.summary ? html`<p><strong>${this._t("incident_detail_status")}</strong> · ${incidentSummaryText(detail.value.summary, this.hass.language)}</p>` : ""}<ul>
               ${detail.value.events.map(event => html`<li>${renderTime(event.date)} · ${incidentEventText(event, this.hass.language)}
                 ${event.photo_reference ? this._button(this._t("incident_photos_show"), () => {
                   if (!this._privateActive() && this._controller.state.selected === selected)
