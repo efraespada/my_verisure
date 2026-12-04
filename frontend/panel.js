@@ -196,6 +196,15 @@ const messages = {
     quick_locking_unavailable: "The reader settings could not be read.",
     quick_locking_verification: "Verify access in the official Verisure app.",
     quick_locking_paused: "Verisure is temporarily limiting requests.",
+    quick_locking_allow: "Allow closing without authentication",
+    quick_locking_require: "Require authentication to close",
+    quick_locking_review: "Change for all readers",
+    quick_locking_save: "Save for all readers",
+    quick_locking_discard: "Discard proposed change",
+    quick_locking_saved: "Verisure confirmed the setting for every reader.",
+    quick_locking_unchanged: "All readers already report the requested setting.",
+    quick_locking_unconfirmed: "Verisure could not confirm the change. Read the reader settings before trying again.",
+    quick_locking_verify_result: "Verify the accepted request in the official app, then read the current reader settings.",
     conectame_status: "Conéctame service status",
     conectame_status_read: "Read Conéctame status",
     conectame_status_hide: "Hide Conéctame status",
@@ -706,6 +715,15 @@ const messages = {
     quick_locking_unavailable: "No se pudieron consultar los ajustes de los lectores.",
     quick_locking_verification: "Verifica el acceso en la app oficial de Verisure.",
     quick_locking_paused: "Verisure está limitando temporalmente las consultas.",
+    quick_locking_allow: "Permitir el cierre sin autenticación",
+    quick_locking_require: "Pedir autenticación para cerrar",
+    quick_locking_review: "Cambio para todos los lectores",
+    quick_locking_save: "Guardar para todos los lectores",
+    quick_locking_discard: "Descartar el cambio propuesto",
+    quick_locking_saved: "Verisure confirmó el ajuste en todos los lectores.",
+    quick_locking_unchanged: "Todos los lectores ya informan del ajuste solicitado.",
+    quick_locking_unconfirmed: "Verisure no pudo confirmar el cambio. Consulta los lectores antes de reintentar.",
+    quick_locking_verify_result: "Verifica la solicitud aceptada en la app oficial y vuelve a consultar el ajuste de los lectores.",
     conectame_status: "Estado del servicio Conéctame",
     conectame_status_read: "Consultar estado de Conéctame",
     conectame_status_hide: "Ocultar estado de Conéctame",
@@ -2509,10 +2527,14 @@ class MyVerisurePanel extends LitElement {
     const current = this._readerQuickLocking?.state;
     const state = current?.entry === selected.entry_id && current.scope === scope ? current : null;
     const result = state?.rows;
+    const isCurrent = () => !this._privateActive() && this._controller.state.selected === selected;
+    const choose = enabled => {
+      if (isCurrent()) this._readerQuickLocking.choose(selected, result.review, enabled);
+    };
     return html`<section id="reader-quick-locking" aria-label=${this._t("quick_locking")}>
       <h2>${this._t("quick_locking")}</h2>
       ${this._button(this._t("quick_locking_read"), () => {
-        if (!this._privateActive() && this._controller.state.selected === selected) this._readerQuickLocking.read(selected);
+        if (isCurrent()) this._readerQuickLocking.read(selected);
       }, busy)}
       ${state ? this._button(this._t("quick_locking_hide"), () => this._readerQuickLocking.clear()) : ""}
       ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
@@ -2524,6 +2546,19 @@ class MyVerisurePanel extends LitElement {
           <dd>${this._t(enabled === null ? "quick_locking_unreported" : enabled ? "yes" : "no")}</dd>`)}</dl>` : ""}
         ${result.omitted ? html`<p>${this._t("quick_locking_omitted")} · ${result.omitted}</p>` : ""}
         <p>${this._t("svk_sound_received")}${this._time(result.receivedAt)}</p>
+        ${result.changed !== null ? html`<p role="status">${this._t(result.changed ? "quick_locking_saved" : "quick_locking_unchanged")}</p>` : ""}
+        ${result.review && state.draft === undefined ? html`
+          ${result.state !== "enabled" ? this._button(this._t("quick_locking_allow"), () => choose(true), busy) : ""}
+          ${result.state !== "disabled" ? this._button(this._t("quick_locking_require"), () => choose(false), busy) : ""}
+        ` : ""}
+        ${result.review && state.draft !== undefined ? html`<my-verisure-card-v1
+          .state=${cardState({ title: this._t("quick_locking_review"), headingLevel: 3 })}>
+          <p>${this._t(state.draft ? "quick_locking_allow" : "quick_locking_require")}</p>
+          ${this._button(this._t("quick_locking_save"), () => {
+            if (isCurrent()) this._readerQuickLocking.save(selected, result.review);
+          }, busy)}
+          ${this._button(this._t("quick_locking_discard"), () => choose(null), busy)}
+        </my-verisure-card-v1>` : ""}
       </div>` : ""}
     </section>`;
   }

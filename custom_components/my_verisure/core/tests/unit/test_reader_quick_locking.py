@@ -7,7 +7,7 @@ import pytest
 from custom_components.my_verisure.core.application.device_inventory import InventoryDevice, physical_reference
 from custom_components.my_verisure.core.application.management import ManagementContext, ManagementError
 from custom_components.my_verisure.core.application.reader_quick_locking import (
-    ReaderQuickLockingScope, quick_locking_targets, reader_quick_locking,
+    QuickLockingReview, ReaderQuickLockingScope, quick_locking_snapshot, quick_locking_targets, reader_quick_locking,
 )
 
 _CONTEXT = ManagementContext("installation", "SDVECUD", "capabilities", {})
@@ -87,3 +87,32 @@ def test_confirmed_empty_differs_from_missing_or_oversized_inventory():
     for rows in (None, {}, [None] * 65):
         with pytest.raises(ManagementError):
             reader_quick_locking({"devices": rows}, _scope())
+
+
+def test_review_targets_the_complete_roster_with_the_official_zone_spelling():
+    further = replace(_SECOND, code="012")
+    targets = quick_locking_targets("entry", "installation", [_FIRST, further])
+    scope = ReaderQuickLockingScope.open(_CONTEXT, "session", targets)
+    current = quick_locking_snapshot({"devices": [_row(further, False), _row(_FIRST, code="001")]}, scope)
+    review = QuickLockingReview("a" * 32, scope, "browse", current.settings, 300.0)
+    review.require(scope, "browse", "a" * 32, 299)
+    update = review.update(current, False)
+    assert {row["zoneId"] for row in update} == {"VK01", "VK012"}
+    assert all(row["config"] == {"flags": {"quickLocking": False}} for row in update)
+    updated = quick_locking_snapshot({"devices": [_row(_FIRST, False), _row(further, False)]}, scope)
+    assert review.confirmed(updated, False) and not review.confirmed(current, False)
+    canonicalized = quick_locking_snapshot({"devices": [_row(_FIRST, False), _row(further, False, code="12")]}, scope)
+    assert not review.confirmed(canonicalized, False)
+    partial = quick_locking_snapshot({"devices": [_row(_FIRST, False)]}, scope)
+    with pytest.raises(ManagementError):
+        review.update(partial, False)
+    with pytest.raises(ManagementError):
+        review.update(updated, True)
+    with pytest.raises(ManagementError):
+        review.update(current, 0)
+    for candidate in (
+        (replace(scope, binding="other"), "browse", "a" * 32, 299), (scope, "other", "a" * 32, 299),
+        (scope, "browse", "b" * 32, 299), (scope, "browse", "a" * 32, 300),
+    ):
+        with pytest.raises(ManagementError):
+            review.require(*candidate)

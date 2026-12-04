@@ -31,7 +31,8 @@ from ..application.sensor_suspensions import (
     SENSOR_SUSPENSIONS_UNAVAILABLE, SensorSuspensions, SensorSuspensionsScope, SuspensionTarget, sensor_suspensions,
 )
 from ..application.reader_quick_locking import (
-    QUICK_LOCKING_UNAVAILABLE, ReaderQuickLocking, ReaderQuickLockingScope, reader_quick_locking,
+    QUICK_LOCKING_UNAVAILABLE, QuickLockingReview, QuickLockingSnapshot, QuickLockingUnconfirmed,
+    ReaderQuickLockingScope, quick_locking_snapshot,
 )
 from ..application.activity_detections import IMAGE_METADATA_SERVICE, ActivityDetections, activity_detections
 from ..application.activity_photos import (
@@ -484,14 +485,45 @@ class ManagementClient(BaseClient):
 
     async def reader_quick_locking(
         self, context: ManagementContext, scope: ReaderQuickLockingScope, guard: Callable[[], None],
-    ) -> ReaderQuickLocking:
+    ) -> QuickLockingSnapshot:
         wire = self._private_management_wire(context, scope, guard)
         try:
             async with asyncio.timeout(_OPERATION_SECONDS):
                 payload = await wire.read(q.READER_QUICK_LOCKING, filterByType="VK", guard=guard)
-                return reader_quick_locking(payload, scope)
+                return quick_locking_snapshot(payload, scope)
         except TimeoutError:
             raise ManagementError(QUICK_LOCKING_UNAVAILABLE) from None
+
+    async def change_reader_quick_locking(
+        self, context: ManagementContext, review: QuickLockingReview, enabled: bool, guard: Callable[[], None],
+    ) -> tuple[QuickLockingSnapshot, bool]:
+        scope = review.scope
+        wire = self._private_management_wire(context, scope, guard)
+        attempted = accepted = False
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                current = quick_locking_snapshot(await wire.read(q.READER_QUICK_LOCKING, filterByType="VK", guard=guard), scope)
+                patch = review.update(current, enabled)
+                if review.confirmed(current, enabled):
+                    return current, False
+                attempted = True
+                initial = await wire.read(q.SET_READER_QUICK_LOCKING, expect_result=False, guard=guard, input=patch)
+                accepted = initial.get("res") in ("OK", "WAIT")
+                await wire.wait_for_completion(initial, q.READER_QUICK_LOCKING_STATUS, {}, accept_immediate=True, guard=guard)
+                observed = quick_locking_snapshot(await wire.read(q.READER_QUICK_LOCKING, filterByType="VK", guard=guard), scope)
+        except ManagementVerificationRequired as exc:
+            if not accepted:
+                raise
+            raise ManagementVerificationRequired(sms=exc.reason == "sms_verification_required", operation_accepted=True) from None
+        except MyVerisureServiceBlockedError:
+            raise
+        except (MyVerisureError, TimeoutError):
+            if attempted:
+                raise QuickLockingUnconfirmed(QUICK_LOCKING_UNAVAILABLE) from None
+            raise ManagementError(QUICK_LOCKING_UNAVAILABLE) from None
+        if not review.confirmed(observed, enabled):
+            raise QuickLockingUnconfirmed(QUICK_LOCKING_UNAVAILABLE)
+        return observed, True
 
     async def activity_photo(
         self, context: ManagementContext, scope: ActivityPhotoScope, origin: ActivityPhotoOrigin,

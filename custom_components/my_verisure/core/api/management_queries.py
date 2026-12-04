@@ -213,6 +213,14 @@ READER_QUICK_LOCKING = Query(
     "xSDeviceList", f"{_PANEL}, filterByType: String", f"{_PANEL_ARG}, filterByType: $filterByType",
     "res devices { id code type idService config { flags { quickLocking } } }", response_limit=64 * 1024,
 )
+SET_READER_QUICK_LOCKING = Query(
+    "xSUpdMokSetting", "numinst: String!, input: [UpdateMokSettingInput!]",
+    "numinst: $numinst, input: $input", "res referenceId", mutation=True, response_limit=64 * 1024,
+)
+READER_QUICK_LOCKING_STATUS = Query(
+    "xSUpdMokSettingStatus", "numinst: String!, referenceId: String!, counter: Int!",
+    "numinst: $numinst, referenceId: $referenceId, counter: $counter", "res status", response_limit=64 * 1024,
+)
 SENSOR_MODES = Query("xSGetDeviceProgram", _CODE, _CODE_ARG, "res referenceId")
 SENSOR_MODES_STATUS = _status("xSGetDeviceProgramStatus", panel=True, fields="res armModes")
 SET_SENSOR_MODES = Query(

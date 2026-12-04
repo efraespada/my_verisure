@@ -129,7 +129,15 @@ del lector, la ficha de la instalación o el panel de My Verisure. Pulsa
 **Consultar ajustes de lectores** para ver el ajuste guardado de cada
 lector y el resumen de la instalación. Una lectura incompleta deja el
 ajuste general sin confirmar. Consultar este apartado no acciona la puerta.
-[Evidencia](../validation/2026-12-04-reader-quick-locking.md)
+
+Con una lectura completa, elige **Permitir el cierre sin autenticación** o
+**Pedir autenticación para cerrar**. La revisión indica que la selección se
+aplica a todos los lectores de la instalación. **Guardar para todos los
+lectores** comprueba los valores actuales, solicita el cambio y verifica el
+resultado con otra lectura. Si Verisure deja el resultado pendiente, vuelve
+a consultar los lectores antes de reintentar.
+[Consulta](../validation/2026-12-04-reader-quick-locking.md)
+· [Edición](../validation/2026-12-04-reader-quick-locking-edit.md)
 
 ## Alimentación del panel Verisure
 

@@ -65,7 +65,7 @@ The branch panel and native configuration entities share supported device contro
 | Participation | `xSGetDeviceProgram` and `xSUpdateDeviceProgram` with status. Map `TOTAL`, `PARTIALDAY` and `PARTIALNIGHT` from provider data to UI equivalents |
 | Alias | `xSUpdateDevice` and status cover supported FAST/FSW devices. One `xSDeviceList` preflight resolves the exact device and a second read confirms a completed change. Interactive installation alias uses service 90, a minimized `xSGetInstallationFullData` read and `xSUpdateInstallationAlias`. Connected-camera settings have separate eligibility gates |
 | System information | `xSGetSystemInformation` with service 94. Bound to the current HA administrator, Verisure owner, installation and session. The three technical fields travel over authenticated private HTTP and clear on expiry, navigation or loss of grant |
-| Chime and reader | `xSUpdateChime` and status are implemented for supported ShockSensors. A private `xSGetDoorbellConfig(numinst)` read maps reported doorbell destinations to known VV keypads when the installation has an enabled VK reader with a reported button flag and service 508. `xSEditDoorbellConfig` targets a reader trigger whose readback remains unverified. A separate owner-scoped filtered VK inventory reads `quickLocking` on partitioned panels. `xSUpdMokSetting` and the panel bell retain their own acceptance gates |
+| Chime and reader | `xSUpdateChime` and status are implemented for supported ShockSensors. A private `xSGetDoorbellConfig(numinst)` read maps reported doorbell destinations to known VV keypads when the installation has an enabled VK reader with a reported button flag and service 508. `xSEditDoorbellConfig` targets a reader trigger whose readback remains unverified. A separate owner-scoped filtered VK inventory reads `quickLocking` on partitioned panels. A complete selected roster enables the reviewed installation-wide `xSUpdMokSetting` edit with status and independent filtered readback. The panel bell retains its own acceptance gate |
 | Audio | A private `xSGetSVKConfig` read selects one active registered `VV` keypad with service 508. Entry/exit and general sounds use 62, 70, 77 or 85 dB. Voice uses 67, 75, 82 or 90 dB. A complete reviewed configuration allows `xSUpdateSVKConfig` and `xSUpdateSVKConfigStatus`, followed by an independent read of all three levels and the keypad identity. Physical sound effects and live timings need an eligible device |
 | Network | `xSGetConnectionConfig` and `xSGetWifiConnectionFast` cover reads in their families. FAST and CU WPA2 setters use distinct confirmation and SSID readback |
 | Signal and Wi-Fi sensing | FAST and CU have a private on-demand signal measurement with a four-level provider scale and an ordinary `xSStatus` Wi-Fi connection grant. `xSGetDeviceConfigsWifiSensing` requires separate field, hardware and meaning verification |
@@ -109,8 +109,15 @@ panel and their device links. The installation card also links to the
 shared section. One `xSDeviceList` request with type VK yields literal
 enabled, disabled or unknown settings per attributed reader. Empty,
 complete, mixed and incomplete inventories retain different meanings.
-The roster reports a configuration value. Door state, physical behavior
-and updates have separate acceptance. [Reader quick-locking evidence](../docs/validation/2026-12-04-reader-quick-locking.md)
+The roster reports a configuration value. A complete, attributed roster
+also enables an explicit review of a new value for all readers. A fresh
+read compares the baseline, the installation-wide operation changes only
+the requested flag, and a second read confirms the exact roster and all
+values. Same-value requests stop at the fresh read. The review token
+binds the current administrator's browser and provider scope for up to
+five minutes. Physical behavior and individual-reader updates have
+separate acceptance. [Reader quick-locking evidence](../docs/validation/2026-12-04-reader-quick-locking.md)
+· [Reviewed edit evidence](../docs/validation/2026-12-04-reader-quick-locking-edit.md)
 
 SVK sound reads retain the official keypad `zoneId` from the ordinary
 inventory packet. The selected keypad's physical reference, current owner

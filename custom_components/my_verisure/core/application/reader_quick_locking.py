@@ -6,6 +6,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
+from hmac import compare_digest
 import json
 import re
 from typing import Literal, Protocol, TypedDict
@@ -14,6 +15,7 @@ from .device_inventory import InventoryDevice, physical_reference
 from .management import ManagementContext, ManagementError, PARTITION_PANELS
 
 QUICK_LOCKING_UNAVAILABLE = "The Verisure reader quick-locking settings are unavailable"
+QUICK_LOCKING_EXPIRED = "Read the current reader settings again before editing"
 _LIMIT = 64
 
 
@@ -77,10 +79,55 @@ class ReaderQuickLocking(TypedDict):
     omitted: int
 
 
+class QuickLockingUnconfirmed(ManagementError):
+    """The reader roster needs a fresh read before another change."""
+
+
+@dataclass(frozen=True, repr=False)
+class QuickLockingSetting:
+    reference: str
+    zone: str
+    enabled: bool
+
+
+@dataclass(frozen=True, repr=False)
+class QuickLockingSnapshot:
+    reading: ReaderQuickLocking
+    settings: tuple[QuickLockingSetting, ...] = ()
+
+
+@dataclass(frozen=True, repr=False)
+class QuickLockingReview:
+    token: str
+    scope: ReaderQuickLockingScope
+    actor: str
+    baseline: tuple[QuickLockingSetting, ...]
+    deadline: float
+
+    def require(self, scope: ReaderQuickLockingScope, actor: str, token: str, now: float) -> None:
+        if scope != self.scope or actor != self.actor or now >= self.deadline or not compare_digest(self.token, token):
+            raise ManagementError(QUICK_LOCKING_EXPIRED)
+
+    def update(self, current: QuickLockingSnapshot, enabled: bool) -> list[dict[str, object]]:
+        """Target every currently reviewed reader with the single requested flag."""
+        if type(enabled) is not bool or not current.settings or current.settings != self.baseline:
+            raise ManagementError(QUICK_LOCKING_EXPIRED)
+        return [{"zoneId": row.zone, "config": {"flags": {"quickLocking": enabled}}} for row in current.settings]
+
+    def confirmed(self, readback: QuickLockingSnapshot, enabled: bool) -> bool:
+        desired = tuple(QuickLockingSetting(row.reference, row.zone, enabled) for row in self.baseline)
+        return readback.settings == desired
+
+
 class ReaderQuickLockingRepository(Protocol):
     async def reader_quick_locking(
         self, context: ManagementContext, scope: ReaderQuickLockingScope, guard: Callable[[], None],
-    ) -> ReaderQuickLocking:
+    ) -> QuickLockingSnapshot:
+        ...
+
+    async def change_reader_quick_locking(
+        self, context: ManagementContext, review: QuickLockingReview, enabled: bool, guard: Callable[[], None],
+    ) -> tuple[QuickLockingSnapshot, bool]:
         ...
 
 
@@ -92,14 +139,19 @@ def _reported_flag(row: Mapping[str, object]) -> bool | None:
 
 
 def reader_quick_locking(payload: Mapping[str, object], scope: ReaderQuickLockingScope) -> ReaderQuickLocking:
+    return quick_locking_snapshot(payload, scope).reading
+
+
+def quick_locking_snapshot(payload: Mapping[str, object], scope: ReaderQuickLockingScope) -> QuickLockingSnapshot:
     rows = payload.get("devices")
     if not isinstance(rows, list) or len(rows) > _LIMIT:
         raise ManagementError(QUICK_LOCKING_UNAVAILABLE)
     if not rows:
-        return {"state": "empty", "readers": [], "omitted": 0}
+        return QuickLockingSnapshot({"state": "empty", "readers": [], "omitted": 0})
     candidates = [(_identity(row), _reader_code(row.get("code")), row) for row in rows
                   if isinstance(row, Mapping) and row.get("type") == "VK"]
     result: list[ReaderQuickLockingRow] = []
+    settings: list[QuickLockingSetting] = []
     matched = 0
     for target in scope.targets:
         matches = [(identity, code, row) for identity, code, row in candidates
@@ -110,12 +162,15 @@ def reader_quick_locking(payload: Mapping[str, object], scope: ReaderQuickLockin
             if identity == target.identity and code == target.code:
                 enabled = _reported_flag(row)
                 matched += 1
+                if enabled is not None:
+                    code_text = f"0{code}" if code < 10 else row["code"]
+                    settings.append(QuickLockingSetting(target.reference, f"VK{code_text}", enabled))
         result.append({"reference": target.reference, "enabled": enabled})
     omitted = len(rows) - matched
     values = {row["enabled"] for row in result}
     if omitted or None in values:
-        return {"state": "unknown", "readers": result, "omitted": omitted}
+        return QuickLockingSnapshot({"state": "unknown", "readers": result, "omitted": omitted})
     state: Literal["enabled", "disabled", "mixed"] = (
         "enabled" if values == {True} else "disabled" if values == {False} else "mixed"
     )
-    return {"state": state, "readers": result, "omitted": omitted}
+    return QuickLockingSnapshot({"state": state, "readers": result, "omitted": omitted}, tuple(settings))

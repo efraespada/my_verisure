@@ -79,7 +79,8 @@ from .core.application.system_information import (
 )
 from .core.application.doorbell_routing import DOORBELL_UNAVAILABLE, DoorbellRouting, DoorbellRoutingRepository, DoorbellScope, doorbell_readers
 from .core.application.reader_quick_locking import (
-    QUICK_LOCKING_UNAVAILABLE, ReaderQuickLocking, ReaderQuickLockingRepository, ReaderQuickLockingScope, quick_locking_targets,
+    QUICK_LOCKING_EXPIRED, QUICK_LOCKING_UNAVAILABLE, QuickLockingReview, QuickLockingSnapshot,
+    ReaderQuickLocking, ReaderQuickLockingRepository, ReaderQuickLockingScope, quick_locking_targets,
 )
 from .core.application.svk_sound import (
     SVK_SOUND_EXPIRED, SVK_SOUND_UNAVAILABLE, SvkSoundLevels, SvkSoundRepository, SvkSoundReview,
@@ -256,6 +257,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         self._contact_language_review: ContactLanguageReview | None = None
         self._installation_alias_review: InstallationAliasReview | None = None
         self._svk_sound_review: SvkSoundReview | None = None
+        self._reader_quick_locking_review: QuickLockingReview | None = None
         
         project_root = Path(hass.config.path(STORAGE_DIR)) / f"my_verisure_{entry.entry_id}"
         session_file = project_root / "data" / "session.json"
@@ -1122,7 +1124,10 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             return None
 
     @_entry_operation
-    async def async_reader_quick_locking(self, binding: str, user_allowed: Callable[[], bool]) -> ReaderQuickLocking:
+    async def async_reader_quick_locking(
+        self, binding: str, actor: str, user_allowed: Callable[[], bool], *,
+        prepare: bool = False, update: tuple[str, bool] | None = None,
+    ) -> tuple[ReaderQuickLocking, str | None, bool | None]:
         scope = self.reader_quick_locking_scope()
         if scope is None or scope.binding != binding:
             raise ManagementError(QUICK_LOCKING_UNAVAILABLE)
@@ -1131,12 +1136,31 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             if not user_allowed() or self.reader_quick_locking_scope() != scope:
                 raise ManagementError(QUICK_LOCKING_UNAVAILABLE)
 
-        async def read() -> ReaderQuickLocking:
+        async def read_or_change() -> tuple[QuickLockingSnapshot, bool | None]:
             context = self._private_installation_context(QUICK_LOCKING_UNAVAILABLE)
             repository = self.composition_root.get(cast(type[ReaderQuickLockingRepository], ReaderQuickLockingRepository))
-            return await repository.reader_quick_locking(context, scope, guard)
+            if update is None:
+                self._reader_quick_locking_review = None
+                return await repository.reader_quick_locking(context, scope, guard), None
+            review = self._reader_quick_locking_review
+            if review is None:
+                raise ManagementError(QUICK_LOCKING_EXPIRED)
+            token, enabled = update
+            review.require(scope, actor, token, monotonic())
+            self._reader_quick_locking_review = None
 
-        return await self._async_read_private_installation(guard, read)
+            def require_current_review() -> None:
+                guard()
+                if monotonic() >= review.deadline:
+                    raise ManagementError(QUICK_LOCKING_EXPIRED)
+
+            return await repository.change_reader_quick_locking(context, review, enabled, require_current_review)
+
+        snapshot, changed = await self._async_read_private_installation(guard, read_or_change)
+        token = token_hex(16) if prepare and snapshot.settings else None
+        if token is not None:
+            self._reader_quick_locking_review = QuickLockingReview(token, scope, actor, snapshot.settings, monotonic() + 300)
+        return snapshot.reading, token, changed
 
     @callback
     def doorbell_scope(self) -> DoorbellScope | None:
@@ -2996,6 +3020,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         self._contact_language_review = None
         self._installation_alias_review = None
         self._svk_sound_review = None
+        self._reader_quick_locking_review = None
         owner = self.__dict__.get("_cleanup_task")
         if owner is None:
             owner = asyncio.create_task(self._async_cleanup_owned(), name="my_verisure_entry_cleanup")

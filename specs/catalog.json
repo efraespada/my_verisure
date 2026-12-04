@@ -457,7 +457,7 @@
       "id": "installation-and-device-settings",
       "title": "Installation, panel, sensor and network settings",
       "status": "draft",
-      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and manual WPA2. Shared physical-device names verify the exact target in a fresh preflight and confirm the saved name after command status. Shared delay controls and private Wi-Fi panel/native access have synthetic acceptance, including scope, expiry, independent-form conflicts and readback. Household FAST reads are verified. Writes and partitioned-panel validation remain open. Private installation alias reads, changes and restoration use service 90. Service 94 has a private native/panel system information read. Service 508 provides an installation-wide doorbell destination read from eligible VK readers and the panel and interactive SVK entry/exit, general and voice settings. Household grants, VK and SVK hardware, reader-trigger readback, sound effects and equivalent timings remain pending. The private service-509 Wi-Fi signal measurement uses a current positive connection from ordinary alarm status. FAST/FSW and CU share one explicit installation control with bounded status polls, a four-level scale and a private receipt. Household signal and app/HA timing remain pending. The panel, installation and registered VK reader links share an explicit quick-locking read on owner partitioned panels. Native and panel views share private service-98 reads for the installation and selected detectors. Their live entitlement, readings and protection-effect acceptance remain pending.",
+      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and manual WPA2. Shared physical-device names verify the exact target in a fresh preflight and confirm the saved name after command status. Shared delay controls and private Wi-Fi panel/native access have synthetic acceptance, including scope, expiry, independent-form conflicts and readback. Household FAST reads are verified. Writes and partitioned-panel validation remain open. Private installation alias reads, changes and restoration use service 90. Service 94 has a private native/panel system information read. Service 508 provides an installation-wide doorbell destination read from eligible VK readers and the panel and interactive SVK entry/exit, general and voice settings. Household grants, VK and SVK hardware, reader-trigger readback, sound effects and equivalent timings remain pending. The private service-509 Wi-Fi signal measurement uses a current positive connection from ordinary alarm status. FAST/FSW and CU share one explicit installation control with bounded status polls, a four-level scale and a private receipt. Household signal and app/HA timing remain pending. The panel, installation and registered VK reader links share a private quick-locking read and reviewed installation-wide edit on owner partitioned panels. Current roster, status and independent readback have synthetic acceptance. Native and panel views share private service-98 reads for the installation and selected detectors. Their live entitlement, readings and protection-effect acceptance remain pending.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-04",
       "specs": [
@@ -582,7 +582,9 @@
         "docs/superpowers/plans/2026-12-04-device-alias-readback.md",
         "docs/validation/2026-12-04-device-alias-readback.md",
         "docs/superpowers/plans/2026-12-04-reader-quick-locking.md",
-        "docs/validation/2026-12-04-reader-quick-locking.md"
+        "docs/validation/2026-12-04-reader-quick-locking.md",
+        "docs/superpowers/plans/2026-12-04-reader-quick-locking-edit.md",
+        "docs/validation/2026-12-04-reader-quick-locking-edit.md"
       ]
     },
     {
