@@ -85,6 +85,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
     activity_photos = coordinator.activity_photo_scope()
     activity_export = coordinator.activity_export_scope()
     information = coordinator.system_information_scope()
+    comfort = coordinator.comfort_scope()
     maintenance_history = coordinator.maintenance_history_scope()
     keypad_sound = coordinator.svk_sound_scope()
     doorbell = coordinator.doorbell_scope() if view["reason"] is None else None
@@ -118,6 +119,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
                                              "activity_export_scope": activity_export.binding if activity_export is not None else None,
                                              "activity_photo_detections": bool(activity_photos and activity_photos.allows_detections),
                                              "system_information_scope": information.binding if information is not None else None,
+                                             "comfort_scope": comfort.binding if comfort is not None else None,
                                              "maintenance_history_scope": maintenance_history.binding if maintenance_history is not None else None,
                                              "svk_sound_scope": keypad_sound.binding if keypad_sound is not None else None,
                                              "svk_sound_devices": [target.reference for target in keypad_sound.targets] if keypad_sound is not None else [],

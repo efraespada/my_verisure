@@ -918,6 +918,9 @@
       "open_system_information": {
         "name": "Open Verisure system information"
       },
+      "open_comfort": {
+        "name": "Open Comfort and weather"
+      },
       "open_maintenance_history": {
         "name": "Open Verisure maintenance history"
       },

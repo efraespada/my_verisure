@@ -462,7 +462,7 @@ const catalog = (id) => ({
     { entry_id: "two", title: "Two", ready: true },
   ],
   selected: id
-    ? { entry_id: id, reason: null, actions: ["get_comfort"], devices: [structuredClone(device)] }
+    ? { entry_id: id, reason: null, actions: ["get_comfort"], comfort_scope: "c".repeat(64), devices: [structuredClone(device)] }
     : null,
 });
 
@@ -644,24 +644,22 @@ test("late delay responses cannot publish after disposal or installation replace
 });
 
 const weather = { devices: [], forecast: { currentTemp: 0, currentHum: 100 } };
+const comfortBinding = "c".repeat(64);
+const comfortHttp = (body = weather) => ({ ok: true, json: async () => ({ entry_id: "one", scope: comfortBinding, ...body }) });
 async function comfortFixture() {
   const f = fixture();
-  const original = f.controller.send;
-  f.controller.send = async (msg) => {
-    if (msg.type === "call_service" && msg.service === "get_comfort") {
-      f.calls.push(msg);
-      return { response: weather };
-    }
-    return original(msg);
-  };
+  f.reads = [];
+  f.controller.fetchAuth = async (...request) => { f.reads.push(request); return comfortHttp(); };
   await f.controller.select("one");
   return f;
 }
-test("Comfort reads use the explicit entry, normalize values and refresh only the local catalog", async () => {
-  const { controller, calls } = await comfortFixture();
+test("Comfort uses a single private read and refreshes only the local catalog", async () => {
+  const { controller, calls, reads } = await comfortFixture();
   await controller.readComfort();
-  assert.deepEqual(calls[1], { type: "call_service", domain: "my_verisure", service: "get_comfort", service_data: { config_entry_id: "one" }, return_response: true });
-  assert.equal(calls.length, 3);
+  assert.deepEqual(reads, [["/api/my_verisure/comfort/one", { method: "POST", cache: "no-store", redirect: "error",
+    headers: { "X-My-Verisure-Scope": comfortBinding } }]]);
+  assert.equal(calls.length, 2);
+  assert(calls.every(message => message.type === "my_verisure/management/catalog"));
   const observation = controller.comfortObservation();
   assert.equal(observation.state, "confirmed");
   assert.equal(observation.current.data.forecast.temperature, 0);
@@ -670,7 +668,7 @@ test("Comfort reads use the explicit entry, normalize values and refresh only th
   assert.equal(controller.state.notice, "comfort_confirmed");
 });
 test("Comfort expiry and failed refresh preserve separately dated successful history", async () => {
-  const { controller, calls } = await comfortFixture();
+  const { controller } = await comfortFixture();
   let now = 0;
   controller.now = () => now;
   controller.wall = () => 1000;
@@ -682,8 +680,7 @@ test("Comfort expiry and failed refresh preserve separately dated successful his
   assert.equal(controller.comfortObservation().state, "stale");
   assert.equal(controller.comfortObservation().current, null);
   assert.equal(controller.comfortObservation().last_confirmed.observed_at, 1000);
-  const original = controller.send;
-  controller.send = async (msg) => { if (msg.type === "call_service") { calls.push(msg); throw Error("PRIVATE_BODY"); } return original(msg); };
+  controller.fetchAuth = async () => { throw Error("PRIVATE_BODY"); };
   await controller.readComfort();
   assert.equal(controller.comfortObservation().state, "unconfirmed");
   assert.equal(controller.comfortObservation().last_confirmed.observed_at, 1000);
@@ -692,84 +689,93 @@ test("Comfort expiry and failed refresh preserve separately dated successful his
   await controller.select("two");
   assert.equal(controller.comfortObservation().last_confirmed, null);
 });
-test("Comfort uses the public operation lock and prevents duplicate reads or selection changes", async () => {
-  const { controller, calls } = await comfortFixture();
-  const pending = deferred(), original = controller.send;
-  controller.send = (msg) => msg.type === "call_service" ? (calls.push(msg), pending.promise) : original(msg);
+test("Comfort uses the operation lock and prevents duplicate reads or selection changes", async () => {
+  const { controller, reads } = await comfortFixture();
+  const pending = deferred();
+  controller.fetchAuth = (...request) => { reads.push(request); return pending.promise; };
   const task = controller.readComfort();
   assert.equal(controller.comfortObservation().state, "pending");
   await controller.readComfort();
   await controller.select("two");
   await controller.execute(device.reference, "rename_device", { alias: "Demo" });
-  pending.resolve({ response: weather });
+  pending.resolve(comfortHttp());
   await task;
-  assert.equal(calls.filter(c=>c.type === "call_service").length, 1);
+  assert.equal(reads.length, 1);
   assert.equal(controller.selection, "one");
 });
-test("Comfort permission, loading and disconnected guards issue no provider calls", async () => {
-  const { controller, calls } = fixture();
-  await controller.readComfort();
-  await controller.select("one");
+test("Comfort permission, loading and disconnected guards issue no private calls", async () => {
+  const { controller, reads } = await comfortFixture();
   controller.state.loading = true;
   await controller.readComfort();
   controller.state.loading = false;
-  controller.state.selected.actions = [];
+  controller.state.selected.comfort_scope = null;
   await controller.readComfort();
-  assert.equal(calls.length, 1);
   controller.dispose();
   await controller.readComfort();
+  assert.equal(reads.length, 0);
   assert.equal(controller.comfortObservation().state, "unknown");
 });
-test("malformed Comfort capability projections cannot authorize a query", async () => {
-  for (const change of [{ actions: "get_comfort" }, { actions: null }, { actions: {} }, { reason: undefined }, { reason: false }]) {
-    const { controller, calls } = await comfortFixture();
+test("Comfort scope must be a complete entry and binding", async () => {
+  for (const change of [{ comfort_scope: undefined }, { comfort_scope: "bad" }, { entry_id: false }]) {
+    const { controller, reads } = await comfortFixture();
     Object.assign(controller.state.selected, change);
     await controller.readComfort();
-    assert.equal(calls.filter(c=>c.type === "call_service").length, 0);
+    assert.equal(reads.length, 0);
     assert.equal(controller.comfortObservation().current, null);
   }
 });
-test("Comfort responses cannot publish after permission, selection or entry revocation", async () => {
-  for (const mode of ["permission", "selection", "catalog_error"]) {
+test("Comfort responses cannot publish after permission, session or entry revocation", async () => {
+  for (const mode of ["permission", "session", "selection", "catalog_error"]) {
     const { controller } = await comfortFixture();
-    const original = controller.send;
     controller.send = async (msg) => {
-      if (msg.type === "my_verisure/management/catalog") {
-        if (mode === "catalog_error") throw Error("PRIVATE");
-        const result = catalog(msg.config_entry_id);
-        if (mode === "permission") result.selected.reason = "management_disabled";
-        return result;
-      }
-      const result = await original(msg);
-      if (mode === "selection") controller.selection = "two";
+      if (mode === "catalog_error") throw Error("PRIVATE");
+      const result = catalog(msg.config_entry_id);
+      if (mode === "permission") result.selected.comfort_scope = null;
+      if (mode === "session") result.selected.comfort_scope = "d".repeat(64);
       return result;
+    };
+    controller.fetchAuth = async () => {
+      if (mode === "selection") controller.selection = "two";
+      return comfortHttp();
     };
     await controller.readComfort();
     assert.equal(controller.comfortObservation().current, null);
     assert.equal(controller.comfortObservation().last_confirmed, null);
   }
 });
-test("late Comfort successes and failures cannot reopen a disposed controller", async () => {
+test("late Comfort successes and failures cannot reopen a closed private view", async () => {
   for (const fail of [true, false]) {
-    const { controller } = await comfortFixture();
-    const pending = deferred(), original = controller.send;
-    controller.send = (msg) => msg.type === "call_service" ? pending.promise : original(msg);
-    const task = controller.readComfort();
-    controller.dispose();
-    if (fail) pending.reject(Error("PRIVATE")); else pending.resolve({ response: weather });
-    await task;
-    assert.equal(controller.comfortObservation().state, "unknown");
-    assert.equal(controller.comfortObservation().current, null);
+    for (const disconnect of [true, false]) {
+      const { controller } = await comfortFixture();
+      const pending = deferred();
+      controller.fetchAuth = () => pending.promise;
+      const task = controller.readComfort();
+      if (disconnect) controller.dispose(); else controller.clearComfort();
+      if (fail) pending.reject(Error("PRIVATE")); else pending.resolve(comfortHttp());
+      await task;
+      assert.equal(controller.comfortObservation().state, "unknown");
+      assert.equal(controller.comfortObservation().current, null);
+    }
   }
 });
-test("malformed Comfort replies never become confirmed observations", async () => {
-  for (const response of [undefined, null, [], {}, { outcome: "intervention_required" }]) {
-    const { controller } = await comfortFixture();
-    const original = controller.send;
-    controller.send = (msg) => msg.type === "call_service" ? Promise.resolve(response === undefined ? undefined : { response }) : original(msg);
+test("Comfort rejects unrelated or malformed private data and stops for verification or a pause", async () => {
+  const cases = [
+    [{ ok: true, json: async () => ({}) }, "comfort_unavailable"],
+    [comfortHttp({ ...weather, scope: "d".repeat(64) }), "comfort_unavailable"],
+    [comfortHttp({ ...weather, entry_id: "two" }), "comfort_unavailable"],
+    [comfortHttp({ forecast: null, devices: null }), "comfort_unavailable"],
+    ...[[409, "comfort_verification"], [503, "comfort_paused"], [404, "comfort_unavailable"]]
+      .map(([status, error]) => [{ ok: false, status }, error]),
+  ];
+  for (const [response, error] of cases) {
+    const { controller, calls } = await comfortFixture();
+    let requests = 0;
+    controller.fetchAuth = async () => { requests++; return response; };
     await controller.readComfort();
     assert.equal(controller.comfortObservation().current, null);
-    assert.equal(controller.state.error, "comfort_unavailable");
+    assert.equal(controller.state.error, error);
+    assert.equal(requests, 1);
+    assert(calls.every(message => message.type === "my_verisure/management/catalog"));
   }
 });
 const deferred = () => {

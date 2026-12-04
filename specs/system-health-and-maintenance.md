@@ -24,6 +24,14 @@ The owner's native welcome-screen crop shows the outdoor-weather card. Its local
 
 The branch panel now exposes this existing read on demand, with separate indoor and outdoor cards, bounded values, explicit unknown/empty states and five-minute current-observation expiry with dated history. The inspected official module formats the implemented temperature and humidity fields as °C and %. The UI reports query receipt time, not an unverified sensor measurement time. Synthetic transport, scope, revocation, failure, desktop/mobile and keyboard acceptance are recorded in the [Comfort panel report](../docs/validation/2026-12-02-comfort-panel.md). Household deployment/read, non-empty hardware and native device mapping remain open.
 
+The installation card opens that same Comfort section. The panel and card
+share the service-68 owner and administrator grant, with no request when
+opening the view. An explicit read sends one display-only `xSComfort` request
+through authenticated uncacheable HTTP, revalidates the HA and provider
+sessions, and handles verification or a service pause without repetition. The
+separate automation action keeps its existing response. Household acceptance
+of the private route and matched timing remain open. [Private Comfort validation](../docs/validation/2026-12-04-private-comfort.md)
+
 The inspected app showed system health, Comfort and climate, device information, maintenance and guided battery replacement. The health detail did not finish loading. The official battery flow can temporarily alter protection while the physical detector is serviced. [Screen audit](../docs/technical/2026-11-24-configuration-screen-audit.md)
 
 The public Home Status consumer supplies the magnetic state and reported

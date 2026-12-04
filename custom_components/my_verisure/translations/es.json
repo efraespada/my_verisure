@@ -918,6 +918,9 @@
       "open_system_information": {
         "name": "Abrir información del sistema Verisure"
       },
+      "open_comfort": {
+        "name": "Abrir Confort y clima"
+      },
       "open_maintenance_history": {
         "name": "Abrir historial de mantenimiento de Verisure"
       },

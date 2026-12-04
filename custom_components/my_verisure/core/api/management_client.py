@@ -41,6 +41,9 @@ from ..application.activity_photos import (
     ACTIVITY_PHOTO_UNAVAILABLE, ActivityPhoto, ActivityPhotoOrigin, ActivityPhotoScope,
 )
 from ..application.system_information import SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationScope, system_information
+from ..application.comfort_observation import (
+    COMFORT_UNAVAILABLE, ComfortObservation, ComfortScope, comfort_observation,
+)
 from ..application.maintenance_history import MAINTENANCE_HISTORY_UNAVAILABLE, MaintenanceHistory, MaintenanceHistoryScope, maintenance_history
 from ..application.activity_export import ACTIVITY_EXPORT_LIMIT, ACTIVITY_EXPORT_UNAVAILABLE, ActivityExportScope, activity_csv
 from ..application.doorbell_routing import DOORBELL_UNAVAILABLE, DoorbellRouting, DoorbellScope, doorbell_routing
@@ -643,6 +646,16 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError(SYSTEM_INFORMATION_UNAVAILABLE) from None
 
+    async def comfort_observation(
+        self, context: ManagementContext, scope: ComfortScope, guard: Callable[[], None],
+    ) -> ComfortObservation:
+        wire = self._private_management_wire(context, scope, guard)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                return comfort_observation(await wire.read(q.PRIVATE_COMFORT, guard=guard))
+        except TimeoutError:
+            raise ManagementError(COMFORT_UNAVAILABLE) from None
+
     async def maintenance_history(
         self, context: ManagementContext, scope: MaintenanceHistoryScope, guard: Callable[[], None],
     ) -> MaintenanceHistory:
@@ -874,7 +887,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SmartLockSettingsScope | SensorSuspensionsScope | ReaderQuickLockingScope | ActivityPhotoScope | ActivityExportScope | SystemInformationScope | MaintenanceHistoryScope | ConectameStatusScope | SvkSoundScope | DoorbellScope | InvoiceScope | ContractAccess | WifiSignalScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SmartLockSettingsScope | SensorSuspensionsScope | ReaderQuickLockingScope | ActivityPhotoScope | ActivityExportScope | SystemInformationScope | ComfortScope | MaintenanceHistoryScope | ConectameStatusScope | SvkSoundScope | DoorbellScope | InvoiceScope | ContractAccess | WifiSignalScope,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()

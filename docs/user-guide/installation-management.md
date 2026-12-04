@@ -698,10 +698,12 @@ permiso y caducidad que al detalle.
 [Evidencia de detecciones en incidencias](../validation/2026-12-04-incident-detections.md)
 [Evidencia del informe de ocupación](../validation/2026-12-04-incident-occupancy-report.md)
 
-## Confort y previsión en el panel de desarrollo
+## Confort y previsión en la rama de desarrollo
 
-La rama incorpora **Consultar Confort y clima** cuando la instalación tiene
-permiso. La consulta es explícita. Los sensores y el clima exterior se muestran
+Usa **Consultar Confort y clima** en el panel de My Verisure. En la ficha de la
+instalación, **Abrir Confort y clima** lleva al mismo apartado. Ambos requieren
+Gestión de la instalación, permisos de propietario en Verisure y acceso de
+administrador en HA. Abrir la vista no inicia la consulta. Los sensores y el clima exterior se muestran
 por separado, con temperatura en °C y humedad en %. «Sin datos» no equivale a
 cero y una lista de sensores vacía no se confunde con un inventario no informado.
 La hora corresponde a la recepción de la consulta; no acredita la hora de

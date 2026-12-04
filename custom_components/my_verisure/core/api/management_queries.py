@@ -349,6 +349,10 @@ COMFORT = Query("xSComfort", fields=(
     "res devices { alias zone status { temperature humidity airQualityCode } } "
     "forecast { currentHum currentTemp forecastCode forecastedDays { date forecastCode maxTemp minTemp } }"
 ))
+PRIVATE_COMFORT = Query("xSComfort", fields=(
+    "res devices { alias status { temperature humidity } } "
+    "forecast { currentHum currentTemp forecastedDays { date maxTemp minTemp } }"
+), response_limit=256 * 1024)
 COMFORT_THRESHOLDS = Query(
     "xSComfortConfig", f"{_NUMINST}, zone: String!",
     f"{_NUMINST_ARG}, zone: $zone",

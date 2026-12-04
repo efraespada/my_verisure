@@ -79,6 +79,9 @@ from .core.application.activity_photos import (
 from .core.application.system_information import (
     SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationRepository, SystemInformationScope,
 )
+from .core.application.comfort_observation import (
+    COMFORT_UNAVAILABLE, ComfortObservation, ComfortRepository, ComfortScope,
+)
 from .core.application.maintenance_history import (
     MAINTENANCE_HISTORY_UNAVAILABLE, MaintenanceHistory, MaintenanceHistoryRepository, MaintenanceHistoryScope,
 )
@@ -1134,6 +1137,14 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             return None
 
     @callback
+    def comfort_scope(self) -> ComfortScope | None:
+        try:
+            context = self._private_installation_context(COMFORT_UNAVAILABLE)
+            return ComfortScope.open(context, self.get_session_hash())
+        except ManagementError:
+            return None
+
+    @callback
     def maintenance_history_scope(self) -> MaintenanceHistoryScope | None:
         try:
             context = self._private_installation_context(MAINTENANCE_HISTORY_UNAVAILABLE)
@@ -1379,6 +1390,22 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         async def read() -> SystemInformation:
             repository = self.composition_root.get(cast(type[SystemInformationRepository], SystemInformationRepository))
             return await repository.system_information(self._private_installation_context(SYSTEM_INFORMATION_UNAVAILABLE), scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
+
+    @_entry_operation
+    async def async_comfort_observation(self, binding: str, user_allowed: Callable[[], bool]) -> ComfortObservation:
+        scope = self.comfort_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(COMFORT_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.comfort_scope() != scope:
+                raise ManagementError(COMFORT_UNAVAILABLE)
+
+        async def read() -> ComfortObservation:
+            repository = self.composition_root.get(cast(type[ComfortRepository], ComfortRepository))
+            return await repository.comfort_observation(self._private_installation_context(COMFORT_UNAVAILABLE), scope, guard)
 
         return await self._async_read_private_installation(guard, read)
 

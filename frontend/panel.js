@@ -39,6 +39,7 @@ import { SmartLockSettingsRead, doorAssistantTimes, smartLockAutolockTimes, smar
 import { SensorSuspensionsRead, sensorSuspensionDevices, sensorSuspensionsScope } from "./sensor-suspensions.js";
 import { SystemInformationRead, systemInformationFields, systemInformationScope } from "./system-information.js";
 import { MaintenanceHistoryRead, maintenanceHistoryScope } from "./maintenance-history.js";
+import { comfortScope } from "./comfort.js";
 import { SvkSoundRead, svkSoundDevices, svkSoundFields, svkSoundOptions, svkSoundPreset, svkSoundScope } from "./svk-sound.js";
 import { DoorbellRoutingRead, doorbellScope } from "./doorbell-routing.js";
 import { ReaderQuickLockingRead, readerQuickLockingScope } from "./reader-quick-locking.js";
@@ -469,6 +470,8 @@ const messages = {
     alarm_partitions: "Partition configuration",
     comfort_confirmed: "Comfort query received",
     comfort_unavailable: "Comfort could not be read. Try again explicitly when requests are available.",
+    comfort_verification: "Verify access in the official Verisure app.",
+    comfort_paused: "Verisure is temporarily limiting requests.",
     indoor: "Comfort sensors",
     outdoor: "Outdoor weather from Verisure",
     indoor_empty: "Verisure returned no Comfort sensors in this query.",
@@ -1013,6 +1016,8 @@ const messages = {
     alarm_partitions: "Configuración de particiones",
     comfort_confirmed: "Consulta de Confort recibida",
     comfort_unavailable: "No se pudo consultar Confort. Reintenta expresamente cuando las peticiones estén disponibles.",
+    comfort_verification: "Verifica el acceso en la app oficial de Verisure.",
+    comfort_paused: "Verisure está limitando temporalmente las consultas.",
     indoor: "Sensores Confort",
     outdoor: "Clima exterior de Verisure",
     indoor_empty: "Verisure no ha devuelto sensores Confort en esta consulta.",
@@ -1542,7 +1547,7 @@ class MyVerisurePanel extends LitElement {
     const deviceRoute = route.entryId + anchor;
     const deviceSettingsRoute = /^#(?:svk-sound|smart-lock-settings)(?:-[a-f0-9]{64})?$/.test(anchor) || anchor === "#reader-quick-locking";
     const suspensionRoute = /^#sensor-suspensions(?:-[a-f0-9]{64})?$/.test(anchor);
-    if ((deviceSettingsRoute || suspensionRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#maintenance-history", "#doorbell-routing", "#wifi-signal", "#panel-power", "#panel-exceptions", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
+    if ((deviceSettingsRoute || suspensionRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#comfort", "#maintenance-history", "#doorbell-routing", "#wifi-signal", "#panel-power", "#panel-exceptions", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(suspensionRoute ? "#sensor-suspensions" : anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1570,6 +1575,7 @@ class MyVerisurePanel extends LitElement {
         this._reconcileInstallationReads(selected);
         this._controller?.flushRoute(this._privateActive());
       },
+      undefined, undefined, (...args) => this.hass.fetchWithAuth(...args),
     );
     const privateChanged = () => {
         const wasOpen = this._privateOpen;
@@ -1656,6 +1662,7 @@ class MyVerisurePanel extends LitElement {
   }
   _privateActive() { return !!this._protected?.state.entryId || !!this._activation?.state.entryId || !!this._assignment?.state.entryId || !!this._tracking?.state.entryId || !!this._wifi?.state.entryId || !!this._words?.state.entryId || !!this._pins?.state.entryId || !!this._terminals?.state.entryId || !!this._visits?.state.entryId || !!this._batteries?.state.entryId || !!this._inboxRead?.state.entryId; }
   _clearInstallationReads() {
+    this._controller?.clearComfort();
     this._legacyUsers?.clear();
     this._longTermSchedule?.clear();
     this._actionPlans?.clear();
@@ -1724,7 +1731,9 @@ class MyVerisurePanel extends LitElement {
     const reads = [this._doorbell, this._readerQuickLocking, this._incidents, this._invoices, this._contract, this._wifiSignal, this._panelExceptions,
       this._smartLockSettings, this._sensorSuspensions, this._activityPhoto]
       .filter(read => read?.state);
-    const wait = Math.min(...reads.map(read => read.state.expiry - read.now()), (Math.min(...expiries) - now) * 1000);
+    const comfort = this._controller.comfortObservation().current;
+    const comfortWait = comfort ? comfort.expires - this._controller.now() : Infinity;
+    const wait = Math.min(comfortWait, ...reads.map(read => read.state.expiry - read.now()), (Math.min(...expiries) - now) * 1000);
     if (Number.isFinite(wait)) this._observationTimer = setTimeout(() => {
       this._observationTimer = null;
       for (const read of reads) read.reconcile(this._controller?.state.selected);
@@ -2259,14 +2268,16 @@ class MyVerisurePanel extends LitElement {
       onCancel: () => { if (this._batteries === flow && flow.generation === generation && flow.state.entryId === entry) flow.cancel(); } });
   }
   _comfortView(busy) {
-    if (!this._controller?.state.selected?.actions.includes("get_comfort")) return "";
-    const observation = this._controller.comfortObservation();
+    const controller = this._controller, scope = comfortScope(controller?.state.selected);
+    if (scope === null) return "";
+    const observation = controller.comfortObservation();
     const record = observation.current ?? observation.last_confirmed;
     const data = record?.data;
-    return html`<section aria-label=${this._t("comfort")}>
+    return html`<section id="comfort" aria-label=${this._t("comfort")}>
       <h2>${this._t("comfort")}</h2>
       ${this._button(this._t("read_comfort"), () => {
-        if (!this._privateActive()) this._controller.readComfort();
+        if (!this._privateActive() && this._controller === controller && comfortScope(controller.state.selected) === scope)
+          controller.readComfort();
       }, busy)}
       ${data ? html`<div data-comfort-state=${observation.state}>
         ${observation.state !== "confirmed" ? html`<h3>${this._t("comfort_history")} · ${this._t(observation.state + "_state")}</h3>` : ""}
