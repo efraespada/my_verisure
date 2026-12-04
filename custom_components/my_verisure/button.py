@@ -27,6 +27,7 @@ from .smart_lock_status_entities import async_discover_smart_lock_status
 from .system_information_entities import SystemInformationButton
 from .svk_sound_entities import async_discover_svk_sound
 from .doorbell_routing_entities import DoorbellRoutingButton
+from .credential_recovery import CredentialRecoveryButton, credential_recovery_available
 from .conectame_status_entities import ConectameStatusButton
 from .panel_power_entities import PanelPowerButton
 from .installation_alias_entities import InstallationAliasButton
@@ -160,6 +161,8 @@ async def async_setup_entry(
 ) -> None:
     """Set up Verisure button entities."""
     coordinator: MyVerisureDataUpdateCoordinator = config_entry.runtime_data
+    if credential_recovery_available(config_entry):
+        async_add_entities([CredentialRecoveryButton(config_entry)])
     async_discover_controls(hass, config_entry, async_add_entities, DeviceProgramButton)
     async_discover_panel_controls(hass, config_entry, async_add_entities, PanelDelayReadButton)
     async_discover_routine_controls(hass, config_entry, async_add_entities, RoutineReadButton)

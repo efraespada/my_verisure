@@ -64,6 +64,7 @@ COMPLETE_MODULES = (
     "core/application/doorbell_routing.py",
     "doorbell_routing_entities.py",
     "doorbell_routing_view.py",
+    "credential_recovery.py",
     "core/application/conectame_status.py",
     "conectame_status_entities.py",
     "conectame_status_view.py",

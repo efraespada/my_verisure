@@ -17,6 +17,7 @@ from homeassistant.helpers import device_registry as dr
 import probatio
 
 from .coordinator import MyVerisureDataUpdateCoordinator
+from .credential_recovery import credential_recovery_available, start_credential_recovery
 from .core.application.management import ManagementAction, ManagementError
 from .core.application.management_access import ManagementVerificationRequired
 from .core.application.key_activity import KeyActivityPage
@@ -49,7 +50,8 @@ def entry_coordinator(entry: ConfigEntry[Any] | None) -> MyVerisureDataUpdateCoo
 def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, Any]:
     """Use current entry/registry state and cached provider capabilities only."""
     entries = [
-        {"entry_id": entry.entry_id, "title": entry.title, "ready": entry_coordinator(entry) is not None}
+        {"entry_id": entry.entry_id, "title": entry.title, "ready": entry_coordinator(entry) is not None,
+         "credential_recovery": credential_recovery_available(entry)}
         for entry in hass.config_entries.async_entries(DOMAIN)
     ]
     if entry_id is None:
@@ -142,6 +144,19 @@ def async_setup_management_catalog(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_keyring_activity)
     websocket_api.async_register_command(hass, websocket_keyring_tracking)
     websocket_api.async_register_command(hass, websocket_inbox_read_state)
+    websocket_api.async_register_command(hass, websocket_credential_recovery)
+
+
+@websocket_api.websocket_command(probatio.All(probatio.Schema({"type": "my_verisure/credentials/recover"}, extra=probatio.ALLOW_EXTRA)))
+@websocket_api.require_admin
+@callback
+def websocket_credential_recovery(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    entry_id = msg.get("config_entry_id")
+    if set(msg) != {"id", "type", "config_entry_id"} or not isinstance(entry_id, str) or not 1 <= len(entry_id) <= 128:
+        connection.send_error(msg["id"], "invalid_format", "Unsupported credential recovery request")
+        return
+    start_credential_recovery(hass, hass.config_entries.async_get_entry(entry_id), connection.user)
+    connection.send_result(msg["id"])
 
 
 def _keyring_coordinator(hass: HomeAssistant, msg: dict[str, Any], fields: set[str]) -> MyVerisureDataUpdateCoordinator | None:

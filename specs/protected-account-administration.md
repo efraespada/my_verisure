@@ -238,11 +238,20 @@ Do not expose a terminal rename as a harmless alias update based on that declara
 
 The [readiness report](../docs/validation/2026-12-03-password-and-trusted-terminal-contracts.md)
 records pinned public sources, 153 isolated invented-input checks, two additional
-static assertions and remaining per-operation gates. Password/terminal writes and
-their real acceptance remain unavailable; the private terminal read implementation
-can proceed independently. The public password expression does not enforce its
-apparent 128-character total-string ceiling; input bounds require explicit policy
-and actual provider validation rather than an inferred parity claim.
+static assertions and remaining per-operation gates. The public password
+expression has an unanchored length lookahead. Any future Verisure password
+setter requires explicit input bounds and provider validation.
+
+After the owner sets a password in Verisure, the panel and installation device
+can start the same Core reauthentication repair. This also covers a registered
+installation whose runtime is unavailable. Home Assistant asks for the existing
+account's password and any required SMS in masked fields. One fresh installation
+list proves the registered installation is available in the renewed session
+before HA updates the stored password and reloads the same entry. Precommit
+failure or cancellation restores the session without reloading the entry.
+This verifies the HA credential recovery path with synthetic data. Provider
+password changes, contact consent and terminal trust actions retain their own
+acceptance gates. [Credential recovery evidence](../docs/validation/2026-12-04-credential-recovery.md)
 
 The private service-93 terminal roster now has native Reconfigure and panel
 delivery. One fixed read uses the existing paced client and current administrator,

@@ -64,7 +64,8 @@ async def test_catalog_lists_local_entries_without_implicit_selection(hass, hass
     client = await hass_ws_client(hass)
     response = await request(client)
     assert response["success"]
-    assert response["result"] == {"entries": [{"entry_id": entry.entry_id, "title": "Synthetic installation", "ready": True}], "selected": None}
+    assert response["result"] == {"entries": [{"entry_id": entry.entry_id, "title": "Synthetic installation", "ready": True,
+                                               "credential_recovery": False}], "selected": None}
     coordinator.async_login.assert_not_awaited()
 
 
@@ -183,7 +184,8 @@ async def test_empty_catalog_and_unloaded_metadata(hass):
     assert management_catalog(hass, None) == {"entries": [], "selected": None}
     entry = MockConfigEntry(domain=DOMAIN, title="Offline")
     entry.add_to_hass(hass)
-    assert management_catalog(hass, None)["entries"] == [{"entry_id": entry.entry_id, "title": "Offline", "ready": False}]
+    assert management_catalog(hass, None)["entries"] == [{"entry_id": entry.entry_id, "title": "Offline", "ready": False,
+                                                        "credential_recovery": False}]
 
 
 async def test_two_installations_with_the_same_provider_device_stay_separate(hass, hass_ws_client, catalog_entry):

@@ -647,8 +647,20 @@ cerrar el panel o perder permisos invalida su alcance. Las palabras y los
 códigos nunca se solicitan desde automatizaciones.
 
 Estas superficies tienen [validación sintética con HA y Chrome](../validation/2026-12-03-private-codeword-forms.md).
-La aceptación doméstica de palabras clave, la concurrencia de desafíos del
-proveedor y los flujos de PIN, contraseña y terminales siguen pendientes.
+La aceptación doméstica de palabras clave y la concurrencia de desafíos del
+proveedor siguen pendientes. Los cambios de PIN, contraseña y confianza de
+terminales tienen sus propias condiciones de aceptación.
+
+### Recuperar el acceso después de cambiar la contraseña
+
+Tras cambiar la contraseña en Verisure, pulsa **Actualizar contraseña en Home
+Assistant** desde el panel de My Verisure o la ficha de la instalación. Abre
+**Ajustes → Reparaciones** y elige la reautenticación de esa instalación.
+Introduce la contraseña de la cuenta vinculada. Si Verisure solicita SMS,
+elige el teléfono enmascarado y espera a que se confirme el envío. El código
+se introduce en un campo privado. Home Assistant comprueba que la nueva
+sesión da acceso a la instalación antes de guardar la contraseña local.
+[Evidencia](../validation/2026-12-04-credential-recovery.md)
 
 
 ### Consulta privada de usuarios y PIN

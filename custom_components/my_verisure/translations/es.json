@@ -33,9 +33,8 @@
       },
       "reauth_confirm": {
         "title": "Re-autenticación",
-        "description": "Tus credenciales de My Verisure han expirado. Por favor, introdúcelas de nuevo.",
+        "description": "Introduce la contraseña de la cuenta vinculada. Home Assistant comprobará que conserva el acceso a esta instalación.",
         "data": {
-          "user": "ID de Usuario (DNI/NIE)",
           "password": "Contraseña"
         }
       },
@@ -647,6 +646,7 @@
     "abort": {
       "already_configured": "La cuenta ya está configurada",
       "reauth_successful": "La re-autenticación fue exitosa",
+      "reauth_cancelled": "Se cerró la reautenticación antes de guardar la contraseña.",
       "management_disabled": "Activa Gestión de la instalación en las opciones.",
       "wifi_installation_unavailable": "La instalación no está cargada.",
       "wifi_provider_blocked": "Verisure ha pausado las peticiones. Comprueba el estado antes de repetir.",
@@ -905,6 +905,9 @@
       },
       "open_svk_sound": {
         "name": "Abrir volumen de teclados Verisure"
+      },
+      "open_credential_recovery": {
+        "name": "Actualizar contraseña en Home Assistant"
       },
       "open_doorbell_routing": {
         "name": "Abrir destinos del timbre Verisure"

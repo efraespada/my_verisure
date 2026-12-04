@@ -122,6 +122,8 @@ class MyVerisureConfigFlowHandler(
         self._reauth_session_snapshot: dict[str, object] | None = None
         self._reauth_session_bytes: bytes | None = None
         self._reauth_entry_data: dict[str, Any] | None = None
+        self._reauth_identity: tuple[str, str] | None = None
+        self._flow_closed = False
         self._auth_flow_transactions = AuthFlowTransactionService()
         self._key_rename_options: dict[str, str] = {}
         self._key_rename_challenge: KeyRenameChallenge | None = None
@@ -272,7 +274,7 @@ class MyVerisureConfigFlowHandler(
             data_schema=probatio.Schema(
                 {
                     probatio.Required(CONF_USER): str,
-                    probatio.Required(CONF_PASSWORD): str,
+                    probatio.Required(CONF_PASSWORD): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
                 }
             ),
             errors=errors,
@@ -404,7 +406,7 @@ class MyVerisureConfigFlowHandler(
                 errors["base"] = "otp_invalid"
                 return self.async_show_form(
                     step_id="otp_verification",
-                    data_schema=probatio.Schema({probatio.Required(CONF_OTP_CODE): str}),
+                    data_schema=probatio.Schema({probatio.Required(CONF_OTP_CODE): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))}),
                     errors=errors,
                 )
 
@@ -493,7 +495,7 @@ class MyVerisureConfigFlowHandler(
             step_id="otp_verification",
             data_schema=probatio.Schema(
                 {
-                    probatio.Required(CONF_OTP_CODE): str,
+                    probatio.Required(CONF_OTP_CODE): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
                 }
             ),
             errors=errors,
@@ -629,21 +631,6 @@ class MyVerisureConfigFlowHandler(
             errors=errors,
         )
 
-    async def _rollback_reauthentication(
-        self, existing_entry: ConfigEntry, previous_data: dict[str, Any]
-    ) -> None:
-        """Delegate reauthentication rollback and confirmation."""
-        await self._auth_flow_transactions.rollback_reauthentication(
-            entry=existing_entry,
-            previous_data=dict(self._reauth_entry_data or previous_data),
-            session=self.session_manager,
-            session_snapshot=self._reauth_session_snapshot,
-            session_bytes=self._reauth_session_bytes,
-            update_entry=self.hass.config_entries.async_update_entry,
-            reload_entry=self.hass.config_entries.async_reload,
-            get_entry=self.hass.config_entries.async_get_entry,
-        )
-
     async def _rollback_or_abort_reauthentication(
         self, *, preserve_cancellation: bool = False
     ) -> ConfigFlowResult | None:
@@ -655,7 +642,11 @@ class MyVerisureConfigFlowHandler(
             return await self._async_abort_with_cleanup(reason="cannot_persist")
         try:
             await asyncio.shield(
-                self._rollback_reauthentication(existing_entry, dict(existing_entry.data))
+                self._auth_flow_transactions.restore_reauthentication_session(
+                    session=self.session_manager,
+                    session_snapshot=self._reauth_session_snapshot,
+                    session_bytes=self._reauth_session_bytes,
+                )
             )
         except asyncio.CancelledError:
             raise
@@ -685,40 +676,33 @@ class MyVerisureConfigFlowHandler(
         return None
 
     async def _finish_reauthentication(self) -> ConfigFlowResult:
-        """Commit reauthentication through the application transaction service."""
-        session_manager = (await self._async_ensure_composition()).get(SessionManager)
+        """Verify the existing installation under the renewed session before saving."""
+        root = await self._async_ensure_composition()
+        session_manager = root.get(SessionManager)
         existing_entry = self.hass.config_entries.async_get_entry(
             self.context["entry_id"]
         )
         if existing_entry is None:
             return await self._async_abort_with_cleanup(reason="cannot_persist")
-        if not session_manager.is_session_valid():
-            try:
-                await asyncio.shield(
-                    self._rollback_reauthentication(existing_entry, dict(existing_entry.data))
-                )
-            except asyncio.CancelledError:
-                raise
-            except BaseException:
-                LOGGER.error("Could not confirm invalid-session rollback")
-                return await self._async_abort_with_cleanup(reason="cannot_persist")
-            return self.async_show_form(
-                step_id="reauth_confirm",
-                data_schema=probatio.Schema(
-                    {
-                        probatio.Required(CONF_USER, default=self.user): str,
-                        probatio.Required(CONF_PASSWORD): str,
-                    }
-                ),
-                errors={"base": "authentication_required"},
-            )
+        previous_data = self._reauth_entry_data
+        token = session_manager.get_current_hash_token()
+        if (self._flow_closed or previous_data is None or dict(existing_entry.data) != previous_data
+                or not token or not session_manager.is_session_valid()):
+            return await self._reject_reauthentication("authentication_required")
+        try:
+            installations = await root.get(InstallationUseCase).get_installations()
+        except MyVerisureConnectionError:
+            return await self._reject_reauthentication("cannot_connect")
+        except MyVerisureError:
+            return await self._reject_reauthentication("cannot_get_installations")
+        if not any(item.numinst == previous_data[CONF_INSTALLATION_ID] for item in installations):
+            return await self._reject_reauthentication("installation_not_found")
+        if (self._flow_closed or self.hass.config_entries.async_get_entry(existing_entry.entry_id) is not existing_entry
+                or dict(existing_entry.data) != previous_data or not session_manager.is_session_valid()
+                or session_manager.get_current_hash_token() != token):
+            return await self._reject_reauthentication("authentication_required")
 
-        previous_data = dict(self._reauth_entry_data or existing_entry.data)
-        updated_data = {
-            **previous_data,
-            CONF_USER: self.user,
-            CONF_PASSWORD: self.password,
-        }
+        updated_data = {**previous_data, CONF_PASSWORD: self.password}
         try:
             committed = await self._auth_flow_transactions.commit_reauthentication(
                 entry=existing_entry,
@@ -737,17 +721,25 @@ class MyVerisureConfigFlowHandler(
             LOGGER.error("Could not confirm reauthentication rollback")
             return await self._async_abort_with_cleanup(reason="cannot_persist")
         if not committed:
-            return self.async_show_form(
-                step_id="reauth_confirm",
-                data_schema=probatio.Schema(
-                    {
-                        probatio.Required(CONF_USER, default=self.user): str,
-                        probatio.Required(CONF_PASSWORD): str,
-                    }
-                ),
-                errors={"base": "cannot_persist"},
-            )
+            return self._show_reauthentication({"base": "cannot_persist"})
         return await self._async_abort_with_cleanup(reason="reauth_successful")
+
+    def _show_reauthentication(self, errors: dict[str, str]) -> ConfigFlowResult:
+        self.password = ""
+        self._reauth_entry_data = self._reauth_session_snapshot = self._reauth_session_bytes = None
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=probatio.Schema({probatio.Required(CONF_PASSWORD): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))}),
+            errors=errors,
+        )
+
+    async def _reject_reauthentication(self, error: str) -> ConfigFlowResult:
+        rollback_result = await self._rollback_or_abort_reauthentication()
+        if rollback_result is not None:
+            return rollback_result
+        if self._flow_closed:
+            return await self._async_abort_with_cleanup(reason="reauth_cancelled")
+        return self._show_reauthentication({"base": error})
 
     def _management_coordinator(self) -> MyVerisureDataUpdateCoordinator | None:
         entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
@@ -1378,6 +1370,11 @@ class MyVerisureConfigFlowHandler(
     @callback
     def async_remove(self) -> None:
         """Discard the private challenge when the flow closes."""
+        self._flow_closed = True
+        self.password = ""
+        self._otp_phones.clear()
+        if getattr(self, "auth_use_case", None) is not None:
+            self.auth_use_case.invalidate_otp_challenge()
         self._clear_key_verification()
         if self._key_activation_flow is not None:
             self._key_activation_flow.close()
@@ -1419,9 +1416,10 @@ class MyVerisureConfigFlowHandler(
         )
         if existing_entry is None:
             return await self._async_abort_with_cleanup(reason="unknown")
-
-        self.user = existing_entry.data[CONF_USER]
-        self.password = existing_entry.data[CONF_PASSWORD]
+        user, installation = (existing_entry.data.get(key) for key in (CONF_USER, CONF_INSTALLATION_ID))
+        if not isinstance(user, str) or not user.strip() or not isinstance(installation, str) or not installation.strip():
+            return await self._async_abort_with_cleanup(reason="cannot_persist")
+        self._reauth_identity = (user, installation)
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
@@ -1431,20 +1429,20 @@ class MyVerisureConfigFlowHandler(
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            self.user = user_input[CONF_USER]
+            entry_for_snapshot = self.hass.config_entries.async_get_entry(
+                self.context["entry_id"]
+            )
+            if (self._flow_closed or self._reauth_identity is None or entry_for_snapshot is None
+                    or tuple(entry_for_snapshot.data.get(key) for key in (CONF_USER, CONF_INSTALLATION_ID)) != self._reauth_identity):
+                return await self._async_abort_with_cleanup(reason="cannot_persist")
+            self.user = self._reauth_identity[0]
             self.password = user_input[CONF_PASSWORD]
             self._reauth_mode = True
+            self._reauth_entry_data = dict(entry_for_snapshot.data)
             root = await self._async_ensure_composition()
             self.auth_use_case = root.get(AuthUseCase)
             self.session_manager = root.get(SessionManager)
             await self.session_manager.async_load_session_from_disk()
-
-            entry_for_snapshot = self.hass.config_entries.async_get_entry(
-                self.context["entry_id"]
-            )
-            if entry_for_snapshot is None:
-                return await self._async_abort_with_cleanup(reason="cannot_persist")
-            self._reauth_entry_data = dict(entry_for_snapshot.data)
             try:
                 (
                     self._reauth_session_snapshot,
@@ -1452,25 +1450,7 @@ class MyVerisureConfigFlowHandler(
                 ) = await self.session_manager.async_capture_transaction_state()
                 auth_result = await self.auth_use_case.login(self.user, self.password)
                 if auth_result.success:
-                    if self.session_manager.is_session_valid():
-                        return await self._finish_reauthentication()
-                    existing_entry = self.hass.config_entries.async_get_entry(
-                        self.context["entry_id"]
-                    )
-                    if existing_entry is None:
-                        return await self._async_abort_with_cleanup(reason="cannot_persist")
-                    try:
-                        await asyncio.shield(
-                            self._rollback_reauthentication(
-                                existing_entry, self._reauth_entry_data or {}
-                            )
-                        )
-                    except asyncio.CancelledError:
-                        raise
-                    except BaseException:
-                        LOGGER.error("Could not confirm invalid-session rollback")
-                        return await self._async_abort_with_cleanup(reason="cannot_persist")
-                    errors["base"] = "authentication_required"
+                    return await self._finish_reauthentication()
                 else:
                     rollback_result = await self._rollback_or_abort_reauthentication()
                     if rollback_result is not None:
@@ -1524,16 +1504,7 @@ class MyVerisureConfigFlowHandler(
                 LOGGER.error("Reauthentication failed")
                 errors["base"] = "unknown"
 
-        return self.async_show_form(
-            step_id="reauth_confirm",
-            data_schema=probatio.Schema(
-                {
-                    probatio.Required(CONF_USER, default=self.user): str,
-                    probatio.Required(CONF_PASSWORD): str,
-                }
-            ),
-            errors=errors,
-        )
+        return self._show_reauthentication(errors)
 
 
 class MyVerisureOptionsFlowHandler(OptionsFlow):

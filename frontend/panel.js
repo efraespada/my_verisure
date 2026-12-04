@@ -321,6 +321,10 @@ const messages = {
     pending_state: "Pending",
     confirmed_state: "Confirmed",
     title: "Installation management",
+    credential_recovery: "Update password in Home Assistant",
+    credential_recovery_ready: "Open the reauthentication repair to enter the password you set in Verisure.",
+    credential_recovery_repairs: "Open Repairs",
+    credential_recovery_unavailable: "Credential recovery could not be opened.",
     comfort: "Comfort and weather",
     read_comfort: "Read Comfort and weather",
     delays: "Entry and exit times",
@@ -748,6 +752,10 @@ const messages = {
     pending_state: "Pendiente",
     confirmed_state: "Confirmado",
     title: "Gestión de la instalación",
+    credential_recovery: "Actualizar contraseña en Home Assistant",
+    credential_recovery_ready: "Abre la reparación de reautenticación para introducir la contraseña que configuraste en Verisure.",
+    credential_recovery_repairs: "Abrir Reparaciones",
+    credential_recovery_unavailable: "No se pudo abrir la recuperación de acceso.",
     comfort: "Confort y clima",
     read_comfort: "Consultar Confort y clima",
     delays: "Tiempos de entrada y salida",
@@ -1178,6 +1186,7 @@ class MyVerisurePanel extends LitElement {
   }
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._credentialRecovery = null;
     this._clearPrivateInputs();
     this.renderRoot?.querySelectorAll(".routine-edit, .history-filters").forEach(form => form.reset());
     this._routineEpoch++;
@@ -1237,7 +1246,10 @@ class MyVerisurePanel extends LitElement {
     if (changes.has("hass")) {
       const previous = changes.get("hass")?.user;
       const user = this.hass?.user;
-      if (previous?.id !== user?.id || previous?.is_admin !== user?.is_admin) this._clearInstallationReads();
+      if (previous?.id !== user?.id || previous?.is_admin !== user?.is_admin) {
+        this._clearInstallationReads();
+        this._credentialRecovery = null;
+      }
       this._connect();
     }
     if (changes.has("route")) this._routeChanged();
@@ -2397,6 +2409,37 @@ class MyVerisurePanel extends LitElement {
       })}</div>
     </section>`;
   }
+  _credentialRecoveryView(state, busy) {
+    if (this.hass?.user?.is_admin === false) return "";
+    const entries = state.entries.filter(entry => entry.credential_recovery === true
+      && (!entry.ready || state.selected?.entry_id === entry.entry_id));
+    if (!entries.length) return "";
+    const recovery = this._credentialRecovery;
+    return html`<div class="actions">${entries.map(entry => html`
+      ${this._button(this._t("credential_recovery") + (state.entries.length > 1 ? ` · ${entry.title}` : ""),
+        () => this._startCredentialRecovery(entry.entry_id), busy || recovery?.pending)}
+      ${recovery?.entry === entry.entry_id && !recovery.pending ? recovery.failed
+        ? html`<p role="alert">${this._t("credential_recovery_unavailable")}</p>`
+        : html`<p role="status">${this._t("credential_recovery_ready")} <a href="/config/repairs">${this._t("credential_recovery_repairs")}</a></p>` : ""}
+    `)}</div>`;
+  }
+  async _startCredentialRecovery(entry) {
+    if (!this.isConnected || this.hass?.user?.is_admin === false || this._privateActive() || this._credentialRecovery?.pending
+      || !this._controller?.state.entries.some(row => row.entry_id === entry && row.credential_recovery === true)) return;
+    const recovery = { entry, pending: true, failed: false };
+    this._credentialRecovery = recovery;
+    this._revision++;
+    try {
+      await this.hass.callWS({ type: "my_verisure/credentials/recover", config_entry_id: entry });
+    } catch {
+      recovery.failed = true;
+    } finally {
+      if (this.isConnected && this._credentialRecovery === recovery) {
+        recovery.pending = false;
+        this._revision++;
+      }
+    }
+  }
   render() {
     const state = this._controller?.state ?? {
       entries: [],
@@ -2460,6 +2503,7 @@ class MyVerisurePanel extends LitElement {
         <a href="/config/integrations/integration/my_verisure"
           >${this._t("settings")}</a
         >
+        ${this._credentialRecoveryView(state, busy)}
         ${state.selected?.actions.includes("rename_key") ? html`<div class="actions">
           ${this._button(this._t("keys"), () => this._startKeyRename(), busy)}
         </div>` : ""}
