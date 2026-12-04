@@ -67,6 +67,9 @@ from .core.application.smart_lock_status import (
 from .core.application.system_information import (
     SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationRepository, SystemInformationScope,
 )
+from .core.application.conectame_status import (
+    CONECTAME_STATUS_UNAVAILABLE, ConectameStatus, ConectameStatusRepository, ConectameStatusScope,
+)
 from .core.application.panel_power import (
     POWER_UNAVAILABLE, PanelPowerReceipt, bind_panel_power, panel_power_scope, panel_power_view,
 )
@@ -989,6 +992,30 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             return SystemInformationScope.open(context, self.get_session_hash())
         except ManagementError:
             return None
+
+    @callback
+    def conectame_status_scope(self) -> ConectameStatusScope | None:
+        try:
+            context = self._private_installation_context(CONECTAME_STATUS_UNAVAILABLE)
+            return ConectameStatusScope.open(context, self.get_session_hash())
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_conectame_status(self, binding: str, user_allowed: Callable[[], bool]) -> ConectameStatus:
+        scope = self.conectame_status_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(CONECTAME_STATUS_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.conectame_status_scope() != scope:
+                raise ManagementError(CONECTAME_STATUS_UNAVAILABLE)
+
+        async def read() -> ConectameStatus:
+            repository = self.composition_root.get(cast(type[ConectameStatusRepository], ConectameStatusRepository))
+            return await repository.conectame_status(self._private_installation_context(CONECTAME_STATUS_UNAVAILABLE), scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
 
     @callback
     def management_panel_power(self) -> dict[str, str | float]:

@@ -950,26 +950,36 @@
       "id": "personal-protection-and-native-services",
       "title": "Personal protection and native device services",
       "status": "draft",
-      "scope": "Management branch supports Conéctame reminder list and rename. Native geofence and personal service observation depend on verified transport, scope and consent.",
+      "scope": "Conéctame reminders and the independent private service-82 installation status read are available through the panel and native installation card. The status read uses one minimal request and no mobile identity. Household grant, result and equivalent timing remain open. Native geofencing and personal service observation depend on verified transport, scope and consent.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-11-24",
+      "lastVerified": "2026-12-04",
       "specs": [
         "specs/personal-protection-and-native-services.md"
       ],
       "workflows": [],
-      "entrypoints": [],
+      "entrypoints": [
+        "custom_components/my_verisure/conectame_status_entities.py",
+        "custom_components/my_verisure/conectame_status_view.py"
+      ],
       "code": [
-        "custom_components/my_verisure/core/application/reminders.py"
+        "custom_components/my_verisure/core/application/reminders.py",
+        "custom_components/my_verisure/core/application/conectame_status.py",
+        "frontend/conectame-status.js"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
-        "custom_components/my_verisure/tests/test_management_services.py"
+        "custom_components/my_verisure/tests/test_management_services.py",
+        "custom_components/my_verisure/core/tests/unit/test_conectame_status.py",
+        "custom_components/my_verisure/tests/test_conectame_status_ha.py",
+        "frontend/conectame-status.test.js"
       ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
         "docs/validation/2026-11-24-app-capabilities.json",
         "specs/README.md",
-        "docs/adr/0001-core-and-adapter-dependencies.md"
+        "docs/adr/0001-core-and-adapter-dependencies.md",
+        "docs/validation/2026-12-04-conectame-service-status.md",
+        "docs/superpowers/plans/2026-12-04-conectame-service-status.md"
       ]
     }
   ]

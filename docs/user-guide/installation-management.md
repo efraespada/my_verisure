@@ -101,6 +101,16 @@ Home Assistant la lectura. Abrir la vista reutiliza el sondeo habitual y la
 lectura caduca después de un intervalo de sondeo más un minuto.
 [Evidencia de la consulta](../validation/2026-12-04-panel-power-status.md)
 
+## Estado del servicio Conéctame
+
+Desde la ficha de la instalación, **Abrir estado del servicio Conéctame** lleva
+a esa sección del panel. Si tienes habilitada Gestión de la instalación y
+Verisure ofrece el servicio, pulsa **Consultar estado de Conéctame**. Verás si
+el servicio está activo, pendiente o desactivado para la instalación y cuándo
+recibió HA el dato. La lectura caduca a los cinco minutos. Gestiona los
+teléfonos participantes y los permisos de ubicación en la app oficial.
+[Evidencia de la consulta](../validation/2026-12-04-conectame-service-status.md)
+
 ## Tiempos del panel
 
 La rama añade **Tiempos de entrada y salida** al panel y **Consultar tiempos del

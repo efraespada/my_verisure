@@ -34,6 +34,7 @@ import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
 import { ConnectedCameraInventory, cameraCapabilities, cameraInventoryScope } from "./connected-camera-inventory.js";
 import { SmartLockStatusRead, smartLockStatusScope } from "./smart-lock-status.js";
 import { SystemInformationRead, systemInformationFields, systemInformationScope } from "./system-information.js";
+import { ConectameStatusRead, conectameStatusScope } from "./conectame-status.js";
 import { panelPowerModel } from "./panel-power.js";
 import { InstallationAlias, installationAliasScope, validInstallationAlias } from "./installation-alias.js";
 import { ContactLanguage, contactLanguageScope } from "./contact-language.js";
@@ -107,6 +108,18 @@ const messages = {
     system_information_unavailable: "The system information could not be read.",
     system_information_verification: "Verify access in the official Verisure app.",
     system_information_paused: "Verisure is temporarily limiting requests.",
+    conectame_status: "Conéctame service status",
+    conectame_status_read: "Read Conéctame status",
+    conectame_status_hide: "Hide Conéctame status",
+    conectame_status_enabled: "Enabled for this installation",
+    conectame_status_pending: "Pending for this installation",
+    conectame_status_disabled: "Disabled for this installation",
+    conectame_status_unknown: "Verisure has not reported the service status.",
+    conectame_status_received: "Received by Home Assistant",
+    conectame_status_manage: "Manage phone enrolment and location in the official Verisure app.",
+    conectame_status_unavailable: "The Conéctame status could not be read.",
+    conectame_status_verification: "Verify access in the official Verisure app.",
+    conectame_status_paused: "Verisure is temporarily limiting requests.",
     panel_power: "Verisure panel power",
     panel_power_mains: "Mains power available",
     panel_power_restored: "Mains power restored",
@@ -492,6 +505,18 @@ const messages = {
     system_information_unavailable: "No se pudo consultar la información del sistema.",
     system_information_verification: "Verifica el acceso en la app oficial de Verisure.",
     system_information_paused: "Verisure está limitando temporalmente las consultas.",
+    conectame_status: "Estado del servicio Conéctame",
+    conectame_status_read: "Consultar estado de Conéctame",
+    conectame_status_hide: "Ocultar estado de Conéctame",
+    conectame_status_enabled: "Activo para esta instalación",
+    conectame_status_pending: "Pendiente para esta instalación",
+    conectame_status_disabled: "Desactivado para esta instalación",
+    conectame_status_unknown: "Verisure no ha informado del estado del servicio.",
+    conectame_status_received: "Recibido en Home Assistant",
+    conectame_status_manage: "Gestiona los teléfonos y la ubicación en la app oficial de Verisure.",
+    conectame_status_unavailable: "No se pudo consultar el estado de Conéctame.",
+    conectame_status_verification: "Verifica el acceso en la app oficial de Verisure.",
+    conectame_status_paused: "Verisure está limitando temporalmente las consultas.",
     panel_power: "Alimentación del panel Verisure",
     panel_power_mains: "Red eléctrica disponible",
     panel_power_restored: "Alimentación restablecida",
@@ -1140,6 +1165,7 @@ class MyVerisurePanel extends LitElement {
     this._cameraInventory = null;
     this._smartLockStatus = null;
     this._systemInformation = null;
+    this._conectameStatus = null;
     this._incidents = null;
     this._privateOpen = false;
     this._controller?.dispose();
@@ -1163,7 +1189,7 @@ class MyVerisurePanel extends LitElement {
     }
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
-    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#panel-power", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
+    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#panel-power", "#incident-history", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1237,6 +1263,7 @@ class MyVerisurePanel extends LitElement {
     this._cameraInventory = new ConnectedCameraInventory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._smartLockStatus = new SmartLockStatusRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._systemInformation = new SystemInformationRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._conectameStatus = new ConectameStatusRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._incidents = new IncidentHistory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
@@ -1270,6 +1297,7 @@ class MyVerisurePanel extends LitElement {
     this._cameraInventory?.clear();
     this._smartLockStatus?.clear();
     this._systemInformation?.clear();
+    this._conectameStatus?.clear();
     this._incidents?.clear();
   }
   _reconcileInstallationReads(selected) {
@@ -1281,6 +1309,7 @@ class MyVerisurePanel extends LitElement {
     this._cameraInventory?.reconcile(selected);
     this._smartLockStatus?.reconcile(selected);
     this._systemInformation?.reconcile(selected);
+    this._conectameStatus?.reconcile(selected);
     this._incidents?.reconcile(selected);
   }
   _scheduleObservationExpiry() {
@@ -1973,6 +2002,26 @@ class MyVerisurePanel extends LitElement {
         <dd><bdi>${state.rows[field] ?? this._t("system_information_unknown")}</bdi></dd>`)}</dl>` : ""}
     </section>`;
   }
+  _conectameStatusView(selected, busy) {
+    const scope = conectameStatusScope(selected);
+    if (!scope) return html``;
+    const current = this._conectameStatus?.state;
+    const state = current?.entry === selected.entry_id && current.scope === scope ? current : null;
+    return html`<section id="conectame-status" aria-label=${this._t("conectame_status")}>
+      <h2>${this._t("conectame_status")}</h2>
+      <p>${this._t("conectame_status_manage")}</p>
+      ${this._button(this._t("conectame_status_read"), () => {
+        if (!this._privateActive() && this._controller.state.selected === selected) this._conectameStatus.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("conectame_status_hide"), () => this._conectameStatus.clear(), false) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("loading")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${state?.rows ? html`<div aria-live="polite">
+        <p>${this._t("conectame_status_" + state.rows.status)}</p>
+        <p>${this._t("conectame_status_received")}${this._time(state.rows.receivedAt)}</p>
+      </div>` : ""}
+    </section>`;
+  }
   _installationAliasView(selected, busy) {
     const scope = installationAliasScope(selected);
     if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
@@ -2216,6 +2265,7 @@ class MyVerisurePanel extends LitElement {
     const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending || !!this._actionPlans?.state?.pending || !!this._contactLanguage?.state?.pending || !!this._installationAlias?.state?.pending || !!this._cameraInventory?.state?.pending
       || !!this._smartLockStatus?.state?.pending
       || !!this._systemInformation?.state?.pending
+      || !!this._conectameStatus?.state?.pending
       || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
       || !!this._incidents?.state?.detail?.photos?.pending;
     return html`<header>
@@ -2306,6 +2356,7 @@ class MyVerisurePanel extends LitElement {
         ${this._contactView(busy)}
         ${this._remoteRevisionView(busy)}
         ${this._delayView(busy)}
+        ${this._conectameStatusView(state.selected, busy)}
         ${this._routineView(busy)}
         ${this._historyView(busy)}
         ${state.selected

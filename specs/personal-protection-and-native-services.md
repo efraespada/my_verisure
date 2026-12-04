@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: personal-protection-and-native-services
-- Delivery: Conéctame reminder list and rename exist in the management branch. Personal services and native geofencing remain in research
-- Last verified: 2026-11-24, inspected native settings, service descriptions and bridge contracts
+- Delivery: Conéctame reminder management and a private installation service-status read are available in the management branch. Personal services and native geofencing remain in research
+- Last verified: 2026-12-04, official Conéctame source and isolated status-read acceptance
 - Owners: My Verisure maintainers
 - Scope: Conéctame, Guardian, accompaniment, family and wearable services, mobile preferences and dependencies
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -17,6 +17,13 @@ Expose authorized personal service data where a legitimate provider contract and
 ## 2. Problem, current behavior and evidence
 
 Conéctame appeared in the native settings. The audit identified native bridges for unprotected-home services, Guardian, accompaniment, families, crash detection, local device permissions and biometrics. These describe client capabilities. Service entitlements and Linux transport remain to be verified. The management branch's `protect_me` reminder list and rename cover scheduling only. [App capability audit](../docs/technical/2026-11-24-app-capability-audit.md) · [Provider routines](provider-routines-and-schedules.md)
+
+Verisure Web App service 82 has a separate installation status in
+`xSGetUnprotectedHomeConf`. The private panel and installation card can request
+that value without supplying a mobile UUID. They display Enabled, Pending,
+Disabled or Unknown with the HA receipt time. The consent used to authorize
+live location and enrol a phone belongs to the provider's mobile workflow.
+[Conéctame status evidence](../docs/validation/2026-12-04-conectame-service-status.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -49,7 +56,7 @@ Start with service metadata and permitted observations. Design each personal wor
 
 | Area | Candidate contract and scope |
 |---|---|
-| Conéctame | `mkGetUnprotectHomeConf` and `unprotectedHome` service state, activation and deactivation. Verify backing transport, entitlement and geofence effects |
+| Conéctame | `xSGetUnprotectedHomeConf(numinst)` projects the installation's service `status` only. Mobile enrolment, legal acceptance, device settings, geofence details and activation require the appropriate official transport and consent |
 | Guardian and accompaniment | `mkGuardian`, `mkAccompanying`, `redButton` and `walkWithMe`. Evaluate consented observation only |
 | Families and wearables | `Families*` operations and the family bridge. Scope members, devices, roles, invitations, places and entry/exit notices separately |
 | Crash and activity | `CarCrash` and mobile permissions depend on real hardware data |
@@ -66,6 +73,14 @@ Future personal services default to disabled. Allow voluntary presence or event 
 ## 8. Clean Architecture design
 
 Propose separate personal service, consent and observation ports. Provider and platform adapters own transport and account scope. HA binds an eligible observation to an explicitly selected person or account. Keep SDK capabilities separate from the core alarm and notification models.
+
+The Conéctame installation-status read uses one fixed provider query under the
+shared request gate. It requires opt-in installation management, a current HA
+administrator, Verisure owner scope and active visible service 82. The provider
+session, installation and caller are rechecked before dispatch and after the
+response. The native link opens the same explicit read as the panel. The result
+travels over authenticated HTTP with `Cache-Control: no-store`; the panel
+clears it on scope loss, navigation, hide or five-minute expiry.
 
 ## 9. UI/UX and content contract
 
@@ -112,12 +127,12 @@ Document which service or device is needed, the supported data and consent model
 
 | Requirements | Ownership and evidence |
 |---|---|
-| NATIVE-1 | Existing reminder access is covered by routine management tests. Geofencing needs a separate contract and acceptance |
+| NATIVE-1 | Routine tests cover reminder access. Private status tests cover a minimal installation query, role and consent boundaries, provider errors, races and result expiry. Geofencing needs a separate contract and acceptance |
 | NATIVE-2–8 | Proposed consent, personal event and platform policies with §14 and §16 validation |
 
 ## 18. Implementation or maintenance sequence
 
-Validate authorized service metadata and readiness. Implement the supported read-only Conéctame slice independently from reminders. Review per-person consent before exposing other service observations. Keep mobile-dependent and emergency actions in their established user journeys.
+Validate the Conéctame status against a live eligible installation and compare its elapsed read time with the official view. Review per-person consent before exposing other service observations. Keep mobile-dependent and emergency actions in their established user journeys.
 
 ## 19. Definition of Done
 

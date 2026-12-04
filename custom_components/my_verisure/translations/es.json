@@ -903,6 +903,9 @@
       "open_system_information": {
         "name": "Abrir información del sistema Verisure"
       },
+      "open_conectame_status": {
+        "name": "Abrir estado del servicio Conéctame"
+      },
       "open_panel_power": {
         "name": "Abrir alimentación del panel Verisure"
       },
