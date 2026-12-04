@@ -1,6 +1,5 @@
 """Installation-scoped observation of the last reported remote inspection."""
 
-from base64 import b64decode
 from calendar import monthrange
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -11,11 +10,11 @@ import re
 from typing import Any, Protocol
 
 from .management import ManagementAction, ManagementContext, ManagementError
+from . import private_pdf
 
 _UNAVAILABLE = "Current remote inspection date is unavailable"
 REPORT_UNAVAILABLE = "The remote inspection report is unavailable"
-REPORT_MAX_BYTES = 8 * 1024 * 1024
-_REPORT_PREFIX = "data:application/pdf;base64,"
+REPORT_MAX_BYTES = private_pdf.PRIVATE_PDF_MAX_BYTES
 
 
 @dataclass(frozen=True, repr=False)
@@ -86,20 +85,7 @@ def report_date_is_recent(reported: date, today: date) -> bool:
 
 def report_contents(payload: object) -> bytes:
     """Bound and decode the known PDF envelope without proxying a provider URL."""
-    value = payload.get("data") if isinstance(payload, Mapping) else None
-    if not isinstance(value, str):
-        raise ManagementError(REPORT_UNAVAILABLE)
-    value = value.removeprefix(_REPORT_PREFIX)
-    if not 0 < len(value) <= 4 * ((REPORT_MAX_BYTES + 2) // 3):
-        raise ManagementError(REPORT_UNAVAILABLE)
-    try:
-        content = b64decode(value, validate=True)
-    except ValueError:
-        raise ManagementError(REPORT_UNAVAILABLE) from None
-    if (len(content) > REPORT_MAX_BYTES or re.match(rb"%PDF-[0-9]\.[0-9](?:\r|\n)", content) is None
-            or not content.rstrip(b" \t\r\n\x00").endswith(b"%%EOF")):
-        raise ManagementError(REPORT_UNAVAILABLE)
-    return content
+    return private_pdf.private_pdf_contents(payload, REPORT_UNAVAILABLE, REPORT_MAX_BYTES)
 
 
 def revision_date(value: object) -> date | None:

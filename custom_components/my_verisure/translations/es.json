@@ -894,6 +894,9 @@
       "open_legacy_installation_users": {
         "name": "Abrir cuentas secundarias de Verisure"
       },
+      "open_verisure_invoices": {
+        "name": "Abrir facturas de Verisure"
+      },
       "open_connected_camera_inventory": {
         "name": "Abrir inventario de cámaras Verisure"
       },

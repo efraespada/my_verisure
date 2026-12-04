@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: protected-account-administration
-- Delivery: Household alias SMS/restoration verified. Private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and the panel. The installation action plan overview, contact verification status and interactive contact language controls are available through the panel and installation device. Their household acceptance remains pending
-- Last verified: 2026-12-04, public action plan and installation language contracts, synthetic HA/REST and compiled UI verification. Earlier household alias evidence remains separate
+- Delivery: Household alias SMS/restoration verified. Private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and the panel. The installation action plan overview, contact verification status, interactive contact language controls and private invoice list and PDFs are available through the panel and installation device. Their household acceptance remains pending
+- Last verified: 2026-12-04, public administration contracts, synthetic HA/REST and compiled UI verification covering the standard invoice flow. Earlier household alias evidence remains separate
 - Owners: My Verisure maintainers
 - Scope: Protected configuration, account settings, plans, contact data, trusted devices and private documents
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -70,7 +70,7 @@ The owner selected interactive HA support for PIN, codewords, password and trust
 | Account and installation contact | A minimized `xSGetSrvCommData` read reports the email and phone process statuses and contact language. `xSUpdateInstallationContactLanguage` is interactive. `InstallationFullData`, contact channel changes and link verification, login language and personal workspace contracts have separate gates |
 | Trusted devices and secure intents | `GetTrustedDevices`, `UpdateTrustedDevice`, `DeleteTrustedDevice`, pending authorization and operation-specific proof. `mkConfirmSecureAction` is observed in separate subscription flows, not established for arbitrary credential edits |
 | Credentials | PIN, codeword, duress word and password require operation-specific input policy and protected verification. Authorization for one cannot be reused for another |
-| Documents | `mkInvoiceList`, `mkInvoice`, `ContractInfo` and certification. Retrieve through private on-demand flows |
+| Documents | The Spanish installation's standard `xSInvoiceList` and `xSInvoice` have private HA reads. Contract metadata and the SMS-protected contract file use separate journeys |
 | Legal and commercial | Linking, changes to ownership, purchases, payment and contractual or marketing consent follow the official journey |
 
 ### Installation action plan overview
@@ -131,6 +131,36 @@ reviewed language baseline. The view clears its payload on hide, loss of scope o
 lease expiry. Confirmation links, channel OTP, `xSUpdateSrvCommData` and
 `xSVerifyContactData` have separate contracts for destinations and scope.
 [Public and synthetic evidence](../docs/validation/2026-12-04-contact-channel-status.md)
+
+### Installation billing invoices
+
+The standard Spanish web route uses billing service 51. HA requires an active
+and visible service 51 in a current Verisure owner snapshot, a loaded management
+entry and enabled installation device, and an active authenticated HA
+administrator. The native installation button opens the same optional panel
+section with no provider call. One explicit list request selects only invoice
+number, contract identifier and date from the standard invoice roster. The
+private HA response returns dates where recognized and opaque selections. An
+empty list, an incomplete result and a failed request have distinct feedback.
+An independent receipt variant supplies a different optional bill type in the
+public web client. The HA slice uses the Spanish standard invoice variant.
+
+Each visible selection represents exactly one invoice number and contract pair
+returned for this installation. It is bound to the current HA refresh token and
+Verisure session, expires within five minutes and is replaced by a fresh roster.
+Hide and lost authority clear the browser view. The document action sends one
+provider query for the selected pair. Entry scope, actor and lease are rechecked
+before and after the paced request. The transport uses the configured Spanish
+GraphQL origin, disables redirects, bounds response bytes and accepts a valid
+inline PDF up to 8 MiB. The authenticated REST response uses a generic attachment
+name and disables caching. The panel retains the active view only in memory.
+A provider challenge ends with guidance to
+verify access in the official app.
+
+The public `xSGetContractInfo` response describes summary fields. The official
+contract copy requires its own SMS workflow, and its document contract remains
+pending. Household invoice entitlement, live document parity and app/HA timing
+remain pending. [Public and synthetic evidence](../docs/validation/2026-12-04-private-invoices.md)
 
 ### SMS-protected configuration
 
@@ -309,7 +339,7 @@ Document supported protected operations and required provider scopes. Include th
 | ADMIN-2 | A protected edit with a valid login waits for the required phone and SMS or official authorization |
 | ADMIN-3 | Credential input appears only inside the private workflow |
 | ADMIN-4 | A confirmed remote write and local failure report the two outcomes and reconcile |
-| ADMIN-5 | An authorized download expires and its private link never reaches public state |
+| ADMIN-5 | An authorized invoice selection expires. The exact document uses a private, uncacheable bounded response, and its selection and content stay out of public state |
 | ADMIN-6 | Setup sends no consent, payment or contract mutation |
 | ADMIN-7 | Uninstall sends no user, terminal or installation removal |
 | ADMIN-8 | An unauthorized actor cannot read private contacts or submit a protected change |
@@ -322,7 +352,8 @@ For ADMIN-2, test both a provider-required SMS and a normal authorized write wit
 |---|---|
 | ADMIN-2–4, ADMIN-8 for key aliases | `key_rename.py`, management GraphQL adapter and private HA flow. See `test_management_client.py` and `test_management_services.py` |
 | ADMIN-2–4, ADMIN-8 codewords | `protected_codewords.py`, `codewords_dialogue.py`, private provider port/adapter, shared coordinator lock, `codewords_config_flow.py` and panel REST consumer; synthetic policies, actual HA/REST and compiled UI acceptance. Household codeword acceptance and provider challenge concurrency remain pending |
-| ADMIN-1, ADMIN-5–7 and other protected operations | Proposed semantic account, plan, authorization and document policies. Require per-operation evidence and the acceptance cases in §16 |
+| ADMIN-5, ADMIN-8 for billing invoices | `invoices.py`, `invoices_view.py`, `invoices_entities.py`, `private_pdf.py` and `frontend/invoices.js`. Covered by `test_invoices.py`, `test_invoices_ha.py` and `invoices.test.js`. Household evidence and the protected contract copy remain separate |
+| ADMIN-1, ADMIN-6–7 and other protected operations | Apply the corresponding semantic account, plan, authorization and document policies and prove each additional operation against §16 |
 
 ## 18. Implementation or maintenance sequence
 

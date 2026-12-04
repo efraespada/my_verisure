@@ -88,6 +88,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
     doorbell = coordinator.doorbell_scope() if view["reason"] is None else None
     conectame = coordinator.conectame_status_scope()
     incidents = coordinator.incident_history_scope()
+    invoices = coordinator.invoice_scope()
     return {"entries": entries, "selected": {**view, "entry_id": entry.entry_id, "devices": devices,
                                              "panel_delays": coordinator.management_panel_settings(), "routines": coordinator.management_routines(),
                                              "history": coordinator.management_history(),
@@ -108,6 +109,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
                                              "doorbell_scope": doorbell.binding if doorbell is not None else None,
                                              "conectame_status_scope": conectame.binding if conectame is not None else None,
                                              "incident_history_scope": incidents.binding if incidents is not None else None,
+                                             "invoice_scope": invoices.binding if invoices is not None else None,
                                              "key_activity_view": coordinator.key_activity_view()}}
 
 

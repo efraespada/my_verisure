@@ -104,6 +104,9 @@ from .routine_settings_results import RoutineSettingsResults
 from .private_history_results import InboxReview, PrivateHistoryResults
 from .contact_results import ContactResults
 from .remote_revision_results import RemoteRevisionResults
+from .core.application.invoices import (
+    INVOICES_UNAVAILABLE, Invoice, InvoiceList, InvoiceRepository, InvoiceScope, InvoiceSelections,
+)
 from .core.application.contact_states import ContactReadScope, contact_targets
 from .core.application.remote_revision import (
     REPORT_UNAVAILABLE, RemoteRevisionRead, RemoteRevisionReportRead, RemoteRevisionReportRepository, RemoteRevisionScope,
@@ -1288,6 +1291,73 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         return await self._async_read_private_installation(guard, read)
 
     @callback
+    def invoice_scope(self) -> InvoiceScope | None:
+        try:
+            scope = InvoiceScope.open(self._private_installation_context(INVOICES_UNAVAILABLE), self.get_session_hash())
+        except ManagementError:
+            scope = None
+        selections = self.__dict__.get("_invoice_selections")
+        if selections is not None:
+            selections.synchronize(scope)
+        return scope
+
+    def _require_invoice_scope(self, binding: str) -> InvoiceScope:
+        scope = self.invoice_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(INVOICES_UNAVAILABLE)
+        return scope
+
+    @_entry_operation
+    async def async_read_invoices(self, binding: str, actor: str, user_allowed: Callable[[], bool]) -> InvoiceList:
+        scope = self._require_invoice_scope(binding)
+
+        def guard() -> None:
+            if not user_allowed() or self.invoice_scope() != scope:
+                raise ManagementError(INVOICES_UNAVAILABLE)
+
+        async def read() -> tuple[list[Invoice], int]:
+            repository = self.composition_root.get(cast(type[InvoiceRepository], InvoiceRepository))
+            return await repository.invoices(self._private_installation_context(INVOICES_UNAVAILABLE), scope, guard)
+
+        invoices, omitted = await self._async_read_private_installation(guard, read)
+        selections = self.__dict__.get("_invoice_selections")
+        if selections is None:
+            selections = self._invoice_selections = InvoiceSelections()
+        result = selections.publish(scope, actor, invoices, omitted, now=self.hass.loop.time())
+        self._expire_invoice_selections()
+        return result
+
+    @_entry_operation
+    async def async_read_invoice_document(
+        self, binding: str, actor: str, reference: str, user_allowed: Callable[[], bool],
+    ) -> bytes:
+        scope = self._require_invoice_scope(binding)
+        selections = self.__dict__.get("_invoice_selections")
+        if selections is None:
+            raise ManagementError(INVOICES_UNAVAILABLE)
+        target = selections.require(scope, actor, reference, now=self.hass.loop.time())
+
+        def guard() -> None:
+            if not user_allowed() or self.invoice_scope() != scope:
+                raise ManagementError(INVOICES_UNAVAILABLE)
+            selections.require(scope, actor, reference, now=self.hass.loop.time())
+
+        async def read() -> bytes:
+            repository = self.composition_root.get(cast(type[InvoiceRepository], InvoiceRepository))
+            return await repository.invoice_document(
+                self._private_installation_context(INVOICES_UNAVAILABLE), scope, target, guard,
+            )
+
+        return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def _expire_invoice_selections(self) -> None:
+        if timer := self.__dict__.pop("_invoice_expiry_timer", None):
+            timer.cancel()
+        deadline = self._invoice_selections.expire(self.hass.loop.time())
+        if deadline is not None:
+            self._invoice_expiry_timer = self.hass.loop.call_at(deadline, self._expire_invoice_selections)
+
     def incident_history_scope(self) -> IncidentHistoryScope | None:
         try:
             scope = IncidentHistoryScope.open(
@@ -2663,6 +2733,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 if timer := self.__dict__.pop("_incident_expiry_timer", None):
                     timer.cancel()
                 self.__dict__.pop("_incident_selections", None)
+                if timer := self.__dict__.pop("_invoice_expiry_timer", None):
+                    timer.cancel()
+                self.__dict__.pop("_invoice_selections", None)
                 contacts = self.__dict__.get("_contact_observations")
                 if contacts is not None:
                     contacts.close()

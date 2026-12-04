@@ -1,19 +1,23 @@
 """Shared admission for authenticated, uncacheable installation responses."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from hashlib import sha256
 import json
 import re
-from typing import Any
+from typing import Any, TypeVar
 
 from aiohttp import web
-from homeassistant.components.http import KEY_HASS_USER, HomeAssistantView
+from homeassistant.components.http import KEY_HASS_REFRESH_TOKEN_ID, KEY_HASS_USER, HomeAssistantView
 from homeassistant.core import HomeAssistant
 
 from .coordinator import MyVerisureDataUpdateCoordinator
+from .core.application.exceptions import MyVerisureError, MyVerisureServiceBlockedError
+from .core.application.management_access import ManagementVerificationRequired
 from .management_websocket import entry_coordinator
 
 NO_STORE = {"Cache-Control": "no-store"}
+_Result = TypeVar("_Result")
 
 
 def _unique_json_members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -73,3 +77,32 @@ class PrivateInstallationView(HomeAssistantView):
         if coordinator is None:
             raise web.HTTPNotFound(headers=NO_STORE)
         return coordinator, reference, user_allowed
+
+
+class PrivateInstallationSessionView(PrivateInstallationView):
+    """Bind private follow-up reads to the authenticated HA refresh token."""
+
+    reference_header = "X-My-Verisure-Scope"
+    reference_length = 64
+
+    def actor(self, request: web.Request, user_allowed: Callable[[], bool]) -> tuple[str, Callable[[], bool]]:
+        user = request[KEY_HASS_USER]
+        token_id = request.get(KEY_HASS_REFRESH_TOKEN_ID)
+        if not isinstance(token_id, str) or not token_id:
+            raise web.HTTPForbidden(headers=NO_STORE)
+
+        def allowed() -> bool:
+            token = self.hass.auth.async_get_refresh_token(token_id)
+            return user_allowed() and token is not None and token.user.id == user.id
+
+        return sha256(f"{user.id}\0{token_id}".encode()).hexdigest(), allowed
+
+    async def read_result(self, read: Awaitable[_Result]) -> _Result:
+        try:
+            return await read
+        except ManagementVerificationRequired:
+            raise web.HTTPConflict(headers=NO_STORE) from None
+        except MyVerisureServiceBlockedError:
+            raise web.HTTPServiceUnavailable(headers=NO_STORE) from None
+        except MyVerisureError:
+            raise web.HTTPNotFound(headers=NO_STORE) from None

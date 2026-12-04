@@ -14,6 +14,8 @@ from time import monotonic
 from typing import Any, cast
 
 from ..application.device_inventory import InventoryDevice
+from ..application.invoices import INVOICES_UNAVAILABLE, Invoice, InvoiceScope, InvoiceTarget, invoice_observation
+from ..application.private_pdf import private_pdf_contents
 from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
 from ..application.smart_lock_status import SMART_LOCK_STATUS_UNAVAILABLE, SmartLockStatus, SmartLockStatusScope, smart_lock_status
 from ..application.system_information import SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationScope, system_information
@@ -256,6 +258,29 @@ class ManagementClient(BaseClient):
     """Own management wire formats and a bounded confirmation workflow."""
 
     _next_management_request = 0.0
+
+    async def invoices(
+        self, context: ManagementContext, scope: InvoiceScope, guard: Callable[[], None],
+    ) -> tuple[list[Invoice], int]:
+        wire = self._private_management_wire(context, scope, guard)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                return invoice_observation(await wire.read(q.INVOICE_LIST, guard=guard))
+        except TimeoutError:
+            raise ManagementError(INVOICES_UNAVAILABLE) from None
+
+    async def invoice_document(
+        self, context: ManagementContext, scope: InvoiceScope, target: InvoiceTarget, guard: Callable[[], None],
+    ) -> bytes:
+        wire = self._private_management_wire(context, scope, guard)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                result = await wire.read(
+                    q.INVOICE_DOCUMENT, expect_result=False, guard=guard, numInvoice=target.number, contract=target.contract,
+                )
+                return await asyncio.to_thread(private_pdf_contents, result, INVOICES_UNAVAILABLE)
+        except TimeoutError:
+            raise ManagementError(INVOICES_UNAVAILABLE) from None
 
     async def incident_history(
         self, context: ManagementContext, scope: IncidentHistoryScope, guard: Callable[[], None],
@@ -539,7 +564,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SystemInformationScope | ConectameStatusScope | SvkSoundScope | DoorbellScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SystemInformationScope | ConectameStatusScope | SvkSoundScope | DoorbellScope | InvoiceScope,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()
@@ -1865,6 +1890,7 @@ class _ManagementRequest:
             payload = await self._client._execute_query_direct(
                 query.document, {key: value for key, value in variables.items() if key in declared},
                 self._headers if security is None else {**self._headers, "Security": security},
+                **({"response_limit": query.response_limit} if query.response_limit is not None else {}),
             )
         finally:
             self._client._next_management_request = loop.time() + _POLL_SECONDS

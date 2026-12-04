@@ -26,6 +26,22 @@ from .provider_request_gate import ProviderRequestGate, get_provider_request_gat
 _LOGGER = logging.getLogger(__name__)
 
 
+async def _bounded_json(response: aiohttp.ClientResponse, limit: int) -> Dict[str, Any]:
+    if response.content_type not in {"application/json", "application/graphql-response+json"}:
+        raise MyVerisureConnectionError("Provider content type is unsupported")
+    if response.content_length is not None and response.content_length > limit:
+        raise MyVerisureConnectionError("Provider response is too large")
+    body = bytearray()
+    async for chunk in response.content.iter_chunked(65536):
+        if len(body) + len(chunk) > limit:
+            raise MyVerisureConnectionError("Provider response is too large")
+        body.extend(chunk)
+    result = await asyncio.to_thread(json.loads, body)
+    if not isinstance(result, dict):
+        raise MyVerisureConnectionError("Provider response is unsupported")
+    return result
+
+
 class BaseClient:
     """Base client with HTTP and GraphQL functionality."""
 
@@ -105,11 +121,13 @@ class BaseClient:
         query: str,
         variables: Optional[Dict[str, Any]] = None,
         headers: Optional[Dict[str, str]] = None,
+        *,
+        response_limit: int | None = None,
     ) -> Dict[str, Any]:
         """Admit one provider request before creating any HTTP resources."""
         gate = get_provider_request_gate()
         async with gate.async_request(self._resolve_session_manager()):
-            return await self._execute_admitted_query(query, variables, headers, gate)
+            return await self._execute_admitted_query(query, variables, headers, gate, response_limit=response_limit)
 
     async def _execute_admitted_query(
         self,
@@ -117,6 +135,8 @@ class BaseClient:
         variables: Optional[Dict[str, Any]],
         headers: Optional[Dict[str, str]],
         gate: ProviderRequestGate,
+        *,
+        response_limit: int | None = None,
     ) -> Dict[str, Any]:
         """Execute exactly once while holding origin admission, including close."""
         _session = aiohttp.ClientSession(
@@ -131,6 +151,7 @@ class BaseClient:
                 VERISURE_GRAPHQL_URL,
                 json=request_data,
                 headers=request_headers,
+                allow_redirects=response_limit is None,
             ) as response:
                 if response.status in (403, 429):
                     retry_after = (getattr(response, "headers", None) or {}).get(
@@ -154,6 +175,11 @@ class BaseClient:
                     raise MyVerisureAuthenticationError("Authentication failed") from None
                 if response.status >= 400:
                     raise MyVerisureConnectionError("HTTP request failed") from None
+
+                if response_limit is not None:
+                    if not 200 <= response.status < 300:
+                        raise MyVerisureConnectionError("Provider response was redirected")
+                    return await _bounded_json(response, response_limit)
 
                 result = await response.json()
                 return result

@@ -623,6 +623,17 @@ aviso con un enlace a ese mismo control. El PDF se descarga en el navegador.
 Si Verisure pide verificar el acceso al informe, continúa en la app oficial.
 [Validación de la revisión remota](../validation/2026-12-03-last-remote-revision.md)
 
+## Facturas de Verisure en la rama de desarrollo
+
+En la ficha de la instalación, **Abrir facturas de Verisure** abre la misma
+sección que el panel. Pulsa **Consultar facturas** y luego **Descargar PDF**
+junto a la fecha de la factura. La lista requiere Gestión de la instalación,
+el servicio de facturas activo, acceso de propietario en Verisure y permiso
+de administrador en HA. La selección caduca a los cinco minutos. Si Verisure
+pide verificar el acceso, la pantalla te dirige a la app oficial. Para
+obtener una copia del contrato, entra en **Mi contrato** en la app oficial.
+[Evidencia de validación](../validation/2026-12-04-private-invoices.md)
+
 ## Palabras clave privadas en la rama de desarrollo
 
 El panel y **Reconfigurar → Palabras clave privadas** ofrecen la misma consulta

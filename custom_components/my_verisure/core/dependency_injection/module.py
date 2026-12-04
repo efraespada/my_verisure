@@ -49,6 +49,7 @@ from ..application.contact_language import ContactLanguageRepository
 from ..application.action_plan_overview import ActionPlanRepository
 from ..application.long_term_schedule import LongTermScheduleRepository
 from ..application.incident_history import IncidentHistoryRepository
+from ..application.invoices import InvoiceRepository
 from ..application.remote_revision import RemoteRevisionReportRepository
 from ..application.protected_codewords_port import CodewordsRepository
 from ..application.protected_user_pin_port import UserPinRepository
@@ -213,6 +214,11 @@ class MyVerisureModule(Module):
     @provider
     def provide_incident_history_repository(self, management: ManagementRepository) -> IncidentHistoryRepository:
         return cast(IncidentHistoryRepository, management)
+
+    @singleton
+    @provider
+    def provide_invoice_repository(self, management: ManagementRepository) -> InvoiceRepository:
+        return cast(InvoiceRepository, management)
 
     @singleton
     @provider

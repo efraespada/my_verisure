@@ -44,6 +44,7 @@ import { ContactLanguage, contactLanguageScope } from "./contact-language.js";
 import { ActionPlans, actionPlanScope } from "./action-plans.js";
 import { LongTermSchedule, longTermScheduleScope } from "./long-term-schedule.js";
 import { IncidentHistory, incidentHistoryScope } from "./incident-history.js";
+import { InvoicesRead, invoiceScope } from "./invoices.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
 if (!customElements.get("my-verisure-card-v1"))
@@ -241,6 +242,17 @@ const messages = {
     long_term_mode_DISARM_PERIMETER: "Disarm perimeter",
     long_term_mode_ARM_PERIMETER: "Arm perimeter",
     incidents: "Verisure incident history",
+    invoices: "Verisure invoices",
+    invoices_read: "Read invoices",
+    invoices_hide: "Hide invoices",
+    invoices_empty: "Verisure returned no invoices.",
+    invoices_omitted: "Invoices without a complete document reference",
+    invoice_download: "Download PDF",
+    invoice_date_unknown: "Date unknown",
+    invoices_verification: "Verify access to invoices in the official Verisure app.",
+    invoices_paused: "Verisure is temporarily limiting requests.",
+    invoices_unavailable: "Invoices could not be read.",
+    invoice_download_unavailable: "The invoice could not be downloaded. Read the invoices again before retrying.",
     incidents_read: "Read incidents",
     incidents_hide: "Hide incidents",
     incidents_empty: "Verisure returned no incidents.",
@@ -670,6 +682,17 @@ const messages = {
     long_term_mode_DISARM_PERIMETER: "Desconectar perímetro",
     long_term_mode_ARM_PERIMETER: "Conectar perímetro",
     incidents: "Historial de incidencias de Verisure",
+    invoices: "Facturas de Verisure",
+    invoices_read: "Consultar facturas",
+    invoices_hide: "Ocultar facturas",
+    invoices_empty: "Verisure no devolvió facturas.",
+    invoices_omitted: "Facturas sin una referencia de documento completa",
+    invoice_download: "Descargar PDF",
+    invoice_date_unknown: "Fecha desconocida",
+    invoices_verification: "Verifica el acceso a las facturas en la app oficial de Verisure.",
+    invoices_paused: "Verisure está limitando temporalmente las consultas.",
+    invoices_unavailable: "No se pudieron consultar las facturas.",
+    invoice_download_unavailable: "No se pudo descargar la factura. Vuelve a consultar las facturas antes de reintentar.",
     incidents_read: "Consultar incidencias",
     incidents_hide: "Ocultar incidencias",
     incidents_empty: "Verisure no devolvió incidencias.",
@@ -1237,6 +1260,7 @@ class MyVerisurePanel extends LitElement {
     this._doorbell = null;
     this._conectameStatus = null;
     this._incidents = null;
+    this._invoices = null;
     this._privateOpen = false;
     this._controller?.dispose();
     this._controller = null;
@@ -1263,7 +1287,7 @@ class MyVerisurePanel extends LitElement {
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
     const keypadRoute = /^#svk-sound(?:-[a-f0-9]{64})?$/.test(anchor);
-    if ((keypadRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#panel-power", "#inbox-history", "#incident-history", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
+    if ((keypadRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#panel-power", "#inbox-history", "#incident-history", "#installation-invoices", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1341,6 +1365,7 @@ class MyVerisurePanel extends LitElement {
     this._doorbell = new DoorbellRoutingRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._conectameStatus = new ConectameStatusRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._incidents = new IncidentHistory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._invoices = new InvoicesRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
     this._expiryTimer = setInterval(() => { this._protected.tick(); this._activation.tick(); this._assignment.tick(); this._tracking.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._inboxRead.tick(); this._keyring.reconcile(this._controller.state.selected); this._keyActivity.reconcile(this._controller.state.selected); this._reconcileInstallationReads(this._controller.state.selected); }, 1000);
@@ -1377,6 +1402,7 @@ class MyVerisurePanel extends LitElement {
     this._doorbell?.clear();
     this._conectameStatus?.clear();
     this._incidents?.clear();
+    this._invoices?.clear();
   }
   _reconcileInstallationReads(selected) {
     this._legacyUsers?.reconcile(selected);
@@ -1391,6 +1417,7 @@ class MyVerisurePanel extends LitElement {
     this._doorbell?.reconcile(selected);
     this._conectameStatus?.reconcile(selected);
     this._incidents?.reconcile(selected);
+    this._invoices?.reconcile(selected);
   }
   _scheduleObservationExpiry() {
     clearTimeout(this._observationTimer); this._observationTimer = null;
@@ -1405,12 +1432,11 @@ class MyVerisurePanel extends LitElement {
     const expiries = current.map(row => row.observed_at + 300);
     const power = panelPowerModel(this._controller.state.selected, now);
     if (power?.state === "reported") expiries.push(power.expiresAt);
-    const privateState = this._doorbell?.state;
-    const privateWait = privateState ? privateState.expiry - this._doorbell.now() : Infinity;
-    const wait = Math.min(privateWait, (Math.min(...expiries) - now) * 1000);
+    const reads = [this._doorbell, this._invoices].filter(read => read?.state);
+    const wait = Math.min(...reads.map(read => read.state.expiry - read.now()), (Math.min(...expiries) - now) * 1000);
     if (Number.isFinite(wait)) this._observationTimer = setTimeout(() => {
       this._observationTimer = null;
-      this._doorbell?.reconcile(this._controller?.state.selected);
+      for (const read of reads) read.reconcile(this._controller?.state.selected);
       this._revision++;
     }, Math.max(1, wait + 1));
   }
@@ -2303,6 +2329,36 @@ class MyVerisurePanel extends LitElement {
       </div>` : ""}
     </section>`;
   }
+  _invoicesView(selected, busy) {
+    const scope = invoiceScope(selected);
+    if (!scope || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin !== true) return "";
+    const observed = this._invoices?.state;
+    const state = observed?.scope === scope && observed.entry === selected.entry_id ? observed : null;
+    const rows = state?.rows;
+    const location = window.location.href;
+    const user = this.hass.user.id;
+    const current = () => {
+      const active = this._controller?.state.selected;
+      return this.isConnected && !this._privateActive() && window.location.href === location
+        && this.hass.user?.id === user && this.hass.user?.is_admin === true
+        && active?.entry_id === selected.entry_id && invoiceScope(active) === scope;
+    };
+    const dateFormat = rows ? new Intl.DateTimeFormat(this.hass.language, { dateStyle: "long", timeZone: "UTC" }) : null;
+    return html`<section id="installation-invoices" aria-label=${this._t("invoices")}>
+      <h2>${this._t("invoices")}</h2>
+      ${this._button(this._t("invoices_read"), () => { if (current()) this._invoices.read(selected); }, busy)}
+      ${state ? this._button(this._t("invoices_hide"), () => this._invoices.clear()) : ""}
+      ${(state?.pending || state?.downloading) ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${rows?.invoices.length ? html`<ol>${rows.invoices.map(row => html`<li>
+        ${row.date ? dateFormat.format(new Date(row.date + "T00:00:00Z")) : this._t("invoice_date_unknown")}
+        ${this._button(this._t("invoice_download"),
+          () => this._invoices.download(selected, row.reference, current, this._savePrivatePdf), busy)}
+      </li>`)}</ol>` : ""}
+      ${rows && !rows.invoices.length && !rows.omitted ? html`<p>${this._t("invoices_empty")}</p>` : ""}
+      ${rows?.omitted ? html`<p role="status">${this._t("invoices_omitted")} (${rows.omitted})</p>` : ""}
+    </section>`;
+  }
   _incidentHistoryView(selected, busy) {
     const scope = incidentHistoryScope(selected);
     if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
@@ -2367,14 +2423,15 @@ class MyVerisurePanel extends LitElement {
     const current = () => this.isConnected && !this._privateActive() && window.location.href === location
       && this.hass.user?.id === user && this._controller?.state.selected?.entry_id === entry;
     if (!current()) return;
-    this._controller.downloadRemoteRevision((...args) => this.hass.fetchWithAuth(...args), (blob, filename) => {
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      try { link.click(); }
-      finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
-    }, current);
+    this._controller.downloadRemoteRevision((...args) => this.hass.fetchWithAuth(...args), this._savePrivatePdf, current);
+  }
+  _savePrivatePdf(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    try { link.click(); }
+    finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
   }
   _delayView(busy) {
     const selected = this._controller?.state.selected;
@@ -2457,6 +2514,7 @@ class MyVerisurePanel extends LitElement {
       || !!this._doorbell?.state?.pending
       || !!this._conectameStatus?.state?.pending
       || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
+      || !!this._invoices?.state?.pending || !!this._invoices?.state?.downloading
       || !!this._incidents?.state?.detail?.photos?.pending;
     return html`<header>
         ${this.narrow
@@ -2521,6 +2579,7 @@ class MyVerisurePanel extends LitElement {
         ${this._doorbellView(state.selected, busy)}
         ${this._panelPowerView(state.selected)}
         ${this._incidentHistoryView(state.selected, busy)}
+        ${this._invoicesView(state.selected, busy)}
         ${this._privateForm()}
         ${this._keyActivationForm()}
         ${this._keyAssignmentForm()}

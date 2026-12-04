@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from ..application.private_pdf import PRIVATE_PDF_MAX_ENCODED
+
 
 @dataclass(frozen=True)
 class Query:
@@ -12,6 +14,7 @@ class Query:
     arguments: str = "numinst: $numinst"
     fields: str = "res"
     mutation: bool = False
+    response_limit: int | None = None
 
     @property
     def document(self) -> str:
@@ -45,6 +48,14 @@ INBOX = Query(
     "res category pages notifications { notificationId title body creationDate unread }",
 )
 INBOX_COUNTS = Query("xSGetNotificationsNotifier", fields="res categories { category unread }")
+INVOICE_LIST = Query(
+    "xSInvoiceList", fields="res invoices { numInvoice contract date }", response_limit=256 * 1024,
+)
+INVOICE_DOCUMENT = Query(
+    "xSInvoice", "numinst: String!, numInvoice: String!, contract: String!",
+    "numinst: $numinst, numInvoice: $numInvoice, contract: $contract", "data",
+    response_limit=PRIVATE_PDF_MAX_ENCODED + 65536,
+)
 INCIDENT_HISTORY = Query("xSSmartNotificationsIncidenceList", fields="incidences { date incidenceNumber open }")
 INCIDENT_DETAIL = Query(
     "xSSmartNotificationsIncidence", "numinst: String!, incidenceNumber: Int!",

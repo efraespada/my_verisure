@@ -22,6 +22,7 @@ from custom_components.my_verisure.core.api.provider_request_gate import (
     retry_after_seconds,
 )
 from custom_components.my_verisure.core.application.exceptions import (
+    MyVerisureConnectionError,
     MyVerisureServiceBlockedError,
 )
 from custom_components.my_verisure.core.file_manager import FileManager
@@ -81,6 +82,40 @@ def http(monkeypatch):
     mocked = Mock(side_effect=factory)
     monkeypatch.setattr(base_client.aiohttp, "ClientSession", mocked)
     return responses, sessions, mocked
+
+
+@pytest.mark.parametrize("status, content_type, length, chunks, reason", [
+    (200, "application/json", 11, [b'{"data":', b'{} }'], None),
+    (200, "application/graphql-response+json", None, [b'{"data":{}}'], None),
+    (302, "application/json", None, [], "redirected"),
+    (200, "text/html", None, [], "content type"),
+    (200, "application/json", 17, [], "too large"),
+    (200, "application/json", None, [b"x" * 10, b"x" * 7], "too large"),
+    (200, "application/json", None, [b"[]"], "unsupported"),
+    (200, "application/json", None, [b'{"truncated"'], "Connection failed"),
+])
+async def test_bounded_provider_json_never_follows_a_redirect(gate, http, status, content_type, length, chunks, reason):
+    async def stream(size):
+        assert size == 65536
+        for chunk in chunks:
+            yield chunk
+
+    response = Response(status)
+    response.content_type = content_type
+    response.content_length = length
+    response.content = SimpleNamespace(iter_chunked=stream)
+    http[0].append(response)
+    read = BaseClient(SimpleNamespace())._execute_query_direct("query sample", response_limit=16)
+    if reason is None:
+        assert await read == {"data": {}}
+    else:
+        with pytest.raises(MyVerisureConnectionError, match=reason):
+            await read
+    http[1][0].post.assert_called_once()
+    assert http[1][0].post.call_args.kwargs["allow_redirects"] is False
+    assert http[1][0].post.call_args.args == (base_client.VERISURE_GRAPHQL_URL,)
+    http[1][0].close.assert_awaited_once()
+    response.json.assert_not_awaited()
 
 
 async def test_legacy_block_stops_before_creating_http_session(gate, http):

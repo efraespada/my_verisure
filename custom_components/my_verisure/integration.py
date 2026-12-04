@@ -31,6 +31,7 @@ from .action_plan_overview_read import ActionPlanOverviewRead
 from .legacy_users_read import LegacyUsersRead
 from .long_term_schedule_read import LongTermScheduleRead
 from .incident_history_read import IncidentDetailRead, IncidentHistoryRead, IncidentImagesRead
+from .invoices_view import InvoiceDocumentView, InvoiceListView
 from .services import async_setup_services, async_unload_services
 
 PLATFORMS: list[Platform] = [
@@ -139,6 +140,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.http.register_view(DoorbellRoutingView(hass))
     hass.http.register_view(ConectameStatusView(hass))
     hass.http.register_view(IncidentHistoryRead(hass))
+    hass.http.register_view(InvoiceListView(hass))
+    hass.http.register_view(InvoiceDocumentView(hass))
     hass.http.register_view(IncidentDetailRead(hass))
     hass.http.register_view(IncidentImagesRead(hass))
     await async_setup_management_panel(hass)
