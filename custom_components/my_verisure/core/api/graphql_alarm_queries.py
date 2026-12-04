@@ -10,14 +10,17 @@ query Status($numinst: String!) {
 }
 """
 
-PANEL_STATUS_WITH_POWER_QUERY = """
+PANEL_STATUS_WITH_DIAGNOSTICS_QUERY = """
 query Status($numinst: String!) {
     xSStatus(numinst: $numinst) {
         status
         powerStatus
+        wifiConnected
     }
 }
 """
+
+PANEL_STATUS_WITH_POWER_QUERY = PANEL_STATUS_WITH_DIAGNOSTICS_QUERY.replace("        wifiConnected\n", "")
 
 CHECK_ALARM_QUERY = """
 query CheckAlarm($numinst: String!, $panel: String!) {

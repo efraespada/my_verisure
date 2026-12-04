@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: installation-and-device-settings
-- Delivery: System information, installation doorbell destinations, interactive SVK sound settings, supported aliases, sensor modes, chime, delays and manual WPA2 configuration on the management branch
-- Last verified: 2026-12-04, public doorbell destination contract and synthetic HA acceptance. Household FAST program, delay and SSID evidence are recorded separately.
+- Delivery: System information, installation doorbell destinations, interactive SVK sound settings, supported aliases, sensor modes, chime, delays, manual WPA2 configuration and private panel Wi-Fi signal on the management branch
+- Last verified: 2026-12-04, public Wi-Fi signal, FAST/CU transport and synthetic HA acceptance. Household FAST program, delay and SSID evidence are recorded separately.
 - Owners: My Verisure maintainers
 - Scope: Installation, device, alarm panel and network configuration
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -68,7 +68,7 @@ The branch panel and native configuration entities share supported device contro
 | Chime and reader | `xSUpdateChime` and status are implemented for supported ShockSensors. A private `xSGetDoorbellConfig(numinst)` read maps reported doorbell destinations to known VV keypads when the installation has an enabled VK reader with a reported button flag and service 508. `xSEditDoorbellConfig` targets a reader trigger whose readback remains unverified. `xSUpdMokSetting` and the panel bell require separate evidence |
 | Audio | A private `xSGetSVKConfig` read selects one active registered `VV` keypad with service 508. Entry/exit and general sounds use 62, 70, 77 or 85 dB. Voice uses 67, 75, 82 or 90 dB. A complete reviewed configuration allows `xSUpdateSVKConfig` and `xSUpdateSVKConfigStatus`, followed by an independent read of all three levels and the keypad identity. Physical sound effects and live timings need an eligible device |
 | Network | `xSGetConnectionConfig` and `xSGetWifiConnectionFast` cover reads in their families. FAST and CU WPA2 setters use distinct confirmation and SSID readback |
-| Signal and Wi-Fi sensing | Strength and `xSGetDeviceConfigsWifiSensing` require supported fields, hardware and verified meaning |
+| Signal and Wi-Fi sensing | FAST and CU have a private on-demand signal measurement with a four-level provider scale and an ordinary `xSStatus` Wi-Fi connection grant. `xSGetDeviceConfigsWifiSensing` requires separate field, hardware and meaning verification |
 | Sensor suspension | `UpdateSensor`, `UpdateSensorStatus` and `DeactivationHistoryEligibility` require verified protection effects and restoration |
 
 Inspected FAST defaults included entry [30, 45, 60] and exit [60, 75, 90, 120] seconds. Another branch showed [30, 60, 90, 120]. Validate effective options and overrides from the selected panel. Unknown and stale fields stay distinct from confirmed values.
@@ -114,6 +114,25 @@ conditional revision in the observed mutation. [Installation alias evidence](../
 Manual WPA2 is the current supported HA form. Official open-network or QR options need individual review. Phone scanning may depend on location and hardware. Manual entry remains independent of mobile location, camera and the HA host's radio.
 
 Private Wi-Fi forms bind installation, panel, authenticated session, resource revision and a strict five-minute deadline. A confirmed submission consumes the form before dispatch; scope is checked again after authentication under the operation lock and before publishing the verified result. A dispatched Wi-Fi attempt invalidates other older forms even if its outcome is ambiguous; unrelated device changes do not age this resource. A private read displays bounded, escaped SSID text only in its owned form. Expiry, cancellation, disconnect and entry unload clear the form and owned handles. No public credential action, SSID entity or password attribute is introduced, and no operation is replayed.
+
+### Panel Wi-Fi signal
+
+The explicit diagnostic requires a fresh positive `wifiConnected` receipt
+from the existing alarm poll, the current panel and session, live service 509,
+and an enabled installation managed by an HA administrator and the Verisure
+owner. The receipt expires after one scan interval plus one minute. A network
+configuration attempt invalidates it. The panel and the native installation
+device share the same control and measurements. An older status schema falls
+back to its existing power and alarm fields after rejecting the Wi-Fi field.
+
+One diagnostic start and bounded status polls use the exact provider
+reference. FAST/FSW displays the reported levels only with positive router
+connectivity. FAST router loss and the provider's disconnected code stay
+distinct from unknown results. The private view clears five minutes after
+the explicit request, on navigation, or on loss of the current grant. Shared
+provider admission controls pacing, and a challenge after acceptance directs
+the user to the result in the official app.
+[Public and synthetic evidence](../docs/validation/2026-12-04-wifi-signal.md)
 
 ## 7. User-facing configuration
 
@@ -166,6 +185,7 @@ Document supported panel and action matrices, the private Wi-Fi workflow, chime 
 | SET-3 | Editing night participation preserves day and sends no arm command |
 | SET-4 | Unknown bell or reader state stays unknown and the sensor action stays scoped |
 | SET-5 | Manual WPA2 works with location permission denied and cancellation sends no write |
+| SET-5 | After an ordinary connected status, one explicit FAST or CU measurement displays a level, a reported disconnection or an unknown result. Revocation prevents publication |
 | SET-6 | A reference remains pending until provider confirmation and state readback |
 | SET-7 | A stale alias or language edit reconciles without changing identity or local settings |
 
@@ -174,6 +194,7 @@ Document supported panel and action matrices, the private Wi-Fi workflow, chime 
 | Requirements | Ownership and evidence |
 |---|---|
 | SET-1–3, SET-5–7 | Management policies, provider adapter, actions and config flow. See `test_management_client.py` and `test_management_services.py` |
+| SET-5 for panel signal | `wifi_signal.py`, the shared panel observation model, fixed Wi-Fi signal operations and private HA view. See `test_wifi_signal.py`, `test_wifi_signal_ha.py` and `wifi-signal.test.js` |
 | SET-4 and missing variants of SET-5–7 | Hardware-specific contract and presentation work described in §6–9, with tests planned in §14 |
 
 ## 18. Implementation or maintenance sequence

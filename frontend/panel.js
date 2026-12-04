@@ -46,6 +46,7 @@ import { LongTermSchedule, longTermScheduleScope } from "./long-term-schedule.js
 import { IncidentHistory, incidentHistoryScope } from "./incident-history.js";
 import { InvoicesRead, invoiceScope } from "./invoices.js";
 import { ContractDocument, contractScope } from "./contract-document.js";
+import { WifiSignalRead, wifiSignalScope } from "./wifi-signal.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
 if (!customElements.get("my-verisure-card-v1"))
@@ -133,6 +134,16 @@ const messages = {
     svk_sound_unconfirmed: "Verisure could not confirm the change. Read the keypad before trying again.",
     svk_sound_paused: "Verisure is temporarily limiting requests. Read the keypad once requests resume.",
     doorbell_routing: "Verisure doorbell destinations",
+    wifi_signal: "Verisure panel Wi-Fi signal",
+    wifi_signal_read: "Measure Wi-Fi signal",
+    wifi_signal_hide: "Hide Wi-Fi signal",
+    wifi_signal_level: "Signal level",
+    wifi_signal_disconnected: "The panel reported that it is disconnected from Wi-Fi.",
+    wifi_signal_unknown: "Verisure did not report a signal level.",
+    wifi_signal_unavailable: "The panel Wi-Fi signal could not be measured.",
+    wifi_signal_paused: "Verisure is temporarily limiting requests.",
+    wifi_signal_verification: "Verify access in the official Verisure app.",
+    wifi_signal_verify_result: "Verisure accepted the measurement. Check the result in the official Verisure app.",
     doorbell_description: "Verisure reports these keypad destinations for this installation.",
     doorbell_read: "Read doorbell destinations",
     doorbell_hide: "Hide doorbell destinations",
@@ -587,6 +598,16 @@ const messages = {
     svk_sound_unconfirmed: "Verisure no ha podido confirmar el cambio. Consulta el teclado antes de volver a intentarlo.",
     svk_sound_paused: "Verisure está limitando temporalmente las consultas. Consulta el teclado cuando se reanuden.",
     doorbell_routing: "Destinos del timbre Verisure",
+    wifi_signal: "Señal Wi-Fi del panel Verisure",
+    wifi_signal_read: "Medir señal Wi-Fi",
+    wifi_signal_hide: "Ocultar señal Wi-Fi",
+    wifi_signal_level: "Nivel de señal",
+    wifi_signal_disconnected: "El panel informó que está desconectado del Wi-Fi.",
+    wifi_signal_unknown: "Verisure no informó del nivel de señal.",
+    wifi_signal_unavailable: "No se pudo medir la señal Wi-Fi del panel.",
+    wifi_signal_paused: "Verisure está limitando temporalmente las consultas.",
+    wifi_signal_verification: "Verifica el acceso en la app oficial de Verisure.",
+    wifi_signal_verify_result: "Verisure aceptó la medición. Consulta el resultado en la app oficial.",
     doorbell_description: "Verisure informa de los destinos del timbre para toda la instalación.",
     doorbell_read: "Consultar destinos del timbre",
     doorbell_hide: "Ocultar destinos del timbre",
@@ -1291,6 +1312,7 @@ class MyVerisurePanel extends LitElement {
     this._incidents = null;
     this._invoices = null;
     this._contract = null;
+    this._wifiSignal = null;
     this._privateOpen = false;
     this._controller?.dispose();
     this._controller = null;
@@ -1317,7 +1339,7 @@ class MyVerisurePanel extends LitElement {
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
     const keypadRoute = /^#svk-sound(?:-[a-f0-9]{64})?$/.test(anchor);
-    if ((keypadRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#panel-power", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
+    if ((keypadRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#wifi-signal", "#panel-power", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1397,6 +1419,7 @@ class MyVerisurePanel extends LitElement {
     this._incidents = new IncidentHistory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._invoices = new InvoicesRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._contract = new ContractDocument((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._wifiSignal = new WifiSignalRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
     this._expiryTimer = setInterval(() => { this._protected.tick(); this._activation.tick(); this._assignment.tick(); this._tracking.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._inboxRead.tick(); this._keyring.reconcile(this._controller.state.selected); this._keyActivity.reconcile(this._controller.state.selected); this._reconcileInstallationReads(this._controller.state.selected); }, 1000);
@@ -1435,6 +1458,7 @@ class MyVerisurePanel extends LitElement {
     this._incidents?.clear();
     this._invoices?.clear();
     this._contract?.clear();
+    this._wifiSignal?.clear();
   }
   _reconcileInstallationReads(selected) {
     this._legacyUsers?.reconcile(selected);
@@ -1451,6 +1475,7 @@ class MyVerisurePanel extends LitElement {
     this._incidents?.reconcile(selected);
     this._invoices?.reconcile(selected);
     this._contract?.reconcile(selected);
+    this._wifiSignal?.reconcile(selected);
   }
   _scheduleObservationExpiry() {
     clearTimeout(this._observationTimer); this._observationTimer = null;
@@ -1465,7 +1490,7 @@ class MyVerisurePanel extends LitElement {
     const expiries = current.map(row => row.observed_at + 300);
     const power = panelPowerModel(this._controller.state.selected, now);
     if (power?.state === "reported") expiries.push(power.expiresAt);
-    const reads = [this._doorbell, this._invoices, this._contract].filter(read => read?.state);
+    const reads = [this._doorbell, this._invoices, this._contract, this._wifiSignal].filter(read => read?.state);
     const wait = Math.min(...reads.map(read => read.state.expiry - read.now()), (Math.min(...expiries) - now) * 1000);
     if (Number.isFinite(wait)) this._observationTimer = setTimeout(() => {
       this._observationTimer = null;
@@ -2153,6 +2178,28 @@ class MyVerisurePanel extends LitElement {
         <dd><bdi>${state.rows[field] ?? this._t("system_information_unknown")}</bdi></dd>`)}</dl>` : ""}
     </section>`;
   }
+  _wifiSignalView(selected, busy) {
+    const scope = wifiSignalScope(selected);
+    if (!scope || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin !== true) return "";
+    const observed = this._wifiSignal?.state;
+    const state = observed?.scope === scope && observed.entry === selected.entry_id ? observed : null;
+    const reading = state?.rows;
+    return html`<section id="wifi-signal" aria-label=${this._t("wifi_signal")}>
+      <h2>${this._t("wifi_signal")}</h2>
+      ${this._button(this._t("wifi_signal_read"), () => {
+        if (!this._privateActive() && this._controller.state.selected === selected) this._wifiSignal.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("wifi_signal_hide"), () => this._wifiSignal.clear()) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${reading ? html`<div aria-live="polite">
+        ${reading.state === "measured"
+          ? html`<dl class="routine-details"><dt>${this._t("wifi_signal_level")}</dt><dd>${reading.level} / 4</dd></dl>`
+          : html`<p>${this._t("wifi_signal_" + reading.state)}</p>`}
+        <p>${this._t("svk_sound_received")}${this._time(reading.receivedAt)}</p>
+      </div>` : ""}
+    </section>`;
+  }
   _doorbellView(selected, busy) {
     const scope = doorbellScope(selected);
     if (!scope || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
@@ -2591,6 +2638,7 @@ class MyVerisurePanel extends LitElement {
       || !!this._systemInformation?.state?.pending
       || !!this._svkSound?.state?.pending
       || !!this._doorbell?.state?.pending
+      || !!this._wifiSignal?.state?.pending
       || !!this._conectameStatus?.state?.pending
       || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
       || !!this._invoices?.state?.pending || !!this._invoices?.state?.downloading
@@ -2657,6 +2705,7 @@ class MyVerisurePanel extends LitElement {
         ${this._systemInformationView(state.selected, busy)}
         ${this._svkSoundView(state.selected, busy)}
         ${this._doorbellView(state.selected, busy)}
+        ${this._wifiSignalView(state.selected, busy)}
         ${this._panelPowerView(state.selected)}
         ${this._incidentHistoryView(state.selected, busy)}
         ${this._invoicesView(state.selected, busy)}

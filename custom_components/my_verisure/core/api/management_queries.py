@@ -194,6 +194,13 @@ SET_PARTITION_DELAYS_STATUS = _status("xSUpdateAlarmPartitionsStatus")
 WIFI_CONFIG = Query("xSGetConnectionConfig", fields="res wifi { ssid }")
 LEGACY_WIFI_CONFIG = Query("xSGetWifiConnectionFast", fields="res referenceId", mutation=True)
 LEGACY_WIFI_CONFIG_STATUS = _status("xSGetWifiConnectionFastStatus", fields="res wifi { ssid }")
+_WIFI_SIGNAL_LIMIT = 64 * 1024
+WIFI_SIGNAL_LEGACY = Query("xSWifiFastStrength", fields="res referenceId", mutation=True, response_limit=_WIFI_SIGNAL_LIMIT)
+WIFI_SIGNAL_LEGACY_STATUS = replace(
+    _status("xSWifiFastStrengthStatus", fields="res status connectedToRouter"), response_limit=_WIFI_SIGNAL_LIMIT,
+)
+WIFI_SIGNAL_CU = Query("xSWifiCuStrength", fields="res referenceId", mutation=True, response_limit=_WIFI_SIGNAL_LIMIT)
+WIFI_SIGNAL_CU_STATUS = replace(_status("xSWifiCuStrengthStatus", fields="res status"), response_limit=_WIFI_SIGNAL_LIMIT)
 _WIFI_INPUT = f"{_NUMINST}, input: UpdateWifiConnectionInput!"
 _WIFI_INPUT_ARG = f"{_NUMINST_ARG}, input: $input"
 SET_WIFI_CU = Query("xSUpdateWifiCuConnection", _WIFI_INPUT, _WIFI_INPUT_ARG, "res referenceId", True)

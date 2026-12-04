@@ -162,6 +162,9 @@ from .core.application.management_access import (
 )
 from .core.application.key_rename import KeyRenameVerificationRequired
 from .core.application.wifi_form import WifiFormScope
+from .core.application.wifi_signal import (
+    WIFI_SIGNAL_UNAVAILABLE, WifiConnectionReceipt, WifiSignal, WifiSignalRepository, WifiSignalScope, bind_wifi_connection,
+)
 from .core.application.polling import normalize_scan_interval
 from .core.use_cases.interfaces.auth_use_case import AuthUseCase
 from .core.use_cases.interfaces.installation_use_case import InstallationUseCase
@@ -530,8 +533,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 return None
             state.generation += 1
             options = getattr(getattr(self, "config_entry", None), "options", {})
-            power_session = auth_hash if options.get(CONF_MANAGEMENT_ENABLED) is True else None
-            bind_panel_power(snapshot, self.installation_id, power_session)
+            diagnostic_session = auth_hash if options.get(CONF_MANAGEMENT_ENABLED) is True else None
+            bind_panel_power(snapshot, self.installation_id, diagnostic_session)
+            bind_wifi_connection(snapshot, self.installation_id, diagnostic_session, self.wifi_form_generation())
             results = self.__dict__.get("_management_results")
             if inventory_observed and results is not None:
                 results.reconcile(snapshot, self.config_entry.entry_id, self.installation_id)
@@ -1129,6 +1133,36 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         interval = self.update_interval or timedelta(minutes=DEFAULT_SCAN_INTERVAL)
         return panel_power_view((self.data or {}).get("panel_power_receipt"), scope,
                                 time.time(), interval.total_seconds() + 60)
+
+    @callback
+    def wifi_signal_scope(self) -> WifiSignalScope | None:
+        try:
+            context = self._private_installation_context(WIFI_SIGNAL_UNAVAILABLE)
+            scope = WifiSignalScope.open(context, self.get_session_hash(), self.wifi_form_generation())
+        except ManagementError:
+            return None
+        receipt = (self.data or {}).get("panel_wifi_receipt")
+        interval = self.update_interval or timedelta(minutes=DEFAULT_SCAN_INTERVAL)
+        if isinstance(receipt, WifiConnectionReceipt) and receipt.admits(scope, time.time(), interval.total_seconds() + 60):
+            return scope
+        return None
+
+    @_entry_operation
+    async def async_wifi_signal(self, binding: str, user_allowed: Callable[[], bool]) -> WifiSignal:
+        scope = self.wifi_signal_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(WIFI_SIGNAL_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.wifi_signal_scope() != scope:
+                raise ManagementError(WIFI_SIGNAL_UNAVAILABLE)
+
+        async def read() -> WifiSignal:
+            repository = self.composition_root.get(cast(type[WifiSignalRepository], WifiSignalRepository))
+            context = self._private_installation_context(WIFI_SIGNAL_UNAVAILABLE)
+            return await repository.wifi_signal(context, scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
 
     @_entry_operation
     async def async_system_information(self, binding: str, user_allowed: Callable[[], bool]) -> SystemInformation:
@@ -2641,6 +2675,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             power = (self.data or {}).get("panel_power_receipt")
             if isinstance(power, PanelPowerReceipt):
                 snapshot["panel_power_receipt"] = power
+            wifi = (self.data or {}).get("panel_wifi_receipt")
+            if isinstance(wifi, WifiConnectionReceipt):
+                snapshot["panel_wifi_receipt"] = wifi
             await self._apply_snapshot_while_locked(snapshot, create_dummy_images=False)
             runtime = getattr(self, "_notification_runtime", None)
             if runtime is not None:

@@ -900,6 +900,9 @@
       "open_verisure_contract": {
         "name": "Abrir contrato de instalación de Verisure"
       },
+      "open_verisure_wifi_signal": {
+        "name": "Abrir señal Wi-Fi del panel Verisure"
+      },
       "open_connected_camera_inventory": {
         "name": "Abrir inventario de cámaras Verisure"
       },

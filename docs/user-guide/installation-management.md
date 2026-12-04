@@ -152,6 +152,15 @@ Los permisos de Gestión y de automatización siguen siendo los mismos en ambas
 superficies. Esta ampliación todavía no está desplegada ni validada en escritura
 en la instalación doméstica; el panel particionado sigue pendiente de hardware.
 
+## Señal Wi-Fi del panel
+
+Cuando el sondeo de Home Assistant confirma que el panel está conectado
+por Wi-Fi, **Abrir señal Wi-Fi del panel Verisure** en la ficha de la
+instalación lleva a la misma sección del panel. Pulsa **Medir señal Wi-Fi**.
+Verisure informa de un nivel del **1 al 4**, de una desconexión o de una
+medición sin nivel confirmado. El resultado se oculta a los cinco minutos.
+[Evidencia de validación](../validation/2026-12-04-wifi-signal.md)
+
 ## Wi-Fi privado
 
 La rama añade **Consultar red Wi-Fi** y **Cambiar red Wi-Fi** al panel cuando la

@@ -10,13 +10,14 @@ from .alarm_command_poller import AlarmCommandPoller
 from .alarm_command_response import AlarmCommandResponseInterpreter
 from .alarm_command_workflow import AlarmCommandWorkflow
 from .alarm_graphql_requests import AlarmGraphQLRequestPolicy
-from .graphql_alarm_queries import PANEL_STATUS_QUERY, PANEL_STATUS_WITH_POWER_QUERY
+from .graphql_alarm_queries import PANEL_STATUS_QUERY, PANEL_STATUS_WITH_DIAGNOSTICS_QUERY, PANEL_STATUS_WITH_POWER_QUERY
 from ..application.alarm_status_service import AlarmStatusService, KNOWN_PANEL_CODES
 from .realtime_alarm_status_workflow import (
     RealtimeAlarmStatusWorkflow,
 )
 from ..application.models.alarm import ArmResult, DisarmResult
 from ..application.panel_power import PanelPowerSample, panel_power_sample, with_panel_power
+from ..application.wifi_signal import WifiConnectionSample, wifi_connection_sample, with_panel_wifi
 from .base_client import BaseClient
 from .native_profile import ProfileContext
 from .exceptions import (
@@ -30,6 +31,30 @@ from ..log_utils import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _status_unavailable_fields(result: dict[str, Any], include_diagnostics: bool) -> set[str]:
+    if "errors" not in result:
+        return set()
+    errors = result["errors"]
+    if not include_diagnostics or not isinstance(errors, list) or not errors:
+        raise MyVerisureError("Current panel status unavailable")
+    unavailable = set()
+    for error in errors:
+        path = error.get("path") if isinstance(error, dict) else None
+        if not isinstance(path, list) or path not in (["xSStatus", "powerStatus"], ["xSStatus", "wifiConnected"]):
+            raise MyVerisureError("Current panel status unavailable")
+        unavailable.add(path[1])
+    return unavailable
+
+
+def _wifi_status_field_unsupported(result: dict[str, Any]) -> bool:
+    errors = result.get("errors")
+    return result.get("data") is None and isinstance(errors, list) and bool(errors) and all(
+        isinstance(error, dict) and isinstance(message := error.get("message"), str)
+        and message.startswith('Cannot query field "wifiConnected" on type ')
+        for error in errors
+    )
 
 
 class AlarmClient(BaseClient):
@@ -49,6 +74,7 @@ class AlarmClient(BaseClient):
             Path(__file__).with_name("alarm_status.json")
         )
         self._realtime_status_workflow = RealtimeAlarmStatusWorkflow()
+        self._wifi_status_field_supported = True
 
     def _log_graphql_outbound(
         self,
@@ -127,10 +153,10 @@ class AlarmClient(BaseClient):
         hash_token, session_data = self._get_current_credentials()
         if not hash_token:
             raise MyVerisureAuthenticationError("Authenticated session unavailable")
-        code, power = await self._get_current_panel_status(
+        code, power, wifi = await self._get_current_panel_status(
             installation_id, panel, capabilities, hash_token, session_data
         )
-        return with_panel_power(self._status_service.from_panel_code(code), power)
+        return with_panel_wifi(with_panel_power(self._status_service.from_panel_code(code), power), wifi)
 
 
     async def get_alarm_status(
@@ -150,11 +176,11 @@ class AlarmClient(BaseClient):
 
         try:
             try:
-                code, power = await self._get_current_panel_status(
+                code, power, wifi = await self._get_current_panel_status(
                     installation_id, panel, capabilities, hash_token, session_data
                 )
                 if code in KNOWN_PANEL_CODES:
-                    return with_panel_power(self._status_service.from_panel_code(code), power)
+                    return with_panel_wifi(with_panel_power(self._status_service.from_panel_code(code), power), wifi)
                 service_id = "EST"
 
                 check_alarm_result = await self._execute_check_alarm_direct(
@@ -195,7 +221,7 @@ class AlarmClient(BaseClient):
 
                 # Process the alarm message and return the structured response
                 if alarm_message:
-                    return with_panel_power(await self._process_alarm_message(alarm_message), power)
+                    return with_panel_wifi(with_panel_power(await self._process_alarm_message(alarm_message), power), wifi)
                 raise MyVerisureError("Failed to get alarm status") from None
 
             except MyVerisureError:
@@ -246,8 +272,8 @@ class AlarmClient(BaseClient):
             hash_token, session_data = self._get_current_credentials()
 
             if current_status is None:
-                current_status, _ = await self._get_current_panel_status(
-                    installation_id, panel, capabilities, hash_token, session_data, include_power=False,
+                current_status, _, _ = await self._get_current_panel_status(
+                    installation_id, panel, capabilities, hash_token, session_data, include_diagnostics=False,
                 )
 
             async def command_transport() -> dict[str, Any]:
@@ -377,21 +403,25 @@ class AlarmClient(BaseClient):
 
     async def _get_current_panel_status(
         self, installation_id: str, panel: str, capabilities: str,
-        hash_token: str | None, session_data: Dict[str, Any], *, include_power: bool = True,
-    ) -> tuple[str, PanelPowerSample | None]:
+        hash_token: str | None, session_data: Dict[str, Any], *, include_diagnostics: bool = True,
+    ) -> tuple[str, PanelPowerSample | None, WifiConnectionSample | None]:
         """Read the same inexpensive status used by the native home screen."""
-        query = PANEL_STATUS_WITH_POWER_QUERY if include_power else PANEL_STATUS_QUERY
-        result = await self._execute_alarm_graphql(
-            "Status", query, {"numinst": installation_id},
-            installation_id, panel, capabilities, hash_token, session_data,
-        )
-        if "errors" in result:
-            errors = result["errors"]
-            if not (include_power and isinstance(errors, list) and errors and all(
-                isinstance(error, dict) and error.get("path") == ["xSStatus", "powerStatus"] for error in errors
-            )):
-                raise MyVerisureError("Current panel status unavailable")
-            include_power = False
+        include_wifi = include_diagnostics and self._wifi_status_field_supported
+        query = PANEL_STATUS_QUERY
+        if include_diagnostics:
+            query = PANEL_STATUS_WITH_DIAGNOSTICS_QUERY if include_wifi else PANEL_STATUS_WITH_POWER_QUERY
+
+        async def read(document: str) -> dict[str, Any]:
+            return await self._execute_alarm_graphql(
+                "Status", document, {"numinst": installation_id},
+                installation_id, panel, capabilities, hash_token, session_data,
+            )
+
+        result = await read(query)
+        if include_wifi and _wifi_status_field_unsupported(result):
+            self._wifi_status_field_supported = include_wifi = False
+            result = await read(PANEL_STATUS_WITH_POWER_QUERY)
+        unavailable = _status_unavailable_fields(result, include_diagnostics)
         data = result.get("data")
         payload = data.get("xSStatus") if isinstance(data, dict) else None
         if not isinstance(payload, dict):
@@ -399,8 +429,13 @@ class AlarmClient(BaseClient):
         code = payload.get("status")
         if not isinstance(code, str) or not code.strip():
             raise MyVerisureError("Current panel status unavailable")
-        power = panel_power_sample(payload.get("powerStatus"), time.time()) if include_power else None
-        return code, power
+        if not include_diagnostics:
+            return code, None, None
+        now = time.time()
+        power = None if "powerStatus" in unavailable else panel_power_sample(payload.get("powerStatus"), now)
+        wifi = (wifi_connection_sample(payload.get("wifiConnected"), now)
+                if include_wifi and "wifiConnected" not in unavailable else None)
+        return code, power, wifi
 
     # Helper methods for direct GraphQL execution
     async def _execute_check_alarm_direct(

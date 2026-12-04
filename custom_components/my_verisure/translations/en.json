@@ -900,6 +900,9 @@
       "open_verisure_contract": {
         "name": "Open Verisure installation contract"
       },
+      "open_verisure_wifi_signal": {
+        "name": "Open Verisure panel Wi-Fi signal"
+      },
       "open_connected_camera_inventory": {
         "name": "Open Verisure camera inventory"
       },

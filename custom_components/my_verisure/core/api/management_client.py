@@ -16,6 +16,7 @@ from typing import Any, cast
 from ..application.device_inventory import InventoryDevice
 from ..application.invoices import INVOICES_UNAVAILABLE, Invoice, InvoiceScope, InvoiceTarget, invoice_observation
 from ..application.contract_document import ContractAccess, ContractRequest, ContractVerification
+from ..application.wifi_signal import WIFI_SIGNAL_UNAVAILABLE, WifiSignal, WifiSignalScope, wifi_signal
 from ..application.private_pdf import private_pdf_contents
 from .contract_document_client import ContractDocumentClient
 from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
@@ -423,6 +424,27 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError(DOORBELL_UNAVAILABLE) from None
 
+    async def wifi_signal(
+        self, context: ManagementContext, scope: WifiSignalScope, guard: Callable[[], None],
+    ) -> WifiSignal:
+        wire = self._private_management_wire(context, scope, guard)
+        query, status = (q.WIFI_SIGNAL_LEGACY, q.WIFI_SIGNAL_LEGACY_STATUS) if scope.legacy else (
+            q.WIFI_SIGNAL_CU, q.WIFI_SIGNAL_CU_STATUS,
+        )
+        accepted = False
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                initial = await wire.read(query, expect_result=False, guard=guard)
+                accepted = initial.get("res") in ("OK", "WAIT")
+                result = await wire.wait_for_completion(initial, status, {}, accept_immediate=False, guard=guard)
+                return wifi_signal(result, scope)
+        except ManagementVerificationRequired as exc:
+            if not accepted:
+                raise
+            raise ManagementVerificationRequired(sms=exc.reason == "sms_verification_required", operation_accepted=True) from None
+        except TimeoutError:
+            raise ManagementError(WIFI_SIGNAL_UNAVAILABLE) from None
+
     async def change_svk_sound(
         self, context: ManagementContext, review: SvkSoundReview, desired: SvkSoundSettings, guard: Callable[[], None],
     ) -> tuple[SvkSoundSnapshot, bool]:
@@ -589,7 +611,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SystemInformationScope | ConectameStatusScope | SvkSoundScope | DoorbellScope | InvoiceScope | ContractAccess,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SystemInformationScope | ConectameStatusScope | SvkSoundScope | DoorbellScope | InvoiceScope | ContractAccess | WifiSignalScope,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()

@@ -24,6 +24,7 @@ from .remote_revision_entities import RemoteRevisionButton, RemoteRevisionReport
 from .legacy_users_entities import async_discover_legacy_users
 from .invoices_entities import InvoicesButton
 from .contract_document_entities import ContractDocumentButton
+from .wifi_signal_entities import WifiSignalButton
 from .connected_camera_inventory_entities import ConnectedCameraInventoryButton
 from .smart_lock_status_entities import async_discover_smart_lock_status
 from .system_information_entities import SystemInformationButton
@@ -178,6 +179,7 @@ async def async_setup_entry(
     async_discover_legacy_users(config_entry, async_add_entities)
     async_discover_private_installation_link(config_entry, async_add_entities, InvoicesButton)
     async_discover_private_installation_link(config_entry, async_add_entities, ContractDocumentButton)
+    async_discover_private_installation_link(config_entry, async_add_entities, WifiSignalButton)
     async_discover_private_installation_link(config_entry, async_add_entities, LongTermScheduleButton)
     async_discover_private_installation_link(config_entry, async_add_entities, ActionPlanOverviewButton)
     async_discover_private_installation_link(config_entry, async_add_entities, ContactLanguageButton)

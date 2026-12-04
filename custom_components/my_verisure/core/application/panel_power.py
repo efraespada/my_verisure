@@ -8,7 +8,8 @@ from hashlib import sha256
 import json
 from typing import Any, Literal, TypedDict, cast
 
-from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementContext, ManagementError
+from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementContext
+from .panel_observation import panel_snapshot_context, take_panel_sample
 
 
 POWER_UNAVAILABLE = "The Verisure panel power status is unavailable"
@@ -47,40 +48,18 @@ class PanelPowerReceipt:
     observed_at: float
 
 
-def _snapshot_scope(snapshot: dict[str, Any], installation_id: str, session: object) -> str | None:
-    detail = snapshot.get("detailed_installation")
-    installation = detail.get("installation") if isinstance(detail, Mapping) else None
-    if not isinstance(installation, Mapping):
-        return None
-    panel, capabilities = installation.get("panel"), installation.get("capabilities")
-    if not isinstance(panel, str) or not isinstance(capabilities, str):
-        return None
-    try:
-        context = ManagementContext.from_snapshot(snapshot, installation_id, panel, capabilities)
-    except ManagementError:
-        return None
-    return panel_power_scope(context, session)
-
-
 def bind_panel_power(snapshot: dict[str, Any], installation_id: str, session: object) -> None:
     """Move the optional diagnostic out of the alarm zones of an accepted read."""
     snapshot.pop("panel_power_receipt", None)
-    alarm = snapshot.get("alarm_status")
-    if not isinstance(alarm, Mapping):
-        return
-    zones = alarm.get("data")
-    if not isinstance(zones, Mapping) or "panel_power" not in zones:
-        return
-    data = dict(zones)
-    sample = data.pop("panel_power")
-    snapshot["alarm_status"] = {**alarm, "data": data}
+    sample = take_panel_sample(snapshot, "panel_power")
     if not isinstance(sample, Mapping) or set(sample) != {"power", "observed_at"}:
         return
     value, observed = sample["power"], sample["observed_at"]
     if (not isinstance(value, str) or value not in _POWER.values()
             or type(observed) not in (int, float) or not 0 <= observed <= 2**53 - 1):
         return
-    scope = _snapshot_scope(snapshot, installation_id, session)
+    context = panel_snapshot_context(snapshot, installation_id)
+    scope = panel_power_scope(context, session) if context is not None else None
     if scope is not None:
         snapshot["panel_power_receipt"] = PanelPowerReceipt(scope, cast(PowerState, value), observed)
 

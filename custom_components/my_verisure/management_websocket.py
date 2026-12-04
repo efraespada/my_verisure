@@ -90,6 +90,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
     incidents = coordinator.incident_history_scope()
     invoices = coordinator.invoice_scope()
     contract = coordinator.contract_access()
+    wifi_signal = coordinator.wifi_signal_scope()
     return {"entries": entries, "selected": {**view, "entry_id": entry.entry_id, "devices": devices,
                                              "panel_delays": coordinator.management_panel_settings(), "routines": coordinator.management_routines(),
                                              "history": coordinator.management_history(),
@@ -112,6 +113,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
                                              "incident_history_scope": incidents.binding if incidents is not None else None,
                                              "invoice_scope": invoices.binding if invoices is not None else None,
                                              "contract_scope": contract.binding if contract is not None else None,
+                                             "wifi_signal_scope": wifi_signal.binding if wifi_signal is not None else None,
                                              "key_activity_view": coordinator.key_activity_view()}}
 
 

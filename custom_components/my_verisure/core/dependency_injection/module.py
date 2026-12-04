@@ -51,6 +51,7 @@ from ..application.long_term_schedule import LongTermScheduleRepository
 from ..application.incident_history import IncidentHistoryRepository
 from ..application.invoices import InvoiceRepository
 from ..application.contract_document import ContractRepository
+from ..application.wifi_signal import WifiSignalRepository
 from ..application.remote_revision import RemoteRevisionReportRepository
 from ..application.protected_codewords_port import CodewordsRepository
 from ..application.protected_user_pin_port import UserPinRepository
@@ -225,6 +226,11 @@ class MyVerisureModule(Module):
     @provider
     def provide_contract_repository(self, management: ManagementRepository) -> ContractRepository:
         return cast(ContractRepository, management)
+
+    @singleton
+    @provider
+    def provide_wifi_signal_repository(self, management: ManagementRepository) -> WifiSignalRepository:
+        return cast(WifiSignalRepository, management)
 
     @singleton
     @provider

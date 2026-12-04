@@ -86,11 +86,44 @@ async def test_power_only_graphql_error_preserves_existing_alarm_status_without_
     client._execute_query_direct.assert_awaited_once()
 
 
+@pytest.mark.parametrize("optional_errors", [[], ["wifiConnected"], ["powerStatus"], ["wifiConnected", "powerStatus"]])
+async def test_optional_panel_diagnostics_are_independent_without_an_extra_read(tmp_path, optional_errors):
+    client = AlarmClient(SessionManager(file_manager=FileManager(tmp_path)))
+    client._get_current_credentials = Mock(return_value=("synthetic-session", {"user": "synthetic"}))
+    payload = {"data": {"xSStatus": {"status": "D", "powerStatus": "W", "wifiConnected": True}}}
+    if optional_errors:
+        payload["errors"] = [{"path": ["xSStatus", field]} for field in optional_errors]
+    client._execute_query_direct = AsyncMock(return_value=payload)
+    state = await client.get_current_alarm_status("synthetic-house", "SDVFAST", "synthetic-caps")
+    assert state["internal"]["total"]["status"] is False
+    for field, private in [("wifiConnected", "panel_wifi"), ("powerStatus", "panel_power")]:
+        assert (private in state) == (field not in optional_errors)
+    client._execute_query_direct.assert_awaited_once()
+
+
+async def test_schema_without_wifi_falls_back_once_and_preserves_power(tmp_path):
+    client = AlarmClient(SessionManager(file_manager=FileManager(tmp_path)))
+    client._get_current_credentials = Mock(return_value=("synthetic-session", {"user": "synthetic"}))
+    legacy = {"data": {"xSStatus": {"status": "D", "powerStatus": "W"}}}
+    client._execute_query_direct = AsyncMock(side_effect=[
+        {"errors": [{"message": 'Cannot query field "wifiConnected" on type "PanelState".'}]},
+        legacy, legacy,
+    ])
+    for _ in range(2):
+        state = await client.get_current_alarm_status("synthetic-house", "SDVFAST", "synthetic-caps")
+        assert state["internal"]["total"]["status"] is False
+        assert state["panel_power"]["power"] == "battery"
+        assert "panel_wifi" not in state
+    queries = [call.args[0] for call in client._execute_query_direct.await_args_list]
+    assert ["wifiConnected" in query for query in queries] == [True, False, False]
+
+
 async def test_command_preflight_can_select_legacy_status_only(tmp_path):
     client = AlarmClient(SessionManager(file_manager=FileManager(tmp_path)))
     client._execute_query_direct = AsyncMock(return_value={"data": {"xSStatus": {"status": "D", "powerStatus": "P"}}})
     result = await client._get_current_panel_status(
-        "synthetic-house", "panel", "caps", "session", {"user": "synthetic"}, include_power=False,
+        "synthetic-house", "panel", "caps", "session", {"user": "synthetic"}, include_diagnostics=False,
     )
-    assert result == ("D", None)
+    assert result == ("D", None, None)
     assert "powerStatus" not in client._execute_query_direct.await_args.args[0]
+    assert "wifiConnected" not in client._execute_query_direct.await_args.args[0]
