@@ -26,6 +26,7 @@ import { KeyTrackingFlow } from "./key-tracking-flow.js";
 import { KeyActivity, keyActivityAllowed } from "./key-activity.js";
 import { routinesView } from "./routines-view.js";
 import { historyView } from "./history-view.js";
+import { ActivityPhotoRead, activityPhotoTargets } from "./activity-photo.js";
 import { inboxSelections } from "./history.js";
 import { InboxReadFlow } from "./inbox-read-flow.js";
 import { contactModel, contactsAllowed } from "./contact-states.js";
@@ -1384,6 +1385,7 @@ class MyVerisurePanel extends LitElement {
     this._smartLockStatus = null;
     this._smartLockSettings = null;
     this._sensorSuspensions = null;
+    this._activityPhoto = null;
     this._suspensionSelection = null;
     this._systemInformation = null;
     this._svkSound = null;
@@ -1496,6 +1498,8 @@ class MyVerisurePanel extends LitElement {
     this._smartLockStatus = new SmartLockStatusRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._smartLockSettings = new SmartLockSettingsRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._sensorSuspensions = new SensorSuspensionsRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._activityPhoto = new ActivityPhotoRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++,
+      undefined, () => this._controller.wall());
     this._systemInformation = new SystemInformationRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._svkSound = new SvkSoundRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._doorbell = new DoorbellRoutingRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
@@ -1539,6 +1543,7 @@ class MyVerisurePanel extends LitElement {
     this._smartLockStatus?.clear();
     this._smartLockSettings?.clear();
     this._sensorSuspensions?.clear();
+    this._activityPhoto?.clear();
     this._suspensionSelection = null;
     this._systemInformation?.clear();
     this._svkSound?.clear();
@@ -1560,6 +1565,7 @@ class MyVerisurePanel extends LitElement {
     this._smartLockStatus?.reconcile(selected);
     this._smartLockSettings?.reconcile(selected);
     this._sensorSuspensions?.reconcile(selected);
+    this._activityPhoto?.reconcile(selected);
     this._systemInformation?.reconcile(selected);
     this._svkSound?.reconcile(selected);
     this._doorbell?.reconcile(selected);
@@ -1585,8 +1591,10 @@ class MyVerisurePanel extends LitElement {
     if (power?.state === "reported") expiries.push(power.expiresAt);
     const exceptions = this._panelExceptions?.reading();
     if (exceptions?.state === "reported") expiries.push(exceptions.expires_at);
+    const photo = this._activityPhoto?.visible(this._controller.state.selected, this._controller.history());
+    if (photo) expiries.push(photo.selection.expiresAt);
     const reads = [this._doorbell, this._invoices, this._contract, this._wifiSignal, this._panelExceptions,
-      this._smartLockSettings, this._sensorSuspensions]
+      this._smartLockSettings, this._sensorSuspensions, this._activityPhoto]
       .filter(read => read?.state);
     const wait = Math.min(...reads.map(read => read.state.expiry - read.now()), (Math.min(...expiries) - now) * 1000);
     if (Number.isFinite(wait)) this._observationTimer = setTimeout(() => {
@@ -1607,8 +1615,17 @@ class MyVerisurePanel extends LitElement {
     if (!this._controller) return html``;
     const epoch = this._routineEpoch, selected = this._controller.state.selected, model = this._controller.history();
     const scope = { entry: selected?.entry_id, instance: model.instance };
+    const photoAllowed = this.hass?.user?.is_admin === true && typeof this.hass.fetchWithAuth === "function";
     return historyView({ selected, model, language: this.hass?.language,
       formatTime: value => this._time(value), button: (...args) => this._button(...args), busy, scopeKey: epoch,
+      photoTargets: photoAllowed ? activityPhotoTargets(selected, model, this._controller.wall()) : null,
+      photo: photoAllowed ? this._activityPhoto?.visible(selected, model) : null,
+      onPhoto: target => {
+        if (this.isConnected && this._routineEpoch === epoch && !this._privateActive()
+          && this.hass.user?.is_admin === true && this._controller.state.selected === selected
+          && !this._controller.state.busy && !this._controller.state.loading) this._activityPhoto.readSelection(selected, target);
+      },
+      onPhotoHide: () => this._activityPhoto.clear(),
       inbox: this._inboxRead, onInboxEdit: (source, selection) => {
         const current = this._controller?.state.selected;
         if (!this.isConnected || this._privateActive() || this._routineEpoch !== epoch || !current
@@ -2846,6 +2863,7 @@ class MyVerisurePanel extends LitElement {
       || !!this._smartLockStatus?.state?.pending
       || !!this._smartLockSettings?.state?.pending
       || !!this._sensorSuspensions?.state?.pending
+      || !!this._activityPhoto?.state?.pending
       || !!this._systemInformation?.state?.pending
       || !!this._svkSound?.state?.pending
       || !!this._doorbell?.state?.pending

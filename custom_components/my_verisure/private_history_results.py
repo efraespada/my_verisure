@@ -15,6 +15,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
+from .core.application.activity_photos import ActivityPhotoOrigin, ActivityPhotoSelection
 from .core.application.management import ManagementAction, ManagementContext, ManagementError
 from .core.application.inbox_read_state import InboxReadDialogue, InboxReadRequest, InboxSelection
 from .core.application.private_history import InboxPage
@@ -81,6 +82,13 @@ class PrivateHistoryResults:
         self._synchronize()
         try:
             return self._state.inbox_message(selection, now=self._hass.loop.time())
+        finally:
+            self._schedule()
+
+    def activity_photo(self, selection: ActivityPhotoSelection) -> ActivityPhotoOrigin:
+        self._synchronize()
+        try:
+            return self._state.activity_photo(selection, now=self._hass.loop.time())
         finally:
             self._schedule()
 

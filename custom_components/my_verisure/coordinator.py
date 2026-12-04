@@ -71,6 +71,9 @@ from .core.application.smart_lock_settings import (
 from .core.application.sensor_suspensions import (
     SENSOR_SUSPENSIONS_UNAVAILABLE, SensorSuspensions, SensorSuspensionsRepository, SensorSuspensionsScope, suspension_targets,
 )
+from .core.application.activity_photos import (
+    ACTIVITY_PHOTO_UNAVAILABLE, ActivityPhoto, ActivityPhotoRepository, ActivityPhotoScope, ActivityPhotoSelection,
+)
 from .core.application.system_information import (
     SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationRepository, SystemInformationScope,
 )
@@ -2459,6 +2462,35 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
     def management_history(self) -> dict[str, Any]:
         results = self.__dict__.get("_private_history_results")
         return results.view() if results is not None else {}
+
+    @callback
+    def activity_photo_scope(self) -> ActivityPhotoScope | None:
+        try:
+            context = self._private_installation_context(ACTIVITY_PHOTO_UNAVAILABLE)
+            return ActivityPhotoScope.open(context, self.get_session_hash())
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_activity_photo(
+        self, binding: str, selection: ActivityPhotoSelection, user_allowed: Callable[[], bool],
+    ) -> ActivityPhoto:
+        scope = self.activity_photo_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(ACTIVITY_PHOTO_UNAVAILABLE)
+        history = self._history_results()
+        origin = history.activity_photo(selection)
+
+        def guard() -> None:
+            if not user_allowed() or self.activity_photo_scope() != scope or history.activity_photo(selection) != origin:
+                raise ManagementError(ACTIVITY_PHOTO_UNAVAILABLE)
+
+        async def read() -> ActivityPhoto:
+            repository = self.composition_root.get(cast(type[ActivityPhotoRepository], ActivityPhotoRepository))
+            context = self._private_installation_context(ACTIVITY_PHOTO_UNAVAILABLE)
+            return await repository.activity_photo(context, scope, origin, guard)
+
+        return await self._async_read_private_installation(guard, read)
 
     def _contact_scope(self) -> ContactReadScope | None:
         try:

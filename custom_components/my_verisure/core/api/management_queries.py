@@ -35,6 +35,11 @@ ACTIVITY = Query(
     "timeFilter: $timeFilter, singleActivityFilter: $singleActivityFilter, dateFrom: $dateFrom, dateTo: $dateTo}",
     "res reg { idSignal time type signalType alias device deviceName myVerisureUser source img incidenceId }",
 )
+ACTIVITY_PHOTO = Query(
+    "xSGetThumbnail", "numinst: String!, panel: String!, device: String, zoneId: String, idSignal: String",
+    "numinst: $numinst, device: $device, panel: $panel, zoneId: $zoneId, idSignal: $idSignal",
+    "idSignal deviceCode image", operation_name="mkGetThumbnail", response_limit=3 * 1024 * 1024,
+)
 KEY_ACTIVITY = Query(
     "xSActV2",
     f"{_NUMINST}, panel: String, offset: Int, numRows: Int, timeFilter: TimeFilter!, "

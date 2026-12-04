@@ -16,8 +16,9 @@ from typing import Any
 from uuid import uuid4
 
 from .inbox_read_state import InboxSelection
+from .activity_photos import ACTIVITY_PHOTO_UNAVAILABLE, ActivityPhotoOrigin, ActivityPhotoOrigins, ActivityPhotoSelection
 from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementAction as A, ManagementContext, ManagementError
-from .private_history import ActivityPage, InboxPage, merge_history_items, validate_history_result
+from .private_history import ActivityPage, ActivityPageResult, InboxPage, merge_history_items, validate_history_result
 
 HISTORY_ACTIONS = frozenset({A.LIST_ACTIVITY, A.LIST_INBOX, A.GET_INBOX_COUNTS})
 _ACTIONS = {"activity": A.LIST_ACTIVITY, "inbox_ALARM": A.LIST_INBOX, "inbox_EVENT": A.LIST_INBOX, "counts": A.GET_INBOX_COUNTS}
@@ -69,6 +70,7 @@ class PrivateHistoryState:
         self._sources: dict[str, dict[str, Any]] = {}
         self._next: dict[str, Page] = {}
         self._inbox_origins: dict[str, dict[str, tuple[InboxPage, float] | None]] = {}
+        self._activity_photos = ActivityPhotoOrigins()
         self._pending: HistoryIntent | None = None
         self.revision = 0
 
@@ -79,6 +81,7 @@ class PrivateHistoryState:
         self._sources.clear()
         self._next.clear()
         self._inbox_origins.clear()
+        self._activity_photos.clear()
         self._pending = None
 
     def synchronize(self, context: ManagementContext | None, session: object) -> bool:
@@ -128,6 +131,8 @@ class PrivateHistoryState:
         self._sources[source] = _empty(self._sources[source], "pending")
         if not append:
             self._inbox_origins.pop(source, None)
+            if source == "activity":
+                self._activity_photos.clear()
         self._next.pop(source, None)
         self._pending = token
         self.revision += 1
@@ -142,6 +147,8 @@ class PrivateHistoryState:
         self._sources[token.source] = _empty(self._sources[token.source], "unconfirmed")
         self._next.pop(token.source, None)
         self._inbox_origins.pop(token.source, None)
+        if token.source == "activity":
+            self._activity_photos.clear()
         self._pending = None
         self.revision += 1
         return True
@@ -170,6 +177,11 @@ class PrivateHistoryState:
                     next_page = possible
                 if isinstance(token.page, InboxPage):
                     self._record_inbox_origins(token, value["items"], items, current + 300)
+                elif isinstance(result, ActivityPageResult):
+                    self._activity_photos.record(
+                        result.photos, {row["reference"] for row in items if row["has_media"] is True},
+                        current + 300, wall + 300,
+                    )
                 value.update(items=items, pages_read=pages_read, capped=len(combined) > 200 or more and not bounded)
             receipt = self.revision + 1
             cursor = sha256(json.dumps([self._scope, self._instance_id, token.source, receipt, _values(next_page)], sort_keys=True).encode()).hexdigest() if next_page is not None else None
@@ -229,21 +241,35 @@ class PrivateHistoryState:
                 self._inbox_origins.pop(source, None)
                 self.revision += 1
 
+    def activity_photo(self, selection: ActivityPhotoSelection, *, now: float) -> ActivityPhotoOrigin:
+        self.expire(now=now)
+        item = self._sources.get("activity")
+        if (selection.instance != self._instance_id or item is None or item["state"] != "confirmed"
+                or selection.receipt != item["receipt"]):
+            raise ManagementError(ACTIVITY_PHOTO_UNAVAILABLE)
+        return self._activity_photos.resolve(selection.reference)
+
     def expire(self, *, now: float) -> None:
         current = _clock(now)
         if self._pending is not None and current >= self._pending.deadline:
             self.fail(self._pending)
+        if self._activity_photos.expire(current):
+            self.revision += 1
         for source, item in self._sources.items():
             if item["expires_at"] is not None and current >= item["expires_at"]:
                 item.update(state="stale", value=None, expires_at=None, receipt=None, next_cursor=None)
                 self._next.pop(source, None)
                 self._inbox_origins.pop(source, None)
+                if source == "activity":
+                    self._activity_photos.clear()
                 self.revision += 1
 
     def next_expiry(self) -> float | None:
         deadlines = [item["expires_at"] for item in self._sources.values() if item["expires_at"] is not None]
         if self._pending is not None:
             deadlines.append(self._pending.deadline)
+        if (photo_deadline := self._activity_photos.next_expiry()) is not None:
+            deadlines.append(photo_deadline)
         return min(deadlines) if deadlines else None
 
     def view(self, context: ManagementContext | None, session: object, *, now: float) -> dict[str, Any]:
@@ -257,4 +283,8 @@ class PrivateHistoryState:
                     row["reference"] for row in item["value"]["items"]
                     if (origin := origins.get(row["reference"])) is not None and now < origin[1] and self._editable(row)
                 ] if item["state"] == "confirmed" else []
+            if source == "activity" and item["state"] == "confirmed":
+                photos = self._activity_photos.view()
+                if photos:
+                    item["photos"] = photos
         return {"instance_id": self._instance_id, "sources": sources}

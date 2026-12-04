@@ -581,8 +581,11 @@ la fecha de recepción de cada página. La colección se limita a 200 registros 
 Consultar un mensaje conserva su estado leído o sin leer. **Noticias** depende
 del transporte nativo de la app oficial; los contadores publicados no equivalen
 a todo el buzón. «Desconocido», cero y una lista vacía se muestran por separado.
-El cuerpo se muestra como texto literal. Las referencias a medios son
-informativas y no solicitan imágenes.
+El cuerpo se muestra como texto literal. En un evento de Actividad compatible,
+**Ver foto del evento** abre la imagen guardada junto al registro.
+**Ocultar foto del evento** la retira. Cambiar de vista, perder el permiso o
+caducar la página retira también la foto. Abrir la foto histórica no activa la
+cámara.
 
 En la ficha de la instalación, **Estado de lectura del buzón** abre el mismo
 buzón privado que ves en el panel. Consulta una página y elige **Marcar como

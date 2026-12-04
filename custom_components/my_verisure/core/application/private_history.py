@@ -16,6 +16,7 @@ import re
 from typing import Any, TypeGuard
 
 from .management import ManagementError
+from .activity_photos import ActivityPhotoCandidate, activity_photo_candidate
 
 _INVALID = "Verisure returned an invalid private history page"
 _REQUEST = "Choose a bounded history source, page and filter"
@@ -145,25 +146,41 @@ def _kind(value: object) -> str | int | None:
     return value if _integer(value, 999999) else _text(value, 64)
 
 
+class ActivityPageResult(dict[str, Any]):
+    """Carry the private resolver inputs separately from the service result fields."""
+
+    def __init__(self, value: dict[str, Any], photos: tuple[ActivityPhotoCandidate, ...]) -> None:
+        super().__init__(value)
+        self.photos = photos
+
+
 def activity_page(payload: object, request: ActivityPage, installation: object) -> dict[str, Any]:
     """Return private literal records, never live events or executable media."""
     scope = _scope(installation)
     rows = _rows(payload, "reg", request.limit)
     items = []
+    photos = []
     for row in rows:
         identity = _identity(row.get("idSignal"))
         time, kind = _text(row.get("time"), 64), _kind(row.get("type"))
         device = _identity(row.get("device"))
         image, incident = row.get("img"), row.get("incidenceId")
+        reference = _reference(scope, "activity", [identity, time, kind, device]) if identity is not None else None
+        has_media = image > 0 if _integer(image, 999999) else None
+        if reference is not None and identity is not None:
+            candidate = activity_photo_candidate(reference, identity, device, has_media is True)
+            if candidate is not None:
+                photos.append(candidate)
         items.append({
-            "reference": _reference(scope, "activity", [identity, time, kind, device]) if identity is not None else None,
+            "reference": reference,
             "title": _text(row.get("alias")), "kind": kind, "signal_type": _kind(row.get("signalType")),
             "device_name": _text(row.get("deviceName")), "actor": _text(row.get("myVerisureUser")),
             "source": _text(row.get("source")), "occurred_at": time,
-            "has_media": image > 0 if _integer(image, 999999) else None,
+            "has_media": has_media,
             "incident_reported": _identity(incident) is not None if "incidenceId" in row else None,
         })
-    return {"items": merge_history_items(items), "offset": request.offset, "limit": request.limit, "more_possible": len(rows) == request.limit}
+    return ActivityPageResult({"items": merge_history_items(items), "offset": request.offset, "limit": request.limit,
+                               "more_possible": len(rows) == request.limit}, tuple(photos))
 
 
 def inbox_rows(payload: object, request: InboxPage) -> tuple[int, list[Mapping[str, Any]]]:

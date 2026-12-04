@@ -52,6 +52,7 @@ Expose history by explicit source and range. Sources can share a view while keep
 | Source | Contract and scope |
 |---|---|
 | Activity | `ActV2Timeline` and `ActV2Home` read `xSActV2`. The timeline uses 30-row offset pages and LASTMONTH or BETWEENTIMESTAMPS. Service TIMELINE is 506. `xSGetSignals` belongs to lock operation/state resolution, not general historical activity |
+| Activity event still | For a current event with reported media, one `xSGetThumbnail` read uses the original device and signal identity with the authorized installation and panel. The separate Media Platform branch and detection metadata have independent contracts |
 | Focused key activity | The official legacy Keyring passes the selected key's slot and alias to `xSActV2` with the keys/remotes signal group. Requires Keyring and timeline grants, a fresh key observation and matching returned attribution. Each request shows one page of the last month |
 | Counters | `NotificationsNotifier` exposes category/unread information. Message bodies require a separate source |
 | Inbox | `xSGetNotificationsInbox` reads ALARM/EVENT by category and zero-based page, under MAILBOX service 89. Native `notifications.*` supplies NEWS listing/detail/count/deletion. A rollout flag and `newDesignInbox` metadata select official presentation; neither proves a different transport or permission |
@@ -120,11 +121,24 @@ five-minute roster lifetime covers galleries as well as event lists. The
 provider has a distinct Media Platform branch for some events.
 [Historical photo and report evidence](../docs/validation/2026-12-03-incident-photos.md)
 
+Activity keeps the provider signal and detector with a confirmed page. The
+private read requires the current instance, receipt and event reference.
+Continuation preserves the original five-minute photo lifetime. Ambiguous
+signals lose photo access, and replacing or invalidating the collection discards
+its photo references. The authenticated endpoint checks HA administrator
+authority, the active token and Verisure owner scope before and after the
+bounded thumbnail read. The adapter verifies signal and device identity and
+sanitizes the static image before delivery. [Activity photo evidence](../docs/validation/2026-12-04-activity-photos.md)
+
 ## 9. UI/UX and content contract
 
 Label “Activity”, “Inbox message”, “Notice received” and “Verified result”. Show provider source, timestamps, uncertainty and pagination. If an inbox provider lacks supported transport, show “Inbox unavailable for this account or device”.
 
-The current panel distinguishes the supported ALARM/EVENT categories from native NEWS, and reported category counts from complete-mailbox totals. It shows literal bounded body/actor text and provider occurrence strings, with separate page receipt times. Supported group filters use the official static signal membership; dates retain provider wall-clock semantics. The installation timeline and focused key activity show English or Spanish descriptions for 129 known event types and keep the provider code visible. Power codes 25 and 26 use a direction-neutral description while code 509 and unknown event types retain their literal values. The native installation link opens the timeline without a provider request. Historical media/incident references are informational and issue no capture or action. [Activity descriptions](../docs/validation/2026-12-04-activity-event-descriptions.md)
+The current panel distinguishes the supported ALARM/EVENT categories from native NEWS, and reported category counts from complete-mailbox totals. It shows literal bounded body/actor text and provider occurrence strings, with separate page receipt times. Supported group filters use the official static signal membership; dates retain provider wall-clock semantics. The installation timeline and focused key activity show English or Spanish descriptions for 129 known event types and keep the provider code visible. Power codes 25 and 26 use a direction-neutral description while code 509 and unknown event types retain their literal values. The native installation link opens the timeline without a provider request. [Activity descriptions](../docs/validation/2026-12-04-activity-event-descriptions.md)
+
+**Open event photo** opens a reported GraphQL still directly in its eligible
+Activity record. Hide, expiry, navigation and permission loss remove the
+displayed image. Other media markers remain informational. [Activity photo evidence](../docs/validation/2026-12-04-activity-photos.md)
 
 ## 10. Failure, recovery and cleanup
 
@@ -172,6 +186,7 @@ Document source availability, observed category coverage, filter bounds and priv
 | HIST-2, HIST-4, HIST-7–8 | Existing notification admission, verification and incident adapters, with [notification tests and live evidence](notification-observability-and-automation.md) |
 | HIST-1, HIST-3, HIST-5–7 | Private read policy/state, actual HA services/native registry, Node policy/controller and compiled synthetic browser cases in the current surface report. Household page/permission acceptance remains open |
 | HIST-2 | Actual HA history/continuation/expiry checks with the live notification hub and advanced event bus; no history replay or notification hint |
+| HIST-2–4, HIST-7 | Activity photo policy and HA route tests cover page provenance, bounded static image validation, invalidated reads and private delivery. A compiled panel fixture checks inline display, absence of a read on navigation and removal on permission loss. [Activity photo evidence](../docs/validation/2026-12-04-activity-photos.md) |
 
 ## 18. Implementation or maintenance sequence
 
@@ -181,7 +196,9 @@ The [private history plan](../docs/superpowers/plans/2026-12-02-private-history-
 with the [incident detail plan](../docs/superpowers/plans/2026-12-03-incident-detail.md),
 record the implementation and synthetic acceptance. Validate equivalent
 authorized household activity, ALARM/EVENT, counters, read-state changes and
-incident history, timelines and historical GraphQL photos independently. NEWS,
+incident history, timelines and historical GraphQL photos independently.
+The [Activity photo plan](../docs/superpowers/plans/2026-12-04-activity-photos.md)
+tracks the separate timeline thumbnail delivery. NEWS,
 deletion, Media Platform and incident report generation require their own
 scoped acceptance.
 

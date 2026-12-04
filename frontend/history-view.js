@@ -17,6 +17,9 @@ const messages = {
     from: "Provider date from", to: "Provider date to", filters: "Filters for a new activity read", all: "All events", alarm_status: "Alarm state", powercuts: "Power cuts",
     warnings: "Warnings", media: "Images and video events", keys: "Keys and remotes", doorlocks: "Lock events", lastmonth: "With no dates, Verisure uses its last-month filter.",
     media_note: "Historical media reference", incident_note: "Reported incident reference",
+    activity_photo_open: "Open event photo", activity_photo_hide: "Hide event photo", activity_photo_description: "Historical event photo",
+    activity_photo_unavailable: "The selected historical photo is unavailable.",
+    activity_photo_verification: "Verify access in the official Verisure app.", activity_photo_paused: "Verisure is temporarily limiting requests.",
     inbox_mark_read: "Mark as read", inbox_mark_unread: "Mark as unread", inbox_read_review: "Inbox read state",
     inbox_confirm: "Confirm this change in Verisure", cancel: "Cancel", send: "Send SMS", phone: "Verification phone", otp: "Six-digit SMS code",
     verify: "Verify and save", inbox_read_input_invalid: "Check the selected option or code.",
@@ -37,6 +40,9 @@ const messages = {
     from: "Fecha del proveedor desde", to: "Fecha del proveedor hasta", filters: "Filtros para una nueva consulta de actividad", all: "Todos los eventos", alarm_status: "Estado de la alarma", powercuts: "Cortes de energía",
     warnings: "Avisos", media: "Eventos de imágenes y vídeo", keys: "Llaves y mandos", doorlocks: "Eventos de cerradura", lastmonth: "Sin fechas, Verisure utiliza su filtro del último mes.",
     media_note: "Referencia a medios históricos", incident_note: "Referencia a una incidencia informada",
+    activity_photo_open: "Ver foto del evento", activity_photo_hide: "Ocultar foto del evento", activity_photo_description: "Foto histórica del evento",
+    activity_photo_unavailable: "La foto histórica seleccionada no está disponible.",
+    activity_photo_verification: "Verifica el acceso en la app oficial de Verisure.", activity_photo_paused: "Verisure está limitando temporalmente las consultas.",
     inbox_mark_read: "Marcar como leído", inbox_mark_unread: "Marcar como no leído", inbox_read_review: "Estado de lectura del buzón",
     inbox_confirm: "Confirmo el cambio en Verisure", cancel: "Cancelar", send: "Enviar SMS", phone: "Teléfono de verificación", otp: "Código SMS de seis dígitos",
     verify: "Verificar y guardar", inbox_read_input_invalid: "Comprueba la opción seleccionada o el código.",
@@ -48,7 +54,8 @@ const messages = {
   },
 };
 
-export function historyView({ selected, model, language, formatTime, button, onRead, busy, scopeKey, inbox, onInboxEdit }) {
+export function historyView({ selected, model, language, formatTime, button, onRead, busy, scopeKey, inbox, onInboxEdit,
+  photoTargets, photo, onPhoto, onPhotoHide }) {
   if (!model.sources.length) return html``;
   const m = messages[language?.startsWith("es") ? "es" : "en"];
   const t = key => m[key] ?? m.unknown;
@@ -83,12 +90,23 @@ export function historyView({ selected, model, language, formatTime, button, onR
   };
   const activityDetails = row => {
     const description = activityEventDescription(row.kind, language);
+    const target = photoTargets?.get(row.reference);
+    const opened = photo?.selection.reference === row.reference ? photo : null;
     return html`<dl>
       <dt>${m.type}</dt><dd>${description ? html`${description} <small>(${m.code} ${row.kind})</small>` : row.kind ?? m.unknown}</dd>
       ${row.actor !== null ? html`<dt>${m.actor}</dt><dd>${row.actor}</dd>` : ""}
       ${row.device_name !== null ? html`<dt>${m.device}</dt><dd>${row.device_name}</dd>` : ""}
       ${row.source !== null ? html`<dt>${m.source}</dt><dd>${row.source}</dd>` : ""}
-    </dl>${row.has_media === true ? html`<p>${m.media_note}</p>` : ""}${row.incident_reported === true ? html`<p>${m.incident_note}</p>` : ""}`;
+    </dl>
+    ${target ? button(m.activity_photo_open, () => onPhoto(target), busy)
+      : row.has_media === true ? html`<p>${m.media_note}</p>` : ""}
+    ${opened ? html`
+      ${button(m.activity_photo_hide, onPhotoHide)}
+      ${opened.pending ? html`<p role="status">${m.pending}</p>` : ""}
+      ${opened.error ? html`<p role="alert">${m[opened.error]}</p>` : ""}
+      ${opened.rows ? html`<div class="incident-gallery"><img src=${opened.rows} alt=${m.activity_photo_description} /></div>` : ""}
+    ` : ""}
+    ${row.incident_reported === true ? html`<p>${m.incident_note}</p>` : ""}`;
   };
   const records = (source, value, targets) => html`${!value.items.length ? html`<p>${m.empty}</p>` : ""}
     ${value.items.map(row => html`<article class="setting history-record">

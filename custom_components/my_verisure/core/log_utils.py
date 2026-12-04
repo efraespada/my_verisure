@@ -99,6 +99,7 @@ _REDACT_KEYS_NORM = frozenset(
         "devicenumber",
         "deviceid",
         "xsgetdevicescheduler",
+        "xsgetthumbnail",
         "connectedtorouter",
         "connectedtoap",
         "zoneid",

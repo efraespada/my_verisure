@@ -124,6 +124,8 @@ COMPLETE_MODULES = (
     "core/application/routine_settings_state.py",
     "routine_settings_results.py",
     "routine_management_entities.py",
+    "activity_photo_view.py",
+    "core/application/activity_photos.py",
     "core/application/private_history.py",
     "core/application/inbox_read_state.py",
     "core/api/inbox_read_state_client.py",
