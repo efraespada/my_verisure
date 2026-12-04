@@ -711,6 +711,13 @@ medición del sensor. A los cinco minutos, o si falla una nueva lectura, los
 datos anteriores quedan en una última consulta fechada, sin reintento automático.
 Estas tarjetas tienen validación sintética y todavía no están instaladas en casa.
 
+Si Verisure devuelve un sensor interior compatible, **Consultar umbrales de
+alerta** abre sus cuatro valores actuales. Introduce los nuevos límites y
+pulsa **Guardar umbrales de alerta**. HA comprueba los valores anteriores y
+vuelve a consultar a Verisure antes de confirmar el guardado. La revisión
+caduca a los cinco minutos. Si la nueva lectura detecta un cambio o el guardado
+queda sin confirmar, abre una revisión nueva.
+
 ## Contactos magnéticos en la rama de desarrollo
 
 Elige **Consultar contactos magnéticos** en el panel de My Verisure o en la

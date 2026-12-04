@@ -40,6 +40,7 @@ import { SensorSuspensionsRead, sensorSuspensionDevices, sensorSuspensionsScope 
 import { SystemInformationRead, systemInformationFields, systemInformationScope } from "./system-information.js";
 import { MaintenanceHistoryRead, maintenanceHistoryScope } from "./maintenance-history.js";
 import { comfortScope } from "./comfort.js";
+import { ComfortThresholdRead, comfortThresholdFields } from "./comfort-thresholds.js";
 import { SvkSoundRead, svkSoundDevices, svkSoundFields, svkSoundOptions, svkSoundPreset, svkSoundScope } from "./svk-sound.js";
 import { DoorbellRoutingRead, doorbellScope } from "./doorbell-routing.js";
 import { ReaderQuickLockingRead, readerQuickLockingScope } from "./reader-quick-locking.js";
@@ -472,6 +473,19 @@ const messages = {
     comfort_unavailable: "Comfort could not be read. Try again explicitly when requests are available.",
     comfort_verification: "Verify access in the official Verisure app.",
     comfort_paused: "Verisure is temporarily limiting requests.",
+    comfort_thresholds: "Comfort alert thresholds",
+    comfort_thresholds_read: "Read alert thresholds",
+    comfort_thresholds_save: "Save alert thresholds",
+    comfort_thresholds_hide: "Close alert thresholds",
+    comfort_thresholds_unavailable: "The alert thresholds could not be read.",
+    comfort_thresholds_reconcile: "Read the current alert thresholds before saving again.",
+    comfort_thresholds_verify_result: "Verify access in the official app, then read the current thresholds.",
+    comfort_thresholds_saved: "Verisure confirmed all four alert thresholds.",
+    comfort_thresholds_minimum_rule: "Enter whole numbers with each minimum below its maximum.",
+    comfort_temperature_min: "Minimum temperature (°C)",
+    comfort_temperature_max: "Maximum temperature (°C)",
+    comfort_humidity_min: "Minimum humidity (%)",
+    comfort_humidity_max: "Maximum humidity (%)",
     indoor: "Comfort sensors",
     outdoor: "Outdoor weather from Verisure",
     indoor_empty: "Verisure returned no Comfort sensors in this query.",
@@ -1018,6 +1032,19 @@ const messages = {
     comfort_unavailable: "No se pudo consultar Confort. Reintenta expresamente cuando las peticiones estén disponibles.",
     comfort_verification: "Verifica el acceso en la app oficial de Verisure.",
     comfort_paused: "Verisure está limitando temporalmente las consultas.",
+    comfort_thresholds: "Umbrales de alerta de Confort",
+    comfort_thresholds_read: "Consultar umbrales de alerta",
+    comfort_thresholds_save: "Guardar umbrales de alerta",
+    comfort_thresholds_hide: "Cerrar umbrales de alerta",
+    comfort_thresholds_unavailable: "No se pudieron consultar los umbrales de alerta.",
+    comfort_thresholds_reconcile: "Consulta los umbrales actuales antes de volver a guardar.",
+    comfort_thresholds_verify_result: "Verifica el acceso en la app oficial y después consulta los umbrales actuales.",
+    comfort_thresholds_saved: "Verisure confirmó los cuatro umbrales de alerta.",
+    comfort_thresholds_minimum_rule: "Introduce números enteros y un mínimo inferior al máximo en cada par.",
+    comfort_temperature_min: "Temperatura mínima (°C)",
+    comfort_temperature_max: "Temperatura máxima (°C)",
+    comfort_humidity_min: "Humedad mínima (%)",
+    comfort_humidity_max: "Humedad máxima (%)",
     indoor: "Sensores Confort",
     outdoor: "Clima exterior de Verisure",
     indoor_empty: "Verisure no ha devuelto sensores Confort en esta consulta.",
@@ -1423,6 +1450,7 @@ class MyVerisurePanel extends LitElement {
     super();
     this._revision = 0;
     this._controller = null;
+    this._comfortThresholds = null;
     this._protected = null;
     this._wifi = null;
     this._words = null;
@@ -1523,6 +1551,7 @@ class MyVerisurePanel extends LitElement {
     this._privateOpen = false;
     this._controller?.dispose();
     this._controller = null;
+    this._comfortThresholds = null;
     this.requestUpdate();
   }
   updated(changes) {
@@ -1628,6 +1657,7 @@ class MyVerisurePanel extends LitElement {
     this._systemInformation = new SystemInformationRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._activityExport = new ActivityExport((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._maintenanceHistory = new MaintenanceHistoryRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._comfortThresholds = new ComfortThresholdRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._svkSound = new SvkSoundRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._doorbell = new DoorbellRoutingRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._readerQuickLocking = new ReaderQuickLockingRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
@@ -1663,6 +1693,7 @@ class MyVerisurePanel extends LitElement {
   _privateActive() { return !!this._protected?.state.entryId || !!this._activation?.state.entryId || !!this._assignment?.state.entryId || !!this._tracking?.state.entryId || !!this._wifi?.state.entryId || !!this._words?.state.entryId || !!this._pins?.state.entryId || !!this._terminals?.state.entryId || !!this._visits?.state.entryId || !!this._batteries?.state.entryId || !!this._inboxRead?.state.entryId; }
   _clearInstallationReads() {
     this._controller?.clearComfort();
+    this._comfortThresholds?.clear();
     this._legacyUsers?.clear();
     this._longTermSchedule?.clear();
     this._actionPlans?.clear();
@@ -1688,6 +1719,8 @@ class MyVerisurePanel extends LitElement {
     this._panelExceptions?.clear();
   }
   _reconcileInstallationReads(selected) {
+    if (this._controller.comfortObservation().current) this._comfortThresholds?.reconcile(selected);
+    else this._comfortThresholds?.clear();
     this._legacyUsers?.reconcile(selected);
     this._longTermSchedule?.reconcile(selected);
     this._actionPlans?.reconcile(selected);
@@ -1729,7 +1762,7 @@ class MyVerisurePanel extends LitElement {
     const photo = this._activityPhoto?.visible(this._controller.state.selected, this._controller.history());
     if (photo) expiries.push(photo.selection.expiresAt);
     const reads = [this._doorbell, this._readerQuickLocking, this._incidents, this._invoices, this._contract, this._wifiSignal, this._panelExceptions,
-      this._smartLockSettings, this._sensorSuspensions, this._activityPhoto]
+      this._smartLockSettings, this._sensorSuspensions, this._activityPhoto, this._comfortThresholds]
       .filter(read => read?.state);
     const comfort = this._controller.comfortObservation().current;
     const comfortWait = comfort ? comfort.expires - this._controller.now() : Infinity;
@@ -1737,6 +1770,7 @@ class MyVerisurePanel extends LitElement {
     if (Number.isFinite(wait)) this._observationTimer = setTimeout(() => {
       this._observationTimer = null;
       for (const read of reads) read.reconcile(this._controller?.state.selected);
+      if (!this._controller?.comfortObservation().current) this._comfortThresholds?.clear();
       this._revision++;
     }, Math.max(1, wait + 1));
   }
@@ -2276,8 +2310,10 @@ class MyVerisurePanel extends LitElement {
     return html`<section id="comfort" aria-label=${this._t("comfort")}>
       <h2>${this._t("comfort")}</h2>
       ${this._button(this._t("read_comfort"), () => {
-        if (!this._privateActive() && this._controller === controller && comfortScope(controller.state.selected) === scope)
+        if (!this._privateActive() && this._controller === controller && comfortScope(controller.state.selected) === scope) {
+          this._comfortThresholds?.clear();
           controller.readComfort();
+        }
       }, busy)}
       ${data ? html`<div data-comfort-state=${observation.state}>
         ${observation.state !== "confirmed" ? html`<h3>${this._t("comfort_history")} · ${this._t(observation.state + "_state")}</h3>` : ""}
@@ -2286,10 +2322,17 @@ class MyVerisurePanel extends LitElement {
           <my-verisure-card-v1 .state=${cardState({ title: this._t("indoor"), headingLevel: 3 })}>
             ${data.devices === null ? html`<p>${this._t("indoor_unknown")}</p>` : !data.devices.length ? html`<p>${this._t("indoor_empty")}</p>` : html`
               <p><small>${this._t("sample_time_unknown")}</small></p>
-              ${data.devices.map((device, index) => html`<section class="setting" aria-label=${device.alias || this._t("comfort_sensor") + " " + (index + 1)}>
-                <h4>${device.alias || this._t("comfort_sensor") + " " + (index + 1)}</h4>
-                <dl class="readings">${this._reading(this._t("temperature"), device.temperature, " °C")}${this._reading(this._t("humidity"), device.humidity, " %")}</dl>
-              </section>`)}
+              ${data.devices.map((device, index) => {
+                const label = this._comfortDeviceLabel(device, index);
+                return html`<section class="setting" aria-label=${label}>
+                  <h4>${label}</h4>
+                  <dl class="readings">${this._reading(this._t("temperature"), device.temperature, " °C")}${this._reading(this._t("humidity"), device.humidity, " %")}</dl>
+                  ${observation.current && device.threshold ? this._button(this._t("comfort_thresholds_read") + " · " + label, () => {
+                    if (this._comfortThresholdAvailable(controller, device.threshold))
+                      this._comfortThresholds.readDevice(controller.state.selected, device.threshold);
+                  }, busy || !!this._comfortThresholds.state?.pending) : ""}
+                </section>`;
+              })}
             `}
           </my-verisure-card-v1>
           <my-verisure-card-v1 .state=${cardState({ title: this._t("outdoor"), headingLevel: 3 })}>
@@ -2303,8 +2346,45 @@ class MyVerisurePanel extends LitElement {
             `}
           </my-verisure-card-v1>
         </div>
+        ${observation.current ? this._comfortThresholdView(controller, busy) : ""}
       </div>` : ""}
     </section>`;
+  }
+  _comfortThresholdAvailable(controller, target) {
+    return this.isConnected && this._controller === controller && !this._privateActive()
+      && !!controller.comfortObservation().current?.data.devices?.some(device => device.threshold === target);
+  }
+  _comfortDeviceLabel(device, index) {
+    return device.alias || this._t("comfort_sensor") + " " + (index + 1);
+  }
+  _comfortThresholdView(controller, busy) {
+    const flow = this._comfortThresholds, state = flow.state;
+    if (!state) return "";
+    const rows = state.rows, draft = state.draft;
+    const devices = controller.comfortObservation().current?.data.devices ?? [];
+    const targetIndex = devices.findIndex(device => device.threshold === rows?.target);
+    if (rows && targetIndex < 0) return "";
+    return html`<my-verisure-card-v1 .state=${cardState({ title: this._t("comfort_thresholds"), headingLevel: 3 })}>
+      ${rows ? html`<h4>${this._comfortDeviceLabel(devices[targetIndex], targetIndex)}</h4>` : ""}
+      ${state.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${rows?.changed ? html`<p role="status">${this._t("comfort_thresholds_saved")}</p>` : ""}
+      ${rows ? html`<div class="grid">${comfortThresholdFields.map(field => html`<label class="setting">
+        ${this._t("comfort_" + field)}
+        <input type="number" step="1" min="0" max=${field.startsWith("temperature") ? 40 : 100}
+          .value=${String((draft ?? rows.settings)[field] ?? "")} ?disabled=${busy || !rows.review}
+          @input=${event => {
+            if (this._comfortThresholdAvailable(controller, rows.target))
+              flow.edit(controller.state.selected, rows.review, field, event.target.valueAsNumber);
+          }}>
+      </label>`)}</div>` : ""}
+      ${rows?.review ? html`
+        <p><small>${this._t("comfort_thresholds_minimum_rule")}</small></p>
+        ${this._button(this._t("comfort_thresholds_save"), () => {
+          if (this._comfortThresholdAvailable(controller, rows.target)) flow.save(controller.state.selected, rows.review);
+        }, busy || !flow.canSave())}` : ""}
+      ${this._button(this._t("comfort_thresholds_hide"), () => flow.clear(), false)}
+    </my-verisure-card-v1>`;
   }
   _contactView(busy) {
     const selected = this._controller?.state.selected;

@@ -44,6 +44,10 @@ from ..application.system_information import SYSTEM_INFORMATION_UNAVAILABLE, Sys
 from ..application.comfort_observation import (
     COMFORT_UNAVAILABLE, ComfortObservation, ComfortScope, comfort_observation,
 )
+from ..application.comfort_thresholds import (
+    ComfortThresholdReview, ComfortThresholdReviewConflict, ComfortThresholdUnconfirmed,
+    comfort_threshold_variables, comfort_zone, provider_comfort_thresholds,
+)
 from ..application.maintenance_history import MAINTENANCE_HISTORY_UNAVAILABLE, MaintenanceHistory, MaintenanceHistoryScope, maintenance_history
 from ..application.activity_export import ACTIVITY_EXPORT_LIMIT, ACTIVITY_EXPORT_UNAVAILABLE, ActivityExportScope, activity_csv
 from ..application.doorbell_routing import DOORBELL_UNAVAILABLE, DoorbellRouting, DoorbellScope, doorbell_routing
@@ -652,9 +656,66 @@ class ManagementClient(BaseClient):
         wire = self._private_management_wire(context, scope, guard)
         try:
             async with asyncio.timeout(_OPERATION_SECONDS):
-                return comfort_observation(await wire.read(q.PRIVATE_COMFORT, guard=guard))
+                return comfort_observation(await wire.read(q.PRIVATE_COMFORT, guard=guard), scope)
         except TimeoutError:
             raise ManagementError(COMFORT_UNAVAILABLE) from None
+
+    async def comfort_threshold_settings(
+        self, context: ManagementContext, scope: ComfortScope, target: str, guard: Callable[[], None],
+    ) -> ComfortThresholds:
+        wire = self._private_management_wire(context, scope, guard, recheck_on_admission=True)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                _, settings = await self._comfort_threshold_snapshot(wire, scope, target, guard)
+                return settings
+        except TimeoutError:
+            raise ManagementError(COMFORT_UNAVAILABLE) from None
+
+    @staticmethod
+    async def _comfort_threshold_snapshot(
+        wire: _ManagementRequest, scope: ComfortScope, target: str, guard: Callable[[], None],
+        *, deadline: float | None = None,
+    ) -> tuple[str, ComfortThresholds]:
+        inventory = await wire.read(q.COMFORT_THRESHOLD_TARGETS, guard=guard, deadline=deadline)
+        zone = scope.target(inventory.get("devices"), target)
+        response = await wire.read(q.PRIVATE_COMFORT_THRESHOLDS, zone=zone, guard=guard, deadline=deadline)
+        return zone, provider_comfort_thresholds(response, zone)
+
+    async def change_comfort_thresholds(
+        self, context: ManagementContext, review: ComfortThresholdReview, desired: ComfortThresholds,
+        guard: Callable[[], None],
+    ) -> tuple[ComfortThresholds, bool]:
+        wire = self._private_management_wire(context, review.scope, guard, recheck_on_admission=True)
+        attempted = accepted = False
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                zone, current = await self._comfort_threshold_snapshot(
+                    wire, review.scope, review.target, guard, deadline=review.deadline,
+                )
+                review.require_baseline(current, monotonic())
+                if current == desired:
+                    return current, False
+                attempted = True
+                await wire.read(q.PRIVATE_SET_COMFORT_THRESHOLDS, guard=guard, deadline=review.deadline,
+                                deviceConfig=comfort_threshold_variables(zone, desired))
+                accepted = True
+                response = await wire.read(q.PRIVATE_COMFORT_THRESHOLDS, zone=zone, guard=guard)
+                observed = provider_comfort_thresholds(response, zone)
+                if observed == desired:
+                    return observed, True
+        except ManagementVerificationRequired as exc:
+            if not accepted:
+                raise
+            raise ManagementVerificationRequired(sms=exc.reason == "sms_verification_required", operation_accepted=True) from None
+        except ComfortThresholdReviewConflict:
+            raise
+        except MyVerisureServiceBlockedError:
+            if not accepted:
+                raise
+        except (MyVerisureError, TimeoutError):
+            if not attempted:
+                raise ManagementError(COMFORT_UNAVAILABLE) from None
+        raise ComfortThresholdUnconfirmed("Read the Comfort thresholds before retrying") from None
 
     async def maintenance_history(
         self, context: ManagementContext, scope: MaintenanceHistoryScope, guard: Callable[[], None],
@@ -888,7 +949,7 @@ class ManagementClient(BaseClient):
             raise ManagementError("The private codeword result requires reconciliation") from None
 
     def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SmartLockSettingsScope | SensorSuspensionsScope | ReaderQuickLockingScope | ActivityPhotoScope | ActivityExportScope | SystemInformationScope | ComfortScope | MaintenanceHistoryScope | ConectameStatusScope | SvkSoundScope | DoorbellScope | InvoiceScope | ContractAccess | WifiSignalScope,
-                                 guard: Callable[[], None]) -> _ManagementRequest:
+                                 guard: Callable[[], None], *, recheck_on_admission: bool = False) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()
         token, session = self._get_current_credentials()
@@ -897,7 +958,7 @@ class ManagementClient(BaseClient):
         scope.require_context(context, token)
         headers = self._get_session_headers(session, token)
         headers.update({"numinst": context.installation_id, "panel": context.panel, "x-capabilities": context.capabilities})
-        return _ManagementRequest(self, headers, token, context)
+        return _ManagementRequest(self, headers, token, context, recheck_on_admission=recheck_on_admission)
 
     def inbox_read_state_client(
         self, context: ManagementContext, request: InboxReadRequest, guard: Callable[[], None],
@@ -1235,7 +1296,7 @@ class ManagementClient(BaseClient):
         headers: dict[str, str], token: str | None, user: str,
     ) -> dict[str, Any]:
         request = _ManagementRequest(
-            self, headers, token, context, check_expiry_on_admission=action in KEY_RENAME_ACTIONS,
+            self, headers, token, context, recheck_on_admission=action in KEY_RENAME_ACTIONS,
         )
         if action is ManagementAction.GET_CONTACT_STATES:
             scope = values.get("contact_scope")
@@ -1778,7 +1839,7 @@ class ManagementClient(BaseClient):
             readings = []
             for device in _records(devices):
                 result = _fields(device, ("alias",))
-                if (zone := _comfort_zone(device)) is not None:
+                if (zone := comfort_zone(device)) is not None:
                     result["device_ref"] = _comfort_device_ref(installation_id, zone)
                 status = device.get("status")
                 if isinstance(status, dict):
@@ -1805,24 +1866,20 @@ class ManagementClient(BaseClient):
         inventory = await request.read(q.COMFORT)
         matches = [
             zone for row in _records(inventory.get("devices"))
-            if (zone := _comfort_zone(row)) is not None
+            if (zone := comfort_zone(row)) is not None
             and _comfort_device_ref(installation_id, zone) == device_ref
         ]
         if len(matches) != 1:
             raise ManagementError("The selected comfort device is unavailable")
         zone = matches[0]
-        current = _read_comfort_thresholds(await request.read(q.COMFORT_THRESHOLDS, zone=zone), zone)
+        current = provider_comfort_thresholds(await request.read(q.COMFORT_THRESHOLDS, zone=zone), zone)
         if desired is None or desired == current:
             return current.response()
         await request.read(
             q.SET_COMFORT_THRESHOLDS,
-            deviceConfig={
-                "zone": zone,
-                "temperature": {"min": desired.temperature_min, "max": desired.temperature_max},
-                "humidity": {"min": desired.humidity_min, "max": desired.humidity_max},
-            },
+            deviceConfig=comfort_threshold_variables(zone, desired),
         )
-        observed = _read_comfort_thresholds(await request.read(q.COMFORT_THRESHOLDS, zone=zone), zone)
+        observed = provider_comfort_thresholds(await request.read(q.COMFORT_THRESHOLDS, zone=zone), zone)
         if observed != desired:
             raise ManagementError(_UNCONFIRMED)
         return observed.response()
@@ -1980,13 +2037,6 @@ def _partition_settings(
     if selected is None:
         raise ManagementError("The partition mode is unavailable")
     return partitions, selected
-
-
-def _comfort_zone(device: Mapping[str, Any]) -> str | None:
-    zone = device.get("zone")
-    if not isinstance(zone, str) or not 1 <= len(zone) <= 128 or not zone.isprintable() or not zone.strip():
-        return None
-    return zone
 
 
 async def _find_key(request: _ManagementRequest, installation_id: str, reference: str, *, deadline: float | None = None) -> dict[str, Any]:
@@ -2174,32 +2224,18 @@ def _comfort_device_ref(installation_id: str, zone: str) -> str:
     return sha256(f"comfort-v1\0{installation_id}\0{zone}".encode()).hexdigest()
 
 
-def _read_comfort_thresholds(payload: Mapping[str, Any], zone: str) -> ComfortThresholds:
-    config = payload.get("config")
-    if not isinstance(config, Mapping) or config.get("zone") != zone:
-        raise ManagementError("Verisure returned an invalid comfort configuration")
-    values = {}
-    for field in ("temperature", "humidity"):
-        limits = config.get(field)
-        if not isinstance(limits, Mapping):
-            raise ManagementError("Verisure returned incomplete comfort thresholds")
-        values[f"{field}_min"] = limits.get("min")
-        values[f"{field}_max"] = limits.get("max")
-    return ComfortThresholds.parse(values)
-
-
 class _ManagementRequest:
     """Bind the entire dialogue to one session and pace its HTTP requests."""
 
     def __init__(
         self, client: ManagementClient, headers: dict[str, str], token: str | None,
-        context: ManagementContext, *, check_expiry_on_admission: bool = False,
+        context: ManagementContext, *, recheck_on_admission: bool = False,
     ) -> None:
         self._client = client
         self._headers = headers
         self._token = token
         self._context = context
-        self._check_expiry_on_admission = check_expiry_on_admission
+        self._recheck_on_admission = recheck_on_admission
 
     @property
     def key_rename_scope(self) -> tuple[str, str, str]:
@@ -2240,7 +2276,7 @@ class _ManagementRequest:
         options: dict[str, Any] = {}
         if query.response_limit is not None:
             options["response_limit"] = query.response_limit
-        if self._check_expiry_on_admission and deadline is not None:
+        if self._recheck_on_admission and (deadline is not None or guard is not None):
             options["before_send"] = require_current_request
         try:
             payload = await self._client._execute_query_direct(

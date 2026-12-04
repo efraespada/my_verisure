@@ -82,6 +82,9 @@ from .core.application.system_information import (
 from .core.application.comfort_observation import (
     COMFORT_UNAVAILABLE, ComfortObservation, ComfortRepository, ComfortScope,
 )
+from .core.application.comfort_thresholds import (
+    COMFORT_REVIEW_EXPIRED, ComfortThresholdReview, ComfortThresholdReviewConflict,
+)
 from .core.application.maintenance_history import (
     MAINTENANCE_HISTORY_UNAVAILABLE, MaintenanceHistory, MaintenanceHistoryRepository, MaintenanceHistoryScope,
 )
@@ -181,7 +184,7 @@ from .core.application.protected_batteries import BatteryAuthority, BatteryScope
 from .core.application.protected_batteries_port import BatteryRepository
 from .core.application.visit_dialogue import VisitDialogue
 from .core.application.management import (
-    DEVICE_ACTIONS, PARTITION_PANELS, WRITE_ACTIONS, ManagementAction, ManagementContext, ManagementError,
+    DEVICE_ACTIONS, PARTITION_PANELS, WRITE_ACTIONS, ComfortThresholds, ManagementAction, ManagementContext, ManagementError,
     ManagementRepository,
 )
 from .core.application.management_access import (
@@ -265,6 +268,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         self._operation_state: ProviderOperationState | None = None
         self._contact_language_review: ContactLanguageReview | None = None
         self._installation_alias_review: InstallationAliasReview | None = None
+        self._comfort_threshold_review: ComfortThresholdReview | None = None
         self._svk_sound_review: SvkSoundReview | None = None
         self._reader_quick_locking_review: QuickLockingReview | None = None
         self._smart_lock_settings_review: SmartLockSettingsReview | None = None
@@ -1408,6 +1412,40 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             return await repository.comfort_observation(self._private_installation_context(COMFORT_UNAVAILABLE), scope, guard)
 
         return await self._async_read_private_installation(guard, read)
+
+    @_entry_operation
+    async def async_comfort_thresholds(
+        self, binding: str, target: str, actor: str, user_allowed: Callable[[], bool],
+        update: tuple[str, ComfortThresholds] | None = None,
+    ) -> tuple[ComfortThresholds, str | None, bool | None]:
+        scope = self.comfort_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(COMFORT_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.comfort_scope() != scope:
+                raise ManagementError(COMFORT_UNAVAILABLE)
+
+        async def execute() -> tuple[ComfortThresholds, str | None, bool | None]:
+            repository = self.composition_root.get(cast(type[ComfortRepository], ComfortRepository))
+            context = self._private_installation_context(COMFORT_UNAVAILABLE)
+            if update is None:
+                self._comfort_threshold_review = None
+                current = await repository.comfort_threshold_settings(context, scope, target, guard)
+                guard()
+                token = token_hex(16)
+                self._comfort_threshold_review = ComfortThresholdReview(token, scope, target, actor, current, monotonic() + 300)
+                return current, token, None
+            review = getattr(self, "_comfort_threshold_review", None)
+            if review is None:
+                raise ComfortThresholdReviewConflict(COMFORT_REVIEW_EXPIRED)
+            token, desired = update
+            review.require(scope, target, actor, token, monotonic())
+            self._comfort_threshold_review = None
+            observed, changed = await repository.change_comfort_thresholds(context, review, desired, guard)
+            return observed, None, changed
+
+        return await self._async_read_private_installation(guard, execute)
 
     @_entry_operation
     async def async_maintenance_history(self, binding: str, user_allowed: Callable[[], bool]) -> MaintenanceHistory:
@@ -3146,6 +3184,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         self._closing = True
         self._contact_language_review = None
         self._installation_alias_review = None
+        self._comfort_threshold_review = None
         self._svk_sound_review = None
         self._reader_quick_locking_review = None
         self._smart_lock_settings_review = None

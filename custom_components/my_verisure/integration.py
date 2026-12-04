@@ -25,7 +25,7 @@ from .smart_lock_settings_view import SmartLockSettingsView
 from .sensor_suspensions_view import SensorSuspensionsView
 from .activity_photo_view import ActivityPhotoView
 from .system_information_view import SystemInformationView
-from .comfort_view import ComfortView
+from .comfort_view import ComfortThresholdsView, ComfortView
 from .maintenance_history_view import MaintenanceHistoryView
 from .activity_export_view import ActivityExportView
 from .svk_sound_view import SvkSoundView
@@ -153,6 +153,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.http.register_view(ActivityPhotoView(hass))
     hass.http.register_view(SystemInformationView(hass))
     hass.http.register_view(ComfortView(hass))
+    hass.http.register_view(ComfortThresholdsView(hass))
     hass.http.register_view(MaintenanceHistoryView(hass))
     hass.http.register_view(ActivityExportView(hass))
     hass.http.register_view(SvkSoundView(hass))

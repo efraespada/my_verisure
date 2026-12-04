@@ -350,9 +350,10 @@ COMFORT = Query("xSComfort", fields=(
     "forecast { currentHum currentTemp forecastCode forecastedDays { date forecastCode maxTemp minTemp } }"
 ))
 PRIVATE_COMFORT = Query("xSComfort", fields=(
-    "res devices { alias status { temperature humidity } } "
+    "res devices { alias zone status { temperature humidity } } "
     "forecast { currentHum currentTemp forecastedDays { date maxTemp minTemp } }"
 ), response_limit=256 * 1024)
+COMFORT_THRESHOLD_TARGETS = Query("xSComfort", fields="res devices { zone }", response_limit=128 * 1024)
 COMFORT_THRESHOLDS = Query(
     "xSComfortConfig", f"{_NUMINST}, zone: String!",
     f"{_NUMINST_ARG}, zone: $zone",
@@ -362,6 +363,8 @@ SET_COMFORT_THRESHOLDS = Query(
     "xSUpdateConfortDeviceConfig", f"{_NUMINST}, deviceConfig: XSConfortDeviceConfigInput!",
     f"{_NUMINST_ARG}, deviceConfig: $deviceConfig", "res", True,
 )
+PRIVATE_COMFORT_THRESHOLDS = replace(COMFORT_THRESHOLDS, response_limit=64 * 1024)
+PRIVATE_SET_COMFORT_THRESHOLDS = replace(SET_COMFORT_THRESHOLDS, response_limit=64 * 1024)
 BATTERIES = Query(
     "xSDiyList", _PANEL, _PANEL_ARG,
     "res DIYList { idMant alias name state remainingDays mediaType steps { pos advice text } } "

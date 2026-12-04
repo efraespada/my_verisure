@@ -32,6 +32,15 @@ sessions, and handles verification or a service pause without repetition. The
 separate automation action keeps its existing response. Household acceptance
 of the private route and matched timing remain open. [Private Comfort validation](../docs/validation/2026-12-04-private-comfort.md)
 
+An eligible indoor row now offers a shared private threshold editor. The
+explicit review checks the installation-scoped zone and all four provider
+values. Saving consumes a five-minute review bound to the HA refresh token and
+Verisure session, verifies the baseline against fresh inventory and settings,
+and issues one mutation followed by independent readback. A changed baseline,
+duplicate zone, expired review or uncertain save requires a new read. Verified
+interactive SMS behavior for this mutation, indoor hardware and provider timing
+remain open. [Comfort threshold validation](../docs/validation/2026-12-04-comfort-thresholds.md)
+
 The inspected app showed system health, Comfort and climate, device information, maintenance and guided battery replacement. The health detail did not finish loading. The official battery flow can temporarily alter protection while the physical detector is serviced. [Screen audit](../docs/technical/2026-11-24-configuration-screen-audit.md)
 
 The public Home Status consumer supplies the magnetic state and reported

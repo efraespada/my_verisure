@@ -31,7 +31,9 @@ export function normalizeComfort(payload) {
   const indoor = devices === null ? null : devices.map((device) => {
     if (!record(device)) throw Error("comfort_device");
     const alias = typeof device.alias === "string" && device.alias.trim() && device.alias.length <= 128 && !/[\p{C}]/u.test(device.alias) ? device.alias.trim() : null;
-    return { alias, temperature: number(device.temperature), humidity: humidity(device.humidity) };
+    const threshold = device.threshold_ref;
+    return { alias, temperature: number(device.temperature), humidity: humidity(device.humidity),
+      ...(typeof threshold === "string" && /^[a-f0-9]{64}$/.test(threshold) ? { threshold } : {}) };
   });
   let weather = null;
   if (forecast !== null) {

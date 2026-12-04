@@ -36,6 +36,7 @@ COMPLETE_MODULES = (
     "core/api/contract_document_client.py",
     "core/api/key_packet_timing.py",
     "core/application/comfort_observation.py",
+    "core/application/comfort_thresholds.py",
     "comfort_entities.py",
     "comfort_view.py",
     "contract_document_view.py",
