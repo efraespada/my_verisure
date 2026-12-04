@@ -73,6 +73,7 @@ from ..application.incident_history import (
     IncidentImage, incident_detail_observation, incident_history_observation,
 )
 from ..application.incident_detections import INCIDENT_DETECTIONS_UNAVAILABLE, IncidentDetections, incident_detections
+from ..application.incident_occupancy_report import OCCUPANCY_REPORT_UNAVAILABLE, OccupancyReport
 from .incident_images import historical_image_size, incident_images
 from ..application.contact_states import ContactReadScope, contact_states
 from ..application.remote_revision import (
@@ -335,7 +336,14 @@ class ManagementClient(BaseClient):
         self, context: ManagementContext, scope: IncidentHistoryScope, number: int, guard: Callable[[], None],
     ) -> IncidentDetailObservation:
         result = await self._incident_read(context, scope, guard, q.INCIDENT_DETAIL, {"incidenceNumber": number})
-        return incident_detail_observation(result, number)
+        return incident_detail_observation(result, number, context.panel)
+
+    async def incident_occupancy_report(
+        self, context: ManagementContext, scope: IncidentHistoryScope, report: OccupancyReport,
+        guard: Callable[[], None],
+    ) -> bytes:
+        result = await self._incident_read(context, scope, guard, q.INCIDENT_OCCUPANCY_REPORT, report.variables())
+        return await asyncio.to_thread(private_pdf_contents, result, OCCUPANCY_REPORT_UNAVAILABLE)
 
     async def incident_images(
         self, context: ManagementContext, scope: IncidentHistoryScope, media_id: str, guard: Callable[[], None],

@@ -75,7 +75,17 @@ VDOC_CONTRACT = Query(
 INCIDENT_HISTORY = Query("xSSmartNotificationsIncidenceList", fields="incidences { date incidenceNumber open }")
 INCIDENT_DETAIL = Query(
     "xSSmartNotificationsIncidence", "numinst: String!, incidenceNumber: Int!",
-    "numinst: $numinst, incidenceNumber: $incidenceNumber", "template incidenceNumber incidenceDate date mediaId type",
+    "numinst: $numinst, incidenceNumber: $incidenceNumber",
+    "template incidenceNumber incidenceDate date mediaId type zone modeDev userName userDeviceType interfaceType",
+    response_limit=256 * 1024,
+)
+INCIDENT_OCCUPANCY_REPORT = Query(
+    "xSSmartNotificationsIncidenceReport",
+    "numinst: String!, incidenceNumber: Int!, eventType: String!, input: [SmartNotificationsIncidenceDescription!], "
+    "labelsInput: SmartNotificationsReportLabels",
+    "numinst: $numinst, incidenceNumber: $incidenceNumber, eventType: $eventType, "
+    "incidencesDescription: $input, labels: $labelsInput", "data", mutation=True,
+    response_limit=PRIVATE_PDF_MAX_ENCODED + 65536,
 )
 INCIDENT_THUMBNAILS = Query(
     "xSSmartNotificationsThumbnail", "mediaId: String!", "mediaId: $mediaId", "image type",

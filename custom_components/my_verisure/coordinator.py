@@ -113,6 +113,7 @@ from .core.application.incident_history import (
     INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailObservation, IncidentDetailView, IncidentHistoryObservation,
     IncidentGallery, IncidentHistoryRepository, IncidentHistoryScope, IncidentHistoryView, IncidentSelections,
 )
+from .core.application.incident_occupancy_report import OCCUPANCY_REPORT_UNAVAILABLE
 from .core.application.device_management_state import merge_confirmed_alias
 from .device import installation_device_enabled
 from .management_results import ManagementResults
@@ -1677,6 +1678,29 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             )
 
         return await self._async_read_private_installation(guard, read)
+
+    @_entry_operation
+    async def async_download_incident_occupancy_report(
+        self, binding: str, actor: str, incident: str, reference: str, user_allowed: Callable[[], bool],
+    ) -> bytes:
+        scope = self.incident_history_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(OCCUPANCY_REPORT_UNAVAILABLE)
+        selections = self._incident_selection_state()
+
+        def guard() -> None:
+            if not user_allowed() or self.incident_history_scope() != scope:
+                raise ManagementError(OCCUPANCY_REPORT_UNAVAILABLE)
+            selections.require_report(scope, actor, incident, reference, now=self.hass.loop.time())
+
+        async def download() -> bytes:
+            report = selections.require_report(scope, actor, incident, reference, now=self.hass.loop.time())
+            repository = self.composition_root.get(cast(type[IncidentHistoryRepository], IncidentHistoryRepository))
+            return await repository.incident_occupancy_report(
+                self._private_installation_context(OCCUPANCY_REPORT_UNAVAILABLE), scope, report, guard,
+            )
+
+        return await self._async_read_private_installation(guard, download)
 
     @callback
     def _incident_selection_state(self) -> IncidentSelections:

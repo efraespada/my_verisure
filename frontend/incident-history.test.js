@@ -6,6 +6,7 @@ const scope = "b".repeat(64);
 const entry = { entry_id: "fixture", reason: null, incident_history_scope: scope };
 const reference = "1b".repeat(16);
 const photo = "4d".repeat(16);
+const report = "8e".repeat(16);
 const row = { date: 1790000000, open: false, reference };
 const reply = { entry_id: "fixture", scope, incidents: [row, { date: null, open: null, reference: null }], omitted: 1 };
 const timeline = { entry_id: "fixture", scope, reference, incidence_date: 1790000000, events: [
@@ -80,7 +81,8 @@ test("detail only admits exact receipt, recognized event shape and terminal resu
     { ...timeline, events: [] }, { ...timeline, events: Array(257).fill(timeline.events[0]) },
     { ...timeline, events: [{ ...timeline.events[0], label: "private" }] },
     { ...timeline, events: [{ ...timeline.events[0], date: -1 }] }, { ...timeline, events: [{ ...timeline.events[0], kind: "unknown" }] },
-    { ...timeline, events: [{ ...timeline.events[0], photo_reference: "invalid" }] }]) {
+    { ...timeline, events: [{ ...timeline.events[0], photo_reference: "invalid" }] },
+    { ...timeline, report_reference: null }, { ...timeline, report_reference: "private" }]) {
     const model = new IncidentHistory(async path => ok(path.includes("/incident_history/") ? reply : result), () => {});
     await model.read(entry);
     await model.readDetail(entry, reference);
@@ -93,6 +95,107 @@ test("detail only admits exact receipt, recognized event shape and terminal resu
     await model.readDetail(entry, reference);
     assert.equal(model.state.detail.error, error);
     assert.equal(model.state.detail.value, null);
+  }
+});
+
+const pdf = () => new Response(new Blob(["%PDF-1.6\n%%EOF"], { type: "application/pdf" }),
+  { headers: { "Content-Type": "application/pdf" } });
+
+async function openedReport(respond, now, hasReport = true) {
+  const requests = [];
+  const model = new IncidentHistory(async (path, request) => {
+    requests.push(path);
+    if (path.includes("/incident_history/")) return ok(reply);
+    if (path.includes("/incident_detail/")) return ok(hasReport ? { ...timeline, report_reference: report } : timeline);
+    assert.equal(path, "/api/my_verisure/incident_occupancy_report/fixture");
+    assert.deepEqual(request, { method: "POST", headers: { "X-My-Verisure-Scope": scope,
+      "X-My-Verisure-Incident": reference, "X-My-Verisure-Incident-Report": report },
+      cache: "no-store", redirect: "error" });
+    return respond();
+  }, () => {}, now);
+  await model.read(entry);
+  await model.readDetail(entry, reference);
+  return { model, requests };
+}
+
+test("the displayed report sends one private request on click and downloads an exact PDF filename", async () => {
+  let release;
+  const { model, requests } = await openedReport(() => new Promise(resolve => { release = resolve; }));
+  assert.equal(requests.length, 2);
+  const saves = [];
+  const save = (...args) => saves.push(args);
+  const active = () => true;
+  await model.downloadOccupancyReport(entry, reference, "invalid", active, save);
+  await model.downloadOccupancyReport(entry, report, report, active, save);
+  await model.downloadOccupancyReport(entry, reference, photo, active, save);
+  await model.downloadOccupancyReport(entry, reference, report, () => false, save);
+  assert.equal(requests.length, 2);
+  const pending = model.downloadOccupancyReport(entry, reference, report, active, save);
+  assert.equal(model.state.detail.report.pending, true);
+  await model.downloadOccupancyReport(entry, reference, report, active, save);
+  assert.equal(requests.length, 3);
+  release(pdf());
+  await pending;
+  assert.deepEqual(model.state.detail.report, { pending: false, value: true, error: "" });
+  const [[content, filename]] = saves;
+  assert.equal(await content.text(), "%PDF-1.6\n%%EOF");
+  assert.equal(filename, "my-verisure-occupancy-report.pdf");
+  model.hideDetail();
+  await model.downloadOccupancyReport(entry, reference, report, active, save);
+  const unavailable = await openedReport(pdf, undefined, false);
+  await unavailable.model.downloadOccupancyReport(entry, reference, report, active, save);
+  assert.equal(unavailable.requests.length, 2);
+  assert.equal(requests.length, 3);
+});
+
+test("a failed report is recoverable on deliberate retry without saving invalid content", async () => {
+  const unavailable = "incident_occupancy_report_unavailable";
+  const responses = [[() => new Response(null, { status: 409 }), "incidents_intervention"],
+    [() => new Response(null, { status: 503 }), "incidents_paused"],
+    [() => new Response(null, { status: 404 }), unavailable],
+    [() => new Response("fake", { headers: { "Content-Type": "text/plain" } }), unavailable],
+    [() => new Response(null, { headers: { "Content-Type": "application/pdf" } }), unavailable],
+    [() => ({ ok: true, headers: new Headers({ "Content-Type": "application/pdf" }),
+      blob: async () => ({ size: 8388609 }) }), unavailable]];
+  for (const [invalid, error] of responses) {
+    let response = invalid;
+    const { model, requests } = await openedReport(() => response());
+    const saves = [];
+    const download = () => model.downloadOccupancyReport(entry, reference, report, () => true, blob => saves.push(blob));
+    await download();
+    assert.deepEqual(model.state.detail.report, { pending: false, value: null, error });
+    assert.equal(saves.length, 0);
+    assert.equal(requests.length, 3);
+    response = pdf;
+    await download();
+    assert.equal(saves.length, 1);
+    assert.equal(requests.length, 4);
+  }
+});
+
+test("an obsolete report response is dropped before PDF retrieval or saving", async () => {
+  for (const invalidated of ["during-request", "during-blob", "detail", "expiry"]) {
+    let current = true, now = 0, release, begin, loaded = 0;
+    const began = new Promise(resolve => { begin = resolve; });
+    const payload = pdf();
+    const { model, requests } = await openedReport(() => {
+      if (invalidated === "during-request") return new Promise(resolve => { release = () => resolve(payload); });
+      return { ok: true, headers: payload.headers, blob: () => new Promise(resolve => {
+        loaded++; release = () => resolve(payload.blob()); begin();
+      }) };
+    }, () => now);
+    const pending = model.downloadOccupancyReport(entry, reference, report, () => current, () => assert.fail("obsolete download"));
+    if (invalidated !== "during-request") await began;
+    if (invalidated === "detail") model.hideDetail();
+    else if (invalidated === "expiry") now = 300000;
+    else current = false;
+    release();
+    await pending;
+    assert.equal(loaded, invalidated === "during-request" ? 0 : 1);
+    if (invalidated === "expiry") assert.equal(model.state, null);
+    else if (invalidated === "detail") assert.equal(model.state.detail, null);
+    else assert.deepEqual(model.state.detail.report, { pending: false, value: null, error: "" });
+    assert.equal(requests.length, 3);
   }
 });
 

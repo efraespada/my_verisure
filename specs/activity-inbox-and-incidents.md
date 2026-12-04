@@ -57,7 +57,7 @@ Expose history by explicit source and range. Sources can share a view while keep
 | Counters | `NotificationsNotifier` exposes category/unread information. Message bodies require a separate source |
 | Inbox | `xSGetNotificationsInbox` reads ALARM/EVENT by category and zero-based page, under MAILBOX service 89. Native `notifications.*` supplies NEWS listing/detail/count/deletion. A rollout flag and `newDesignInbox` metadata select official presentation; neither proves a different transport or permission |
 | Inbox read state | `xSUpdateNotifications` takes READ/UNREAD and notification identities without an installation argument. The private HA form reviews one message from a current receipt. The adapter re-resolves a single displayed message on its exact scoped page before the write or SMS replay. Independent readback confirms the requested state. Reads never invoke this mutation |
-| Incidents | `xSSmartNotificationsIncidenceList` reads one selected installation with active and visible service 520. `xSSmartNotificationsIncidence` reads the selected event array and `xSSmartNotificationsThumbnail` returns the stills of a reviewed GraphQL photo event. An explicit service-529 read uses `xSSmartNotifThumbnailMetadata` for the same selected event's media identity. History dates are shown in UTC. `xSSmartNotificationsOpenIncidenceList` serves live open-incident reconciliation. Report generation has a separate mutation and rollout policy |
+| Incidents | `xSSmartNotificationsIncidenceList` reads one selected installation with active and visible service 520. `xSSmartNotificationsIncidence` reads the selected event array and `xSSmartNotificationsThumbnail` returns the stills of a reviewed GraphQL photo event. An explicit service-529 read uses `xSSmartNotifThumbnailMetadata` for the same selected event's media identity. History dates are shown in UTC. `xSSmartNotificationsOpenIncidenceList` serves live open-incident reconciliation. An eligible occupancy detail can generate an explicit private PDF through `xSSmartNotificationsIncidenceReport`. The real-intrusion report has a separate rollout gate |
 | Prompts | `xSGetPromptList` identifies informational prompts with their own lifetime |
 
 Resolve requested historical media through its supported adapter without triggering a capture. An unknown timestamp stays unknown. `notifications.setTopicsPush` and `pushNotifications.setPushEnabled` belong to the native device bridge. Review any future HA subscription independently of settings on other devices.
@@ -128,6 +128,16 @@ metadata and matches frames by position when the counts agree. It
 shares bounded overlay geometry with Activity. Recoverable metadata
 failure preserves the sanitized stills and reports the metadata outcome.
 [Incident detection evidence](../docs/validation/2026-12-04-incident-detections.md)
+
+An incident with the official occupancy marker can offer **Download occupancy
+report**. The report uses the last selected
+detail and its original five-minute administrator and owner lease. The
+server prepares the event descriptions and coded substitutions within
+the detail request and keeps the private inputs behind an opaque report
+reference. One explicit action generates and downloads a bounded PDF.
+Loss of the lease or eligibility withholds the result. Provider limits and
+verification challenges end the operation with a private status.
+[Occupancy evidence](../docs/validation/2026-12-04-incident-occupancy-report.md)
 
 Activity keeps the provider signal and detector with a confirmed page. The
 private read requires the current instance, receipt and event reference.
@@ -205,6 +215,7 @@ Document source availability, observed category coverage, filter bounds and priv
 | HIST-1, HIST-3, HIST-5–7 | Private read policy/state, actual HA services/native registry, Node policy/controller and compiled synthetic browser cases in the current surface report. Household page/permission acceptance remains open |
 | HIST-2 | Actual HA history/continuation/expiry checks with the live notification hub and advanced event bus; no history replay or notification hint |
 | HIST-2–4, HIST-7 | Activity photo policy and HA route tests cover page provenance, bounded static image validation, invalidated reads and private delivery. A compiled panel fixture checks inline display, absence of a read on navigation and removal on permission loss. [Activity photo evidence](../docs/validation/2026-12-04-activity-photos.md) |
+| HIST-4, HIST-7 | Occupancy report constructor and private attachment route verify the template, event projection, scoped reference, PDF validation and concurrent request handling. [Occupancy report evidence](../docs/validation/2026-12-04-incident-occupancy-report.md) |
 
 ## 18. Implementation or maintenance sequence
 
@@ -216,9 +227,9 @@ record the implementation and synthetic acceptance. Validate equivalent
 authorized household activity, ALARM/EVENT, counters, read-state changes and
 incident history, timelines and historical GraphQL photos independently.
 The [Activity photo plan](../docs/superpowers/plans/2026-12-04-activity-photos.md)
-tracks the separate timeline thumbnail delivery. NEWS,
-deletion, Media Platform and incident report generation require their own
-scoped acceptance.
+tracks the separate timeline thumbnail delivery. The [occupancy report plan](../docs/superpowers/plans/2026-12-04-incident-occupancy-report.md)
+tracks the separate PDF. NEWS, deletion, Media Platform and the real-intrusion
+report retain their scoped acceptance gates.
 
 ## 19. Definition of Done
 

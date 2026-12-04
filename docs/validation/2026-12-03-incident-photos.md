@@ -59,3 +59,5 @@ delivery. [Detection overlay evidence](2026-12-04-incident-detections.md)
 PDF parity
 requires an eligible incident and confirmation of the authenticated rollout
 and report labels; the evidence here is from public client source.
+The occupancy path now has a separate synthetic HA delivery.
+[Occupancy report evidence](2026-12-04-incident-occupancy-report.md)

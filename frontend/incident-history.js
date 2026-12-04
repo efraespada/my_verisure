@@ -10,7 +10,9 @@ const kinds = new Set([
 const validDate = date => date === null || (Number.isInteger(date) && date > 0 && date <= 253402300799);
 const validReference = reference => typeof reference === "string" && /^[a-f0-9]{32}$/.test(reference);
 const MAX_GALLERY_ENCODED = 4 * (Math.ceil(2 * 1024 * 1024 / 3) + 8);
+const MAX_PDF_BYTES = 8 * 1024 * 1024;
 const unavailablePhotos = "incident_photos_unavailable";
+const unavailableReport = "incident_occupancy_report_unavailable";
 
 function galleryDetections(value, length) {
   if (!exact(value, ["state", "frames"]) || !detectionStates.has(value.state) || !Array.isArray(value.frames)) throw Error(unavailablePhotos);
@@ -72,12 +74,16 @@ export class IncidentHistory extends PrivateInstallationRead {
       headers: { "X-My-Verisure-Incident": reference },
       unavailable: "incident_detail_unavailable",
       project: result => {
-        if (!exact(result, ["entry_id", "scope", "reference", "incidence_date", "events"]) || result.reference !== reference
+        const fields = ["entry_id", "scope", "reference", "incidence_date", "events"];
+        const report = result.report_reference;
+        if (report !== undefined) fields.push("report_reference");
+        if (!exact(result, fields) || result.reference !== reference || report !== undefined && !validReference(report)
           || !validDate(result.incidence_date) || !Array.isArray(result.events) || !result.events.length
           || result.events.length > 256 || result.events.some(row => !exact(row, ["date", "kind", "photo_reference"])
             || !validDate(row.date) || !kinds.has(row.kind)
             || (row.photo_reference !== null && !validReference(row.photo_reference)))) throw Error("incident_detail_unavailable");
-        return { date: result.incidence_date, events: result.events.map(row => ({ ...row })) };
+        return { date: result.incidence_date, events: result.events.map(row => ({ ...row })),
+          ...(report === undefined ? {} : { report }) };
       },
     });
   }
@@ -128,6 +134,31 @@ export class IncidentHistory extends PrivateInstallationRead {
     });
   }
 
+  async downloadOccupancyReport(selected, incident, reference, current, save) {
+    this.reconcile(selected);
+    const roster = this.state, detail = roster?.detail;
+    if (!detail?.value || detail.reference !== incident || !validReference(reference)
+      || detail.value.report !== reference || detail.report?.pending || !current()) return;
+    const report = { pending: true, error: "", value: null };
+    detail.report = report;
+    this.changed();
+    await this._readSelected(roster, report, {
+      current: () => roster.detail === detail && detail.report === report,
+      route: "incident_occupancy_report",
+      headers: { "X-My-Verisure-Incident": incident, "X-My-Verisure-Incident-Report": reference },
+      unavailable: unavailableReport,
+      async read(response, active) {
+        if (!current()) return null;
+        if (response.headers.get("Content-Type") !== "application/pdf") throw Error(unavailableReport);
+        const blob = await response.blob();
+        if (!active() || !current()) return null;
+        if (!(blob.size > 0 && blob.size <= MAX_PDF_BYTES)) throw Error(unavailableReport);
+        save(blob, "my-verisure-occupancy-report.pdf");
+        return true;
+      },
+    });
+  }
+
   async _readSelected(roster, target, request) {
     const current = () => {
       if (this.state !== roster || !request.current()) return false;
@@ -144,6 +175,11 @@ export class IncidentHistory extends PrivateInstallationRead {
       if (!current()) return;
       if (!response.ok) {
         target.error = errors[response.status] ?? request.unavailable;
+        return;
+      }
+      if (request.read) {
+        const value = await request.read(response, current);
+        if (current()) target.value = value;
         return;
       }
       const result = await response.json();

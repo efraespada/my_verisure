@@ -47,3 +47,22 @@ class IncidentImagesRead(PrivateInstallationSessionView):
             {"entry_id": entry_id, "scope": scope, "reference": incident, "photo": photo, **gallery},
             headers={**NO_STORE, "X-Content-Type-Options": "nosniff"},
         )
+
+
+class IncidentOccupancyReportDownload(PrivateInstallationSessionView):
+    url = r"/api/my_verisure/incident_occupancy_report/{entry_id:[A-Za-z0-9_-]{1,128}}"
+    name = "api:my_verisure:incident_occupancy_report"
+
+    async def post(self, request: web.Request, entry_id: str) -> web.Response:
+        coordinator, scope, user_allowed = self.admit(request, entry_id)
+        actor, allowed = self.actor(request, user_allowed)
+        incident = require_private_reference(request, "X-My-Verisure-Incident", 32)
+        reference = require_private_reference(request, "X-My-Verisure-Incident-Report", 32)
+        content = await self.read_result(coordinator.async_download_incident_occupancy_report(
+            scope, actor, incident, reference, allowed,
+        ))
+        return web.Response(body=content, content_type="application/pdf", headers={
+            **NO_STORE,
+            "Content-Disposition": 'attachment; filename="my-verisure-occupancy-report.pdf"',
+            "X-Content-Type-Options": "nosniff",
+        })

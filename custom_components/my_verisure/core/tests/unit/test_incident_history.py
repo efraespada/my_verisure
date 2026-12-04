@@ -74,14 +74,14 @@ def test_detail_retains_only_safe_events_and_reported_dates():
         {"incidenceNumber": 31, "template": "fixture secret"},
         {"incidenceNumber": 31, "template": []},
     ]
-    detail = incident_detail_observation(rows, 31)
+    detail = incident_detail_observation(rows, 31, "SDVFAST")
     assert detail.incidence_date == 1780000000
     assert [row.event for row in detail.events] == [
         {"date": None, "kind": "other"}, {"date": None, "kind": "other"},
         {"date": 1780000120, "kind": "verification"}, {"date": 1780000100, "kind": "intrusion_signal"},
     ]
     assert all(row.media_id is None for row in detail.events)
-    assert incident_detail_observation(rows[-1:], 31).incidence_date is None
+    assert incident_detail_observation(rows[-1:], 31, "SDVFAST").incidence_date is None
 
 
 @pytest.mark.parametrize("payload", [
@@ -91,7 +91,7 @@ def test_detail_retains_only_safe_events_and_reported_dates():
 ])
 def test_detail_denies_wrong_incidents_and_conflicting_or_unconfirmed_receipts(payload):
     with pytest.raises(ManagementError, match=INCIDENT_HISTORY_UNAVAILABLE):
-        incident_detail_observation(payload, 31)
+        incident_detail_observation(payload, 31, "SDVFAST")
 
 
 def test_selections_are_opaque_bounded_to_the_exact_actor_scope_and_latest_roster():
@@ -148,7 +148,7 @@ def test_photo_references_require_an_observed_event_and_the_latest_selected_deta
         row, {**row, "template": "F3-Imagen-Informe", "type": "LEGACY"},
         {**row, "template": "F1-Intrusion"}, {**row, "type": "MEDIA_PLATFORM"}, {**row, "type": {}},
         {**row, "mediaId": True}, {**row, "mediaId": "invalid id"},
-    ], 31)
+    ], 31, "SDVFAST")
     assert details.events[0].event["kind"] == "camera_detection"
     assert details.events[-2].event["kind"] == "camera_report"
     view = state.publish_detail(scope, "admin", incident, details, now=1)

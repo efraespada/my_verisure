@@ -351,6 +351,9 @@ const messages = {
     incident_detail: "Incident details",
     incident_detail_hide: "Hide details",
     incident_detail_unavailable: "Incident details could not be read. Refresh the incident history before trying again.",
+    incident_occupancy_report_download: "Download occupancy report",
+    incident_occupancy_report_unavailable: "The occupancy report could not be downloaded.",
+    incident_occupancy_report_downloaded: "The report was sent to your browser downloads.",
     incident_event_disarmed: "System disarmed",
     incident_event_intrusion_signal: "Intrusion signal",
     incident_event_camera_detection: "Camera detection",
@@ -869,6 +872,9 @@ const messages = {
     incident_detail: "Detalle de la incidencia",
     incident_detail_hide: "Ocultar detalle",
     incident_detail_unavailable: "No se pudo consultar el detalle. Actualiza el historial antes de volver a intentarlo.",
+    incident_occupancy_report_download: "Descargar informe de ocupación",
+    incident_occupancy_report_unavailable: "No se pudo descargar el informe de ocupación.",
+    incident_occupancy_report_downloaded: "El informe se ha enviado a las descargas del navegador.",
     incident_event_disarmed: "Sistema desconectado",
     incident_event_intrusion_signal: "Señal de intrusión",
     incident_event_camera_detection: "Detección de cámara",
@@ -2809,6 +2815,14 @@ class MyVerisurePanel extends LitElement {
     const current = this._incidents?.state;
     const state = current?.scope === scope && current.entry === selected.entry_id ? current : null;
     const rows = state?.rows;
+    const location = window.location.href;
+    const user = this.hass.user.id;
+    const liveSelection = () => {
+      const active = this._controller?.state.selected;
+      return this.isConnected && !this._privateActive() && window.location.href === location
+        && this.hass.user?.id === user && this.hass.user?.is_admin === true
+        && active?.entry_id === selected.entry_id && incidentHistoryScope(active) === scope;
+    };
     const format = rows ? new Intl.DateTimeFormat(this.hass.language, {
       timeZone: "UTC", timeZoneName: "short", year: "numeric", month: "short", day: "numeric",
       hour: "2-digit", minute: "2-digit",
@@ -2841,6 +2855,11 @@ class MyVerisurePanel extends LitElement {
             ${this._button(this._t("incident_detail_hide"), () => this._incidents.hideDetail())}
             ${detail.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
             ${detail.error ? html`<p role="alert">${this._t(detail.error)}</p>` : ""}
+            ${detail.value?.report ? this._button(this._t("incident_occupancy_report_download"),
+              () => this._incidents.downloadOccupancyReport(selected, row.reference, detail.value.report, liveSelection, this._savePrivatePdf), busy) : ""}
+            ${detail.report?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+            ${detail.report?.error ? html`<p role="alert">${this._t(detail.report.error)}</p>` : ""}
+            ${detail.report?.value ? html`<p role="status">${this._t("incident_occupancy_report_downloaded")}</p>` : ""}
             ${detail.value ? html`<p>${renderTime(detail.value.date)}</p><ul>
               ${detail.value.events.map(event => html`<li>${renderTime(event.date)} · ${this._t("incident_event_" + event.kind)}
                 ${event.photo_reference ? this._button(this._t("incident_photos_show"), () => {
@@ -2974,6 +2993,7 @@ class MyVerisurePanel extends LitElement {
       || !!this._panelExceptions?.state?.pending
       || !!this._conectameStatus?.state?.pending
       || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
+      || !!this._incidents?.state?.detail?.report?.pending
       || !!this._invoices?.state?.pending || !!this._invoices?.state?.downloading
       || !!this._contract?.state?.pending
       || !!this._incidents?.state?.detail?.photos?.pending;

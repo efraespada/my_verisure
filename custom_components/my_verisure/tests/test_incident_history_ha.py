@@ -3,6 +3,7 @@
 # flake8: noqa: F811
 
 import asyncio
+from base64 import b64encode
 import logging
 from unittest.mock import Mock
 
@@ -21,6 +22,7 @@ from custom_components.my_verisure.core.application.management import Management
 from custom_components.my_verisure.core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
 from custom_components.my_verisure.core.tests.image_fixtures import synthetic_jpeg_base64
 from custom_components.my_verisure.core.tests.unit.test_inbox_read_state_client import challenge
+from custom_components.my_verisure.core.tests.unit.test_remote_revision import INVENTED_PDF
 from custom_components.my_verisure.history_management_entities import async_discover_history_reads
 from custom_components.my_verisure.integration import async_setup
 from custom_components.my_verisure.management_websocket import management_catalog
@@ -30,10 +32,12 @@ ROOT = "xSSmartNotificationsIncidenceList"
 DETAIL_ROOT = "xSSmartNotificationsIncidence"
 PHOTOS_ROOT = "xSSmartNotificationsThumbnail"
 METADATA_ROOT = "xSSmartNotifThumbnailMetadata"
+REPORT_ROOT = "xSSmartNotificationsIncidenceReport"
 HEADER = "X-My-Verisure-Scope"
 SELECTION_HEADER = "X-My-Verisure-Incident"
 PHOTO_HEADER = "X-My-Verisure-Photo"
 DETECTIONS_HEADER = "X-My-Verisure-Incident-Detections"
+REPORT_HEADER = "X-My-Verisure-Incident-Report"
 GRANT = {"id_service": "520", "active": True, "visible": True}
 ROW = {"incidenceNumber": "synthetic-provider-number", "date": 1790000000, "open": False, "contactPhone": "synthetic-private"}
 DETAIL_NUMBER = 4172
@@ -81,10 +85,24 @@ async def incident_fixture(hass, installation, monkeypatch):
             assert query == (
                 "query xSSmartNotificationsIncidence($numinst: String!, $incidenceNumber: Int!) { "
                 "xSSmartNotificationsIncidence(numinst: $numinst, incidenceNumber: $incidenceNumber) "
-                "{ template incidenceNumber incidenceDate date mediaId type } }"
+                "{ template incidenceNumber incidenceDate date mediaId type zone modeDev userName userDeviceType interfaceType } }"
             )
             assert variables == {"numinst": "test", "incidenceNumber": DETAIL_NUMBER}
+            assert options == {"response_limit": 256 * 1024}
             return behavior.get("detail", {"data": {DETAIL_ROOT: DETAIL_ROWS}})
+        if query.startswith("mutation xSSmartNotificationsIncidenceReport("):
+            assert query == (
+                "mutation xSSmartNotificationsIncidenceReport($numinst: String!, $incidenceNumber: Int!, $eventType: String!, "
+                "$input: [SmartNotificationsIncidenceDescription!], $labelsInput: SmartNotificationsReportLabels) { "
+                "xSSmartNotificationsIncidenceReport(numinst: $numinst, incidenceNumber: $incidenceNumber, "
+                "eventType: $eventType, incidencesDescription: $input, labels: $labelsInput) { data } }"
+            )
+            assert variables == {"numinst": "test", "incidenceNumber": DETAIL_NUMBER, "eventType": "F2-Ocupacion", "input": [
+                {"template": "F2-Contacts-round", "title": "Contacto con %CONTACTNAME%", "body": "Se llamó al contacto %CONTACTNUMBER%."},
+                {"template": "F3-Guardian", "title": "Servicio de vigilancia", "body": "Se solicitó la intervención del servicio de vigilancia."},
+            ]}
+            assert options == {"response_limit": 4 * ((8 * 1024 * 1024 + 2) // 3) + 65536}
+            return behavior.get("report", {"data": {REPORT_ROOT: {"data": b64encode(INVENTED_PDF).decode()}}})
         assert query == (
             "query xSSmartNotificationsIncidenceList($numinst: String!) { "
             "xSSmartNotificationsIncidenceList(numinst: $numinst) { incidences { date incidenceNumber open } } }"
@@ -244,6 +262,111 @@ async def select_incident(client, entry, scope, behavior):
     reference = row["reference"]
     assert len(reference) == 32 and str(DETAIL_NUMBER) != reference
     return reference
+
+
+async def select_report(client, entry, scope, behavior):
+    reference = await select_incident(client, entry, scope, behavior)
+    event = {"incidenceNumber": DETAIL_NUMBER, "incidenceDate": 1780000000, "date": 1780000060}
+    behavior["detail"] = {"data": {DETAIL_ROOT: [
+        {**event, "template": "F3-Guardian"},
+        {**event, "template": "F2-Contacts-round", "contactName": "synthetic-private"},
+        {**event, "template": "F2-Ocupacion"},
+    ]}}
+    result = await client.post(f"/api/my_verisure/incident_detail/{entry.entry_id}", headers={
+        HEADER: scope, SELECTION_HEADER: reference,
+    })
+    assert result.status == 200
+    body = await result.json()
+    assert body.keys() == {"entry_id", "scope", "reference", "incidence_date", "events", "report_reference"}
+    assert "synthetic-private" not in repr(body)
+    report = body["report_reference"]
+    assert len(report) == 32 and report != reference
+    return {HEADER: scope, SELECTION_HEADER: reference, REPORT_HEADER: report}
+
+
+async def test_report_only_downloads_after_an_explicit_authorized_request(
+    hass, hass_client, hass_admin_user, hass_read_only_access_token, incident_fixture, caplog,
+):
+    entry, _, _, _, calls, behavior = incident_fixture
+    scope = incident_scope(hass, entry)
+    client = await hass_client()
+    headers = await select_report(client, entry, scope, behavior)
+    assert len(calls) == 2 and all(value.startswith("query") for value in calls)
+    endpoint = f"/api/my_verisure/incident_occupancy_report/{entry.entry_id}"
+    another_token = await hass.auth.async_create_refresh_token(hass_admin_user, client_id="http://fixture.local")
+    another_client = await hass_client(hass.auth.async_create_access_token(another_token))
+    readonly = await hass_client(hass_read_only_access_token)
+    assert (await readonly.post(endpoint, headers=headers)).status == 403
+    assert (await another_client.post(endpoint, headers=headers)).status == 404
+    assert (await client.post(endpoint, headers={**headers, REPORT_HEADER: "0" * 32})).status == 404
+    assert (await client.post(endpoint, headers={**headers, REPORT_HEADER: "bad"})).status == 400
+    assert (await client.post(endpoint, headers=headers, json={"eventType": "F3-Cancelacion-Real"})).status == 400
+    assert len(calls) == 2
+    with caplog.at_level(logging.DEBUG):
+        response = await client.post(endpoint, headers=headers)
+    assert response.status == 200 and await response.read() == INVENTED_PDF
+    assert response.headers["Content-Type"] == "application/pdf"
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Content-Disposition"] == 'attachment; filename="my-verisure-occupancy-report.pdf"'
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert len(calls) == 3 and calls[-1].startswith("mutation")
+    assert "synthetic-private" not in caplog.text and headers[REPORT_HEADER] not in caplog.text
+
+
+@pytest.mark.parametrize("outcome,status", [("challenge", 409), ("pause", 503), ("invalid-pdf", 404)])
+async def test_report_errors_are_private_and_recovery_only_follows_another_click(hass, hass_client, incident_fixture, outcome, status):
+    entry, _, _, _, calls, behavior = incident_fixture
+    client = await hass_client()
+    headers = await select_report(client, entry, incident_scope(hass, entry), behavior)
+    endpoint = f"/api/my_verisure/incident_occupancy_report/{entry.entry_id}"
+    if outcome == "challenge":
+        behavior["report"] = challenge(REPORT_ROOT)
+    elif outcome == "pause":
+        async def pause():
+            raise MyVerisureServiceBlockedError("synthetic-private")
+        behavior["hook"] = pause
+    else:
+        behavior["report"] = {"data": {REPORT_ROOT: {"data": "https://synthetic-private.invalid/example.pdf"}}}
+    failed = await client.post(endpoint, headers=headers)
+    assert failed.status == status and failed.headers["Cache-Control"] == "no-store"
+    assert "synthetic-private" not in await failed.text() and len(calls) == 3
+    behavior.pop("report", None)
+    behavior.pop("hook", None)
+    recovered = await client.post(endpoint, headers=headers)
+    assert recovered.status == 200 and await recovered.read() == INVENTED_PDF and len(calls) == 4
+
+
+@pytest.mark.parametrize("revoke", ["expiry", "session", "grant"])
+async def test_report_result_dies_with_the_lease_and_a_competing_request_cannot_enter(
+    hass, hass_client, incident_fixture, revoke,
+):
+    entry, coordinator, session, stored, calls, behavior = incident_fixture
+    client = await hass_client()
+    scope = incident_scope(hass, entry)
+    headers = await select_report(client, entry, scope, behavior)
+    endpoint = f"/api/my_verisure/incident_occupancy_report/{entry.entry_id}"
+    waiting, release = asyncio.Event(), asyncio.Event()
+
+    async def hold():
+        waiting.set()
+        await release.wait()
+
+    behavior["hook"] = hold
+    request = asyncio.create_task(client.post(endpoint, headers=headers))
+    try:
+        await asyncio.wait_for(waiting.wait(), timeout=5)
+        assert (await client.post(endpoint, headers=headers)).status == 404 and len(calls) == 3
+        if revoke == "expiry":
+            coordinator._incident_selections.expire(hass.loop.time() + 300)
+        elif revoke == "session":
+            coordinator.get_session_hash.return_value = session.hash_token = "new-session"
+        else:
+            stored["services"][-1]["active"] = False
+    finally:
+        release.set()
+    rejected = await request
+    assert rejected.status == 404 and INVENTED_PDF not in await rejected.read()
+    assert (await client.post(endpoint, headers=headers)).status == 404 and len(calls) == 3
 
 
 async def test_selected_detail_is_one_private_read_in_the_same_browser_session(

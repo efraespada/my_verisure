@@ -11,6 +11,7 @@ from typing import NotRequired, Protocol, TypedDict
 
 from .activity_detections import IMAGE_METADATA_SERVICE
 from .incident_detections import IncidentDetections
+from .incident_occupancy_report import OccupancyReport, prepare_occupancy_report
 from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementContext, ManagementError
 
 INCIDENT_HISTORY_UNAVAILABLE = "The incident history for this installation is unavailable"
@@ -98,11 +99,13 @@ class IncidentObservedEvent:
 class IncidentDetailObservation:
     incidence_date: int | None
     events: list[IncidentObservedEvent]
+    report: OccupancyReport | None = None
 
 
 class IncidentDetailView(TypedDict):
     incidence_date: int | None
     events: list[IncidentEventView]
+    report_reference: NotRequired[str]
 
 
 class IncidentImage(TypedDict):
@@ -128,6 +131,11 @@ class IncidentHistoryRepository(Protocol):
         self, context: ManagementContext, scope: IncidentHistoryScope, media_id: str, guard: Callable[[], None],
         *, include_detections: bool = False,
     ) -> IncidentGallery: ...
+
+    async def incident_occupancy_report(
+        self, context: ManagementContext, scope: IncidentHistoryScope, report: OccupancyReport,
+        guard: Callable[[], None],
+    ) -> bytes: ...
 
 
 def _unix_time(value: object) -> int | None:
@@ -177,12 +185,13 @@ def _photo_id(row: Mapping[str, object], template: object) -> str | None:
     return None
 
 
-def incident_detail_observation(payload: object, number: int) -> IncidentDetailObservation:
+def incident_detail_observation(payload: object, number: int, panel: str) -> IncidentDetailObservation:
     """Accept events only when every row proves the exact selected incident."""
     if not isinstance(payload, list) or not 1 <= len(payload) <= _MAX_INCIDENTS:
         raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
     dates: set[int] = set()
     events: list[IncidentObservedEvent] = []
+    rows: list[Mapping[str, object]] = []
     for row in reversed(payload):
         if not isinstance(row, Mapping) or _detail_number(row.get("incidenceNumber")) != number:
             raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
@@ -191,9 +200,10 @@ def incident_detail_observation(payload: object, number: int) -> IncidentDetailO
         template = row.get("template")
         kind = _EVENT_KINDS.get(template, "other") if isinstance(template, str) else "other"
         events.append(IncidentObservedEvent({"date": _unix_time(row.get("date")), "kind": kind}, _photo_id(row, template)))
+        rows.append(row)
     if len(dates) > 1:
         raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
-    return IncidentDetailObservation(next(iter(dates), None), events)
+    return IncidentDetailObservation(next(iter(dates), None), events, prepare_occupancy_report(number, rows[::-1], panel))
 
 
 @dataclass(repr=False)
@@ -202,6 +212,7 @@ class _IncidentRoster:
     expires: float
     detail: str | None = None
     photos: dict[str, str] = field(default_factory=dict)
+    report: tuple[str, OccupancyReport] | None = None
 
 
 class IncidentSelections:
@@ -269,7 +280,13 @@ class IncidentSelections:
             visible.append({"date": observed.event["date"], "kind": observed.event["kind"], "photo_reference": photo})
         roster.detail = incident
         roster.photos = {ref: media_id for media_id, ref in references.items()}
-        return {"incidence_date": detail.incidence_date, "events": visible}
+        roster.report = None
+        result: IncidentDetailView = {"incidence_date": detail.incidence_date, "events": visible}
+        if detail.report is not None:
+            reference = token_hex(16)
+            roster.report = reference, detail.report
+            result["report_reference"] = reference
+        return result
 
     def require_photo(
         self, scope: IncidentHistoryScope, actor: str, incident: str, photo: str, *, now: float,
@@ -280,3 +297,15 @@ class IncidentSelections:
         if media_id is None:
             raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
         return media_id
+
+    def require_report(
+        self, scope: IncidentHistoryScope, actor: str, incident: str, reference: str, *, now: float,
+    ) -> OccupancyReport:
+        number = self.require(scope, actor, incident, now=now)
+        roster = self._rosters[actor]
+        if roster.detail != incident or roster.report is None:
+            raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
+        available, report = roster.report
+        if reference != available or report.number != number:
+            raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
+        return report

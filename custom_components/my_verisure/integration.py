@@ -34,7 +34,7 @@ from .contact_language_view import ContactLanguageView
 from .action_plan_overview_read import ActionPlanOverviewRead
 from .legacy_users_read import LegacyUsersRead
 from .long_term_schedule_read import LongTermScheduleRead
-from .incident_history_read import IncidentDetailRead, IncidentHistoryRead, IncidentImagesRead
+from .incident_history_read import IncidentDetailRead, IncidentHistoryRead, IncidentImagesRead, IncidentOccupancyReportDownload
 from .invoices_view import InvoiceDocumentView, InvoiceListView
 from .contract_document_view import ContractDocumentView
 from .wifi_signal_view import WifiSignalView
@@ -158,6 +158,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.http.register_view(PanelExceptionsView(hass))
     hass.http.register_view(IncidentDetailRead(hass))
     hass.http.register_view(IncidentImagesRead(hass))
+    hass.http.register_view(IncidentOccupancyReportDownload(hass))
     await async_setup_management_panel(hass)
     return True
 
