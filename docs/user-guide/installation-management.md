@@ -143,6 +143,17 @@ recibió HA. Indica si la lectura falta, ha caducado o está incompleta. Para ve
 el sondeo más reciente, pulsa de nuevo. La vista consulta la lectura local de HA.
 [Evidencia de validación](../validation/2026-12-04-panel-exceptions.md)
 
+## Suspensiones de sensores Verisure
+
+En **Suspensiones de sensores Verisure**, elige toda la instalación o un
+detector y pulsa **Consultar suspensiones**. Puedes abrir esta sección desde
+la ficha de la instalación o de un detector compatible. La ficha de un detector
+lo deja seleccionado. La vista muestra las fechas y horas comunicadas por
+Verisure. Para un detector, también muestra su estado cuando Verisure lo
+confirma. La consulta requiere Gestión de la instalación y acceso de
+administrador en HA y de propietario en Verisure.
+[Evidencia de la consulta](../validation/2026-12-04-sensor-suspensions.md)
+
 ## Estado del servicio Conéctame
 
 Desde la ficha de la instalación, **Abrir estado del servicio Conéctame** lleva

@@ -912,6 +912,9 @@
       "open_smart_lock_settings": {
         "name": "Open Verisure lock settings"
       },
+      "open_sensor_suspensions": {
+        "name": "Open Verisure sensor suspensions"
+      },
       "open_system_information": {
         "name": "Open Verisure system information"
       },

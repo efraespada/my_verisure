@@ -34,6 +34,7 @@ import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
 import { ConnectedCameraInventory, cameraCapabilities, cameraInventoryScope } from "./connected-camera-inventory.js";
 import { SmartLockStatusRead, smartLockStatusScope } from "./smart-lock-status.js";
 import { SmartLockSettingsRead, smartLockSettingsDevices, smartLockSettingsScope } from "./smart-lock-settings.js";
+import { SensorSuspensionsRead, sensorSuspensionDevices, sensorSuspensionsScope } from "./sensor-suspensions.js";
 import { SystemInformationRead, systemInformationFields, systemInformationScope } from "./system-information.js";
 import { SvkSoundRead, svkSoundDevices, svkSoundFields, svkSoundOptions, svkSoundPreset, svkSoundScope } from "./svk-sound.js";
 import { DoorbellRoutingRead, doorbellScope } from "./doorbell-routing.js";
@@ -107,6 +108,19 @@ const messages = {
     smart_lock_settings_delay: "Automatic locking delay",
     smart_lock_settings_on: "Enabled",
     smart_lock_settings_off: "Disabled",
+    sensor_suspensions: "Verisure sensor suspensions",
+    sensor_suspensions_all: "Entire installation",
+    sensor_suspensions_target: "Detector to check",
+    sensor_suspensions_read: "Read suspensions",
+    sensor_suspensions_hide: "Hide suspensions",
+    sensor_suspensions_unavailable: "The sensor suspensions could not be read.",
+    sensor_suspensions_active: "Verisure reports the detector as active.",
+    sensor_suspensions_suspended: "Verisure reports the detector as suspended.",
+    sensor_suspensions_unknown: "The detector's status is unknown.",
+    sensor_suspensions_empty: "Verisure returned an empty suspension list.",
+    sensor_suspensions_incomplete: "Verisure's suspension list is incomplete.",
+    sensor_suspensions_unmatched: "Detector not matched to Home Assistant",
+    sensor_suspensions_reported_time: "Reported schedule date and time",
     smart_lock_state_unknown: "Unknown",
     smart_lock_state_unlocked: "Unlocked",
     smart_lock_state_locked: "Locked",
@@ -595,6 +609,19 @@ const messages = {
     smart_lock_settings_delay: "Tiempo de cierre automático",
     smart_lock_settings_on: "Activado",
     smart_lock_settings_off: "Desactivado",
+    sensor_suspensions: "Suspensiones de sensores Verisure",
+    sensor_suspensions_all: "Toda la instalación",
+    sensor_suspensions_target: "Detector que quieres consultar",
+    sensor_suspensions_read: "Consultar suspensiones",
+    sensor_suspensions_hide: "Ocultar suspensiones",
+    sensor_suspensions_unavailable: "No se pudieron consultar las suspensiones de sensores.",
+    sensor_suspensions_active: "Verisure informa de que el detector está activo.",
+    sensor_suspensions_suspended: "Verisure informa de que el detector está suspendido.",
+    sensor_suspensions_unknown: "El estado del detector es desconocido.",
+    sensor_suspensions_empty: "Verisure devolvió una lista de suspensiones vacía.",
+    sensor_suspensions_incomplete: "La lista de suspensiones de Verisure está incompleta.",
+    sensor_suspensions_unmatched: "Detector sin correspondencia en Home Assistant",
+    sensor_suspensions_reported_time: "Fecha y hora comunicadas",
     smart_lock_state_unknown: "Desconocido",
     smart_lock_state_unlocked: "Desbloqueada",
     smart_lock_state_locked: "Bloqueada con llave",
@@ -1356,6 +1383,8 @@ class MyVerisurePanel extends LitElement {
     this._cameraInventory = null;
     this._smartLockStatus = null;
     this._smartLockSettings = null;
+    this._sensorSuspensions = null;
+    this._suspensionSelection = null;
     this._systemInformation = null;
     this._svkSound = null;
     this._doorbell = null;
@@ -1391,9 +1420,10 @@ class MyVerisurePanel extends LitElement {
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
     const deviceSettingsRoute = /^#(?:svk-sound|smart-lock-settings)(?:-[a-f0-9]{64})?$/.test(anchor);
-    if ((deviceSettingsRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#wifi-signal", "#panel-power", "#panel-exceptions", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
+    const suspensionRoute = /^#sensor-suspensions(?:-[a-f0-9]{64})?$/.test(anchor);
+    if ((deviceSettingsRoute || suspensionRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#wifi-signal", "#panel-power", "#panel-exceptions", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
-      const section = this.renderRoot.querySelector(anchor);
+      const section = this.renderRoot.querySelector(suspensionRoute ? "#sensor-suspensions" : anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
     }
   }
@@ -1465,6 +1495,7 @@ class MyVerisurePanel extends LitElement {
     this._cameraInventory = new ConnectedCameraInventory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._smartLockStatus = new SmartLockStatusRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._smartLockSettings = new SmartLockSettingsRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._sensorSuspensions = new SensorSuspensionsRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._systemInformation = new SystemInformationRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._svkSound = new SvkSoundRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._doorbell = new DoorbellRoutingRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
@@ -1507,6 +1538,8 @@ class MyVerisurePanel extends LitElement {
     this._cameraInventory?.clear();
     this._smartLockStatus?.clear();
     this._smartLockSettings?.clear();
+    this._sensorSuspensions?.clear();
+    this._suspensionSelection = null;
     this._systemInformation?.clear();
     this._svkSound?.clear();
     this._doorbell?.clear();
@@ -1526,6 +1559,7 @@ class MyVerisurePanel extends LitElement {
     this._cameraInventory?.reconcile(selected);
     this._smartLockStatus?.reconcile(selected);
     this._smartLockSettings?.reconcile(selected);
+    this._sensorSuspensions?.reconcile(selected);
     this._systemInformation?.reconcile(selected);
     this._svkSound?.reconcile(selected);
     this._doorbell?.reconcile(selected);
@@ -1551,7 +1585,8 @@ class MyVerisurePanel extends LitElement {
     if (power?.state === "reported") expiries.push(power.expiresAt);
     const exceptions = this._panelExceptions?.reading();
     if (exceptions?.state === "reported") expiries.push(exceptions.expires_at);
-    const reads = [this._doorbell, this._invoices, this._contract, this._wifiSignal, this._panelExceptions, this._smartLockSettings]
+    const reads = [this._doorbell, this._invoices, this._contract, this._wifiSignal, this._panelExceptions,
+      this._smartLockSettings, this._sensorSuspensions]
       .filter(read => read?.state);
     const wait = Math.min(...reads.map(read => read.state.expiry - read.now()), (Math.min(...expiries) - now) * 1000);
     if (Number.isFinite(wait)) this._observationTimer = setTimeout(() => {
@@ -2244,6 +2279,58 @@ class MyVerisurePanel extends LitElement {
       })}</div>
     </section>`;
   }
+  _sensorSuspensionsView(selected, busy) {
+    const scope = sensorSuspensionsScope(selected);
+    if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin !== true) return "";
+    const devices = sensorSuspensionDevices(selected);
+    const aliases = new Map(devices.map(device => [device.reference, device.alias]));
+    const local = this._suspensionSelection;
+    const route = entryRoute(window.location.search);
+    const hash = /^#sensor-suspensions-([a-f0-9]{64})$/.exec(window.location.hash);
+    const routeTarget = hash && route.entryId === selected.entry_id ? "physical_" + hash[1] : null;
+    const chosen = local?.scope === scope ? local.reference : routeTarget;
+    const target = aliases.has(chosen) ? chosen : null;
+    const observed = this._sensorSuspensions?.state;
+    const state = observed?.scope === scope && observed.entry === selected.entry_id ? observed : null;
+    const reading = state?.rows?.reference === target ? state.rows : null;
+    const isCurrent = () => !this._privateActive() && this._controller.state.selected === selected;
+    const unknown = this._t("system_information_unknown");
+    const unnamed = this._t("sensor_suspensions_unmatched");
+    return html`<section id="sensor-suspensions" aria-label=${this._t("sensor_suspensions")}>
+      <h2>${this._t("sensor_suspensions")}</h2>
+      ${devices.length ? html`<label class="stack">${this._t("sensor_suspensions_target")}
+        <select ?disabled=${busy} @change=${event => {
+          if (!isCurrent()) return;
+          const value = event.currentTarget.value;
+          if (value && !aliases.has(value)) return;
+          this._suspensionSelection = { scope, reference: value || null };
+          this._sensorSuspensions.clear();
+          this._revision++;
+        }}>
+          <option value="" .selected=${target === null}>${this._t("sensor_suspensions_all")}</option>
+          ${devices.map(device => html`<option value=${device.reference} .selected=${target === device.reference}>
+            ${device.alias ?? device.family}
+          </option>`)}
+        </select>
+      </label>` : ""}
+      ${this._button(this._t("sensor_suspensions_read"), () => {
+        if (isCurrent()) this._sensorSuspensions.readSelection(selected, target);
+      }, busy)}
+      ${state ? this._button(this._t("sensor_suspensions_hide"), () => this._sensorSuspensions.clear()) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${reading ? html`<div aria-live="polite">
+        ${reading.state ? html`<p>${this._t("sensor_suspensions_" + reading.state)}</p>` : ""}
+        ${reading.schedules.length ? html`<ul>${reading.schedules.map(row => html`<li>
+          <bdi>${aliases.get(row.reference) ?? unnamed}</bdi>
+          · ${this._t("sensor_suspensions_reported_time")} ${row.date ?? unknown} ${row.time ?? unknown}
+        </li>`)}</ul>` : ""}
+        ${reading.omitted ? html`<p>${this._t("sensor_suspensions_incomplete")}</p>`
+          : reading.schedules.length ? "" : html`<p>${this._t("sensor_suspensions_empty")}</p>`}
+        <p>${this._t("panel_power_received")}${this._time(reading.receivedAt)}</p>
+      </div>` : ""}
+    </section>`;
+  }
   _panelPowerView(selected) {
     const power = panelPowerModel(selected, this._controller?.wall());
     if (power === null || this.hass.user?.is_admin === false) return "";
@@ -2758,6 +2845,7 @@ class MyVerisurePanel extends LitElement {
     const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending || !!this._actionPlans?.state?.pending || !!this._contactLanguage?.state?.pending || !!this._installationAlias?.state?.pending || !!this._cameraInventory?.state?.pending
       || !!this._smartLockStatus?.state?.pending
       || !!this._smartLockSettings?.state?.pending
+      || !!this._sensorSuspensions?.state?.pending
       || !!this._systemInformation?.state?.pending
       || !!this._svkSound?.state?.pending
       || !!this._doorbell?.state?.pending
@@ -2827,6 +2915,7 @@ class MyVerisurePanel extends LitElement {
         ${this._cameraInventoryView(state.selected, busy)}
         ${this._smartLockStatusView(state.selected, busy)}
         ${this._smartLockSettingsView(state.selected, busy)}
+        ${this._sensorSuspensionsView(state.selected, busy)}
         ${this._systemInformationView(state.selected, busy)}
         ${this._svkSoundView(state.selected, busy)}
         ${this._doorbellView(state.selected, busy)}

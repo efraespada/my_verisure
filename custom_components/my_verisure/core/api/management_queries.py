@@ -88,6 +88,12 @@ DANALOCK_SETTINGS_STATUS = Query(
     response_limit=65536,
 )
 LOCK_AUTOLOCK_SETTINGS = Query("xSGetAutolockConfig", fields="active timeout", response_limit=65536)
+SENSOR_SUSPENSIONS = Query(
+    "xSGetDeviceScheduler", "numinst: String!, panel: String!, device: String!",
+    "numinst: $numinst, panel: $panel, device: $device",
+    "res schList { device startDate startHour } active",
+    operation_name="DeviceScheduler", response_limit=65536,
+)
 SYSTEM_INFORMATION = Query("xSGetSystemInformation", fields="res systemInfo { panelVersion panelType installationDate }")
 DOORBELL_ROUTING = Query("xSGetDoorbellConfig", fields="res config { bindings { action } }")
 SVK_SOUND = Query(

@@ -912,6 +912,9 @@
       "open_smart_lock_settings": {
         "name": "Abrir ajustes de cerraduras Verisure"
       },
+      "open_sensor_suspensions": {
+        "name": "Abrir suspensiones de sensores Verisure"
+      },
       "open_system_information": {
         "name": "Abrir información del sistema Verisure"
       },

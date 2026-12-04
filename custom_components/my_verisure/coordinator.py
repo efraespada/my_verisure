@@ -68,6 +68,9 @@ from .core.application.smart_lock_status import (
 from .core.application.smart_lock_settings import (
     SMART_LOCK_SETTINGS_UNAVAILABLE, SmartLockSettings, SmartLockSettingsRepository, SmartLockSettingsScope,
 )
+from .core.application.sensor_suspensions import (
+    SENSOR_SUSPENSIONS_UNAVAILABLE, SensorSuspensions, SensorSuspensionsRepository, SensorSuspensionsScope, suspension_targets,
+)
 from .core.application.system_information import (
     SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationRepository, SystemInformationScope,
 )
@@ -1039,6 +1042,40 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             repository = self.composition_root.get(cast(type[SmartLockSettingsRepository], SmartLockSettingsRepository))
             context = self._private_installation_context(SMART_LOCK_SETTINGS_UNAVAILABLE)
             return await repository.smart_lock_settings(context, scope, reference, guard)
+
+        return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def sensor_suspensions_scope(self) -> SensorSuspensionsScope | None:
+        try:
+            context = self._private_installation_context(SENSOR_SUSPENSIONS_UNAVAILABLE)
+            registry = dr.async_get(self.hass)
+            entry = self.config_entry.entry_id
+            records = physical_inventory(self.data, self.installation_id)
+            targets = tuple(target for target in suspension_targets(entry, self.installation_id, records)
+                            if (device := registry.async_get_device_by_identifier((DOMAIN, target.reference), entry))
+                            is not None and not device.disabled)
+            return SensorSuspensionsScope.open(context, self.get_session_hash(), targets)
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_sensor_suspensions(
+        self, binding: str, reference: str | None, user_allowed: Callable[[], bool],
+    ) -> SensorSuspensions:
+        scope = self.sensor_suspensions_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(SENSOR_SUSPENSIONS_UNAVAILABLE)
+        target = scope.target(reference)
+
+        def guard() -> None:
+            if not user_allowed() or self.sensor_suspensions_scope() != scope:
+                raise ManagementError(SENSOR_SUSPENSIONS_UNAVAILABLE)
+
+        async def read() -> SensorSuspensions:
+            repository = self.composition_root.get(cast(type[SensorSuspensionsRepository], SensorSuspensionsRepository))
+            context = self._private_installation_context(SENSOR_SUSPENSIONS_UNAVAILABLE)
+            return await repository.sensor_suspensions(context, scope, target, guard)
 
         return await self._async_read_private_installation(guard, read)
 

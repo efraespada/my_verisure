@@ -457,7 +457,7 @@
       "id": "installation-and-device-settings",
       "title": "Installation, panel, sensor and network settings",
       "status": "draft",
-      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and manual WPA2. Shared delay controls and private Wi-Fi panel/native access have synthetic acceptance, including scope, expiry, independent-form conflicts and readback. Household FAST reads are verified. Writes and partitioned-panel validation remain open. Private installation alias reads, changes and restoration use service 90. Service 94 has a private native/panel system information read. Service 508 provides an installation-wide doorbell destination read from eligible VK readers and the panel and interactive SVK entry/exit, general and voice settings. Household grants, VK and SVK hardware, reader-trigger readback, sound effects and equivalent timings remain pending. The private service-509 Wi-Fi signal measurement uses a current positive connection from ordinary alarm status. FAST/FSW and CU share one explicit installation control with bounded status polls, a four-level scale and a private receipt. Household signal and app/HA timing remain pending.",
+      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and manual WPA2. Shared delay controls and private Wi-Fi panel/native access have synthetic acceptance, including scope, expiry, independent-form conflicts and readback. Household FAST reads are verified. Writes and partitioned-panel validation remain open. Private installation alias reads, changes and restoration use service 90. Service 94 has a private native/panel system information read. Service 508 provides an installation-wide doorbell destination read from eligible VK readers and the panel and interactive SVK entry/exit, general and voice settings. Household grants, VK and SVK hardware, reader-trigger readback, sound effects and equivalent timings remain pending. The private service-509 Wi-Fi signal measurement uses a current positive connection from ordinary alarm status. FAST/FSW and CU share one explicit installation control with bounded status polls, a four-level scale and a private receipt. Household signal and app/HA timing remain pending. Native and panel views share private service-98 reads for the installation and selected detectors. Their live entitlement, readings and protection-effect acceptance remain pending.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-04",
       "specs": [
@@ -479,7 +479,9 @@
         "custom_components/my_verisure/doorbell_routing_entities.py",
         "custom_components/my_verisure/doorbell_routing_view.py",
         "custom_components/my_verisure/wifi_signal_view.py",
-        "custom_components/my_verisure/wifi_signal_entities.py"
+        "custom_components/my_verisure/wifi_signal_entities.py",
+        "custom_components/my_verisure/sensor_suspensions_entities.py",
+        "custom_components/my_verisure/sensor_suspensions_view.py"
       ],
       "code": [
         "custom_components/my_verisure/core/application/management.py",
@@ -503,7 +505,9 @@
         "frontend/doorbell-routing.js",
         "custom_components/my_verisure/core/application/wifi_signal.py",
         "custom_components/my_verisure/core/application/panel_observation.py",
-        "frontend/wifi-signal.js"
+        "frontend/wifi-signal.js",
+        "frontend/sensor-suspensions.js",
+        "custom_components/my_verisure/core/application/sensor_suspensions.py"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -532,7 +536,10 @@
         "frontend/doorbell-routing.test.js",
         "custom_components/my_verisure/core/tests/unit/test_wifi_signal.py",
         "custom_components/my_verisure/tests/test_wifi_signal_ha.py",
-        "frontend/wifi-signal.test.js"
+        "frontend/wifi-signal.test.js",
+        "frontend/sensor-suspensions.test.js",
+        "custom_components/my_verisure/core/tests/unit/test_sensor_suspensions.py",
+        "custom_components/my_verisure/tests/test_sensor_suspensions_ha.py"
       ],
       "documentation": [
         "docs/technical/2026-11-24-configuration-screen-audit.md",
@@ -559,7 +566,9 @@
         "docs/validation/2026-12-04-doorbell-routing.md",
         "docs/superpowers/plans/2026-12-04-doorbell-routing.md",
         "docs/validation/2026-12-04-wifi-signal.md",
-        "docs/superpowers/plans/2026-12-04-wifi-signal.md"
+        "docs/superpowers/plans/2026-12-04-wifi-signal.md",
+        "docs/validation/2026-12-04-sensor-suspensions.md",
+        "docs/superpowers/plans/2026-12-04-sensor-suspensions.md"
       ]
     },
     {

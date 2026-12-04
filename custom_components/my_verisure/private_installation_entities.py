@@ -81,6 +81,7 @@ class PrivateInstallationDeviceLinkButton(PrivateInstallationLinkButton):
 @callback
 def async_discover_private_device_links(
     entry: ConfigEntry, add: AddEntitiesCallback, factory: type[PrivateInstallationDeviceLinkButton],
+    *, installation_without_devices: bool = False,
 ) -> None:
     coordinator = entry.runtime_data
     if not isinstance(coordinator, MyVerisureDataUpdateCoordinator):
@@ -92,7 +93,7 @@ def async_discover_private_device_links(
     @callback
     def reconcile() -> None:
         references = factory.references(coordinator)
-        if not references:
+        if not references and not (installation_without_devices and factory.supported(coordinator)):
             return
         targets = (None, *references)
         buttons = [factory(coordinator, entry, reference) for reference in targets if reference not in known]

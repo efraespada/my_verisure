@@ -69,13 +69,23 @@ The branch panel and native configuration entities share supported device contro
 | Audio | A private `xSGetSVKConfig` read selects one active registered `VV` keypad with service 508. Entry/exit and general sounds use 62, 70, 77 or 85 dB. Voice uses 67, 75, 82 or 90 dB. A complete reviewed configuration allows `xSUpdateSVKConfig` and `xSUpdateSVKConfigStatus`, followed by an independent read of all three levels and the keypad identity. Physical sound effects and live timings need an eligible device |
 | Network | `xSGetConnectionConfig` and `xSGetWifiConnectionFast` cover reads in their families. FAST and CU WPA2 setters use distinct confirmation and SSID readback |
 | Signal and Wi-Fi sensing | FAST and CU have a private on-demand signal measurement with a four-level provider scale and an ordinary `xSStatus` Wi-Fi connection grant. `xSGetDeviceConfigsWifiSensing` requires separate field, hardware and meaning verification |
-| Sensor suspension | `UpdateSensor`, `UpdateSensorStatus` and `DeactivationHistoryEligibility` require verified protection effects and restoration |
+| Sensor suspension | Service 98 provides the private `xSGetDeviceScheduler` read for the whole installation or one registered detector. Only the detector-specific response supplies its active flag. Changing protection with `UpdateSensor` requires independently verified effects and restoration |
 
 Inspected FAST defaults included entry [30, 45, 60] and exit [60, 75, 90, 120] seconds. Another branch showed [30, 60, 90, 120]. Validate effective options and overrides from the selected panel. Unknown and stale fields stay distinct from confirmed values.
 
 Interactive delay edits require a complete, current baseline for the concrete resource. Legacy edits send all four fields; partition edits preserve the other field and every unrelated mode. Both accept an optional complete `expected` baseline in the existing action API; the panel and native selectors always supply it. The adapter reads the current program before mutation, rejects conflicts, skips same-value writes and requires a fresh matching read after a mutation. Mutation status alone never confirms legacy settings. Current observations expire after five minutes, while successful history retains its original time. A partition write does not re-date other modes or the full-inventory receipt.
 
 Partial day and night have four combinations. Fixed Total and fixed exterior stay read-only. Confirm the whole sensor program before and after a targeted write. Keep `chime_enabled`, the `doorbellButton` capability and physical panel bell state distinct. If the panel bell cannot be read, chime effectiveness stays unknown. A single-device chime action targets one device.
+
+The suspension overview and detector view send one explicit private read each.
+The overview preserves reported entries even if their detector cannot be
+matched in HA. Only an explicit empty list shows the empty result. A selected
+detector uses the exact official zone and rejects rows addressed to another
+device. An explicit inactive flag with a matching row reports a suspension.
+An inactive flag without a row, omitted flags and incomplete detector results
+remain unknown. The reported date and time are civil values. The receipt time
+records arrival in HA. None of these fields authorizes a protection change.
+[Public and synthetic evidence](../docs/validation/2026-12-04-sensor-suspensions.md)
 
 The doorbell read reports installation-wide keypad destinations. Known empty
 and unreported bindings are distinct. Unmatched destinations are counted
@@ -138,6 +148,12 @@ the user to the result in the official app.
 
 Management is disabled by default. Keep secret Wi-Fi input in **Reconfigure**. Supported devices use remote-name text, partial-mode/chime switches and an explicit program-read button. The existing installation device offers **Read panel times** and allowed-seconds selectors when eligible. For an eligible owner, **Open Verisure installation alias** links to the same explicit read and edit used in the panel. Controls require a current baseline and a supported proposed value.
 
+The native installation and detector links open the same **Verisure sensor
+suspensions** section. The detector link selects that detector and waits until
+the administrator presses the read button. The view and its volatile receipt
+require an active HA administrator session, a current Verisure owner scope,
+enabled installation management and visible active service 98.
+
 ## 8. Clean Architecture design
 
 `management.py` holds action, mode, Wi-Fi and delay policies. `management_client.py` and `management_queries.py` hold provider mapping, status phases and readback. The HA service layer and config flow project those contracts. Reuse shared admission, session ownership and registry references.
@@ -187,6 +203,7 @@ Document supported panel and action matrices, the private Wi-Fi workflow, chime 
 | SET-5 | Manual WPA2 works with location permission denied and cancellation sends no write |
 | SET-5 | After an ordinary connected status, one explicit FAST or CU measurement displays a level, a reported disconnection or an unknown result. Revocation prevents publication |
 | SET-6 | A reference remains pending until provider confirmation and state readback |
+| SET-6 (suspension reads) | One explicit read obtains the installation list or the selected detector. An unmapped aggregate row stays anonymous. A foreign result or revoked permission discards the selected response. Missing fields never show a confirmed active detector |
 | SET-7 | A stale alias or language edit reconciles without changing identity or local settings |
 
 ## 17. Requirements traceability
