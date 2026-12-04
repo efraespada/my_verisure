@@ -17,6 +17,7 @@ from ..application.device_inventory import InventoryDevice
 from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
 from ..application.smart_lock_status import SMART_LOCK_STATUS_UNAVAILABLE, SmartLockStatus, SmartLockStatusScope, smart_lock_status
 from ..application.system_information import SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationScope, system_information
+from ..application.svk_sound import SVK_SOUND_UNAVAILABLE, SvkSoundLevels, SvkSoundScope, svk_sound_levels
 from ..application.conectame_status import CONECTAME_STATUS_UNAVAILABLE, ConectameStatus, ConectameStatusScope, conectame_status
 from ..application.legacy_program_activation import (
     LegacyProgramActivation, LegacyProgramDefinitionEdit, legacy_programs, weekly_program_intent,
@@ -347,6 +348,17 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError(SYSTEM_INFORMATION_UNAVAILABLE) from None
 
+    async def svk_sound_levels(
+        self, context: ManagementContext, scope: SvkSoundScope, reference: str, guard: Callable[[], None],
+    ) -> SvkSoundLevels:
+        target = scope.target(reference)
+        wire = self._private_management_wire(context, scope, guard)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                return svk_sound_levels(await wire.read(q.SVK_SOUND, zoneId=target.zone, guard=guard), target)
+        except TimeoutError:
+            raise ManagementError(SVK_SOUND_UNAVAILABLE) from None
+
     async def conectame_status(
         self, context: ManagementContext, scope: ConectameStatusScope, guard: Callable[[], None],
     ) -> ConectameStatus:
@@ -482,7 +494,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SystemInformationScope | ConectameStatusScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SystemInformationScope | ConectameStatusScope | SvkSoundScope,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()

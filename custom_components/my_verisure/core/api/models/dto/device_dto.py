@@ -92,6 +92,7 @@ class DeviceDTO:
     is_active: bool | None
     serial_number: Optional[str] = None
     config: Optional[DeviceConfigDTO] = None
+    zone_id: str | None = None
     
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "DeviceDTO":
@@ -100,6 +101,7 @@ class DeviceDTO:
         if config_data is not None and not isinstance(config_data, dict):
             raise ValueError("device config invalid")
         config = DeviceConfigDTO.from_dict(config_data) if config_data else None
+        zone_id = data.get("zoneId")
 
         return cls(
             id=_required_string(data, "id"),
@@ -112,6 +114,7 @@ class DeviceDTO:
             is_active=_nullable_bool(data, "isActive"),
             serial_number=data.get("serialNumber"),
             config=config,
+            zone_id=zone_id if isinstance(zone_id, str) else None,
         )
     
     def dict(self) -> Dict[str, Any]:
@@ -127,6 +130,7 @@ class DeviceDTO:
             "isActive": self.is_active,
             "serialNumber": self.serial_number,
             "config": self.config.dict() if self.config else {},
+            **({"zoneId": self.zone_id} if self.zone_id is not None else {}),
         }
 
 

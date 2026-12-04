@@ -41,6 +41,7 @@ from ..application.legacy_installation_users import LegacyUsersRepository
 from ..application.connected_camera_inventory import CameraInventoryRepository
 from ..application.smart_lock_status import SmartLockStatusRepository
 from ..application.system_information import SystemInformationRepository
+from ..application.svk_sound import SvkSoundRepository
 from ..application.conectame_status import ConectameStatusRepository
 from ..application.installation_alias import InstallationAliasRepository
 from ..application.contact_language import ContactLanguageRepository
@@ -171,6 +172,11 @@ class MyVerisureModule(Module):
     @provider
     def provide_system_information_repository(self, management: ManagementRepository) -> SystemInformationRepository:
         return cast(SystemInformationRepository, management)
+
+    @singleton
+    @provider
+    def provide_svk_sound_repository(self, management: ManagementRepository) -> SvkSoundRepository:
+        return cast(SvkSoundRepository, management)
 
     @singleton
     @provider

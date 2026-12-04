@@ -457,7 +457,7 @@
       "id": "installation-and-device-settings",
       "title": "Installation, panel, sensor and network settings",
       "status": "draft",
-      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and manual WPA2. Shared delay controls and private Wi-Fi panel/native access have synthetic acceptance, including scope, expiry, independent-form conflicts and readback. Household FAST reads are verified. Writes and partitioned-panel validation remain open. Private installation alias reads, changes and restoration use service 90 with a minimized identity-checked read and one scoped mutation. Service 94 has a private native/panel read of the official panel type, version and installation date, with synthetic HA acceptance. Authenticated household grants, provider result and equivalent timing remain pending.",
+      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and manual WPA2. Shared delay controls and private Wi-Fi panel/native access have synthetic acceptance, including scope, expiry, independent-form conflicts and readback. Household FAST reads are verified. Writes and partitioned-panel validation remain open. Private installation alias reads, changes and restoration use service 90 with a minimized identity-checked read and one scoped mutation. Service 94 has a private native/panel read of the official panel type, version and installation date. Service 508 has a private installation/keypad/panel view of configured SVK entry/exit, general and voice levels, with one query for the selected keypad and synthetic acceptance. Authenticated household grants, SVK hardware and equivalent timing remain pending.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-04",
       "specs": [
@@ -473,7 +473,9 @@
         "custom_components/my_verisure/installation_alias_view.py",
         "custom_components/my_verisure/installation_alias_entities.py",
         "custom_components/my_verisure/system_information_view.py",
-        "custom_components/my_verisure/system_information_entities.py"
+        "custom_components/my_verisure/system_information_entities.py",
+        "custom_components/my_verisure/svk_sound_entities.py",
+        "custom_components/my_verisure/svk_sound_view.py"
       ],
       "code": [
         "custom_components/my_verisure/core/application/management.py",
@@ -490,7 +492,9 @@
         "custom_components/my_verisure/core/application/installation_alias.py",
         "frontend/installation-alias.js",
         "custom_components/my_verisure/core/application/system_information.py",
-        "frontend/system-information.js"
+        "frontend/system-information.js",
+        "custom_components/my_verisure/core/application/svk_sound.py",
+        "frontend/svk-sound.js"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -510,7 +514,10 @@
         "frontend/installation-alias.test.js",
         "custom_components/my_verisure/core/tests/unit/test_system_information.py",
         "custom_components/my_verisure/tests/test_system_information_ha.py",
-        "frontend/system-information.test.js"
+        "frontend/system-information.test.js",
+        "custom_components/my_verisure/core/tests/unit/test_svk_sound.py",
+        "custom_components/my_verisure/tests/test_svk_sound_ha.py",
+        "frontend/svk-sound.test.js"
       ],
       "documentation": [
         "docs/technical/2026-11-24-configuration-screen-audit.md",
@@ -529,7 +536,9 @@
         "docs/validation/2026-12-04-installation-alias.md",
         "docs/superpowers/plans/2026-12-04-installation-alias.md",
         "docs/validation/2026-12-04-system-information.md",
-        "docs/superpowers/plans/2026-12-04-system-information.md"
+        "docs/superpowers/plans/2026-12-04-system-information.md",
+        "docs/validation/2026-12-04-svk-sound-levels.md",
+        "docs/superpowers/plans/2026-12-04-svk-sound-levels.md"
       ]
     },
     {

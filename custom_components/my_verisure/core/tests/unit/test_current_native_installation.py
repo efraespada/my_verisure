@@ -48,6 +48,8 @@ async def test_native_installation_query_selects_required_device_fields_and_bind
 
     if nullable_metadata:
         native_device.update(subtype=None, remoteUse=None, isActive=None)
+    else:
+        native_device["zoneId"] = "SENSOR01"
 
     async def provider(query, variables=None, headers=None):
         requests.append((query, variables, headers))
@@ -75,6 +77,7 @@ async def test_native_installation_query_selects_required_device_fields_and_bind
     assert result.installation.devices[0].remote_use is native_device["remoteUse"]
     assert result.installation.devices[0].is_active is native_device["isActive"]
     assert result.installation.devices[0].subtype == native_device["subtype"]
+    assert result.installation.devices[0].zone_id == native_device.get("zoneId")
     assert result.installation.services[0].generic_config is None
     assert result.installation.services[0].unprotect_device_status is None
     assert requests[0][1]["uuid"] == device_manager.get_device_identifiers()["uuid"]

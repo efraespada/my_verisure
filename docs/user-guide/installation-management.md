@@ -91,6 +91,16 @@ campos ausentes aparecen como **No informado**. Puedes ocultar la consulta y la
 vista la retira al caducar o al perder los permisos.
 [Evidencia de la consulta](../validation/2026-12-04-system-information.md)
 
+## Volumen de los teclados Verisure
+
+Con Gestión de la instalación habilitada y un teclado SVK compatible, pulsa
+**Abrir volumen de teclados Verisure** en su ficha o en la de la instalación.
+Elige **Consultar niveles de sonido** en el teclado que quieras revisar. HA
+muestra los ajustes de entrada y salida, sonidos generales y voz que informa
+Verisure. La hora indica cuándo llegó la lectura y esta caduca a los cinco
+minutos. Esta vista es de consulta. El timbre de un contacto se gestiona por
+separado. [Evidencia de la consulta](../validation/2026-12-04-svk-sound-levels.md)
+
 ## Alimentación del panel Verisure
 
 Abre **Alimentación del panel Verisure** en el panel o desde la ficha de la

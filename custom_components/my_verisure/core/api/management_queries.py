@@ -56,6 +56,10 @@ INCIDENT_THUMBNAILS = Query(
 CONTACT_STATES = Query("xSGetDSRDevicesInfo", fields="res devices { zoneId magneticState { value timestamp } }")
 SMART_LOCK_STATUS = Query("xSGetLockCurrentMode", fields="res smartlockInfo { lockStatus deviceId statusTimestamp }")
 SYSTEM_INFORMATION = Query("xSGetSystemInformation", fields="res systemInfo { panelVersion panelType installationDate }")
+SVK_SOUND = Query(
+    "xSGetSVKConfig", "numinst: String!, zoneId: String!", "numinst: $numinst, zoneId: $zoneId",
+    "res zoneId serialNumber beepsEntryExitFeedbackDb soundsDb voiceDb",
+)
 CONECTAME_STATUS = Query("xSGetUnprotectedHomeConf", fields="status")
 LAST_REMOTE_REVISION = Query(
     "xSGetLastRemoteRevision", "numinst: String!, instIBS: String!",

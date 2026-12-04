@@ -3,7 +3,7 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: installation-and-device-settings
-- Delivery: System information read, supported device and installation aliases, sensor modes, chime, delays and manual WPA2 configuration on the management branch
+- Delivery: System information and SVK sound reads, supported device and installation aliases, sensor modes, chime, delays and manual WPA2 configuration on the management branch
 - Last verified: 2026-12-04, public system information contract and synthetic HA acceptance. Installation alias, household FAST program, delay and SSID evidence are recorded separately.
 - Owners: My Verisure maintainers
 - Scope: Installation, device, alarm panel and network configuration
@@ -66,7 +66,7 @@ The branch panel and native configuration entities share supported device contro
 | Alias | `xSUpdateDevice` and status cover supported FAST/FSW devices. Interactive installation alias uses service 90, a minimized `xSGetInstallationFullData` read and `xSUpdateInstallationAlias`. Connected camera aliases need their own identity and contract check |
 | System information | `xSGetSystemInformation` with service 94. Bound to the current HA administrator, Verisure owner, installation and session. The three technical fields travel over authenticated private HTTP and clear on expiry, navigation or loss of grant |
 | Chime and reader | `xSUpdateChime` and status are implemented for supported ShockSensors. `xSGetDoorbellConfig`, `xSEditDoorbellConfig`, `xSUpdMokSetting` and the panel bell need separate evidence |
-| Audio | `xSUpdateSVKConfig` and status are candidate contracts for real hardware profiles and levels |
+| Audio | A private `xSGetSVKConfig` read selects one active registered `VV` keypad with service 508. Entry/exit and general sounds use 62, 70, 77 or 85 dB. Voice uses 67, 75, 82 or 90 dB. The native and panel controls show configured presets and HA receipt time. SVK writes and physical sound effects retain separate acceptance |
 | Network | `xSGetConnectionConfig` and `xSGetWifiConnectionFast` cover reads in their families. FAST and CU WPA2 setters use distinct confirmation and SSID readback |
 | Signal and Wi-Fi sensing | Strength and `xSGetDeviceConfigsWifiSensing` require supported fields, hardware and verified meaning |
 | Sensor suspension | `UpdateSensor`, `UpdateSensorStatus` and `DeactivationHistoryEligibility` require verified protection effects and restoration |
@@ -76,6 +76,13 @@ Inspected FAST defaults included entry [30, 45, 60] and exit [60, 75, 90, 120] s
 Interactive delay edits require a complete, current baseline for the concrete resource. Legacy edits send all four fields; partition edits preserve the other field and every unrelated mode. Both accept an optional complete `expected` baseline in the existing action API; the panel and native selectors always supply it. The adapter reads the current program before mutation, rejects conflicts, skips same-value writes and requires a fresh matching read after a mutation. Mutation status alone never confirms legacy settings. Current observations expire after five minutes, while successful history retains its original time. A partition write does not re-date other modes or the full-inventory receipt.
 
 Partial day and night have four combinations. Fixed Total and fixed exterior stay read-only. Confirm the whole sensor program before and after a targeted write. Keep `chime_enabled`, the `doorbellButton` capability and physical panel bell state distinct. If the panel bell cannot be read, chime effectiveness stays unknown. A single-device chime action targets one device.
+
+SVK sound reads retain the official keypad `zoneId` from the ordinary
+inventory packet. The selected keypad's physical reference, current owner
+session, active visible service 508 and enabled HA device authorize a single
+request. The response must match the selected zone and any known serial. The
+three reported settings are forwarded without local tone or siren telemetry.
+Unknown settings stay unknown. [Sound read evidence](../docs/validation/2026-12-04-svk-sound-levels.md)
 
 The installation alias uses one private entry/session/actor review and a fixed
 service-90 owner query. The read checks the provider installation number before

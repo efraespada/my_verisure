@@ -34,6 +34,7 @@ import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
 import { ConnectedCameraInventory, cameraCapabilities, cameraInventoryScope } from "./connected-camera-inventory.js";
 import { SmartLockStatusRead, smartLockStatusScope } from "./smart-lock-status.js";
 import { SystemInformationRead, systemInformationFields, systemInformationScope } from "./system-information.js";
+import { SvkSoundRead, svkSoundDevices, svkSoundFields, svkSoundPreset, svkSoundScope } from "./svk-sound.js";
 import { ConectameStatusRead, conectameStatusScope } from "./conectame-status.js";
 import { activityEventDescription } from "./activity-event-description.js";
 import { panelPowerModel } from "./panel-power.js";
@@ -109,6 +110,21 @@ const messages = {
     system_information_unavailable: "The system information could not be read.",
     system_information_verification: "Verify access in the official Verisure app.",
     system_information_paused: "Verisure is temporarily limiting requests.",
+    svk_sound: "Verisure keypad sound levels",
+    svk_sound_read: "Read sound levels",
+    svk_sound_hide: "Hide sound levels",
+    svk_sound_keypad: "Verisure keypad",
+    svk_sound_entry_exit: "Entry and exit sounds",
+    svk_sound_general: "General sounds",
+    svk_sound_voice: "Voice messages and alerts",
+    svk_sound_low: "Low",
+    svk_sound_medium: "Medium",
+    svk_sound_high: "High",
+    svk_sound_very_high: "Very high",
+    svk_sound_received: "Received by Home Assistant",
+    svk_sound_unavailable: "The sound levels could not be read.",
+    svk_sound_verification: "Verify access in the official Verisure app.",
+    svk_sound_paused: "Verisure is temporarily limiting requests.",
     conectame_status: "Conéctame service status",
     conectame_status_read: "Read Conéctame status",
     conectame_status_hide: "Hide Conéctame status",
@@ -506,6 +522,21 @@ const messages = {
     system_information_unavailable: "No se pudo consultar la información del sistema.",
     system_information_verification: "Verifica el acceso en la app oficial de Verisure.",
     system_information_paused: "Verisure está limitando temporalmente las consultas.",
+    svk_sound: "Volumen de los teclados Verisure",
+    svk_sound_read: "Consultar niveles de sonido",
+    svk_sound_hide: "Ocultar niveles de sonido",
+    svk_sound_keypad: "Teclado Verisure",
+    svk_sound_entry_exit: "Sonidos de entrada y salida",
+    svk_sound_general: "Sonidos generales",
+    svk_sound_voice: "Mensajes y avisos de voz",
+    svk_sound_low: "Bajo",
+    svk_sound_medium: "Medio",
+    svk_sound_high: "Alto",
+    svk_sound_very_high: "Muy alto",
+    svk_sound_received: "Recibido en Home Assistant",
+    svk_sound_unavailable: "No se pudieron consultar los niveles de sonido.",
+    svk_sound_verification: "Verifica el acceso en la app oficial de Verisure.",
+    svk_sound_paused: "Verisure está limitando temporalmente las consultas.",
     conectame_status: "Estado del servicio Conéctame",
     conectame_status_read: "Consultar estado de Conéctame",
     conectame_status_hide: "Ocultar estado de Conéctame",
@@ -1166,6 +1197,7 @@ class MyVerisurePanel extends LitElement {
     this._cameraInventory = null;
     this._smartLockStatus = null;
     this._systemInformation = null;
+    this._svkSound = null;
     this._conectameStatus = null;
     this._incidents = null;
     this._privateOpen = false;
@@ -1190,7 +1222,8 @@ class MyVerisurePanel extends LitElement {
     }
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
-    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#panel-power", "#inbox-history", "#incident-history", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor) && route.entryId
+    const keypadRoute = /^#svk-sound(?:-[a-f0-9]{64})?$/.test(anchor);
+    if ((keypadRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#panel-power", "#inbox-history", "#incident-history", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1264,6 +1297,7 @@ class MyVerisurePanel extends LitElement {
     this._cameraInventory = new ConnectedCameraInventory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._smartLockStatus = new SmartLockStatusRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._systemInformation = new SystemInformationRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._svkSound = new SvkSoundRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._conectameStatus = new ConectameStatusRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._incidents = new IncidentHistory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     if (entryRoute(window.location.search).requested) this._routeChanged();
@@ -1298,6 +1332,7 @@ class MyVerisurePanel extends LitElement {
     this._cameraInventory?.clear();
     this._smartLockStatus?.clear();
     this._systemInformation?.clear();
+    this._svkSound?.clear();
     this._conectameStatus?.clear();
     this._incidents?.clear();
   }
@@ -1310,6 +1345,7 @@ class MyVerisurePanel extends LitElement {
     this._cameraInventory?.reconcile(selected);
     this._smartLockStatus?.reconcile(selected);
     this._systemInformation?.reconcile(selected);
+    this._svkSound?.reconcile(selected);
     this._conectameStatus?.reconcile(selected);
     this._incidents?.reconcile(selected);
   }
@@ -2008,6 +2044,31 @@ class MyVerisurePanel extends LitElement {
         <dd><bdi>${state.rows[field] ?? this._t("system_information_unknown")}</bdi></dd>`)}</dl>` : ""}
     </section>`;
   }
+  _svkSoundView(selected, busy) {
+    const devices = svkSoundDevices(selected);
+    if (!devices.length || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
+    const scope = svkSoundScope(selected), current = this._svkSound?.state;
+    const state = current?.entry === selected.entry_id && current.scope === scope ? current : null;
+    return html`<section id="svk-sound" aria-label=${this._t("svk_sound")}>
+      <h2>${this._t("svk_sound")}</h2>
+      ${state ? this._button(this._t("svk_sound_hide"), () => this._svkSound.clear(), false) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      <div class="grid">${devices.map(device => {
+        const rows = state?.rows?.reference === device.reference ? state.rows : null;
+        return html`<my-verisure-card-v1 id=${"svk-sound-" + device.reference.slice(9)}
+          .state=${cardState({ title: device.alias ?? this._t("svk_sound_keypad"), headingLevel: 3 })}>
+          ${this._button(this._t("svk_sound_read"), () => {
+            if (!this._privateActive() && this._controller.state.selected === selected) this._svkSound.readKeypad(selected, device.reference);
+          }, busy)}
+          ${rows ? html`<div aria-live="polite"><dl class="routine-details">${svkSoundFields.map(field => {
+            const level = rows.levels[field], preset = svkSoundPreset(field, level);
+            return html`<dt>${this._t("svk_sound_" + field)}</dt><dd>${preset ? `${this._t("svk_sound_" + preset)} · ${level} dB` : this._t("system_information_unknown")}</dd>`;
+          })}</dl><p>${this._t("svk_sound_received")}${this._time(rows.receivedAt)}</p></div>` : ""}
+        </my-verisure-card-v1>`;
+      })}</div>
+    </section>`;
+  }
   _conectameStatusView(selected, busy) {
     const scope = conectameStatusScope(selected);
     if (!scope) return html``;
@@ -2271,6 +2332,7 @@ class MyVerisurePanel extends LitElement {
     const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending || !!this._actionPlans?.state?.pending || !!this._contactLanguage?.state?.pending || !!this._installationAlias?.state?.pending || !!this._cameraInventory?.state?.pending
       || !!this._smartLockStatus?.state?.pending
       || !!this._systemInformation?.state?.pending
+      || !!this._svkSound?.state?.pending
       || !!this._conectameStatus?.state?.pending
       || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
       || !!this._incidents?.state?.detail?.photos?.pending;
@@ -2332,6 +2394,7 @@ class MyVerisurePanel extends LitElement {
         ${this._cameraInventoryView(state.selected, busy)}
         ${this._smartLockStatusView(state.selected, busy)}
         ${this._systemInformationView(state.selected, busy)}
+        ${this._svkSoundView(state.selected, busy)}
         ${this._panelPowerView(state.selected)}
         ${this._incidentHistoryView(state.selected, busy)}
         ${this._privateForm()}

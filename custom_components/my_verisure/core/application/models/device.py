@@ -33,6 +33,7 @@ class Device:
     is_active: bool | None
     serial_number: Optional[str] = None
     config: Optional[DeviceConfig] = None
+    zone_id: str | None = None
 
     def dict(self) -> Dict[str, Any]:
         return {
@@ -46,6 +47,7 @@ class Device:
             "is_active": self.is_active,
             "serial_number": self.serial_number,
             "config": self.config.dict() if self.config else {},
+            **({"zone_id": self.zone_id} if self.zone_id is not None else {}),
         }
 
     @property

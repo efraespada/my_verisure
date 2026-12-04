@@ -67,6 +67,9 @@ from .core.application.smart_lock_status import (
 from .core.application.system_information import (
     SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationRepository, SystemInformationScope,
 )
+from .core.application.svk_sound import (
+    SVK_SOUND_UNAVAILABLE, SvkSoundLevels, SvkSoundRepository, SvkSoundScope, svk_sound_targets,
+)
 from .core.application.conectame_status import (
     CONECTAME_STATUS_UNAVAILABLE, ConectameStatus, ConectameStatusRepository, ConectameStatusScope,
 )
@@ -992,6 +995,37 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             return SystemInformationScope.open(context, self.get_session_hash())
         except ManagementError:
             return None
+
+    @callback
+    def svk_sound_scope(self) -> SvkSoundScope | None:
+        try:
+            context = self._private_installation_context(SVK_SOUND_UNAVAILABLE)
+            registry = dr.async_get(self.hass)
+            entry_id = self.config_entry.entry_id
+            targets = tuple(target for target in svk_sound_targets(entry_id, self.installation_id, self.data)
+                            if (device := registry.async_get_device_by_identifier((DOMAIN, target.reference), entry_id))
+                            is not None and not device.disabled)
+            return SvkSoundScope.open(context, self.get_session_hash(), targets)
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_svk_sound_levels(self, binding: str, reference: str, user_allowed: Callable[[], bool]) -> SvkSoundLevels:
+        scope = self.svk_sound_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(SVK_SOUND_UNAVAILABLE)
+        scope.target(reference)
+
+        def guard() -> None:
+            if not user_allowed() or self.svk_sound_scope() != scope:
+                raise ManagementError(SVK_SOUND_UNAVAILABLE)
+
+        async def read() -> SvkSoundLevels:
+            repository = self.composition_root.get(cast(type[SvkSoundRepository], SvkSoundRepository))
+            context = self._private_installation_context(SVK_SOUND_UNAVAILABLE)
+            return await repository.svk_sound_levels(context, scope, reference, guard)
+
+        return await self._async_read_private_installation(guard, read)
 
     @callback
     def conectame_status_scope(self) -> ConectameStatusScope | None:

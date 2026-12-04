@@ -43,6 +43,9 @@ class PrivateInstallationLinkButton(CoordinatorEntity[MyVerisureDataUpdateCoordi
     def available(self) -> bool:
         return self.supported(self.coordinator)
 
+    def link_anchor(self) -> str:
+        return self.anchor
+
     async def async_press(self) -> None:
         context = self._context
         if context is None or context.user_id is None or context.parent_id is not None:
@@ -50,7 +53,7 @@ class PrivateInstallationLinkButton(CoordinatorEntity[MyVerisureDataUpdateCoordi
         user = await self.hass.auth.async_get_user(context.user_id)
         if user is None or not user.is_active or not user.is_admin or not self.available:
             raise HomeAssistantError(self.unavailable)
-        path = "/my-verisure?" + urlencode({"config_entry_id": self._entry.entry_id}) + self.anchor
+        path = "/my-verisure?" + urlencode({"config_entry_id": self._entry.entry_id}) + self.link_anchor()
         language = 1 if self.hass.config.language.split("-")[0] == "es" else 0
         async_create(self.hass, f"[{self.labels[language]}]({path})", title=self.titles[language],
                      notification_id=f"{DOMAIN}_{self.notification}_{self._entry.entry_id}")

@@ -903,6 +903,9 @@
       "open_system_information": {
         "name": "Abrir información del sistema Verisure"
       },
+      "open_svk_sound": {
+        "name": "Abrir volumen de teclados Verisure"
+      },
       "open_conectame_status": {
         "name": "Abrir estado del servicio Conéctame"
       },
