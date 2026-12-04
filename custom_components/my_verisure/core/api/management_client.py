@@ -15,7 +15,9 @@ from typing import Any, cast
 
 from ..application.device_inventory import InventoryDevice
 from ..application.invoices import INVOICES_UNAVAILABLE, Invoice, InvoiceScope, InvoiceTarget, invoice_observation
+from ..application.contract_document import ContractAccess, ContractRequest, ContractVerification
 from ..application.private_pdf import private_pdf_contents
+from .contract_document_client import ContractDocumentClient
 from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
 from ..application.smart_lock_status import SMART_LOCK_STATUS_UNAVAILABLE, SmartLockStatus, SmartLockStatusScope, smart_lock_status
 from ..application.system_information import SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationScope, system_information
@@ -258,6 +260,29 @@ class ManagementClient(BaseClient):
     """Own management wire formats and a bounded confirmation workflow."""
 
     _next_management_request = 0.0
+
+    def _contract_client(
+        self, context: ManagementContext, request: ContractRequest, guard: Callable[[], None],
+    ) -> ContractDocumentClient:
+        wire = self._private_management_wire(context, request.scope.access, guard)
+        return ContractDocumentClient(wire._fetch_payload)
+
+    async def contract_read(
+        self, context: ManagementContext, request: ContractRequest, guard: Callable[[], None],
+    ) -> bytes | None:
+        return await self._contract_client(context, request, guard).read(request, guard)
+
+    async def contract_send(
+        self, context: ManagementContext, request: ContractRequest, proof: ContractVerification,
+        choice: str, guard: Callable[[], None],
+    ) -> None:
+        await self._contract_client(context, request, guard).send(request, proof, choice, guard)
+
+    async def contract_verify(
+        self, context: ManagementContext, request: ContractRequest, proof: ContractVerification,
+        code: str, guard: Callable[[], None],
+    ) -> bytes | None:
+        return await self._contract_client(context, request, guard).verify(request, proof, code, guard)
 
     async def invoices(
         self, context: ManagementContext, scope: InvoiceScope, guard: Callable[[], None],
@@ -564,7 +589,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SystemInformationScope | ConectameStatusScope | SvkSoundScope | DoorbellScope | InvoiceScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope | SystemInformationScope | ConectameStatusScope | SvkSoundScope | DoorbellScope | InvoiceScope | ContractAccess,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()

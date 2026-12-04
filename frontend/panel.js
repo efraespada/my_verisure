@@ -45,6 +45,7 @@ import { ActionPlans, actionPlanScope } from "./action-plans.js";
 import { LongTermSchedule, longTermScheduleScope } from "./long-term-schedule.js";
 import { IncidentHistory, incidentHistoryScope } from "./incident-history.js";
 import { InvoicesRead, invoiceScope } from "./invoices.js";
+import { ContractDocument, contractScope } from "./contract-document.js";
 
 // Classes are registered only under this integration's names, never ha-ui's globals.
 if (!customElements.get("my-verisure-card-v1"))
@@ -243,6 +244,20 @@ const messages = {
     long_term_mode_ARM_PERIMETER: "Arm perimeter",
     incidents: "Verisure incident history",
     invoices: "Verisure invoices",
+    contract_document: "Verisure installation contract",
+    contract_read: "Download contract PDF",
+    contract_cancel: "Close contract",
+    contract_phone: "Phone for verification",
+    contract_send: "Send SMS",
+    contract_code: "SMS verification code",
+    contract_verify: "Verify and download",
+    contract_sms_sent: "Verisure sent the SMS. Enter the code to download the contract.",
+    contract_input_invalid: "Select an available phone or enter the current verification code.",
+    contract_intervention: "Verify access to the contract in the official Verisure app.",
+    contract_paused: "Verisure is temporarily limiting requests.",
+    contract_unavailable: "The Verisure installation contract could not be read.",
+    contract_empty: "Verisure returned no downloadable contract.",
+    contract_downloaded: "The contract PDF was sent to your browser downloads.",
     invoices_read: "Read invoices",
     invoices_hide: "Hide invoices",
     invoices_empty: "Verisure returned no invoices.",
@@ -683,6 +698,20 @@ const messages = {
     long_term_mode_ARM_PERIMETER: "Conectar perímetro",
     incidents: "Historial de incidencias de Verisure",
     invoices: "Facturas de Verisure",
+    contract_document: "Contrato de instalación de Verisure",
+    contract_read: "Descargar contrato en PDF",
+    contract_cancel: "Cerrar contrato",
+    contract_phone: "Teléfono para la verificación",
+    contract_send: "Enviar SMS",
+    contract_code: "Código de verificación del SMS",
+    contract_verify: "Verificar y descargar",
+    contract_sms_sent: "Verisure ha enviado el SMS. Introduce el código para descargar el contrato.",
+    contract_input_invalid: "Selecciona un teléfono disponible o introduce el código de verificación actual.",
+    contract_intervention: "Verifica el acceso al contrato en la app oficial de Verisure.",
+    contract_paused: "Verisure está limitando temporalmente las consultas.",
+    contract_unavailable: "No se pudo consultar el contrato de instalación de Verisure.",
+    contract_empty: "Verisure no devolvió un contrato descargable.",
+    contract_downloaded: "El contrato PDF se ha enviado a las descargas del navegador.",
     invoices_read: "Consultar facturas",
     invoices_hide: "Ocultar facturas",
     invoices_empty: "Verisure no devolvió facturas.",
@@ -1261,6 +1290,7 @@ class MyVerisurePanel extends LitElement {
     this._conectameStatus = null;
     this._incidents = null;
     this._invoices = null;
+    this._contract = null;
     this._privateOpen = false;
     this._controller?.dispose();
     this._controller = null;
@@ -1287,7 +1317,7 @@ class MyVerisurePanel extends LitElement {
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
     const keypadRoute = /^#svk-sound(?:-[a-f0-9]{64})?$/.test(anchor);
-    if ((keypadRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#panel-power", "#inbox-history", "#incident-history", "#installation-invoices", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
+    if ((keypadRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#panel-power", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1366,6 +1396,7 @@ class MyVerisurePanel extends LitElement {
     this._conectameStatus = new ConectameStatusRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._incidents = new IncidentHistory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._invoices = new InvoicesRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._contract = new ContractDocument((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
     this._expiryTimer = setInterval(() => { this._protected.tick(); this._activation.tick(); this._assignment.tick(); this._tracking.tick(); this._wifi.tick(); this._words.tick(); this._pins.tick(); this._terminals.tick(); this._visits.tick(); this._batteries.tick(); this._inboxRead.tick(); this._keyring.reconcile(this._controller.state.selected); this._keyActivity.reconcile(this._controller.state.selected); this._reconcileInstallationReads(this._controller.state.selected); }, 1000);
@@ -1403,6 +1434,7 @@ class MyVerisurePanel extends LitElement {
     this._conectameStatus?.clear();
     this._incidents?.clear();
     this._invoices?.clear();
+    this._contract?.clear();
   }
   _reconcileInstallationReads(selected) {
     this._legacyUsers?.reconcile(selected);
@@ -1418,6 +1450,7 @@ class MyVerisurePanel extends LitElement {
     this._conectameStatus?.reconcile(selected);
     this._incidents?.reconcile(selected);
     this._invoices?.reconcile(selected);
+    this._contract?.reconcile(selected);
   }
   _scheduleObservationExpiry() {
     clearTimeout(this._observationTimer); this._observationTimer = null;
@@ -1432,7 +1465,7 @@ class MyVerisurePanel extends LitElement {
     const expiries = current.map(row => row.observed_at + 300);
     const power = panelPowerModel(this._controller.state.selected, now);
     if (power?.state === "reported") expiries.push(power.expiresAt);
-    const reads = [this._doorbell, this._invoices].filter(read => read?.state);
+    const reads = [this._doorbell, this._invoices, this._contract].filter(read => read?.state);
     const wait = Math.min(...reads.map(read => read.state.expiry - read.now()), (Math.min(...expiries) - now) * 1000);
     if (Number.isFinite(wait)) this._observationTimer = setTimeout(() => {
       this._observationTimer = null;
@@ -2329,6 +2362,52 @@ class MyVerisurePanel extends LitElement {
       </div>` : ""}
     </section>`;
   }
+  _contractView(selected, busy) {
+    const scope = contractScope(selected);
+    if (!scope || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin !== true) return "";
+    const observed = this._contract?.state;
+    const state = observed?.scope === scope && observed.entry === selected.entry_id ? observed : null;
+    const location = window.location.href;
+    const user = this.hass.user.id;
+    const current = () => {
+      const active = this._controller?.state.selected;
+      return this.isConnected && !this._privateActive() && window.location.href === location
+        && this.hass.user?.id === user && this.hass.user?.is_admin === true
+        && active?.entry_id === selected.entry_id && contractScope(active) === scope;
+    };
+    const submit = (event, action) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const value = form.elements.namedItem("contract-value").value;
+      form.reset();
+      if (current()) this._contract.submit(selected, action, value, current, this._savePrivatePdf);
+    };
+    const phone = state?.step === "phone", code = state?.step === "code";
+    return html`<section id="installation-contract" aria-label=${this._t("contract_document")}>
+      <h2>${this._t("contract_document")}</h2>
+      ${!state?.reference ? this._button(this._t("contract_read"),
+        () => this._contract.read(selected, current, this._savePrivatePdf), busy) : ""}
+      ${state ? this._button(this._t("contract_cancel"), () => this._contract.clear()) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${state?.notice ? html`<p role="status">${this._t(state.notice)}</p>` : ""}
+      ${phone && !state.pending ? html`<form @submit=${event => submit(event, "send")}>
+        <label>${this._t("contract_phone")}
+          <select name="contract-value" required><option value="" selected></option>
+            ${Object.entries(state.phones).map(([id, label]) => html`<option value=${id}>${label}</option>`)}
+          </select>
+        </label>
+        ${this._button(this._t("contract_send"), event => event.currentTarget.closest("form").requestSubmit(), busy)}
+      </form>` : ""}
+      ${code && !state.pending ? html`<p role="status">${this._t("contract_sms_sent")}</p>
+        <form @submit=${event => submit(event, "verify")}>
+          <label>${this._t("contract_code")}
+            <input name="contract-value" type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" required />
+          </label>
+          ${this._button(this._t("contract_verify"), event => event.currentTarget.closest("form").requestSubmit(), busy)}
+        </form>` : ""}
+    </section>`;
+  }
   _invoicesView(selected, busy) {
     const scope = invoiceScope(selected);
     if (!scope || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin !== true) return "";
@@ -2515,6 +2594,7 @@ class MyVerisurePanel extends LitElement {
       || !!this._conectameStatus?.state?.pending
       || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
       || !!this._invoices?.state?.pending || !!this._invoices?.state?.downloading
+      || !!this._contract?.state?.pending
       || !!this._incidents?.state?.detail?.photos?.pending;
     return html`<header>
         ${this.narrow
@@ -2580,6 +2660,7 @@ class MyVerisurePanel extends LitElement {
         ${this._panelPowerView(state.selected)}
         ${this._incidentHistoryView(state.selected, busy)}
         ${this._invoicesView(state.selected, busy)}
+        ${this._contractView(state.selected, busy)}
         ${this._privateForm()}
         ${this._keyActivationForm()}
         ${this._keyAssignmentForm()}

@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: protected-account-administration
-- Delivery: Household alias SMS/restoration verified. Private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and the panel. The installation action plan overview, contact verification status, interactive contact language controls and private invoice list and PDFs are available through the panel and installation device. Their household acceptance remains pending
-- Last verified: 2026-12-04, public administration contracts, synthetic HA/REST and compiled UI verification covering the standard invoice flow. Earlier household alias evidence remains separate
+- Delivery: Household alias SMS/restoration verified. Private codeword read/change, phase-bound SMS and independent readback are implemented in native Reconfigure and the panel. The installation action plan overview, contact verification status, interactive contact language controls, private invoice list and PDFs, and the private VDoc contract are available through the panel and installation device. Their household acceptance remains pending
+- Last verified: 2026-12-04, public administration contracts and synthetic HA/REST verification for invoices and the VDoc contract. Earlier household alias evidence remains separate
 - Owners: My Verisure maintainers
 - Scope: Protected configuration, account settings, plans, contact data, trusted devices and private documents
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -70,7 +70,7 @@ The owner selected interactive HA support for PIN, codewords, password and trust
 | Account and installation contact | A minimized `xSGetSrvCommData` read reports the email and phone process statuses and contact language. `xSUpdateInstallationContactLanguage` is interactive. `InstallationFullData`, contact channel changes and link verification, login language and personal workspace contracts have separate gates |
 | Trusted devices and secure intents | `GetTrustedDevices`, `UpdateTrustedDevice`, `DeleteTrustedDevice`, pending authorization and operation-specific proof. `mkConfirmSecureAction` is observed in separate subscription flows, not established for arbitrary credential edits |
 | Credentials | PIN, codeword, duress word and password require operation-specific input policy and protected verification. Authorization for one cannot be reused for another |
-| Documents | The Spanish installation's standard `xSInvoiceList` and `xSInvoice` have private HA reads. Contract metadata and the SMS-protected contract file use separate journeys |
+| Documents | The Spanish installation's standard `xSInvoiceList` and `xSInvoice` have private HA reads. Eligible service-512 VDoc contracts have a private PDF read with ordinary SMS when requested by Verisure |
 | Legal and commercial | Linking, changes to ownership, purchases, payment and contractual or marketing consent follow the official journey |
 
 ### Installation action plan overview
@@ -157,10 +157,32 @@ name and disables caching. The panel retains the active view only in memory.
 A provider challenge ends with guidance to
 verify access in the official app.
 
-The public `xSGetContractInfo` response describes summary fields. The official
-contract copy requires its own SMS workflow, and its document contract remains
-pending. Household invoice entitlement, live document parity and app/HA timing
-remain pending. [Public and synthetic evidence](../docs/validation/2026-12-04-private-invoices.md)
+The public `xSGetContractInfo` response describes summary fields. The contract
+copy uses the separate provider-specific workflow below. Household invoice
+entitlement, live document parity and app/HA timing remain pending.
+[Public and synthetic evidence](../docs/validation/2026-12-04-private-invoices.md)
+
+### Installation contract PDF
+
+The Spanish VDoc control requires an active and visible service 512 that
+explicitly advertises the `vDoc` provider, the current installation owner's
+session, and an active HA administrator. Enable installation management and
+the installation device to use the control. The panel and native installation
+device lead to one explicit `GetVDocContract` query at the fixed provider HTTPS
+origin with redirects disabled. The private HA response has an 8 MiB PDF limit
+and a generic attachment filename.
+An empty inline result is presented as no downloadable contract.
+
+For an ordinary OTP challenge, the user selects a masked phone before the
+integration requests SMS. Verisure's acknowledgement opens the private code
+field. The same contract read is replayed with the original operation and
+scoped proof. The installation, VDoc entitlement, provider session, HA refresh
+token and request identity are rechecked throughout a five-minute lease.
+Cancellation, privilege changes and expiry discard the workflow. A device or
+biometric challenge directs the user to the official app. The separate Iron
+Mountain list and selected-document query require the web client's rollout
+state. The household VDoc download and app/HA timing remain pending.
+[Public and synthetic evidence](../docs/validation/2026-12-04-vdoc-contract.md)
 
 ### SMS-protected configuration
 
@@ -353,6 +375,7 @@ For ADMIN-2, test both a provider-required SMS and a normal authorized write wit
 | ADMIN-2–4, ADMIN-8 for key aliases | `key_rename.py`, management GraphQL adapter and private HA flow. See `test_management_client.py` and `test_management_services.py` |
 | ADMIN-2–4, ADMIN-8 codewords | `protected_codewords.py`, `codewords_dialogue.py`, private provider port/adapter, shared coordinator lock, `codewords_config_flow.py` and panel REST consumer; synthetic policies, actual HA/REST and compiled UI acceptance. Household codeword acceptance and provider challenge concurrency remain pending |
 | ADMIN-5, ADMIN-8 for billing invoices | `invoices.py`, `invoices_view.py`, `invoices_entities.py`, `private_pdf.py` and `frontend/invoices.js`. Covered by `test_invoices.py`, `test_invoices_ha.py` and `invoices.test.js`. Household evidence and the protected contract copy remain separate |
+| ADMIN-2, ADMIN-5 and ADMIN-8 for the VDoc contract | `contract_document.py`, `contract_document_client.py`, `contract_document_view.py` and `frontend/contract-document.js` cover entitlement, exact request, expiry, SMS acknowledgement and private PDF validation. See `test_contract_document.py`, `test_contract_document_ha.py` and `contract-document.test.js` |
 | ADMIN-1, ADMIN-6–7 and other protected operations | Apply the corresponding semantic account, plan, authorization and document policies and prove each additional operation against §16 |
 
 ## 18. Implementation or maintenance sequence

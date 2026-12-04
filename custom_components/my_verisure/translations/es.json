@@ -897,6 +897,9 @@
       "open_verisure_invoices": {
         "name": "Abrir facturas de Verisure"
       },
+      "open_verisure_contract": {
+        "name": "Abrir contrato de instalación de Verisure"
+      },
       "open_connected_camera_inventory": {
         "name": "Abrir inventario de cámaras Verisure"
       },

@@ -107,6 +107,9 @@ from .remote_revision_results import RemoteRevisionResults
 from .core.application.invoices import (
     INVOICES_UNAVAILABLE, Invoice, InvoiceList, InvoiceRepository, InvoiceScope, InvoiceSelections,
 )
+from .core.application.contract_document import (
+    CONTRACT_UNAVAILABLE, ContractAccess, ContractDialogue, ContractRepository, ContractVerificationView,
+)
 from .core.application.contact_states import ContactReadScope, contact_targets
 from .core.application.remote_revision import (
     REPORT_UNAVAILABLE, RemoteRevisionRead, RemoteRevisionReportRead, RemoteRevisionReportRepository, RemoteRevisionScope,
@@ -1289,6 +1292,74 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             )
 
         return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def contract_access(self) -> ContractAccess | None:
+        try:
+            access = ContractAccess.open(self._private_installation_context(CONTRACT_UNAVAILABLE), self.get_session_hash())
+        except ManagementError:
+            access = None
+        dialogue = self.__dict__.get("_contract_dialogue")
+        if dialogue is not None and dialogue.request.scope.access != access:
+            self._end_contract_dialogue(dialogue)
+        return access
+
+    @callback
+    def _end_contract_dialogue(self, dialogue: ContractDialogue | None = None) -> None:
+        current = self.__dict__.get("_contract_dialogue")
+        if current is None or dialogue is not None and current is not dialogue:
+            return
+        del self._contract_dialogue
+        self._contract_expiry_timer.cancel()
+        del self._contract_expiry_timer
+        current.close()
+
+    @_entry_operation
+    async def async_contract_document(
+        self, binding: str, actor: str, user_allowed: Callable[[], bool], *,
+        command: str = "read", reference: str | None = None, value: str | None = None,
+    ) -> bytes | ContractVerificationView | None:
+        access = self.contract_access()
+        if access is None or access.binding != binding or not user_allowed():
+            raise ManagementError(CONTRACT_UNAVAILABLE)
+        dialogue: ContractDialogue | None = self.__dict__.get("_contract_dialogue")
+        if dialogue is not None and dialogue.actor != actor:
+            raise ManagementError(CONTRACT_UNAVAILABLE)
+        if command == "cancel":
+            if dialogue is not None and dialogue.reference == reference:
+                self._end_contract_dialogue(dialogue)
+            return None
+        if self._get_operation_state().lock.locked():
+            raise ManagementError(CONTRACT_UNAVAILABLE)
+        if command == "read":
+            self._end_contract_dialogue(dialogue)
+            dialogue = self._contract_dialogue = ContractDialogue(access, actor, self.hass.loop.time)
+            self._contract_expiry_timer = self.hass.loop.call_at(
+                dialogue.request.scope.deadline, self._end_contract_dialogue, dialogue,
+            )
+        elif dialogue is None or dialogue.reference != reference:
+            raise ManagementError(CONTRACT_UNAVAILABLE)
+        active = dialogue
+
+        def guard() -> None:
+            if (not user_allowed() or self.contract_access() != access
+                    or self.__dict__.get("_contract_dialogue") is not active):
+                raise ManagementError(CONTRACT_UNAVAILABLE)
+            active.require_live()
+
+        async def read() -> bytes | ContractVerificationView | None:
+            repository = self.composition_root.get(cast(type[ContractRepository], ContractRepository))
+            context = self._private_installation_context(CONTRACT_UNAVAILABLE)
+            return await active.execute(command, value, context, repository, guard)
+
+        try:
+            result = await self._async_read_private_installation(guard, read)
+        except BaseException:
+            self._end_contract_dialogue(dialogue)
+            raise
+        if not isinstance(result, dict):
+            self._end_contract_dialogue(dialogue)
+        return result
 
     @callback
     def invoice_scope(self) -> InvoiceScope | None:
@@ -2736,6 +2807,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 if timer := self.__dict__.pop("_invoice_expiry_timer", None):
                     timer.cancel()
                 self.__dict__.pop("_invoice_selections", None)
+                self._end_contract_dialogue()
                 contacts = self.__dict__.get("_contact_observations")
                 if contacts is not None:
                     contacts.close()

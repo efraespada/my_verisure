@@ -1,6 +1,6 @@
 """Fixed GraphQL documents for the verified management operations."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..application.private_pdf import PRIVATE_PDF_MAX_ENCODED
 
@@ -15,12 +15,13 @@ class Query:
     fields: str = "res"
     mutation: bool = False
     response_limit: int | None = None
+    operation_name: str | None = None
 
     @property
     def document(self) -> str:
         definitions = ", ".join(f"${field}" for field in self.declarations.split(", "))
         keyword = "mutation" if self.mutation else "query"
-        return f"{keyword} {self.root}({definitions}) {{ {self.root}({self.arguments}) {{ {self.fields} }} }}"
+        return f"{keyword} {self.operation_name or self.root}({definitions}) {{ {self.root}({self.arguments}) {{ {self.fields} }} }}"
 
 
 _NUMINST = "numinst: String!"
@@ -55,6 +56,10 @@ INVOICE_DOCUMENT = Query(
     "xSInvoice", "numinst: String!, numInvoice: String!, contract: String!",
     "numinst: $numinst, numInvoice: $numInvoice, contract: $contract", "data",
     response_limit=PRIVATE_PDF_MAX_ENCODED + 65536,
+)
+VDOC_CONTRACT = Query(
+    "xSGetVDocContract", fields="data", response_limit=PRIVATE_PDF_MAX_ENCODED + 65536,
+    operation_name="GetVDocContract",
 )
 INCIDENT_HISTORY = Query("xSSmartNotificationsIncidenceList", fields="incidences { date incidenceNumber open }")
 INCIDENT_DETAIL = Query(
@@ -220,6 +225,7 @@ RENAME_KEY_STATUS = Query(
 SEND_KEY_RENAME_SMS = Query(
     "xSSendOtp", "recordId: Int!, otpHash: String!", "recordId: $recordId, otpHash: $otpHash", "res msg", True,
 )
+SEND_CONTRACT_SMS = replace(SEND_KEY_RENAME_SMS, response_limit=64 * 1024, operation_name="mkSendOTP")
 KEY_TRACKING_UPDATE = Query(
     "xSUpdateKeyTrackingStatus", f"{_NUMINST}, input: KeyUpdateTrackingStatusInput!",
     f"{_NUMINST_ARG}, input: $input", "res", True,

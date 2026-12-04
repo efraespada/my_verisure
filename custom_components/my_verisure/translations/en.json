@@ -897,6 +897,9 @@
       "open_verisure_invoices": {
         "name": "Open Verisure invoices"
       },
+      "open_verisure_contract": {
+        "name": "Open Verisure installation contract"
+      },
       "open_connected_camera_inventory": {
         "name": "Open Verisure camera inventory"
       },

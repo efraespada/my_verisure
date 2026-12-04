@@ -630,9 +630,19 @@ sección que el panel. Pulsa **Consultar facturas** y luego **Descargar PDF**
 junto a la fecha de la factura. La lista requiere Gestión de la instalación,
 el servicio de facturas activo, acceso de propietario en Verisure y permiso
 de administrador en HA. La selección caduca a los cinco minutos. Si Verisure
-pide verificar el acceso, la pantalla te dirige a la app oficial. Para
-obtener una copia del contrato, entra en **Mi contrato** en la app oficial.
+pide verificar el acceso, la pantalla te dirige a la app oficial.
 [Evidencia de validación](../validation/2026-12-04-private-invoices.md)
+
+### Contrato de instalación de Verisure
+
+Si tu instalación ofrece el proveedor VDoc, **Abrir contrato de instalación
+de Verisure** en su ficha abre la sección del panel. Pulsa **Descargar contrato
+en PDF**. Si Verisure solicita un SMS, selecciona el teléfono enmascarado,
+pulsa **Enviar SMS** e introduce el código en el campo privado. **Verificar y
+descargar** aplica el código a esa consulta. La verificación caduca a los
+cinco minutos. Para una instalación con otro proveedor o una verificación
+de dispositivo, consulta **Mi contrato** en la app oficial.
+[Evidencia de validación](../validation/2026-12-04-vdoc-contract.md)
 
 ## Palabras clave privadas en la rama de desarrollo
 
