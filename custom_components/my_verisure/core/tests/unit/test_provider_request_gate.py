@@ -125,6 +125,33 @@ async def test_legacy_block_stops_before_creating_http_session(gate, http):
     http[2].assert_not_called()
 
 
+async def test_request_can_expire_in_the_shared_queue_without_opening_http(gate, http):
+    shared, clock = gate
+    deadline = clock.monotonic + 1
+    requesting = asyncio.Event()
+
+    def require_current_request():
+        if clock.monotonic >= deadline:
+            raise TimeoutError("Synthetic request expired")
+
+    async def request():
+        requesting.set()
+        return await BaseClient(SimpleNamespace())._execute_query_direct(
+            "query synthetic", before_send=require_current_request,
+        )
+
+    async with shared.async_request():
+        pending = asyncio.create_task(request())
+        await requesting.wait()
+        assert not pending.done()
+        http[2].assert_not_called()
+        clock.monotonic = deadline
+
+    with pytest.raises(TimeoutError, match="Synthetic request expired"):
+        await pending
+    http[2].assert_not_called()
+
+
 async def test_shared_block_stops_different_clients_and_entries(gate, http):
     shared, clock = gate
     shared.record_blocked("120")

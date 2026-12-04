@@ -5,6 +5,7 @@ https://github.com/tonylofgren/aurora-smart-home
 """
 
 import asyncio
+from collections.abc import Callable
 import json
 import logging
 import time
@@ -20,6 +21,7 @@ from .exceptions import (
     MyVerisureTimeoutError,
 )
 from ..session_manager import SessionManager
+from .key_packet_timing import KeyPacketTiming, key_packet_timing
 from .native_profile import ProfileContext
 from .provider_request_gate import ProviderRequestGate, get_provider_request_gate
 
@@ -123,11 +125,15 @@ class BaseClient:
         headers: Optional[Dict[str, str]] = None,
         *,
         response_limit: int | None = None,
+        before_send: Callable[[], None] | None = None,
     ) -> Dict[str, Any]:
         """Admit one provider request before creating any HTTP resources."""
         gate = get_provider_request_gate()
+        timing = key_packet_timing(query, response_limit=response_limit)
         async with gate.async_request(self._resolve_session_manager()):
-            return await self._execute_admitted_query(query, variables, headers, gate, response_limit=response_limit)
+            if before_send is not None:
+                before_send()
+            return await self._execute_admitted_query(query, variables, headers, gate, response_limit=response_limit, timing=timing)
 
     async def _execute_admitted_query(
         self,
@@ -137,10 +143,12 @@ class BaseClient:
         gate: ProviderRequestGate,
         *,
         response_limit: int | None = None,
+        timing: KeyPacketTiming | None = None,
     ) -> Dict[str, Any]:
         """Execute exactly once while holding origin admission, including close."""
         _session = aiohttp.ClientSession(
-            timeout=aiohttp.ClientTimeout(total=30, connect=10)
+            timeout=aiohttp.ClientTimeout(total=30, connect=10),
+            trace_configs=[timing.trace()] if timing is not None else None,
         )
         
         try:
@@ -203,5 +211,7 @@ class BaseClient:
             _LOGGER.error("Direct GraphQL query failed")
             raise MyVerisureConnectionError("Connection failed") from None
         finally:
+            if timing is not None:
+                timing.report()
             if not _session.closed:
                 await _session.close()

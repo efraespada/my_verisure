@@ -34,6 +34,7 @@ COMPLETE_MODULES = (
     "invoices_view.py",
     "core/application/contract_document.py",
     "core/api/contract_document_client.py",
+    "core/api/key_packet_timing.py",
     "contract_document_view.py",
     "contract_document_entities.py",
     "core/application/panel_observation.py",

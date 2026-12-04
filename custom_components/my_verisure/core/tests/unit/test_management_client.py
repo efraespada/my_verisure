@@ -1,5 +1,6 @@
 """Contract tests for installation management with synthetic provider responses."""
 
+import asyncio
 from copy import deepcopy
 from dataclasses import replace
 import json
@@ -49,6 +50,9 @@ def transport(monkeypatch):
     manager = Mock(hash_token="session", get_current_session_data=Mock(return_value={"user": "owner"}))
 
     async def execute(query, variables, headers, **options):
+        before_send = options.pop("before_send", None)
+        if before_send is not None:
+            before_send()
         operation = re.match(r"(query|mutation) (\w+)\(", query)
         assert operation is not None
         kind, root = operation.groups()
@@ -1204,11 +1208,11 @@ async def test_key_rename_reports_provider_denial_without_status_requests(transp
     client, calls, replies, _ = transport
     upstream = client._execute_query_direct
 
-    async def execute(query, variables, headers):
+    async def execute(query, variables, headers, **options):
         if query.startswith("mutation xSUpdateKey("):
             calls.append(("mutation", "xSUpdateKey", deepcopy(variables)))
             return {"errors": errors}
-        return await upstream(query, variables, headers)
+        return await upstream(query, variables, headers, **options)
 
     monkeypatch.setattr(client, "_execute_query_direct", execute)
     row = _legacy_key_row()
@@ -1253,9 +1257,9 @@ async def test_protected_rename_scopes_code_to_one_mutation_and_verifies_readbac
     send = client._execute_query_direct
     headers_by_call = []
 
-    async def record_headers(query, variables, headers):
+    async def record_headers(query, variables, headers, **options):
         headers_by_call.append(headers.get("Security"))
-        return await send(query, variables, headers)
+        return await send(query, variables, headers, **options)
 
     monkeypatch.setattr(client, "_execute_query_direct", record_headers)
     with pytest.raises(KeyRenameVerificationRequired) as required:
@@ -1401,9 +1405,10 @@ async def test_key_rename_expiry_during_read_prevents_the_protected_mutation(tra
     replies.append({"keysList": [_legacy_key_row()]})
     original = client._execute_query_direct
 
-    async def expire_during_read(query, variables, headers):
+    async def expire_during_read(query, variables, headers, **options):
+        result = await original(query, variables, headers, **options)
         challenge.expires_at = 0
-        return await original(query, variables, headers)
+        return result
 
     monkeypatch.setattr(client, "_execute_query_direct", expire_during_read)
     with pytest.raises(MyVerisureError, match="verification has expired"):
@@ -1412,6 +1417,53 @@ async def test_key_rename_expiry_during_read_prevents_the_protected_mutation(tra
         })
     assert ["xSSendOtp", "xSKeys"] == [root for _, root, _ in calls[-2:]]
     assert [root for _, root, _ in calls].count("xSUpdateKey") == 1
+
+
+async def test_key_rename_expiry_while_paced_skips_the_unsent_inventory_read(transport, context, monkeypatch):
+    client, calls, replies, _ = transport
+    with pytest.raises(KeyRenameVerificationRequired) as required:
+        await _start_protected_key_rename(transport, context)
+    challenge = required.value.challenge
+    replies.append({"res": "OK"})
+    await client.execute(ManagementAction.SEND_KEY_RENAME_SMS, context, None, {"challenge": challenge, "phone": "0"})
+    now = challenge.expires_at - 1
+
+    async def expire_while_waiting(delay):
+        nonlocal now
+        now += 2
+        assert delay > 0
+
+    monkeypatch.setattr(management_client.asyncio, "sleep", expire_while_waiting)
+    monkeypatch.setattr(management_client, "monotonic", lambda: now)
+    client._next_management_request = asyncio.get_running_loop().time() + 1
+    before = len(calls)
+    with pytest.raises(MyVerisureError, match="verification has expired"):
+        await client.execute(ManagementAction.CONFIRM_KEY_RENAME, context, None, {
+            "challenge": challenge, "code": "001234",
+        })
+    assert len(calls) == before
+
+
+async def test_key_rename_rechecks_deadline_at_provider_admission(transport, context, monkeypatch):
+    client, calls, replies, _ = transport
+    with pytest.raises(KeyRenameVerificationRequired) as required:
+        await _start_protected_key_rename(transport, context)
+    challenge = required.value.challenge
+    replies.append({"res": "OK"})
+    await client.execute(ManagementAction.SEND_KEY_RENAME_SMS, context, None, {"challenge": challenge, "phone": "0"})
+    send = client._execute_query_direct
+
+    async def expire_in_provider_queue(query, variables, headers, **options):
+        monkeypatch.setattr(management_client, "monotonic", lambda: challenge.expires_at)
+        return await send(query, variables, headers, **options)
+
+    monkeypatch.setattr(client, "_execute_query_direct", expire_in_provider_queue)
+    before = len(calls)
+    with pytest.raises(MyVerisureError, match="verification has expired"):
+        await client.execute(ManagementAction.CONFIRM_KEY_RENAME, context, None, {
+            "challenge": challenge, "code": "001234",
+        })
+    assert len(calls) == before
 
 
 async def test_key_inventory_returns_only_alias_metadata_and_scoped_reference(transport, context):

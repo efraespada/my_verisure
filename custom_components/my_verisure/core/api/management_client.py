@@ -1221,7 +1221,9 @@ class ManagementClient(BaseClient):
         device: InventoryDevice | None, values: Mapping[str, Any],
         headers: dict[str, str], token: str | None, user: str,
     ) -> dict[str, Any]:
-        request = _ManagementRequest(self, headers, token, context)
+        request = _ManagementRequest(
+            self, headers, token, context, check_expiry_on_admission=action in KEY_RENAME_ACTIONS,
+        )
         if action is ManagementAction.GET_CONTACT_STATES:
             scope = values.get("contact_scope")
             if not isinstance(scope, ContactReadScope) or set(values) != {"contact_scope"}:
@@ -1375,10 +1377,13 @@ class ManagementClient(BaseClient):
         self, request: _ManagementRequest, installation_id: str, reference: str, alias: str,
         challenge: KeyRenameChallenge | None = None, code: str | None = None,
     ) -> dict[str, Any]:
-        current = await _find_key(request, installation_id, reference)
+        deadline = challenge.expires_at if challenge is not None else None
+        current = await _find_key(request, installation_id, reference, deadline=deadline)
         desired = key_alias_input(current, validate_key_alias(alias, key_alias_limit(current)))
         security = None
         if challenge is not None:
+            if challenge.expired:
+                raise ManagementError("The key verification has expired")
             if _key_state_digest(current) != challenge.intent.original_digest:
                 raise ManagementError("The key changed during verification. Read its current settings and start again")
             security = json.dumps({"type": "OTP", "token": code, "otpHash": challenge.otp_hash})
@@ -1391,7 +1396,7 @@ class ManagementClient(BaseClient):
         try:
             await request.complete(
                 q.RENAME_KEY, q.RENAME_KEY_STATUS, accept_immediate=True, security=security,
-                deadline=challenge.expires_at if challenge is not None else None,
+                deadline=deadline,
                 input=desired, status_values={"input": {"activate": 1, **status_input}},
             )
         except _KeyRenameDenied as denial:
@@ -1971,8 +1976,8 @@ def _comfort_zone(device: Mapping[str, Any]) -> str | None:
     return zone
 
 
-async def _find_key(request: _ManagementRequest, installation_id: str, reference: str) -> dict[str, Any]:
-    snapshot = await request.read(q.KEY_DETAILS, expect_result=False)
+async def _find_key(request: _ManagementRequest, installation_id: str, reference: str, *, deadline: float | None = None) -> dict[str, Any]:
+    snapshot = await request.read(q.KEY_DETAILS, expect_result=False, deadline=deadline)
     matches = [
         row for row, candidate in key_inventory_references(installation_id, _records(snapshot.get("keysList")))
         if candidate == reference
@@ -2175,12 +2180,13 @@ class _ManagementRequest:
 
     def __init__(
         self, client: ManagementClient, headers: dict[str, str], token: str | None,
-        context: ManagementContext,
+        context: ManagementContext, *, check_expiry_on_admission: bool = False,
     ) -> None:
         self._client = client
         self._headers = headers
         self._token = token
         self._context = context
+        self._check_expiry_on_admission = check_expiry_on_admission
 
     @property
     def key_rename_scope(self) -> tuple[str, str, str]:
@@ -2206,19 +2212,28 @@ class _ManagementRequest:
         remaining = self._client._next_management_request - loop.time()
         if remaining > 0:
             await asyncio.sleep(remaining)
-        if guard is not None:
-            guard()
-        if deadline is not None and monotonic() >= deadline:
-            raise ManagementError("The key verification has expired")
-        if self._client._get_current_credentials()[0] != self._token:
-            raise MyVerisureAuthenticationError("Verisure session changed during management")
+
+        def require_current_request() -> None:
+            if guard is not None:
+                guard()
+            if deadline is not None and monotonic() >= deadline:
+                raise ManagementError("The key verification has expired")
+            if self._client._get_current_credentials()[0] != self._token:
+                raise MyVerisureAuthenticationError("Verisure session changed during management")
+
+        require_current_request()
         variables = {"numinst": self._context.installation_id, "panel": self._context.panel, **values}
         declared = {field.split(":")[0] for field in query.declarations.split(", ")}
+        options: dict[str, Any] = {}
+        if query.response_limit is not None:
+            options["response_limit"] = query.response_limit
+        if self._check_expiry_on_admission and deadline is not None:
+            options["before_send"] = require_current_request
         try:
             payload = await self._client._execute_query_direct(
                 query.document, {key: value for key, value in variables.items() if key in declared},
                 self._headers if security is None else {**self._headers, "Security": security},
-                **({"response_limit": query.response_limit} if query.response_limit is not None else {}),
+                **options,
             )
         finally:
             self._client._next_management_request = loop.time() + _POLL_SECONDS

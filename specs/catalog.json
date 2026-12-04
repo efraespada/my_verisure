@@ -358,7 +358,8 @@
         "frontend/user-pin-view.js",
         "custom_components/my_verisure/core/application/key_tracking.py",
         "custom_components/my_verisure/key_tracking_config_flow.py",
-        "frontend/key-tracking-flow.js"
+        "frontend/key-tracking-flow.js",
+        "custom_components/my_verisure/core/api/key_packet_timing.py"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -388,7 +389,8 @@
         "frontend/user-pin-flow.test.js",
         "custom_components/my_verisure/core/tests/unit/test_key_tracking.py",
         "custom_components/my_verisure/tests/test_key_tracking_config_flow.py",
-        "frontend/key-tracking-flow.test.js"
+        "frontend/key-tracking-flow.test.js",
+        "custom_components/my_verisure/core/tests/unit/test_key_packet_timing.py"
       ],
       "documentation": [
         "docs/technical/2026-11-24-app-capability-audit.md",
@@ -422,7 +424,8 @@
         "docs/validation/2026-12-03-protected-key-tracking.md",
         "docs/validation/2026-12-03-key-tracking-ha.md",
         "docs/validation/2026-12-04-keyring-household-ha.md",
-        "docs/validation/2026-12-04-keyring-private-http.md"
+        "docs/validation/2026-12-04-keyring-private-http.md",
+        "docs/validation/2026-12-04-key-packet-timing.md"
       ]
     },
     {

@@ -249,6 +249,12 @@ Resolve role and entitlement with the active provider session. Keep the masked d
 
 Read under demand using shared admission. Record sanitized duration, challenge progress and confirmation outcome. Avoid per-key polling or automatic repeated sends.
 
+Optional transport timing distinguishes gate admission, HTTP headers and
+buffered body receipt for the fixed key and OTP packets. The record carries
+no private provider or HA identity. A confirmation that expires during local
+pacing or shared provider admission sends no further provider request. Matched
+household and official client samples remain pending. [Key transport timing](../docs/validation/2026-12-04-key-packet-timing.md)
+
 ## 13. Compatibility, migration, rollout and rollback
 
 Support the FAST/FSW alias and partitioned-user contracts independently. Keep entity identities and local preferences. Validate each additional role and panel in stages. Code rollback does not change remote keys or permissions.
