@@ -22,7 +22,7 @@ from custom_components.my_verisure.core.tests.unit.test_protected_key_activation
 from custom_components.my_verisure.key_activation_config_flow import KeyActivationConfigFlow
 from custom_components.my_verisure.keyring import async_discover_key_controls
 from custom_components.my_verisure.management_websocket import async_setup_management_catalog, management_catalog
-from .test_keyring import request
+from .test_keyring import keyring_snapshot, request
 from .test_management_services import installation  # noqa:F401
 
 
@@ -89,7 +89,7 @@ async def activation(hass, installation, enable_custom_integrations, monkeypatch
 
 
 async def _select(client, entry):
-    inventory = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    inventory = await keyring_snapshot(entry)
     first, second = inventory["items"]
     assert first["can_change_activation"] and not second["can_change_activation"]
     assert not first["can_rename"] and not second["can_rename"]
@@ -141,7 +141,7 @@ async def test_device_button_and_keyring_open_one_private_confirmed_sms_change(h
     assert calls == ["xSKeys", "xSKeys", "xSKeys", "xSUpdateKey", "xSSendOtp", "xSKeys", "xSUpdateKey", "xSKeys"]
     assert (await http.post(url, json={"otp_code": "012345"})).status == 404
     assert not button.available and coordinator.__dict__.get("_key_activation_scope") is None
-    fresh = (await request(client, "read", config_entry_id=entry.entry_id))["result"]["items"][0]
+    fresh = (await keyring_snapshot(entry))["items"][0]
     assert fresh["active"] is False and fresh["device_id"] == device_id and button.available
 
 
@@ -171,10 +171,10 @@ async def test_legacy_activation_followup_uses_its_own_form_and_keeps_partial_ou
     coordinator._async_ensure_installation_context.return_value = ("SDVFAST", "permissions")
     row.update(activate=False, user=None)
     client, http = await hass_ws_client(hass), await hass_client()
-    before = (await request(client, "read", config_entry_id=entry.entry_id))["result"]["items"][0]
+    before = (await keyring_snapshot(entry))["items"][0]
     assert not before["can_change_activation"]
     behavior["rollout"] = True
-    item = (await request(client, "read", config_entry_id=entry.entry_id))["result"]["items"][0]
+    item = (await keyring_snapshot(entry))["items"][0]
     assert item["can_change_activation"] and not item["can_assign"] and item["device_id"] == before["device_id"]
     private_actions = management_catalog(hass, entry.entry_id)["selected"]["private_actions"]
     assert "key_activation" in private_actions and "key_assignment" not in private_actions
@@ -231,7 +231,7 @@ async def test_activation_websocket_requires_eligible_current_admin_context(hass
     entry, _, _, calls, _ = activation
     client = await hass_ws_client(hass)
     viewer = await hass_ws_client(hass, access_token=hass_read_only_access_token)
-    inventory = (await request(client, "read", config_entry_id=entry.entry_id))["result"]["items"]
+    inventory = (await keyring_snapshot(entry))["items"]
     refused = await request(viewer, "activation", config_entry_id=entry.entry_id, device_id=inventory[0]["device_id"])
     assert refused["error"]["code"] == "unauthorized"
     for device_id in (inventory[1]["device_id"], "f" * 32, {}):
@@ -243,7 +243,7 @@ async def test_activation_websocket_requires_eligible_current_admin_context(hass
 async def test_disabled_native_child_is_not_given_an_activation_control(hass, hass_ws_client, activation):
     entry, _, _, calls, _ = activation
     client = await hass_ws_client(hass)
-    first = (await request(client, "read", config_entry_id=entry.entry_id))["result"]["items"][0]
+    first = (await keyring_snapshot(entry))["items"][0]
     dr.async_get(hass).async_update_child_device(first["device_id"], disabled_by=dr.DeviceEntryDisabler.USER)
     add = Mock()
     async_discover_key_controls(hass, entry, add)
@@ -265,7 +265,7 @@ async def test_provider_pause_closes_the_review_without_repeating_packets(hass, 
     entry, _, _, calls, behavior = activation
     client = await hass_ws_client(hass)
     if phase == "review":
-        inventory = (await request(client, "read", config_entry_id=entry.entry_id))["result"]["items"]
+        inventory = (await keyring_snapshot(entry))["items"]
         behavior["blocked"] = "xSKeys"
         result = (await request(client, "activation", config_entry_id=entry.entry_id, device_id=inventory[0]["device_id"]))["result"]
         assert calls == ["xSKeys", "xSKeys"]

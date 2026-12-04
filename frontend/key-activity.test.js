@@ -10,9 +10,10 @@ const reply = (changes = {}) => ({entry_id: entry, device_id: device, scope, ali
 
 test("explicit private read and continuation carry just HA scope and the provider-issued page handle", async () => {
   const messages = [];
-  const view = new KeyActivity(async msg => {
-    messages.push(msg);
-    return msg.page.offset ? reply({offset: 30, next: null, items: [{reference: null, title: null, signal_type: "unknown", kind: 2, occurred_at: null}]}) : reply();
+  const view = new KeyActivity(async (path, request) => {
+    messages.push([path, request]);
+    return Response.json(JSON.parse(request.body).offset
+      ? reply({offset: 30, next: null, items: [{reference: null, title: null, signal_type: "unknown", kind: 2, occurred_at: null}]}) : reply());
   }, () => {});
   assert.equal(view.state, null);
   for (const invalid of [null, {...selected, reason: "stale"}, {...selected, entry_id: 1}, {...selected, entry_id: "?"},
@@ -30,8 +31,10 @@ test("explicit private read and continuation carry just HA scope and the provide
   await view.read(selected, device, true);
   await view.read(selected, device, true);
   assert.equal(view.state.result.offset, 30);
-  assert.deepEqual(messages, [{type: "my_verisure/keyring/activity", config_entry_id: entry, device_id: device, page: {}},
-    {type: "my_verisure/keyring/activity", config_entry_id: entry, device_id: device, page: next}]);
+  assert.deepEqual(messages, [{}, next].map(page => [`/api/my_verisure/key_activity/${entry}/${device}`, {
+    method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", "X-My-Verisure-Scope": scope },
+    body: JSON.stringify(page),
+  }]));
 });
 
 test("mismatched entries, keys or record fields cannot publish private details", async () => {
@@ -43,23 +46,24 @@ test("mismatched entries, keys or record fields cannot publish private details",
     reply({unattributed: -1}), reply({unattributed: 30}), reply({next: {offset: 30, cursor: next.cursor, extra: true}}),
     reply({next: {offset: 0, cursor: next.cursor}}), reply({next: {offset: 30, cursor: false}})];
   for (const response of invalid) {
-    const view = new KeyActivity(async () => response, () => {}, () => 10);
+    const view = new KeyActivity(async () => Response.json(response), () => {}, () => 10);
     await view.read(selected, device);
     assert.equal(view.state.error, "key_activity_unavailable");
     assert.equal(view.state.result, null);
   }
-  const view = new KeyActivity(async msg => msg.page.offset ? reply({offset: 30, alias: "Changed name", next: null}) : reply(), () => {});
+  const view = new KeyActivity(async (_, request) => Response.json(JSON.parse(request.body).offset
+    ? reply({offset: 30, alias: "Changed name", next: null}) : reply()), () => {});
   await view.read(selected, device);
   await view.read(selected, device, true);
   assert.equal(view.state.error, "key_activity_unavailable");
-  const edge = new KeyActivity(async () => reply({offset: 9960, next: {offset: 9990, cursor: next.cursor}}), () => {});
+  const edge = new KeyActivity(async () => Response.json(reply({offset: 9960, next: {offset: 9990, cursor: next.cursor}})), () => {});
   await edge.read(selected, device);
   assert.equal(edge.state.result, null);
 });
 
 test("expiry, a changed session and in-flight cancellation erase all result data", async () => {
   let now = 0;
-  const view = new KeyActivity(async () => reply(), () => {}, () => now);
+  const view = new KeyActivity(async () => Response.json(reply()), () => {}, () => now);
   view.clear();
   for (const following of [null, {...selected, entry_id: "other"}, {...selected, key_activity_view: "f".repeat(64)}, selected]) {
     await view.read(selected, device);
@@ -69,18 +73,23 @@ test("expiry, a changed session and in-flight cancellation erase all result data
     view.reconcile(following);
     assert.equal(view.state, null);
   }
-  for (const event of ["expire", "cancel", "failure", "needs_verification"]) {
+  for (const event of ["expire", "cancel", "failure", "needs_verification", "late_verification", "denied"]) {
     let resolve, reject, calls = 0;
     const pending = new KeyActivity(() => { calls++; return new Promise((ok, fail) => {resolve = ok; reject = fail;}); }, () => {}, () => now);
     const first = pending.read(selected, device);
     await pending.read(selected, device);
     assert.equal(calls, 1);
-    if (event === "expire") { now += 300000; resolve(reply()); }
-    else if (event === "cancel") { pending.clear(); resolve(reply()); }
+    if (event === "expire") { now += 300000; resolve(Response.json(reply())); }
+    else if (event === "cancel") { pending.clear(); resolve(Response.json(reply())); }
     else if (event === "failure") { pending.clear(); reject(null); }
-    else reject({code: "key_activity_verification_required"});
+    else if (event === "denied") resolve(new Response(null, {status: 404}));
+    else {
+      if (event === "late_verification") pending.clear();
+      resolve(new Response(null, {status: 409}));
+    }
     await first;
     if (event === "needs_verification") assert.equal(pending.state.error, "key_activity_verification_required");
+    else if (event === "denied") assert.equal(pending.state.error, "key_activity_unavailable");
     else assert.equal(pending.state, null);
   }
 });

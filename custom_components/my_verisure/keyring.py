@@ -6,6 +6,7 @@ https://github.com/tonylofgren/aurora-smart-home
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import re
 from typing import Any, Literal
 from urllib.parse import urlencode
@@ -67,9 +68,11 @@ async def async_read_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> li
     return result["items"]
 
 
-async def async_sync_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> dict[str, Any]:
+async def async_sync_keyring(coordinator: MyVerisureDataUpdateCoordinator, guard: Callable[[], None]) -> dict[str, Any]:
     """Refresh once and project private observations to the initiating administrator."""
+    guard()
     items = await async_read_keyring(coordinator)
+    guard()
     allow_rename = coordinator.keyring_form_context().supports(ManagementAction.RENAME_KEY, None)
     try:
         coordinator.key_tracking_context()

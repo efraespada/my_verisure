@@ -4,8 +4,8 @@ const deviceId = value => typeof value === "string" && /^[a-f0-9]{32}$/.test(val
 const allowed = (selected, entry) => selected?.entry_id === entry && selected.reason === null && selected.actions.includes("list_keys");
 
 export class Keyring {
-  constructor(send, changed, now = () => performance.now()) {
-    this.send = send;
+  constructor(fetch, changed, now = () => performance.now()) {
+    this.fetch = fetch;
     this.changed = changed;
     this.now = now;
     this.generation = 0;
@@ -31,7 +31,9 @@ export class Keyring {
     this.state = { entry, deadline, busy: true, keyringId: null, items: null, error: false };
     this.changed();
     try {
-      const result = await this.send({ type: "my_verisure/keyring/read", config_entry_id: entry });
+      const response = await this.fetch(`/api/my_verisure/keyring/${encodeURIComponent(entry)}`, { method: "POST", cache: "no-store" });
+      if (!response.ok) throw Error("keyring_result");
+      const result = await response.json();
       if (generation !== this.generation) return;
       if (!exact(result, ["entry_id", "keyring_id", "items"]) || result.entry_id !== entry || !deviceId(result.keyring_id)
         || !Array.isArray(result.items) || result.items.length > 256) throw Error("keyring_result");

@@ -22,7 +22,7 @@ from custom_components.my_verisure.core.tests.unit.test_protected_key_activation
 from custom_components.my_verisure.key_tracking_config_flow import KeyTrackingConfigFlow
 from custom_components.my_verisure.keyring import async_discover_key_controls
 from custom_components.my_verisure.management_websocket import async_setup_management_catalog, management_catalog
-from .test_keyring import request
+from .test_keyring import keyring_snapshot, request
 from .test_management_services import installation  # noqa:F401
 
 
@@ -90,8 +90,8 @@ async def tracking(hass, installation, enable_custom_integrations, monkeypatch):
     return entry, coordinator, row, calls, behavior, use_legacy
 
 
-async def inventory(client, entry):
-    result = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+async def inventory(entry):
+    result = await keyring_snapshot(entry)
     first, other = result["items"]
     assert not other["can_change_tracking"]
     return first, other
@@ -121,7 +121,7 @@ async def test_partitioned_native_and_panel_review_changes_only_channels(hass, h
     client, http = await hass_ws_client(hass), await hass_client()
     add = Mock()
     async_discover_key_controls(hass, entry, add)
-    first, _ = await inventory(client, entry)
+    first, _ = await inventory(entry)
     assert first["tracking"] == {"controlled": True, "email": False, "push": True}
     assert first["can_change_tracking"]
     await hass.async_block_till_done()
@@ -154,7 +154,7 @@ async def test_partitioned_native_and_panel_review_changes_only_channels(hass, h
     assert row["controlled"] is True and row["sendEmail"] is real_change and row["sendPush"] is not real_change
     assert [root for root, _, _ in calls] == ["xSKeys", "xSKeys", "xSKeys", "xSUpdateKey", "xSKeys"]
     assert not button.available and coordinator.__dict__.get("_key_activation_scope") is None
-    assert (await inventory(client, entry))[0]["device_id"] == first["device_id"] and button.available
+    assert (await inventory(entry))[0]["device_id"] == first["device_id"] and button.available
 
 
 async def test_legacy_tracking_requires_an_observed_rollout_and_can_expose_read_only_flags(hass, hass_ws_client, tracking):
@@ -162,7 +162,7 @@ async def test_legacy_tracking_requires_an_observed_rollout_and_can_expose_read_
     use_legacy(None)
     row["sendEmail"] = None
     client = await hass_ws_client(hass)
-    item, _ = await inventory(client, entry)
+    item, _ = await inventory(entry)
     assert item["tracking"] == {"controlled": True, "email": None, "push": True}
     assert not item["can_change_tracking"] and "key_tracking" not in management_catalog(hass, entry.entry_id)["selected"]["private_actions"]
     assert (await open_tracking(client, entry, item["device_id"]))["error"]["code"] == "keyring_unavailable"
@@ -175,7 +175,7 @@ async def test_verified_legacy_followup_has_its_own_phone_and_private_code(hass,
     use_legacy(True)
     behavior.update(primary_sms=primary_sms, followup_sms=True)
     client, http = await hass_ws_client(hass), await hass_client()
-    first, _ = await inventory(client, entry)
+    first, _ = await inventory(entry)
     url, form = await review(client, http, entry, first["device_id"])
     assert set(field["name"] for field in form["data_schema"]) == {"controlled", "email", "push", "tracking_confirm"}
     form = await submit(http, url, {"controlled": False, "email": False, "push": True, "tracking_confirm": True})
@@ -204,7 +204,7 @@ async def test_tracking_cancels_when_scope_or_device_changes(hass, hass_ws_clien
     entry, coordinator, _, calls, behavior, use_legacy = tracking
     use_legacy(False)
     client, http = await hass_ws_client(hass), await hass_client()
-    first, _ = await inventory(client, entry)
+    first, _ = await inventory(entry)
     url, _ = await review(client, http, entry, first["device_id"])
     if loss == "session":
         coordinator.get_session_hash.return_value = "another-session"
@@ -228,7 +228,7 @@ async def test_tracking_reports_unverified_stages_without_repeating_packets(hass
     else:
         behavior.update(primary_sms=True, ack=False)
     client, http = await hass_ws_client(hass), await hass_client()
-    first, _ = await inventory(client, entry)
+    first, _ = await inventory(entry)
     url, _ = await review(client, http, entry, first["device_id"])
     if failure == "already_paused":
         behavior["blocked"] = "xSUpdateKey"
@@ -263,7 +263,7 @@ async def test_tracking_requires_admin_and_current_key_identity(hass, hass_ws_cl
     entry, coordinator, _, calls, _, _ = tracking
     client = await hass_ws_client(hass)
     viewer = await hass_ws_client(hass, access_token=hass_read_only_access_token)
-    item, unsupported = await inventory(client, entry)
+    item, unsupported = await inventory(entry)
     assert (await open_tracking(viewer, entry, item["device_id"]))["error"]["code"] == "unauthorized"
     for invalid in (unsupported["device_id"], "f" * 32, {}):
         assert (await open_tracking(client, entry, invalid))["error"]["code"] == "keyring_unavailable"
@@ -276,7 +276,7 @@ async def test_tracking_requires_admin_and_current_key_identity(hass, hass_ws_cl
 async def test_tracking_review_rechecks_reported_tracking_flags_and_provider_pause(hass, hass_ws_client, tracking):
     entry, _, row, calls, behavior, _ = tracking
     client = await hass_ws_client(hass)
-    item, _ = await inventory(client, entry)
+    item, _ = await inventory(entry)
     row["controlled"] = False
     assert (await open_tracking(client, entry, item["device_id"]))["result"]["reason"] == "key_tracking_unavailable"
     row["controlled"] = True
@@ -288,7 +288,7 @@ async def test_tracking_review_rechecks_reported_tracking_flags_and_provider_pau
 async def test_tracking_concurrent_confirmation_cannot_dispatch_twice(hass, hass_ws_client, hass_client, tracking, monkeypatch):
     entry, coordinator, _, calls, _, _ = tracking
     client, http = await hass_ws_client(hass), await hass_client()
-    first, _ = await inventory(client, entry)
+    first, _ = await inventory(entry)
     url, _ = await review(client, http, entry, first["device_id"])
     flow = hass.config_entries.flow
     flow_id = url.rsplit("/", 1)[-1]

@@ -15,8 +15,8 @@ export const keyActivityAllowed = selected => selected?.reason === null && entry
   && digest(selected.key_activity_view) && Array.isArray(selected.private_actions) && selected.private_actions.includes("key_activity");
 
 export class KeyActivity {
-  constructor(send, changed, now = () => performance.now()) {
-    this.send = send;
+  constructor(fetch, changed, now = () => performance.now()) {
+    this.fetch = fetch;
     this.changed = changed;
     this.now = now;
     this.generation = 0;
@@ -48,7 +48,16 @@ export class KeyActivity {
     this.state = { entryId, deviceId: device, scope, deadline, busy: true, result: null, error: null };
     this.changed();
     try {
-      const answer = await this.send({ type: "my_verisure/keyring/activity", config_entry_id: entryId, device_id: device, page });
+      const response = await this.fetch(`/api/my_verisure/key_activity/${entryId}/${device}`, {
+        method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", "X-My-Verisure-Scope": scope },
+        body: JSON.stringify(page),
+      });
+      if (response.status === 409) {
+        if (generation === this.generation) this.state.error = "key_activity_verification_required";
+        return;
+      }
+      if (!response.ok) throw Error("key_activity_unavailable");
+      const answer = await response.json();
       if (generation !== this.generation) return;
       if (this.now() >= deadline) { this.clear(); return; }
       if (!exact(answer, ["entry_id", "device_id", "scope", "alias", "offset", "items", "unattributed", "next"])
@@ -59,9 +68,8 @@ export class KeyActivity {
         || answer.next !== null && (!exact(answer.next, ["offset", "cursor"]) || answer.next.offset !== answer.offset + 30
           || answer.next.offset > 9990 || !digest(answer.next.cursor))) throw Error("key_activity_result");
       this.state.result = answer;
-    } catch (error) {
-      if (generation === this.generation) this.state.error = error?.code === "key_activity_verification_required"
-        ? "key_activity_verification_required" : "key_activity_unavailable";
+    } catch {
+      if (generation === this.generation) this.state.error = "key_activity_unavailable";
     } finally {
       if (generation === this.generation) { this.state.busy = false; this.changed(); }
     }

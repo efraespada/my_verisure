@@ -113,7 +113,9 @@ checks current HA administrator and Verisure owner access. The panel rows,
 native control and focused editor admission share per-key eligibility from the
 last explicit Keyring read. Eligibility expires after five minutes or on a
 session change. Opening the form still checks the child against a fresh roster
-and offers one exact key to the shared alias/SMS form.
+and offers one exact key to the shared alias/SMS form. The explicit roster
+read uses uncacheable HA HTTP with current administrator, HA session and
+Verisure access checks. The panel and device registry share the same result.
 The local HA rename persists a local user label independently. Raw identifiers,
 serials and assignments stay out of device names and notifications. Provider
 alias and activation observations are available in the private panel.
@@ -121,7 +123,8 @@ alias and activation observations are available in the private panel.
 **Key activity in Verisure** opens the same private read from the native card
 and panel for eligible active tracked FAST/FSW keys with services 40 and 506.
 One page is shown at a time. Records must match the key and its signal group
-before their details are displayed. [Focused activity validation](../docs/validation/2026-12-03-focused-key-activity.md)
+before their details are displayed. Both private reads keep alias and event
+data outside HA's WebSocket debug messages. [Focused activity validation](../docs/validation/2026-12-03-focused-key-activity.md) · [Private HTTP validation](../docs/validation/2026-12-04-keyring-private-http.md)
 
 **Key tracking and notifications** uses the same private review from the native
 card and panel. The Keyring lists tracking, email and push independently as on,

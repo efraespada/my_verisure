@@ -19,13 +19,10 @@ import probatio
 from .coordinator import MyVerisureDataUpdateCoordinator
 from .credential_recovery import credential_recovery_available, start_credential_recovery
 from .core.application.management import PARTITION_PANELS, ManagementError
-from .core.application.management_access import ManagementVerificationRequired
-from .core.application.key_activity import KeyActivityPage
 from .core.application.inbox_read_state import InboxSelection
 from .core.application.management_view import management_view
 from .core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
-from .core.application.exceptions import MyVerisureError
-from .keyring import async_sync_keyring, key_activation_device_allowed, key_activity_device_allowed, key_assignment_device_allowed, key_device_identity, key_rename_device_allowed, key_tracking_device_allowed
+from .keyring import key_activation_device_allowed, key_assignment_device_allowed, key_rename_device_allowed, key_tracking_device_allowed
 from .history_management_entities import inbox_installation_available
 
 
@@ -162,11 +159,9 @@ def websocket_management_catalog(
 def async_setup_management_catalog(hass: HomeAssistant) -> None:
     """Register a HA-owned command without entry listeners or remote requests."""
     websocket_api.async_register_command(hass, websocket_management_catalog)
-    websocket_api.async_register_command(hass, websocket_keyring_read)
     websocket_api.async_register_command(hass, websocket_keyring_rename)
     websocket_api.async_register_command(hass, websocket_keyring_activation)
     websocket_api.async_register_command(hass, websocket_keyring_assignment)
-    websocket_api.async_register_command(hass, websocket_keyring_activity)
     websocket_api.async_register_command(hass, websocket_keyring_tracking)
     websocket_api.async_register_command(hass, websocket_inbox_read_state)
     websocket_api.async_register_command(hass, websocket_credential_recovery)
@@ -211,21 +206,6 @@ async def websocket_inbox_read_state(hass: HomeAssistant, connection: websocket_
     connection.send_result(msg["id"], {key: result[key] for key in ("type", "handler", "flow_id", "reason") if key in result})
 
 
-@websocket_api.websocket_command(probatio.All(probatio.Schema({"type": "my_verisure/keyring/read"}, extra=probatio.ALLOW_EXTRA)))
-@websocket_api.require_admin
-@websocket_api.async_response
-async def websocket_keyring_read(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    coordinator = _keyring_coordinator(hass, msg, set())
-    try:
-        if coordinator is not None:
-            result = await async_sync_keyring(coordinator)
-            connection.send_result(msg["id"], result)
-            return
-    except MyVerisureError:
-        pass
-    connection.send_error(msg["id"], "keyring_unavailable", "The private key inventory is unavailable")
-
-
 @websocket_api.websocket_command(probatio.All(probatio.Schema({"type": "my_verisure/keyring/rename"}, extra=probatio.ALLOW_EXTRA)))
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -268,40 +248,6 @@ async def websocket_keyring_tracking(hass: HomeAssistant, connection: websocket_
         connection.send_error(msg["id"], "keyring_unavailable", "The private key control is unavailable")
         return
     await _start_key_flow(hass, connection, msg, coordinator, "my_verisure_key_tracking_device_id")
-
-
-@websocket_api.websocket_command(probatio.All(probatio.Schema({"type": "my_verisure/keyring/activity"}, extra=probatio.ALLOW_EXTRA)))
-@websocket_api.require_admin
-@websocket_api.async_response
-async def websocket_keyring_activity(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    public = "The private key activity page is unavailable"
-    coordinator = _keyring_coordinator(hass, msg, {"device_id", "page"})
-    if coordinator is None or not key_activity_device_allowed(coordinator, device := msg["device_id"]):
-        connection.send_error(msg["id"], "key_activity_unavailable", public)
-        return
-    reference = key_device_identity(hass, coordinator.config_entry, device)
-    assert reference is not None
-
-    def guard() -> None:
-        if (not connection.user.is_active or not connection.user.is_admin
-                or not key_activity_device_allowed(coordinator, device)
-                or key_device_identity(hass, coordinator.config_entry, device) != reference):
-            raise ManagementError(public)
-
-    try:
-        values = msg["page"]
-        if not isinstance(values, dict):
-            raise ManagementError(public)
-        page = KeyActivityPage.parse(values)
-        scope = coordinator.key_activity_view()
-        rows = await coordinator.async_key_activity(reference, page, guard)
-    except ManagementVerificationRequired:
-        connection.send_error(msg["id"], "key_activity_verification_required", "Verification is required in Verisure")
-    except MyVerisureError:
-        connection.send_error(msg["id"], "key_activity_unavailable", public)
-    else:
-        connection.send_result(msg["id"], {"entry_id": coordinator.config_entry.entry_id, "device_id": device,
-                                           "scope": scope, **rows})
 
 
 async def _start_key_flow(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any],

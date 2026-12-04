@@ -35,6 +35,7 @@ from .installation_alias_view import InstallationAliasView
 from .contact_language_view import ContactLanguageView
 from .action_plan_overview_read import ActionPlanOverviewRead
 from .legacy_users_read import LegacyUsersRead
+from .keyring_read import KeyActivityRead, KeyringRead
 from .long_term_schedule_read import LongTermScheduleRead
 from .incident_history_read import IncidentDetailRead, IncidentHistoryRead, IncidentImagesRead, IncidentOccupancyReportDownload
 from .invoices_view import InvoiceDocumentView, InvoiceListView
@@ -137,6 +138,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.data.setdefault(DOMAIN, {})
     async_setup_management_catalog(hass)
     hass.http.register_view(RemoteRevisionDownload(hass))
+    hass.http.register_view(KeyringRead(hass))
+    hass.http.register_view(KeyActivityRead(hass))
     hass.http.register_view(LegacyUsersRead(hass))
     hass.http.register_view(LongTermScheduleRead(hass))
     hass.http.register_view(ActionPlanOverviewRead(hass))

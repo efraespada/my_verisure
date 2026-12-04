@@ -63,6 +63,11 @@ class PrivateInstallationView(HomeAssistantView):
     def admit(
         self, request: web.Request, entry_id: str, *, allow_body: bool = False,
     ) -> tuple[MyVerisureDataUpdateCoordinator, str, Callable[[], bool]]:
+        user_allowed = self.require_request(request, allow_body=allow_body)
+        reference = require_private_reference(request, self.reference_header, self.reference_length)
+        return self.require_entry(entry_id), reference, user_allowed
+
+    def require_request(self, request: web.Request, *, allow_body: bool = False) -> Callable[[], bool]:
         user = request[KEY_HASS_USER]
 
         def user_allowed() -> bool:
@@ -72,11 +77,13 @@ class PrivateInstallationView(HomeAssistantView):
             raise web.HTTPForbidden(headers=NO_STORE)
         if request.query_string or (request.can_read_body and not allow_body):
             raise web.HTTPBadRequest(headers=NO_STORE)
-        reference = require_private_reference(request, self.reference_header, self.reference_length)
+        return user_allowed
+
+    def require_entry(self, entry_id: str) -> MyVerisureDataUpdateCoordinator:
         coordinator = entry_coordinator(self.hass.config_entries.async_get_entry(entry_id))
         if coordinator is None:
             raise web.HTTPNotFound(headers=NO_STORE)
-        return coordinator, reference, user_allowed
+        return coordinator
 
 
 class PrivateInstallationSessionView(PrivateInstallationView):

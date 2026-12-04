@@ -133,6 +133,36 @@ const element = document.querySelector("my-verisure-panel");
 element.hass = {
   language: "es",
   fetchWithAuth: async (path, request) => {
+    if (path === `/api/my_verisure/key_activity/synthetic-one/${demoKeyId}`) {
+      requests++;
+      receipt();
+      if (!enabled || request.method !== "POST" || request.cache !== "no-store"
+        || request.headers["X-My-Verisure-Scope"] !== demoActivityView) return new Response(null, { status: 404 });
+      const page = JSON.parse(request.body);
+      const offset = page.offset ?? 0;
+      if (offset && (offset !== 30 || page.cursor !== demoActivityCursor)) return new Response(null, { status: 404 });
+      return Response.json({entry_id: "synthetic-one", device_id: demoKeyId, scope: demoActivityView, alias: demoKeyAlias, offset,
+        items: [{reference: (offset ? "7" : "8").repeat(64), title: offset ? "Segundo evento de ejemplo" : "Primer evento de ejemplo", kind: 41,
+          signal_type: 41, occurred_at: "2026-03-01 09:00:00"}],
+        unattributed: offset ? 0 : 1, next: offset ? null : {offset: 30, cursor: demoActivityCursor}});
+    }
+    if (path.startsWith("/api/my_verisure/keyring/")) {
+      requests++;
+      receipt();
+      const entryId = path.slice("/api/my_verisure/keyring/".length);
+      if (!enabled || request.method !== "POST" || request.cache !== "no-store") return new Response(null, { status: 404 });
+      if (entryId === "synthetic-two") {
+        return Response.json({entry_id: "synthetic-two", keyring_id: "4".repeat(32), items: [
+          {device_id: partitionedKeyId, alias: partitionedKeyAlias, kind: "1", active: partitionedKeyActive, can_rename: false, can_change_activation: true, can_assign: true, can_read_activity: false, tracking: {...trackingSettings["synthetic-two"]}, can_change_tracking: partitionedKeyActive},
+        ]});
+      }
+      if (entryId !== "synthetic-one") return new Response(null, { status: 404 });
+      return Response.json({entry_id: "synthetic-one", keyring_id: demoKeyringId, items: [
+        {device_id: demoKeyId, alias: demoKeyAlias, kind: "1", active: legacyKeyActive, can_rename: true, can_change_activation: legacyActivationDemo, can_assign: false, can_read_activity: legacyKeyActive && trackingSettings["synthetic-one"].controlled, tracking: {...trackingSettings["synthetic-one"]}, can_change_tracking: true},
+        {device_id: demoInactiveKeyId, alias: "Otra llave sintética", kind: "0", active: false, can_rename: false, can_change_activation: false, can_assign: false, can_read_activity: false, tracking: unknownTracking, can_change_tracking: false},
+        {device_id: null, alias: null, kind: null, active: null, can_rename: false, can_change_activation: false, can_assign: false, can_read_activity: false, tracking: unknownTracking, can_change_tracking: false},
+      ]});
+    }
     if (!enabled || !revisionObservation.date || path !== "/api/my_verisure/remote_revision_report/synthetic-one"
       || request.method !== "POST" || request.headers["X-My-Verisure-Observation"] !== reportReference) return new Response(null, { status: 404 });
     return new Response("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n", { headers: { "Content-Type": "application/pdf" } });
@@ -140,29 +170,6 @@ element.hass = {
   callWS: async (message) => {
     requests++;
     receipt();
-    if (message.type === "my_verisure/keyring/read") {
-      if (!enabled) throw Error("Synthetic keyring unavailable");
-      if (message.config_entry_id === "synthetic-two") {
-        return {entry_id: "synthetic-two", keyring_id: "4".repeat(32), items: [
-          {device_id: partitionedKeyId, alias: partitionedKeyAlias, kind: "1", active: partitionedKeyActive, can_rename: false, can_change_activation: true, can_assign: true, can_read_activity: false, tracking: {...trackingSettings["synthetic-two"]}, can_change_tracking: partitionedKeyActive},
-        ]};
-      }
-      if (message.config_entry_id !== "synthetic-one") throw Error("Synthetic keyring unavailable");
-      return {entry_id: "synthetic-one", keyring_id: demoKeyringId, items: [
-        {device_id: demoKeyId, alias: demoKeyAlias, kind: "1", active: legacyKeyActive, can_rename: true, can_change_activation: legacyActivationDemo, can_assign: false, can_read_activity: legacyKeyActive && trackingSettings["synthetic-one"].controlled, tracking: {...trackingSettings["synthetic-one"]}, can_change_tracking: true},
-        {device_id: demoInactiveKeyId, alias: "Otra llave sintética", kind: "0", active: false, can_rename: false, can_change_activation: false, can_assign: false, can_read_activity: false, tracking: unknownTracking, can_change_tracking: false},
-        {device_id: null, alias: null, kind: null, active: null, can_rename: false, can_change_activation: false, can_assign: false, can_read_activity: false, tracking: unknownTracking, can_change_tracking: false},
-      ]};
-    }
-    if (message.type === "my_verisure/keyring/activity") {
-      if (!enabled || message.config_entry_id !== "synthetic-one" || message.device_id !== demoKeyId) throw Error("Synthetic key activity unavailable");
-      const offset = message.page.offset ?? 0;
-      if (offset && (offset !== 30 || message.page.cursor !== demoActivityCursor)) throw Error("Synthetic page unavailable");
-      return {entry_id: "synthetic-one", device_id: demoKeyId, scope: demoActivityView, alias: demoKeyAlias, offset,
-        items: [{reference: (offset ? "7" : "8").repeat(64), title: offset ? "Segundo evento de ejemplo" : "Primer evento de ejemplo", kind: 41,
-          signal_type: 41, occurred_at: "2026-03-01 09:00:00"}],
-        unattributed: offset ? 0 : 1, next: offset ? null : {offset: 30, cursor: demoActivityCursor}};
-    }
     if (message.type === "my_verisure/keyring/activation") {
       const legacy = legacyActivationDemo && message.config_entry_id === "synthetic-one" && message.device_id === demoKeyId;
       const partitioned = message.config_entry_id === "synthetic-two" && message.device_id === partitionedKeyId;

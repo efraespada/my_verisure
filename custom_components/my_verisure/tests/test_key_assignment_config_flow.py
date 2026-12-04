@@ -23,7 +23,7 @@ from custom_components.my_verisure.core.tests.unit.test_protected_key_activation
 from custom_components.my_verisure.key_assignment_config_flow import KeyAssignmentConfigFlow
 from custom_components.my_verisure.keyring import async_discover_key_controls
 from custom_components.my_verisure.management_websocket import async_setup_management_catalog
-from .test_keyring import request
+from .test_keyring import keyring_snapshot, request
 from .test_management_services import installation  # noqa:F401
 
 
@@ -83,8 +83,8 @@ async def assignment(hass, installation, enable_custom_integrations, monkeypatch
     return entry, coordinator, row, users, calls, behavior
 
 
-async def inventory(client, entry):
-    result = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+async def inventory(entry):
+    result = await keyring_snapshot(entry)
     first, other = result["items"]
     assert first["can_assign"] and not other["can_assign"]
     assert all("fixture-" not in json.dumps(row) for row in result["items"])
@@ -120,7 +120,7 @@ async def test_assignment_from_native_child_and_panel_confirms_only_after_sms_an
     client, http = await hass_ws_client(hass), await hass_client()
     add = Mock()
     async_discover_key_controls(hass, entry, add)
-    device_id, _ = await inventory(client, entry)
+    device_id, _ = await inventory(entry)
     await hass.async_block_till_done()
     button, = (item for item in add.call_args.args[0] if item.translation_key == "key_verisure_assignment")
     button.hass = hass
@@ -157,7 +157,7 @@ async def test_assignment_from_native_child_and_panel_confirms_only_after_sms_an
     assert calls == ["xSKeys", "xSKeys", "xSUsers", "xSKeys", "xSUsers", "xSUpdateKey", "xSSendOtp", "xSKeys", "xSUsers", "xSUpdateKey", "xSKeys", "xSUsers"]
     assert (await http.post(url, json={"otp_code": "012345"})).status == 404
     assert not button.available and coordinator.__dict__.get("_key_activation_scope") is None
-    assert (await inventory(client, entry))[0] == device_id and button.available
+    assert (await inventory(entry))[0] == device_id and button.available
 
 
 @pytest.mark.parametrize("outcome", ["saved", "unconfirmed", "sms_unconfirmed", "paused"])
@@ -167,7 +167,7 @@ async def test_plain_assignment_and_reconciliation_outcomes(hass, hass_ws_client
     row.update(user=None, activate=False)
     users[0].update(tag=None, alias=None)
     client, http = await hass_ws_client(hass), await hass_client()
-    device_id, _ = await inventory(client, entry)
+    device_id, _ = await inventory(entry)
     url, form, choices = await selection(client, http, entry, device_id)
     assert json.loads(form["description_placeholders"]["assignment"])[1] is None
     assert [choice["label"] for choice in choices] == ["Invented recipient · Administrator", "Invented spare · Restricted"]
@@ -185,7 +185,7 @@ async def test_plain_assignment_and_reconciliation_outcomes(hass, hass_ws_client
 async def test_assignment_rejects_unidentifiable_users_and_blocked_review(hass, hass_ws_client, hass_client, assignment, case):
     entry, _, row, users, calls, behavior = assignment
     client, http = await hass_ws_client(hass), await hass_client()
-    device_id, _ = await inventory(client, entry)
+    device_id, _ = await inventory(entry)
     if case == "duplicate-holder":
         users[2].update(alias=users[0]["alias"].upper(), role="OWNER")
     elif case == "duplicate-destination":
@@ -204,7 +204,7 @@ async def test_assignment_rejects_unidentifiable_users_and_blocked_review(hass, 
 async def test_assignment_releases_when_scope_or_target_is_lost(hass, hass_ws_client, hass_client, assignment, loss):
     entry, coordinator, _, _, calls, _ = assignment
     client, http = await hass_ws_client(hass), await hass_client()
-    device_id, _ = await inventory(client, entry)
+    device_id, _ = await inventory(entry)
     url, _, choices = await selection(client, http, entry, device_id)
     await review(http, url, choices)
     if loss == "session":
@@ -224,7 +224,7 @@ async def test_assignment_admission_validates_admin_and_current_hardware(hass, h
     entry, coordinator, _, _, calls, _ = assignment
     client = await hass_ws_client(hass)
     viewer = await hass_ws_client(hass, access_token=hass_read_only_access_token)
-    device_id, unavailable = await inventory(client, entry)
+    device_id, unavailable = await inventory(entry)
     assert (await open_assignment(viewer, entry, device_id))["error"]["code"] == "unauthorized"
     for invalid in (unavailable, "f" * 32, {}):
         assert (await open_assignment(client, entry, invalid))["error"]["code"] == "keyring_unavailable"
@@ -238,7 +238,7 @@ async def test_assignment_cannot_confirm_twice_with_concurrent_submission(hass, 
     entry, coordinator, _, _, calls, behavior = assignment
     behavior["sms"] = False
     client, http = await hass_ws_client(hass), await hass_client()
-    device_id, _ = await inventory(client, entry)
+    device_id, _ = await inventory(entry)
     url, _, choices = await selection(client, http, entry, device_id)
     management = hass.config_entries.flow
     flow_id = url.rsplit("/", 1)[-1]
@@ -270,7 +270,7 @@ async def test_assignment_cannot_confirm_twice_with_concurrent_submission(hass, 
 async def test_assignment_discards_late_challenges_and_requires_acknowledgement(hass, hass_ws_client, hass_client, assignment, phase, monkeypatch):
     entry, coordinator, _, _, calls, _ = assignment
     client, http = await hass_ws_client(hass), await hass_client()
-    device_id, _ = await inventory(client, entry)
+    device_id, _ = await inventory(entry)
     url, _, choices = await selection(client, http, entry, device_id)
     await review(http, url, choices)
     owner = hass.config_entries.flow._progress[url.rsplit("/", 1)[-1]]._key_assignment_flow

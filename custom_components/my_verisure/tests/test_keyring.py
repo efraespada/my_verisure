@@ -1,6 +1,7 @@
 """Real HA device registry, administrator WebSocket and private REST alias flow."""
 
 # flake8: noqa: F811
+import logging
 from unittest.mock import Mock
 
 import pytest
@@ -15,7 +16,8 @@ from custom_components.my_verisure.core.application.key_rename import KeyRenameC
 from custom_components.my_verisure.core.application.management import ManagementAction, ManagementError
 from custom_components.my_verisure.core.const import DOMAIN
 from custom_components.my_verisure.core.tests.unit.test_keyring_projection import key
-from custom_components.my_verisure.keyring import async_discover_key_controls, async_key_rename_options, key_device_identity
+from custom_components.my_verisure.keyring import async_discover_key_controls, async_key_rename_options, async_sync_keyring, key_device_identity
+from custom_components.my_verisure.keyring_read import KeyringRead
 from custom_components.my_verisure.management_websocket import async_setup_management_catalog
 from custom_components.my_verisure.tests.test_management_services import installation  # noqa:F401
 
@@ -23,6 +25,15 @@ from custom_components.my_verisure.tests.test_management_services import install
 async def request(client, action, **data):
     await client.send_json_auto_id({"type": f"my_verisure/keyring/{action}", **data})
     return await client.receive_json()
+
+
+def keyring_path(entry_id):
+    return f"/api/my_verisure/keyring/{entry_id}"
+
+
+async def keyring_snapshot(entry):
+    """Set up identified child devices for tests of downstream actions."""
+    return await async_sync_keyring(entry.runtime_data, lambda: None)
 
 
 @pytest.fixture
@@ -41,17 +52,34 @@ async def keyring(hass, installation):
     client.execute.side_effect = execute
     assert await async_setup_component(hass, "websocket_api", {})
     async_setup_management_catalog(hass)
+    hass.http.register_view(KeyringRead(hass))
     return entry, coordinator, client, records
 
 
-async def test_keyring_registry_is_stable_across_aliases_order_and_local_name(hass, hass_ws_client, keyring, monkeypatch):
+async def test_keyring_alias_is_absent_from_ha_websocket_debug(hass, hass_ws_client, hass_client, keyring, caplog):
+    entry, _, provider, records = keyring
+    private_alias = records[0]["alias"]
+    with caplog.at_level(logging.DEBUG, "homeassistant.components.websocket_api.http"):
+        client = await hass_ws_client(hass)
+        obsolete = await request(client, "read", config_entry_id=entry.entry_id)
+        provider.execute.assert_not_awaited()
+        http = await hass_client()
+        response = await http.post(keyring_path(entry.entry_id))
+        result = await response.json()
+    assert obsolete["error"]["code"] == "unknown_command"
+    assert response.status == 200 and response.headers["Cache-Control"] == "no-store"
+    assert result["items"][0]["alias"] == private_alias
+    assert private_alias not in caplog.text
+    assert provider.execute.await_count == 1
+
+
+async def test_keyring_registry_is_stable_across_aliases_order_and_local_name(hass, keyring, monkeypatch):
     entry, coordinator, provider, records = keyring
     registry = dr.async_get(hass)
     add = Mock()
     async_discover_key_controls(hass, entry, add)
     add.assert_not_called()
-    client = await hass_ws_client(hass)
-    first = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    first = await keyring_snapshot(entry)
     await hass.async_block_till_done()
     assert provider.execute.await_count == 1 and coordinator.async_login.await_count == 1
     rows = first["items"]
@@ -77,13 +105,13 @@ async def test_keyring_registry_is_stable_across_aliases_order_and_local_name(ha
     assert provider.execute.await_count == 1
     records[0]["alias"] = "New provider label"
     records.reverse()
-    latest = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    latest = await keyring_snapshot(entry)
     assert latest["items"][1]["device_id"] == first_id
     assert latest["items"][1]["alias"] == "New provider label"
     assert registry.async_get(first_id).name_by_user == "Local custom name"
     add.assert_called_once()
     records[1]["activate"] = False
-    latest = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    latest = await keyring_snapshot(entry)
     assert not latest["items"][1]["can_rename"] and not name_button.available
     assert native_states == [True, False]
 
@@ -94,7 +122,7 @@ async def test_stale_native_or_panel_rename_requires_another_roster(hass, hass_w
     add = Mock()
     async_discover_key_controls(hass, entry, add)
     client = await hass_ws_client(hass)
-    inventory = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    inventory = await keyring_snapshot(entry)
     device_id = inventory["items"][0]["device_id"]
     await hass.async_block_till_done()
     button = add.call_args.args[0][0]
@@ -109,18 +137,17 @@ async def test_stale_native_or_panel_rename_requires_another_roster(hass, hass_w
     denied = await request(client, "rename", config_entry_id=entry.entry_id, device_id=device_id)
     assert denied["error"]["code"] == "keyring_unavailable"
     assert provider.execute.await_count == 1
-    refreshed = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    refreshed = await keyring_snapshot(entry)
     assert refreshed["items"][0]["can_rename"] and button.available
     assert provider.execute.await_count == 2
 
 
 @pytest.mark.parametrize("language, title", [("en", "Name in Verisure"), ("es", "Nombre en Verisure")])
-async def test_card_button_creates_only_local_navigation_for_admin(hass, hass_ws_client, keyring, hass_owner_user, hass_read_only_user, monkeypatch, language, title):
+async def test_card_button_creates_only_local_navigation_for_admin(hass, keyring, hass_owner_user, hass_read_only_user, monkeypatch, language, title):
     entry, _, provider, _ = keyring
     add = Mock()
     async_discover_key_controls(hass, entry, add)
-    client = await hass_ws_client(hass)
-    result = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    result = await keyring_snapshot(entry)
     await hass.async_block_till_done()
     button = add.call_args.args[0][0]
     button.hass = hass
@@ -150,7 +177,7 @@ async def test_device_rename_opens_single_fresh_choice_and_uses_existing_sms_flo
     assert await async_setup_component(hass, "config", {})
     config_entry_api.async_setup(hass)
     client = await hass_ws_client(hass)
-    initial = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    initial = await keyring_snapshot(entry)
     first_id, second_id = (row["device_id"] for row in initial["items"])
     records[0]["alias"] = "Refreshed label"
     response = await request(client, "rename", config_entry_id=entry.entry_id, device_id=first_id)
@@ -195,14 +222,21 @@ async def test_device_rename_opens_single_fresh_choice_and_uses_existing_sms_flo
     assert provider.execute.await_count == calls
 
 
-async def test_foreign_device_non_admin_and_loss_of_provider_grant_fail_closed(hass, hass_ws_client, hass_read_only_access_token, keyring):
+async def test_foreign_device_non_admin_and_loss_of_provider_grant_fail_closed(hass, hass_ws_client, hass_client, hass_client_no_auth, hass_read_only_access_token, keyring):
     entry, coordinator, provider, _ = keyring
-    viewer = await hass_ws_client(hass, access_token=hass_read_only_access_token)
-    response = await request(viewer, "read", config_entry_id=entry.entry_id)
-    assert response["error"]["code"] == "unauthorized"
+    endpoint = keyring_path(entry.entry_id)
+    http = await hass_client()
+    viewer = await hass_client(hass_read_only_access_token)
+    unauthenticated = await hass_client_no_auth()
+    assert (await unauthenticated.post(endpoint)).status == 401
+    assert (await viewer.post(endpoint)).status == 403
+    assert (await http.post(keyring_path("unregistered"))).status == 404
+    assert (await http.post(endpoint, json={"provider_ref": "wrong"})).status == 400
+    assert (await http.post(endpoint + "?unexpected=1")).status == 400
     client = await hass_ws_client(hass)
-    for fields in ({}, {"config_entry_id": "unregistered"}, {"config_entry_id": entry.entry_id, "provider_ref": "wrong"}):
-        response = await request(client, "read", **fields)
+    for fields in ({"device_id": "f" * 32}, {"config_entry_id": "", "device_id": "f" * 32},
+                   {"config_entry_id": entry.entry_id, "device_id": "f" * 32, "provider_ref": "wrong"}):
+        response = await request(client, "rename", **fields)
         assert response["error"]["code"] == "keyring_unavailable"
     for bad in ("", "f" * 32, {}):
         response = await request(client, "rename", config_entry_id=entry.entry_id, device_id=bad)
@@ -210,21 +244,19 @@ async def test_foreign_device_non_admin_and_loss_of_provider_grant_fail_closed(h
         assert key_device_identity(hass, entry, bad) is None
     assert key_device_identity(hass, entry, "f" * 32) is None
     coordinator.data["detailed_installation"]["installation"]["services"] = []
-    response = await request(client, "read", config_entry_id=entry.entry_id)
-    assert response["error"]["code"] == "keyring_unavailable"
+    assert (await http.post(endpoint)).status == 404
     provider.execute.assert_not_awaited()
 
 
-async def test_disabled_or_unidentified_devices_are_not_advertised(hass, hass_ws_client, keyring):
+async def test_disabled_or_unidentified_devices_are_not_advertised(hass, keyring):
     entry, _, _, records = keyring
     records.append(key(lix="unconfirmed", workOrder=None))
-    client = await hass_ws_client(hass)
-    inventory = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    inventory = await keyring_snapshot(entry)
     assert inventory["items"][2]["device_id"] is None
     child_id = inventory["items"][0]["device_id"]
     registry = dr.async_get(hass)
     registry.async_update_child_device(child_id, disabled_by=dr.DeviceEntryDisabler.USER)
-    fresh = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    fresh = await keyring_snapshot(entry)
     assert fresh["items"][0]["device_id"] is None and not fresh["items"][0]["can_rename"]
     assert key_device_identity(hass, entry, child_id) is None
 
@@ -239,7 +271,7 @@ async def test_partitioned_keyring_reads_once_without_legacy_alias_controls(hass
     add = Mock()
     async_discover_key_controls(hass, entry, add)
     client = await hass_ws_client(hass)
-    inventory = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    inventory = await keyring_snapshot(entry)
     assert [row["active"] for row in inventory["items"]] == [True, False]
     assert all(row["device_id"] and not row["can_rename"] for row in inventory["items"])
     assert provider.execute.await_count == 1
@@ -252,18 +284,17 @@ async def test_partitioned_keyring_reads_once_without_legacy_alias_controls(hass
     assert refused["error"]["code"] == "keyring_unavailable"
     assert provider.execute.await_count == 1
     install["services"] = []
-    denied = await request(client, "read", config_entry_id=entry.entry_id)
-    assert denied["error"]["code"] == "keyring_unavailable"
+    with pytest.raises(ManagementError):
+        await keyring_snapshot(entry)
     assert provider.execute.await_count == 1
 
 
 @pytest.mark.parametrize("loss", ["removed", "ineligible"])
-async def test_target_lost_while_reconciling_the_fresh_rename_roster(hass, hass_ws_client, keyring, loss):
+async def test_target_lost_while_reconciling_the_fresh_rename_roster(hass, keyring, loss):
     entry, coordinator, provider, records = keyring
     assert await async_key_rename_options(coordinator, "f" * 32) == {}
     provider.execute.assert_not_awaited()
-    client = await hass_ws_client(hass)
-    inventory = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    inventory = await keyring_snapshot(entry)
     child_id = inventory["items"][0]["device_id"]
     original = provider.execute.side_effect
 
@@ -280,27 +311,29 @@ async def test_target_lost_while_reconciling_the_fresh_rename_roster(hass, hass_
     assert provider.execute.await_count == 2
 
 
-async def test_scope_revocation_during_read_prevents_device_registration(hass, hass_ws_client, keyring):
+@pytest.mark.parametrize("loss", ["provider_scope", "ha_session"])
+async def test_scope_revocation_during_read_prevents_device_registration(hass, hass_client, keyring, monkeypatch, loss):
     entry, coordinator, provider, _ = keyring
     original = provider.execute.side_effect
     async def revoked(*args):
         result = await original(*args)
-        coordinator.last_update_success = False
+        if loss == "provider_scope":
+            coordinator.last_update_success = False
+        else:
+            monkeypatch.setattr(hass.auth, "async_get_refresh_token", lambda _: None)
         return result
     provider.execute.side_effect = revoked
-    client = await hass_ws_client(hass)
-    response = await request(client, "read", config_entry_id=entry.entry_id)
-    assert response["error"]["code"] == "keyring_unavailable"
+    client = await hass_client()
+    response = await client.post(keyring_path(entry.entry_id))
+    assert response.status == 404 and response.headers["Cache-Control"] == "no-store"
     assert dr.async_get(hass).async_get_device_by_identifier((DOMAIN, f"keyring:{entry.entry_id}"), entry.entry_id) is None
-    with pytest.raises(ManagementError):
-        coordinator.keyring_form_context()
 
 
 @pytest.mark.parametrize("loss", ["expiry", "session", "removed", "grant"])
 async def test_device_form_cannot_submit_after_its_target_or_scope_is_lost(hass, hass_ws_client, keyring, enable_custom_integrations, loss):
     entry, coordinator, provider, records = keyring
     client = await hass_ws_client(hass)
-    inventory = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    inventory = await keyring_snapshot(entry)
     device_id = inventory["items"][0]["device_id"]
     response = await request(client, "rename", config_entry_id=entry.entry_id, device_id=device_id)
     flow_id = response["result"]["flow_id"]

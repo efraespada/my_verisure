@@ -1590,8 +1590,8 @@ class MyVerisurePanel extends LitElement {
       if (!this._tracking.state.entryId && (this._tracking.state.notice || this._tracking.state.error)) this._keyring?.clear();
       privateChanged();
     }, (entry, device) => this.hass.callWS({ type: "my_verisure/keyring/tracking", config_entry_id: entry, device_id: device }));
-    this._keyring = new Keyring(msg => this.hass.callWS(msg), () => this._revision++);
-    this._keyActivity = new KeyActivity(msg => this.hass.callWS(msg), () => this._revision++);
+    this._keyring = new Keyring((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._keyActivity = new KeyActivity((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._wifi = new WifiFlow((...args) => this.hass.callApi(...args), privateChanged);
     this._words = new CodewordsFlow((...args) => this.hass.callApi(...args), privateChanged);
     this._pins = new UserPinFlow((...args) => this.hass.callApi(...args), privateChanged);
@@ -1930,11 +1930,12 @@ class MyVerisurePanel extends LitElement {
   _readKeyActivity(deviceId, expectedEntry, next = false) {
     const state = this._controller.state;
     if (!this._privateActive() && !state.busy && !state.loading && !this._keyring?.state?.busy
-      && keyActivityAllowed(state.selected) && expectedEntry === state.selected.entry_id)
+      && typeof this.hass?.fetchWithAuth === "function" && keyActivityAllowed(state.selected) && expectedEntry === state.selected.entry_id)
       this._keyActivity.read(state.selected, deviceId, next);
   }
   _keyringView(selected, busy) {
-    if (!selected?.actions.includes("list_keys") || selected.reason !== null || !this._keyring) return "";
+    if (!selected?.actions.includes("list_keys") || selected.reason !== null || !this._keyring
+      || typeof this.hass?.fetchWithAuth !== "function") return "";
     const allowRename = selected.actions.includes("rename_key");
     const allowActivity = keyActivityAllowed(selected);
     const edits = [["key_activation", "can_change_activation"], ["key_assignment", "can_assign"], ["key_tracking", "can_change_tracking"]]

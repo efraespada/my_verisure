@@ -14,7 +14,7 @@ const inventory = () => ({ entry_id: "entry-a", keyring_id: parent, items: [
 test("keyring inventory is loaded explicitly, bound to an entry, and erased on expiry or permission loss", async () => {
   const calls = [];
   let time = 0;
-  const view = new Keyring(async message => { calls.push(message); return inventory(); }, () => {}, () => time);
+  const view = new Keyring(async (...args) => { calls.push(args); return Response.json(inventory()); }, () => {}, () => time);
   await view.read(null);
   await view.read({ ...selected, actions: [] });
   assert.deepEqual(calls, []);
@@ -30,7 +30,8 @@ test("keyring inventory is loaded explicitly, bound to an entry, and erased on e
   time += 300000;
   view.reconcile(selected);
   assert.equal(view.state, null);
-  assert.ok(calls.every(call => call.type === "my_verisure/keyring/read" && call.config_entry_id === selected.entry_id));
+  assert.equal(calls.length, 4);
+  assert.deepEqual(calls, Array(4).fill(["/api/my_verisure/keyring/entry-a", { method: "POST", cache: "no-store" }]));
 });
 
 test("ambiguous or malformed projection cannot offer a device action", async () => {
@@ -51,7 +52,7 @@ test("ambiguous or malformed projection cannot offer a device action", async () 
   for (const change of changes) {
     const result = inventory();
     change(result);
-    const view = new Keyring(async () => result, () => {});
+    const view = new Keyring(async () => Response.json(result), () => {});
     await view.read(selected);
     assert.equal(view.state.error, true);
     assert.equal(view.state.items, null);
@@ -65,7 +66,7 @@ test("a private read can remain available without any key write capability", asy
   result.items[0].can_assign = true;
   result.items[0].can_read_activity = true;
   result.items[0].can_change_tracking = true;
-  const view = new Keyring(async () => result, () => {});
+  const view = new Keyring(async () => Response.json(result), () => {});
   await view.read({ ...selected, actions: ["list_keys"] });
   assert.deepEqual(view.state?.items, result.items);
   view.reconcile({ ...selected, actions: ["rename_key"] });
@@ -82,9 +83,16 @@ test("duplicate clicks, stale responses and error after cancellation cannot rest
     if (outcome === "expiry") time = 300000;
     else view.clear();
     if (outcome === "reject") reject(new Error("private message"));
-    else resolve(inventory());
+    else resolve(Response.json(inventory()));
     await run;
     assert.equal(view.state, null);
     view.clear();
   }
+});
+
+test("an unsuccessful private HTTP response never reads or displays its content", async () => {
+  const view = new Keyring(async () => ({ ok: false, json: () => assert.fail("error body was read") }), () => {});
+  await view.read(selected);
+  assert.equal(view.state.error, true);
+  assert.equal(view.state.items, null);
 });
