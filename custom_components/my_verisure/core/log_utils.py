@@ -91,6 +91,8 @@ _REDACT_KEYS_NORM = frozenset(
         "panel_exceptions",
         "panel_exceptions_receipt",
         "xsgetsmartlockconfig",
+        "xseditsmartlockconfig",
+        "xseditsmartlockautolockstatus",
         "xsgetdanalockconfig",
         "xsgetdanalockconfigstatus",
         "xsgetautolockconfig",

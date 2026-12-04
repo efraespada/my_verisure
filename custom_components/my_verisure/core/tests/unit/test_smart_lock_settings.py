@@ -1,12 +1,15 @@
 """Verify exact scope, identity and reported lock settings."""
 
 from dataclasses import replace
+from unittest.mock import Mock
 
 import pytest
 
+from custom_components.my_verisure.core.api.management_client import ManagementClient
 from custom_components.my_verisure.core.application.management import ManagementContext, ManagementError
 from custom_components.my_verisure.core.application.smart_lock_settings import (
-    SmartLockSettingsScope, lock_autolock, smart_lock_settings,
+    SmartLockAssistantReview, SmartLockSettingsScope, lock_autolock, lock_settings_baseline, smart_lock_settings,
+    valid_assistant_time,
 )
 from custom_components.my_verisure.core.application.smart_lock_status import SmartLockTarget
 
@@ -89,3 +92,37 @@ def test_corrupt_feature_root_is_rejected():
 ])
 def test_auto_lock_explicit_values_do_not_convert_missing_or_make_up_presets(value, active, timeout):
     assert lock_autolock(value) == {"active": active, "timeout_seconds": timeout}
+
+
+def test_review_targets_only_the_official_assistant_presets_and_binds_the_baseline():
+    scope = SmartLockSettingsScope.open(_CONTEXT, "session", (_TARGET,), True)
+    baseline = smart_lock_settings({"zoneId": "DR03", "features": {
+        "holdBackLatchTime": 5, "autolock": {"active": False, "timeout": 1800},
+    }}, _TARGET, legacy=False)[0]
+    review = SmartLockAssistantReview("0" * 32, scope, _TARGET.reference, "actor", lock_settings_baseline(baseline), 300)
+    review.require(scope, _TARGET.reference, "actor", "0" * 32, 299)
+    for offered in (0, 3, 5, 10, 15):
+        assert review.input_for(baseline, offered) == {"holdBackLatchTime": offered}
+    for invalid in ("15", True, 4, -1, 16, None):
+        assert not valid_assistant_time(invalid)
+    with pytest.raises(ManagementError):
+        review.input_for(baseline, 4)
+    with pytest.raises(ManagementError):
+        review.input_for({**baseline, "hold_back_latch_time": 10}, 15)
+    for presented in (
+        (replace(scope, binding="other"), _TARGET.reference, "actor", "0" * 32, 1),
+        (scope, "other", "actor", "0" * 32, 1), (scope, _TARGET.reference, "other", "0" * 32, 1),
+        (scope, _TARGET.reference, "actor", "1" * 32, 1), (scope, _TARGET.reference, "actor", "0" * 32, 300),
+    ):
+        with pytest.raises(ManagementError):
+            review.require(*presented)
+
+
+async def test_protected_transport_refuses_legacy_patch_before_provider_admission():
+    legacy = replace(_CONTEXT, panel="SDVFAST")
+    scope = SmartLockSettingsScope.open(legacy, "session", (_TARGET,), False)
+    review = SmartLockAssistantReview("0" * 32, scope, _TARGET.reference, "actor", (5, False, 1800), 300)
+    guard = Mock()
+    with pytest.raises(ManagementError):
+        await ManagementClient(Mock()).change_smart_lock_assistant(legacy, review, 10, guard)
+    guard.assert_not_called()

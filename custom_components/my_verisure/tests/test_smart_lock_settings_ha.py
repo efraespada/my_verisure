@@ -25,6 +25,9 @@ _SETTINGS = "xSGetSmartlockConfig"
 _START = "xSGetDanalockConfig"
 _POLL = "xSGetDanalockConfigStatus"
 _FALLBACK = "xSGetAutolockConfig"
+_SET = "xSEditSmartlockConfig"
+_STATUS = "xSEditSmartlockAutolockStatus"
+_REVIEW = "X-My-Verisure-Review"
 _FEATURES = "features { holdBackLatchTime autolock { active timeout } }"
 
 
@@ -37,7 +40,7 @@ def settings(locks, monkeypatch):
 
     async def execute(query, variables, headers, *, response_limit):
         assert response_limit == 65536 and headers["numinst"] == "test" and "Security" not in headers
-        root = query.split("(")[0].removeprefix("query ")
+        root = query.split("(")[0].split()[-1]
         calls.append((root, variables))
         if root == _SETTINGS:
             assert query == (f"query {_SETTINGS}($numinst: String!, $panel: String!, $deviceId: String, $keytype: String, "
@@ -54,6 +57,16 @@ def settings(locks, monkeypatch):
                              f"{{ {_POLL}(numinst: $numinst, referenceId: $referenceId, counter: $counter) "
                              f"{{ res deviceNumber {_FEATURES} }} }}")
             assert variables == {"numinst": "test", "referenceId": "synthetic-only-reference", "counter": variables["counter"]}
+        elif root == _SET:
+            assert query == (f"mutation {_SET}($numinst: String!, $panel: String!, $deviceId: String!, $deviceType: String!, "
+                             f"$input: SmartlockConfigInput!) {{ {_SET}(numinst: $numinst, panel: $panel, deviceId: $deviceId, "
+                             "deviceType: $deviceType, input: $input) { res referenceId } }")
+            assert variables == {"numinst": "test", "panel": headers["panel"], "deviceId": "03", "deviceType": "DR",
+                                 "input": {"holdBackLatchTime": control.get("selected_seconds", 10)}}
+        elif root == _STATUS:
+            assert query == (f"query {_STATUS}($numinst: String!, $referenceId: String!, $counter: Int!) "
+                             f"{{ {_STATUS}(numinst: $numinst, referenceId: $referenceId, counter: $counter) {{ res }} }}")
+            assert variables == {"numinst": "test", "referenceId": "synthetic-only-reference", "counter": 1}
         else:
             assert root == _FALLBACK and variables == {"numinst": "test"}
             assert query == f"query {_FALLBACK}($numinst: String!) {{ {_FALLBACK}(numinst: $numinst) {{ active timeout }} }}"
@@ -62,12 +75,14 @@ def settings(locks, monkeypatch):
         if control.get("challenge") == root:
             return challenge(root)
         defaults = {
-            _SETTINGS: {"res": "OK", "zoneId": "DR03", "features": {"holdBackLatchTime": 5,
+            _SETTINGS: {"res": "OK", "zoneId": "DR03", "features": {"holdBackLatchTime": control.get("current_seconds", 5),
                                                                    "autolock": {"active": False, "timeout": "1800"}}},
             _START: {"res": "WAIT", "referenceId": "synthetic-only-reference"},
             _POLL: {"res": "OK", "deviceNumber": 3, "features": {"holdBackLatchTime": 5,
                                                                "autolock": {"active": False, "timeout": "1800"}}},
             _FALLBACK: {"active": True, "timeout": "300"},
+            _SET: {"res": "WAIT", "referenceId": "synthetic-only-reference"},
+            _STATUS: {"res": "OK"},
         }
         return {"data": {root: control.get(root, defaults[root])}}
 
@@ -80,6 +95,136 @@ def route(entry, coordinator):
     return f"/api/my_verisure/smart_lock_settings/{entry.entry_id}", {
         _SCOPE: scope.binding, _DEVICE: scope.targets[0].reference.removeprefix("physical_"),
     }
+
+
+async def review_assistant(hass_client, settings):
+    entry, coordinator, _, stored, *_ = settings
+    stored["panel"] = "SDVECUD"
+    path, headers = route(entry, coordinator)
+    client = await hass_client()
+    response = await client.post(path, headers={**headers, _REVIEW: "request"})
+    assert response.status == 200 and response.headers["Cache-Control"] == "no-store"
+    read = await response.json()
+    assert read["changed"] is None and len(read["review"]) == 32
+    return client, path, {**headers, _REVIEW: read["review"]}
+
+
+@pytest.mark.parametrize("immediate", [False, True])
+async def test_selected_lock_write_matches_one_official_mutation_and_an_independent_read(
+    hass, hass_client, settings, immediate, caplog,
+):
+    entry, _, _, _, _, _, calls, control = settings
+    client, path, headers = await review_assistant(hass_client, settings)
+    assert management_catalog(hass, entry.entry_id)["selected"]["smart_lock_assistant_edit"] is True
+    assert [root for root, _ in calls] == [_SETTINGS]
+    if immediate:
+        control[_SET] = {"res": "OK"}
+
+    async def accept(root):
+        if root == _SET:
+            control["current_seconds"] = 10
+    control["hook"] = accept
+    with caplog.at_level("DEBUG"):
+        response = await client.put(path, headers=headers, json={"seconds": 10})
+        observed = await response.json()
+    assert response.status == 200 and observed["review"] is None and observed["changed"] is True
+    assert observed["settings"] == {"hold_back_latch_time": 10, "autolock": {"active": False, "timeout_seconds": 1800}}
+    assert (await client.put(path, headers=headers, json={"seconds": 10})).status == 404
+    assert [root for root, _ in calls] == [_SETTINGS, _SETTINGS, _SET, *([] if immediate else [_STATUS]), _SETTINGS]
+    assert headers[_REVIEW] not in repr(management_catalog(hass, entry.entry_id)) + caplog.text
+
+
+async def test_read_only_cases_and_strict_write_shape(hass, hass_client, settings):
+    entry, coordinator, _, stored, _, _, calls, control = settings
+    stored["panel"] = "SDVFAST"
+    client = await hass_client()
+    path, headers = route(entry, coordinator)
+    assert management_catalog(hass, entry.entry_id)["selected"]["smart_lock_assistant_edit"] is False
+    assert (await client.post(path, headers={**headers, _REVIEW: "bad"})).status == 400
+    eligible = await client.post(path, headers={**headers, _REVIEW: "request"})
+    assert eligible.status == 200 and (await eligible.json())["review"] is None
+    stored["panel"] = "SDVECUD"
+    control["current_seconds"] = 4
+    path, headers = route(entry, coordinator)
+    readonly = await client.post(path, headers={**headers, _REVIEW: "request"})
+    assert readonly.status == 200 and (await readonly.json())["review"] is None
+    for data in ({"seconds": "5"}, {"seconds": 4}, {"seconds": True}, {"seconds": 10, "unlock": True}, {}):
+        assert (await client.put(path, headers={**headers, _REVIEW: "0" * 32}, json=data)).status == 400
+    assert [root for root, _ in calls] == [_START, _POLL, _SETTINGS]
+
+
+@pytest.mark.parametrize(("problem", "status", "sent"), [
+    ("same", 200, 0), ("conflict", 404, 0), ("initial_challenge", 409, 1), ("accepted_challenge", 428, 1),
+    ("no_readback", 412, 1), ("changed_auto_lock", 412, 1), ("timeout", 412, 1), ("pause", 503, 1),
+])
+async def test_guarded_results_distinguish_same_conflict_and_unconfirmed_after_submission(
+    hass_client, settings, problem, status, sent,
+):
+    *_, calls, control = settings
+    client, path, headers = await review_assistant(hass_client, settings)
+    seconds = 5 if problem == "same" else 10
+    if problem == "conflict":
+        control["current_seconds"] = 3
+    elif problem == "initial_challenge":
+        control["challenge"] = _SET
+    elif problem == "accepted_challenge":
+        control["challenge"] = _STATUS
+
+    async def outcome(root):
+        if root == _SET:
+            if problem == "timeout":
+                raise TimeoutError
+            if problem == "pause":
+                raise MyVerisureServiceBlockedError("pause")
+            if problem == "changed_auto_lock":
+                control[_SETTINGS] = {"res": "OK", "zoneId": "03", "features": {
+                    "holdBackLatchTime": 10, "autolock": {"active": True, "timeout": "1800"},
+                }}
+    control["hook"] = outcome
+    response = await client.put(path, headers=headers, json={"seconds": seconds})
+    assert response.status == status
+    if status == 200:
+        assert (await response.json())["changed"] is False
+    assert [root for root, _ in calls].count(_SET) == sent
+    assert (await client.put(path, headers=headers, json={"seconds": seconds})).status == 404
+
+
+async def test_token_expires_and_cannot_be_submitted_from_another_browser(
+    hass, hass_client, hass_admin_user, settings, monkeypatch,
+):
+    *_, calls, _ = settings
+    client, path, headers = await review_assistant(hass_client, settings)
+    token = await hass.auth.async_create_refresh_token(hass_admin_user, client_id="http://fixture.local")
+    other = await hass_client(hass.auth.async_create_access_token(token))
+    assert (await other.put(path, headers=headers, json={"seconds": 10})).status == 404
+    coordinator = settings[1]
+    monkeypatch.setattr("custom_components.my_verisure.coordinator.monotonic", lambda: coordinator._smart_lock_assistant_review.deadline)
+    assert (await client.put(path, headers=headers, json={"seconds": 10})).status == 404
+    assert [root for root, _ in calls] == [_SETTINGS]
+
+
+async def test_competing_save_and_expiry_during_preflight_cannot_submit(hass_client, settings, monkeypatch):
+    _, coordinator, _, _, _, _, calls, control = settings
+    client, path, headers = await review_assistant(hass_client, settings)
+    deadline = coordinator._smart_lock_assistant_review.deadline
+    now = deadline - 1
+    monkeypatch.setattr("custom_components.my_verisure.coordinator.monotonic", lambda: now)
+    entered, finish = asyncio.Event(), asyncio.Event()
+
+    async def preflight(root):
+        assert root == _SETTINGS
+        entered.set()
+        await finish.wait()
+    control["hook"] = preflight
+    pending = asyncio.create_task(client.put(path, headers=headers, json={"seconds": 10}))
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        assert (await client.put(path, headers=headers, json={"seconds": 10})).status == 404
+        now = deadline
+    finally:
+        finish.set()
+    assert (await pending).status == 404
+    assert [root for root, _ in calls] == [_SETTINGS, _SETTINGS]
 
 
 @pytest.mark.parametrize(("panel", "expected"), [("SDVECUD", [_SETTINGS]), ("SDVFAST", [_START, _POLL, _POLL])])

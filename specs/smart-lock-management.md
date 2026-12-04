@@ -61,6 +61,7 @@ Start with the model and read-only state. Add each actuation only when provider 
 | State | `xSGetLockCurrentMode` reads provider codes, device slots and the provider observation time. Codes 1 and 2 mean unlocked and locked. Unknown, blocked, busy, connection, battery and timeout remain distinct. Missing, ambiguous and unrelated replies never produce a lock state. Live identity and timing are pending by family |
 | Actuation | `xSChangeSmartlockMode` and status variants. A `lock:Boolean` input leaves the separate open capability unproven |
 | Configuration | The private selected-device read uses `xSGetSmartlockConfig` on partitioned panels and `xSGetDanalockConfig` followed by its status query on FAST/FSW. A result must identify the selected lock slot |
+| Door assistant | The eligible partitioned selected-lock read prepares a five-minute private review. A confirmed change uses `xSEditSmartlockConfig` for one lock and independently checks the reported duration and unchanged observed auto-lock settings. FAST/FSW edits and household acceptance remain open |
 | Auto-lock | The selected-device configuration supplies enablement and the reported timeout. When its auto-lock member is absent, a partitioned installation with exactly one identified lock can use the installation-wide `xSGetAutolockConfig` fallback. Editing still requires contract and hardware acceptance |
 | Calibration | `xSCalibrateSmartlock` and status. Use an authorized guided procedure |
 | Schedules | DoorlockScheduler, scoped to hardware and [provider routines](provider-routines-and-schedules.md) |
@@ -76,6 +77,13 @@ requires an explicit read for one lock. A HA lock entity requires confirmed
 model and device behavior. Present only supported HA lock features and
 configuration controls. Authorize manual and automated writes separately.
 Keep calibration in the official flow pending review.
+
+The partitioned door assistant editor uses the same selected lock on both
+entry surfaces. The permitted durations are 0, 3, 5, 10 and 15 seconds.
+The review binds the displayed baseline to the current HA and Verisure
+sessions. A conflicting or expired review stops before any mutation.
+After a submitted change, independent settings readback is required to
+show a confirmed result. [Door assistant evidence](../docs/validation/2026-12-04-lock-door-assistant.md)
 
 ## 8. Clean Architecture design
 

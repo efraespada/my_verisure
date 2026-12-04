@@ -1,18 +1,21 @@
-"""Admit and project read-only settings for a selected Verisure lock."""
+"""Admit, project and review settings for a selected Verisure lock."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
+from hmac import compare_digest
 import json
 import re
-from typing import Protocol, TypedDict
+from typing import Protocol, TypedDict, TypeGuard
 
 from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementContext, ManagementError
 from .smart_lock_status import SmartLockTarget
 
 SMART_LOCK_SETTINGS_UNAVAILABLE = "The Verisure smart lock settings are unavailable"
+SMART_LOCK_REVIEW_EXPIRED = "Read the Verisure lock settings again before changing them"
+DOOR_ASSISTANT_TIMES = frozenset({0, 3, 5, 10, 15})
 _SLOT = re.compile(r"(?:DR)?([0-9]{1,3})")
 _AUTOLOCK_DELAYS = {str(value): value for value in (30, 60, 300, 600, 900, 1200, 1800)}
 
@@ -57,10 +60,51 @@ class SmartLockSettings(TypedDict):
     autolock: LockAutoLock
 
 
+class SmartLockAssistantUnconfirmed(ManagementError):
+    """A submitted change requires a fresh selected-lock read."""
+
+
+def valid_assistant_time(value: object) -> TypeGuard[int]:
+    return type(value) is int and value in DOOR_ASSISTANT_TIMES
+
+
+@dataclass(frozen=True, repr=False)
+class SmartLockAssistantReview:
+    token: str
+    scope: SmartLockSettingsScope
+    reference: str
+    actor: str
+    baseline: tuple[int | None, bool | None, int | None]
+    deadline: float
+
+    def require(self, scope: SmartLockSettingsScope, reference: str, actor: str, token: str, now: float) -> None:
+        if (scope != self.scope or reference != self.reference or actor != self.actor
+                or now >= self.deadline or not compare_digest(self.token, token)):
+            raise ManagementError(SMART_LOCK_REVIEW_EXPIRED)
+
+    def input_for(self, current: SmartLockSettings, seconds: int) -> dict[str, int]:
+        if (not valid_assistant_time(seconds) or not valid_assistant_time(current["hold_back_latch_time"])
+                or self.baseline != lock_settings_baseline(current)):
+            raise ManagementError(SMART_LOCK_REVIEW_EXPIRED)
+        return {"holdBackLatchTime": seconds}
+
+    def confirmed(self, observed: SmartLockSettings, seconds: int) -> bool:
+        return lock_settings_baseline(observed) == (seconds, *self.baseline[1:])
+
+
+def lock_settings_baseline(settings: SmartLockSettings) -> tuple[int | None, bool | None, int | None]:
+    return settings["hold_back_latch_time"], settings["autolock"]["active"], settings["autolock"]["timeout_seconds"]
+
+
 class SmartLockSettingsRepository(Protocol):
     async def smart_lock_settings(
         self, context: ManagementContext, scope: SmartLockSettingsScope, reference: str, guard: Callable[[], None],
     ) -> SmartLockSettings:
+        ...
+
+    async def change_smart_lock_assistant(
+        self, context: ManagementContext, review: SmartLockAssistantReview, seconds: int, guard: Callable[[], None],
+    ) -> tuple[SmartLockSettings, bool]:
         ...
 
 

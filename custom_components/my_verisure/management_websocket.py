@@ -18,7 +18,7 @@ import probatio
 
 from .coordinator import MyVerisureDataUpdateCoordinator
 from .credential_recovery import credential_recovery_available, start_credential_recovery
-from .core.application.management import ManagementAction, ManagementError
+from .core.application.management import PARTITION_PANELS, ManagementAction, ManagementError
 from .core.application.management_access import ManagementVerificationRequired
 from .core.application.key_activity import KeyActivityPage
 from .core.application.inbox_read_state import InboxSelection
@@ -113,6 +113,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
                                              "camera_inventory_scope": cameras.binding if cameras is not None else None,
                                              "smart_lock_status_scope": locks.binding if locks is not None else None,
                                              "smart_lock_settings_scope": lock_settings.binding if lock_settings is not None else None,
+                                             "smart_lock_assistant_edit": lock_settings is not None and panel in PARTITION_PANELS,
                                              "smart_lock_settings_devices": [target.reference for target in lock_settings.targets] if lock_settings is not None else [],
                                              "sensor_suspensions_scope": suspensions.binding if suspensions is not None else None,
                                              "sensor_suspensions_devices": [target.reference for target in suspensions.targets] if suspensions is not None else [],

@@ -79,3 +79,79 @@ test("reject foreign, unbounded and inconsistent observations", async () => {
     assert.equal(model.state.rows, null);
   }
 });
+
+const editable = { ...entry, smart_lock_assistant_edit: true };
+const review = "c".repeat(32);
+const reviewed = { ...packet, review, changed: null };
+const saved = { ...packet, settings: { ...settings, hold_back_latch_time: 10 }, review: null, changed: true };
+
+test("the selected review waits for a deliberate save and then uses the independent result", async () => {
+  const calls = [];
+  const model = new SmartLockSettingsRead(async (...args) => {
+    calls.push(args);
+    return Response.json(calls.length === 1 ? reviewed : saved);
+  }, () => {}, () => 0);
+  model.chooseAssistant(10);
+  model.cancelAssistant();
+  await model.saveAssistant(editable, reference);
+  assert.equal(calls.length, 0);
+  await model.readLock(editable, reference);
+  assert.equal(calls[0][1].headers["X-My-Verisure-Review"], "request");
+  model.chooseAssistant(7);
+  await model.saveAssistant(editable, reference);
+  assert.equal(calls.length, 1);
+  model.chooseAssistant(10);
+  await model.saveAssistant(entry, reference);
+  await model.saveAssistant(editable, "physical_" + "0".repeat(64));
+  await model.saveAssistant({ ...editable, devices: [] }, reference);
+  assert.equal(calls.length, 1);
+  model.cancelAssistant();
+  assert.equal(model.state.draft, undefined);
+  model.chooseAssistant(10);
+  assert.equal(calls.length, 1);
+  await model.saveAssistant(editable, reference);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1][1], {
+    method: "PUT", cache: "no-store", redirect: "error", body: '{"seconds":10}',
+    headers: { "Content-Type": "application/json", "X-My-Verisure-Scope": scope,
+      "X-My-Verisure-Device": reference.slice(9), "X-My-Verisure-Review": review },
+  });
+  assert.deepEqual(model.state.rows, { reference, latch: 10, active: false, timeout: 1800,
+    receivedAt: 1700000000, review: null, changed: true });
+  await model.saveAssistant(editable, reference);
+  assert.equal(calls.length, 2);
+});
+
+test("malformed reviews and unsupported current values never open the editor", async () => {
+  const unavailable = new SmartLockSettingsRead(async () => Response.json({
+    ...reviewed, review: null, settings: { ...settings, hold_back_latch_time: 4 },
+  }), () => {}, () => 0);
+  await unavailable.readLock(editable, reference);
+  unavailable.chooseAssistant(10);
+  assert.equal(unavailable.state.draft, undefined);
+  for (const bad of [{ changed: false }, { review: 1 }, { review: "wrong" },
+    { settings: { ...settings, hold_back_latch_time: 4 } }]) {
+    const model = new SmartLockSettingsRead(async () => Response.json({ ...reviewed, ...bad }), () => {}, () => 0);
+    await model.readLock(editable, reference);
+    assert.equal(model.state.error, "smart_lock_settings_unavailable");
+  }
+});
+
+test("save distinguishes intervention, uncertain results and foreign confirmations", async () => {
+  for (const [result, error] of [
+    [new Response(null, { status: 412 }), "smart_lock_assistant_unconfirmed"],
+    [new Response(null, { status: 428 }), "smart_lock_assistant_accepted_verification"],
+    [Response.json({ ...saved, review }), "smart_lock_settings_unavailable"],
+    [Response.json({ ...saved, changed: null }), "smart_lock_settings_unavailable"],
+    [Response.json({ ...saved, settings }), "smart_lock_settings_unavailable"],
+  ]) {
+    let packets = 0;
+    const model = new SmartLockSettingsRead(async () => ++packets === 1 ? Response.json(reviewed) : result, () => {}, () => 0);
+    await model.readLock(editable, reference);
+    model.chooseAssistant(10);
+    await model.saveAssistant(editable, reference);
+    assert.equal(model.state.error, error);
+    assert.equal(model.state.rows, null);
+    assert.equal(packets, 2);
+  }
+});

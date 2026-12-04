@@ -89,6 +89,11 @@ su tiempo cuando Verisure los informa. También indica cuándo recibió HA la
 lectura. Puedes ocultarla o volver a consultarla cuando caduque.
 [Evidencia de la consulta](../validation/2026-12-04-smart-lock-settings.md)
 
+En un panel particionado con una cerradura compatible, la misma tarjeta
+permite **Ajustar asistente de apertura**. Elige la duración y pulsa
+**Confirmar y guardar asistente de apertura**. La tarjeta muestra el valor
+después de que Verisure lo confirme mediante una nueva lectura.
+
 ## Información del sistema Verisure
 
 Desde la ficha de la instalación, **Abrir información del sistema Verisure**

@@ -23,9 +23,10 @@ from ..application.wifi_signal import WIFI_SIGNAL_UNAVAILABLE, WifiSignal, WifiS
 from ..application.private_pdf import private_pdf_contents
 from .contract_document_client import ContractDocumentClient
 from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
-from ..application.smart_lock_status import SMART_LOCK_STATUS_UNAVAILABLE, SmartLockStatus, SmartLockStatusScope, smart_lock_status
+from ..application.smart_lock_status import SMART_LOCK_STATUS_UNAVAILABLE, SmartLockStatus, SmartLockStatusScope, SmartLockTarget, smart_lock_status
 from ..application.smart_lock_settings import (
-    SMART_LOCK_SETTINGS_UNAVAILABLE, SmartLockSettings, SmartLockSettingsScope, lock_autolock, smart_lock_settings,
+    SMART_LOCK_SETTINGS_UNAVAILABLE, SmartLockAssistantReview, SmartLockAssistantUnconfirmed, SmartLockSettings,
+    SmartLockSettingsScope, lock_autolock, smart_lock_settings,
 )
 from ..application.sensor_suspensions import (
     SENSOR_SUSPENSIONS_UNAVAILABLE, SensorSuspensions, SensorSuspensionsScope, SuspensionTarget, sensor_suspensions,
@@ -96,7 +97,7 @@ from ..application.maintenance import (
 )
 from ..application.management_access import ManagementVerificationRequired
 from ..application.management import (
-    APPOINTMENT_ACTIONS, DEVICE_ACTIONS, KEY_RENAME_ACTIONS, LEGACY_PANELS, PROGRAM_EDIT_ACTIONS, REMINDER_EDIT_ACTIONS, ManagementAction, ManagementContext,
+    APPOINTMENT_ACTIONS, DEVICE_ACTIONS, KEY_RENAME_ACTIONS, LEGACY_PANELS, PARTITION_PANELS, PROGRAM_EDIT_ACTIONS, REMINDER_EDIT_ACTIONS, ManagementAction, ManagementContext,
     ManagementError, RoutineKind,
     ComfortThresholds, PartitionDelayChange, SensorModes, validate_alias, valid_partition_id,
     WifiNetwork, management_reference, validate_key_alias,
@@ -455,21 +456,63 @@ class ManagementClient(BaseClient):
         legacy = context.panel in LEGACY_PANELS
         try:
             async with asyncio.timeout(_OPERATION_SECONDS):
-                if legacy:
-                    initial = await wire.read(q.DANALOCK_SETTINGS, expect_result=False, guard=guard,
-                                              deviceId=target.device_id, deviceType="DR")
-                    payload = await wire.wait_for_completion(initial, q.DANALOCK_SETTINGS_STATUS, {},
-                                                             accept_immediate=False, guard=guard)
-                else:
-                    payload = await wire.read(q.SMART_LOCK_SETTINGS, guard=guard,
-                                              deviceId=target.device_id, deviceType="DR", keytype="0")
-                settings, missing_autolock = smart_lock_settings(payload, target, legacy=legacy)
-                if missing_autolock and scope.unique_installation_lock:
-                    autolock = await wire.read(q.LOCK_AUTOLOCK_SETTINGS, expect_result=False, guard=guard)
-                    settings["autolock"] = lock_autolock(autolock)
-                return settings
+                return await self._read_smart_lock_settings(wire, scope, target, legacy, guard)
         except TimeoutError:
             raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE) from None
+
+    @staticmethod
+    async def _read_smart_lock_settings(
+        wire: _ManagementRequest, scope: SmartLockSettingsScope, target: SmartLockTarget,
+        legacy: bool, guard: Callable[[], None],
+    ) -> SmartLockSettings:
+        if legacy:
+            initial = await wire.read(q.DANALOCK_SETTINGS, expect_result=False, guard=guard,
+                                      deviceId=target.device_id, deviceType="DR")
+            payload = await wire.wait_for_completion(initial, q.DANALOCK_SETTINGS_STATUS, {},
+                                                     accept_immediate=False, guard=guard)
+        else:
+            payload = await wire.read(q.SMART_LOCK_SETTINGS, guard=guard,
+                                      deviceId=target.device_id, deviceType="DR", keytype="0")
+        settings, missing_autolock = smart_lock_settings(payload, target, legacy=legacy)
+        if missing_autolock and scope.unique_installation_lock:
+            autolock = await wire.read(q.LOCK_AUTOLOCK_SETTINGS, expect_result=False, guard=guard)
+            settings["autolock"] = lock_autolock(autolock)
+        return settings
+
+    async def change_smart_lock_assistant(
+        self, context: ManagementContext, review: SmartLockAssistantReview, seconds: int, guard: Callable[[], None],
+    ) -> tuple[SmartLockSettings, bool]:
+        if context.panel not in PARTITION_PANELS:
+            raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE)
+        scope = review.scope
+        target = scope.target(review.reference)
+        wire = self._private_management_wire(context, scope, guard)
+        attempted = accepted = False
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                current = await self._read_smart_lock_settings(wire, scope, target, False, guard)
+                patch = review.input_for(current, seconds)
+                if current["hold_back_latch_time"] == seconds:
+                    return current, False
+                attempted = True
+                initial = await wire.read(q.SET_SMART_LOCK_ASSISTANT, expect_result=False, guard=guard,
+                                          deviceId=target.device_id, deviceType="DR", input=patch)
+                accepted = initial.get("res") in ("OK", "WAIT")
+                await wire.wait_for_completion(initial, q.SMART_LOCK_ASSISTANT_STATUS, {}, accept_immediate=True, guard=guard)
+                observed = await self._read_smart_lock_settings(wire, scope, target, False, guard)
+        except ManagementVerificationRequired as exc:
+            if not accepted:
+                raise
+            raise ManagementVerificationRequired(sms=exc.reason == "sms_verification_required", operation_accepted=True) from None
+        except MyVerisureServiceBlockedError:
+            raise
+        except (MyVerisureError, TimeoutError):
+            if attempted:
+                raise SmartLockAssistantUnconfirmed(SMART_LOCK_SETTINGS_UNAVAILABLE) from None
+            raise ManagementError(SMART_LOCK_SETTINGS_UNAVAILABLE) from None
+        if not review.confirmed(observed, seconds):
+            raise SmartLockAssistantUnconfirmed(SMART_LOCK_SETTINGS_UNAVAILABLE)
+        return observed, True
 
     async def sensor_suspensions(
         self, context: ManagementContext, scope: SensorSuspensionsScope, target: SuspensionTarget | None,

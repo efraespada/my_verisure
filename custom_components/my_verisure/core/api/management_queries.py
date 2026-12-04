@@ -117,6 +117,15 @@ DANALOCK_SETTINGS_STATUS = Query(
     response_limit=65536,
 )
 LOCK_AUTOLOCK_SETTINGS = Query("xSGetAutolockConfig", fields="active timeout", response_limit=65536)
+SET_SMART_LOCK_ASSISTANT = Query(
+    "xSEditSmartlockConfig", "numinst: String!, panel: String!, deviceId: String!, deviceType: String!, input: SmartlockConfigInput!",
+    "numinst: $numinst, panel: $panel, deviceId: $deviceId, deviceType: $deviceType, input: $input",
+    "res referenceId", mutation=True, response_limit=65536,
+)
+SMART_LOCK_ASSISTANT_STATUS = Query(
+    "xSEditSmartlockAutolockStatus", "numinst: String!, referenceId: String!, counter: Int!",
+    "numinst: $numinst, referenceId: $referenceId, counter: $counter", "res", response_limit=65536,
+)
 SENSOR_SUSPENSIONS = Query(
     "xSGetDeviceScheduler", "numinst: String!, panel: String!, device: String!",
     "numinst: $numinst, panel: $panel, device: $device",

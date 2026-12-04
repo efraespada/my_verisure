@@ -32,13 +32,13 @@ export class PrivateInstallationRead {
     return this.exchange(selected, { method: "POST" });
   }
 
-  async exchange(selected, request, target) {
+  async exchange(selected, request, target, fields = this.source.fields) {
     const scope = this.source.scope(selected);
     if (scope === null || this.state?.pending) return;
     const generation = ++this.generation;
     const expiry = this.now() + 300000;
     const entry = selected.entry_id;
-    const { path, fields, errors, project } = this.source;
+    const { path, errors, project } = this.source;
     this.state = { entry, scope, expiry, pending: true, rows: null, error: "" };
     this.changed();
     try {
