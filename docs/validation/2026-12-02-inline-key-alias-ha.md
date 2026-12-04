@@ -42,11 +42,10 @@ performed. Normal push and fallback polling remained enabled. The prior
 `8ddd3f0` installable archive and the known-good household code rollback remain
 available.
 
-## Pending private acceptance
+## Private acceptance follow-up
 
-An explicit owner approval request is pending for temporary management enablement,
-loading the embedded key list and cancelling without submitting an alias or SMS,
-then disabling management again. The option remains false while awaiting that
-answer. The earlier [native private alias cycle](2026-12-02-protected-key-alias-ha.md)
-remains the real acknowledged-SMS/write/readback evidence. Do not present this
-rollout as another successful alias cycle or close broader APP-9.
+The [later household Keyring run](2026-12-04-keyring-household-ha.md) used owner
+approval for temporary management, read the roster, opened the embedded form for
+one key, cancelled it and restored the management option. The earlier
+[native private alias cycle](2026-12-02-protected-key-alias-ha.md) remains the
+household evidence for acknowledged SMS, saves and verified readbacks.

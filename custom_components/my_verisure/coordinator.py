@@ -1828,11 +1828,17 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
 
     @callback
     def publish_key_edit_devices(self, activation: frozenset[str], assignment: frozenset[str],
-                                 activity: frozenset[str] = frozenset(), tracking: frozenset[str] = frozenset()) -> None:
+                                 activity: frozenset[str] = frozenset(), tracking: frozenset[str] = frozenset(), *,
+                                 rename: frozenset[str] = frozenset()) -> None:
         token = self.get_session_hash()
         binding = hashlib.sha256(token.encode()).digest() if isinstance(token, str) and token else None
         self._key_edit_devices = (binding, time.monotonic() + 300,
-                                  {"activation": activation, "assignment": assignment, "activity": activity, "tracking": tracking})
+                                  {"activation": activation, "assignment": assignment, "activity": activity,
+                                   "tracking": tracking, "rename": rename})
+
+    @callback
+    def key_rename_device_available(self, device_id: object) -> bool:
+        return self._key_edit_device_available(device_id, "rename")
 
     @callback
     def key_activation_device_available(self, device_id: object) -> bool:
@@ -1884,6 +1890,8 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
                 self._key_activity_context()
             elif action == "tracking":
                 self.key_tracking_context()
+            elif action == "rename":
+                self.keyring_form_context(rename=True)
             else:
                 self.key_activation_context()
         except ManagementError:

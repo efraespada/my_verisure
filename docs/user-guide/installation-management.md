@@ -38,16 +38,31 @@ código aparece después de que Verisure confirme el envío del SMS. Se bloquean
 los otros controles hasta cerrar el formulario, que caduca a los cinco minutos.
 Cerrar no deshace un cambio ya enviado; ante un resultado incierto, consulta el
 alias antes de comenzar otra vez. El formulario no reintenta ni reenvía SMS.
-El formulario integrado está desplegado en `d0a9d00`; su apertura privada de
-lectura sigue pendiente de autorización temporal de Gestión. La revisión
-`8ddd3f0` conserva la validación doméstica anterior de lectura. Los cambios de dispositivos
-siguen dependiendo de permisos y de un recurso compatible verificado.
+En el FAST doméstico se verificó la apertura y la cancelación del formulario
+integrado en `1a59d42`. El envío de SMS, el guardado y la restauración del alias
+se verificaron en un despliegue anterior mediante **Reconfigurar**.
+[Prueba doméstica del Llavero](../validation/2026-12-04-keyring-household-ha.md)
 
 En la ficha, pulsa **Leer participación**. Para consultar el resultado nativo,
 abre la entidad y sigue **Menú → Detalles → Atributos → Settings**.
 `partial_day`, `partial_night` y `total` describen su participación. Un valor
 actual caducado o sin confirmar se presenta como nulo; la última confirmación
 conserva su fecha por separado. Desactivar Gestión impide usar el botón.
+
+## Llavero
+
+Con **Gestión de la instalación** habilitada, abre **My Verisure**, elige la
+instalación y pulsa **Llavero → Consultar llaves y mandos**. Las llaves que HA
+puede identificar tienen una ficha hija del dispositivo **Llavero**. **Abrir
+ficha de Home Assistant** abre esa ficha.
+
+**Nombre en Verisure** abre el editor privado para esa llave desde el panel.
+En la ficha nativa, el botón genera un aviso de HA con un enlace al mismo
+editor. El nombre habitual de la ficha es un nombre local de HA. Si la lectura
+caduca, vuelve a pulsar **Consultar llaves y mandos**. Los controles de
+activación requieren que Verisure identifique la llave física y permita el
+cambio. El FAST de la prueba de campo ofreció seis fichas, dos alias editables
+y cero controles de activación o desactivación.
 
 ## Alias de la instalación en Verisure
 

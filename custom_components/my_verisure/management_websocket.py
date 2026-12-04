@@ -18,14 +18,14 @@ import probatio
 
 from .coordinator import MyVerisureDataUpdateCoordinator
 from .credential_recovery import credential_recovery_available, start_credential_recovery
-from .core.application.management import PARTITION_PANELS, ManagementAction, ManagementError
+from .core.application.management import PARTITION_PANELS, ManagementError
 from .core.application.management_access import ManagementVerificationRequired
 from .core.application.key_activity import KeyActivityPage
 from .core.application.inbox_read_state import InboxSelection
 from .core.application.management_view import management_view
 from .core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
 from .core.application.exceptions import MyVerisureError
-from .keyring import async_sync_keyring, key_activation_device_allowed, key_activity_device_allowed, key_assignment_device_allowed, key_device_identity, key_tracking_device_allowed
+from .keyring import async_sync_keyring, key_activation_device_allowed, key_activity_device_allowed, key_assignment_device_allowed, key_device_identity, key_rename_device_allowed, key_tracking_device_allowed
 from .history_management_entities import inbox_installation_available
 
 
@@ -231,8 +231,7 @@ async def websocket_keyring_read(hass: HomeAssistant, connection: websocket_api.
 @websocket_api.async_response
 async def websocket_keyring_rename(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     coordinator = _keyring_coordinator(hass, msg, {"device_id"})
-    if (coordinator is None or not coordinator.management_action_available(ManagementAction.RENAME_KEY)
-            or key_device_identity(hass, coordinator.config_entry, msg["device_id"]) is None):
+    if coordinator is None or not key_rename_device_allowed(coordinator, msg["device_id"]):
         connection.send_error(msg["id"], "keyring_unavailable", "The private key control is unavailable")
         return
     await _start_key_flow(hass, connection, msg, coordinator, "my_verisure_key_device_id")

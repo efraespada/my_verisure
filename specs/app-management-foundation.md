@@ -158,7 +158,7 @@ Keep the [catalog](CATALOG.md), the action guide and the dated implementation re
 | APP-4–5 | Coordinator, provider request gate and management client | `test_provider_request_gate.py`, `test_notification_state_epochs.py` and management tests |
 | APP-6 | Key-rename policy and private reconfiguration. Additional protected flows remain in design | `test_management_client.py` and `test_management_services.py` |
 | APP-8 | Entry lifecycle and coordinator | `test_ha_lifecycle.py` and operation-specific cancellation or restart tests |
-| APP-9 | Administrator panel, native device adapters, shared device results and embedded private key-alias REST forms | Synthetic HA/native/controller and desktop/mobile acceptance; corrected household read-only rollout verified; inline-key-form household acceptance, broader families, other protected forms, writable-target eligibility and open-tab latest-timestamp acceptance pending |
+| APP-9 | Administrator panel, native device adapters, shared device results and embedded private key-alias REST forms | Synthetic HA/native/controller and desktop/mobile acceptance. Household read-only rollout and embedded key-form open and cancel verified. Household in-panel SMS and save, broader families, other protected forms, writable-target eligibility and open-tab latest-timestamp acceptance pending |
 | APP-10 | `management_access.py`, coordinator, HA services and options form | `test_management_access.py`, `test_management_services.py`, `test_config_flow_options_reauth.py`; synthetic opt-in, scope, revocation, challenge, privacy and unload cases |
 
 ## 18. Implementation or maintenance sequence

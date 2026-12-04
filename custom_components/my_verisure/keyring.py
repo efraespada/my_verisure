@@ -88,6 +88,7 @@ async def async_sync_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> di
         configuration_url=management_panel_link(entry.entry_id),
     )
     rows = []
+    rename_devices = set()
     activation_devices = set()
     assignment_devices = set()
     activity_devices = set()
@@ -105,9 +106,13 @@ async def async_sync_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> di
             )
             if not child.disabled:
                 child_id = child.id
+        can_rename = False
+        if allow_rename and child_id is not None and item["edit_ref"] is not None:
+            can_rename = True
+            rename_devices.add(child_id)
         can_track = allow_tracking and child_id is not None and item["tracking_candidate"] is True
         rows.append({"device_id": child_id, "alias": item["alias"], "kind": item["kind"],
-                     "active": item["active"], "can_rename": allow_rename and child_id is not None and item["edit_ref"] is not None,
+                     "active": item["active"], "can_rename": can_rename,
                      "can_change_activation": child_id is not None and item["can_change_activation"] is True,
                      "can_assign": child_id is not None and item["can_assign"] is True,
                      "can_read_activity": child_id is not None and item["can_read_activity"] is True,
@@ -121,9 +126,15 @@ async def async_sync_keyring(coordinator: MyVerisureDataUpdateCoordinator) -> di
         if child_id is not None and can_track:
             tracking_devices.add(child_id)
     coordinator.publish_key_edit_devices(frozenset(activation_devices), frozenset(assignment_devices),
-                                         frozenset(activity_devices), frozenset(tracking_devices))
+                                         frozenset(activity_devices), frozenset(tracking_devices), rename=frozenset(rename_devices))
     async_dispatcher_send(hass, _signal(entry))
     return {"entry_id": entry.entry_id, "keyring_id": parent.id, "items": rows}
+
+
+@callback
+def key_rename_device_allowed(coordinator: MyVerisureDataUpdateCoordinator, device_id: object) -> bool:
+    return (coordinator.key_rename_device_available(device_id)
+            and key_device_identity(coordinator.hass, coordinator.config_entry, device_id) is not None)
 
 
 @callback
@@ -204,11 +215,11 @@ class KeyringActionButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Bu
             return key_activity_device_allowed(self.coordinator, self._device_id)
         if self._action == "tracking":
             return key_tracking_device_allowed(self.coordinator, self._device_id)
-        try:
-            self.coordinator.keyring_form_context(rename=True)
-        except ManagementError:
-            return False
-        return key_device_identity(self.hass, self._entry, self._device_id) is not None
+        return key_rename_device_allowed(self.coordinator, self._device_id)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(async_dispatcher_connect(self.hass, _signal(self._entry), self.async_write_ha_state))
 
     async def async_press(self) -> None:
         context = self._context
@@ -238,14 +249,13 @@ def async_discover_key_controls(hass: HomeAssistant, entry: ConfigEntry, add: Ad
         parent = registry.async_get_device_by_identifier(_parent_identifier(entry), entry.entry_id)
         if parent is None:
             return
-        rename = coordinator.management_action_available(ManagementAction.RENAME_KEY)
         buttons = []
         for device in dr.async_entries_for_parent_device(registry, parent.id):
             identity = key_device_identity(hass, entry, device.id)
             if identity is None:
                 continue
             actions: tuple[tuple[KeyAction, bool], ...] = (
-                ("name", rename), ("activation", coordinator.key_activation_device_available(device.id)),
+                ("name", coordinator.key_rename_device_available(device.id)), ("activation", coordinator.key_activation_device_available(device.id)),
                 ("assignment", coordinator.key_assignment_device_available(device.id)),
                 ("activity", coordinator.key_activity_device_available(device.id)),
                 ("tracking", coordinator.key_tracking_device_available(device.id)),

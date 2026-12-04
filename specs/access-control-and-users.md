@@ -22,7 +22,7 @@ Inspect and explicitly manage access resources for one installation. Treat a phy
 
 `list_installation_users` uses `xSUsers` on supported partitioned panels and returns alias, role, app access, PIN presence and mode permissions when available. That read has synthetic coverage. The household follow-up still returned the legacy delay contract; a compatible partitioned Verisure target has not been identified. [Management guide](../docs/user-guide/installation-management.md) · [Hardware readiness](../docs/validation/2026-12-02-connected-hardware-readiness.md)
 
-The branch panel now embeds the existing private key-alias reconfiguration flow through HA REST. Synthetic acceptance covers explicit installation/key/alias confirmation, masked-phone selection, acknowledged SMS before the private code field, cancellation, expiry, concurrency and no automatic replay. The real HA REST harness verifies serialized forms, send failure, flow deletion and non-administrator denial. This UI increment is not a new household alias cycle or deployment. [Inline flow evidence](../docs/validation/2026-12-02-inline-key-alias.md)
+The branch panel embeds the existing private key-alias reconfiguration flow through HA REST. Synthetic acceptance covers explicit installation/key/alias confirmation, masked-phone selection, acknowledged SMS before the private code field, cancellation, expiry, concurrency and no automatic replay. The HA REST harness verifies serialized forms, send failure, flow deletion and non-administrator denial. Household `1a59d42` verified opening and cancelling the embedded form for a single key. The household SMS and save evidence comes from the earlier native reconfiguration cycle. [Inline flow evidence](../docs/validation/2026-12-02-inline-key-alias.md) · [Household Keyring](../docs/validation/2026-12-04-keyring-household-ha.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -109,8 +109,11 @@ See the [official child-device API change](https://contributors.home-assistant.i
 The owner selected **Name in Verisure / Nombre en Verisure** on each key card.
 The child-device button creates a local notification linking to the selected
 key. Child records lack a configuration URL. An explicit open in the panel
-checks current HA administrator and Verisure owner access, resolves the child
-against a fresh roster and offers one exact key to the shared alias/SMS form.
+checks current HA administrator and Verisure owner access. The panel rows,
+native control and focused editor admission share per-key eligibility from the
+last explicit Keyring read. Eligibility expires after five minutes or on a
+session change. Opening the form still checks the child against a fresh roster
+and offers one exact key to the shared alias/SMS form.
 The local HA rename persists a local user label independently. Raw identifiers,
 serials and assignments stay out of device names and notifications. Provider
 alias and activation observations are available in the private panel.
@@ -144,8 +147,10 @@ keep contact, serial, assignment and provider identity fields private.
 Native registry, actual HA WebSocket/REST and a compiled synthetic panel cover
 the implemented Keyring and per-key alias route. Partitioned inventory has
 separate synthetic verification and official-client source evidence. Partitioned
-activation has synthetic two-surface acceptance. Live activation and deployment
-remain open. See the [Keyring validation](../docs/validation/2026-12-03-keyring-device-cards.md)
+activation has synthetic two-surface acceptance. Household `1a59d42` verified
+six native child links and the targeted private alias editor. Live activation and
+household rollout of native per-key alias eligibility remain open. See the
+[household Keyring validation](../docs/validation/2026-12-04-keyring-household-ha.md)
 and [partitioned inventory validation](../docs/validation/2026-12-03-partitioned-keyring.md).
 
 ### Legacy secondary accounts

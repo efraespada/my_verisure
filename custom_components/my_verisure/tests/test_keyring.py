@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 from homeassistant.components.config import config_entries as config_entry_api
-from homeassistant.core import Context
+from homeassistant.core import Context, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.setup import async_setup_component
@@ -44,7 +44,7 @@ async def keyring(hass, installation):
     return entry, coordinator, client, records
 
 
-async def test_keyring_registry_is_stable_across_aliases_order_and_local_name(hass, hass_ws_client, keyring):
+async def test_keyring_registry_is_stable_across_aliases_order_and_local_name(hass, hass_ws_client, keyring, monkeypatch):
     entry, coordinator, provider, records = keyring
     registry = dr.async_get(hass)
     add = Mock()
@@ -59,7 +59,19 @@ async def test_keyring_registry_is_stable_across_aliases_order_and_local_name(ha
     children = list(dr.async_entries_for_parent_device(registry, first["keyring_id"]))
     assert {child.id for child in children} == {row["device_id"] for row in rows}
     assert "Invented old label" not in repr(children) and "synthetic-slot" not in repr(children)
-    assert len(add.call_args.args[0]) == 2
+    native_name_buttons = add.call_args.args[0]
+    assert [button._device_id for button in native_name_buttons] == [rows[0]["device_id"]]
+    name_button = native_name_buttons[0]
+    name_button.hass = hass
+    native_states = []
+
+    @callback
+    def write_state():
+        native_states.append(name_button.available)
+
+    monkeypatch.setattr(name_button, "async_write_ha_state", write_state)
+    await name_button.async_added_to_hass()
+    assert name_button.available
     first_id = rows[0]["device_id"]
     registry.async_update_child_device(first_id, name_by_user="Local custom name")
     assert provider.execute.await_count == 1
@@ -70,6 +82,36 @@ async def test_keyring_registry_is_stable_across_aliases_order_and_local_name(ha
     assert latest["items"][1]["alias"] == "New provider label"
     assert registry.async_get(first_id).name_by_user == "Local custom name"
     add.assert_called_once()
+    records[1]["activate"] = False
+    latest = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    assert not latest["items"][1]["can_rename"] and not name_button.available
+    assert native_states == [True, False]
+
+
+@pytest.mark.parametrize("loss", ["expiry", "session"])
+async def test_stale_native_or_panel_rename_requires_another_roster(hass, hass_ws_client, keyring, monkeypatch, loss):
+    entry, coordinator, provider, _ = keyring
+    add = Mock()
+    async_discover_key_controls(hass, entry, add)
+    client = await hass_ws_client(hass)
+    inventory = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    device_id = inventory["items"][0]["device_id"]
+    await hass.async_block_till_done()
+    button = add.call_args.args[0][0]
+    button.hass = hass
+    assert button.available
+    if loss == "expiry":
+        binding, _, devices = coordinator._key_edit_devices
+        monkeypatch.setattr(coordinator, "_key_edit_devices", (binding, 0, devices))
+    else:
+        coordinator.get_session_hash.return_value = "another-session"
+    assert not button.available
+    denied = await request(client, "rename", config_entry_id=entry.entry_id, device_id=device_id)
+    assert denied["error"]["code"] == "keyring_unavailable"
+    assert provider.execute.await_count == 1
+    refreshed = (await request(client, "read", config_entry_id=entry.entry_id))["result"]
+    assert refreshed["items"][0]["can_rename"] and button.available
+    assert provider.execute.await_count == 2
 
 
 @pytest.mark.parametrize("language, title", [("en", "Name in Verisure"), ("es", "Nombre en Verisure")])
@@ -148,7 +190,9 @@ async def test_device_rename_opens_single_fresh_choice_and_uses_existing_sms_flo
     assert form["data_schema"][0]["selector"]["text"]["type"] == "password"
     form = await (await http.post(url, json={"otp_code": "012345"})).json()
     assert form["reason"] == "key_rename_successful"
-    assert (await request(client, "rename", config_entry_id=entry.entry_id, device_id=second_id))["result"]["reason"] == "key_rename_unavailable"
+    calls = provider.execute.await_count
+    assert (await request(client, "rename", config_entry_id=entry.entry_id, device_id=second_id))["error"]["code"] == "keyring_unavailable"
+    assert provider.execute.await_count == calls
 
 
 async def test_foreign_device_non_admin_and_loss_of_provider_grant_fail_closed(hass, hass_ws_client, hass_read_only_access_token, keyring):
@@ -163,6 +207,7 @@ async def test_foreign_device_non_admin_and_loss_of_provider_grant_fail_closed(h
     for bad in ("", "f" * 32, {}):
         response = await request(client, "rename", config_entry_id=entry.entry_id, device_id=bad)
         assert response["error"]["code"] == "keyring_unavailable"
+        assert key_device_identity(hass, entry, bad) is None
     assert key_device_identity(hass, entry, "f" * 32) is None
     coordinator.data["detailed_installation"]["installation"]["services"] = []
     response = await request(client, "read", config_entry_id=entry.entry_id)
@@ -212,8 +257,9 @@ async def test_partitioned_keyring_reads_once_without_legacy_alias_controls(hass
     assert provider.execute.await_count == 1
 
 
-async def test_key_removed_while_reconciling_the_fresh_rename_roster(hass, hass_ws_client, keyring):
-    entry, coordinator, provider, _ = keyring
+@pytest.mark.parametrize("loss", ["removed", "ineligible"])
+async def test_target_lost_while_reconciling_the_fresh_rename_roster(hass, hass_ws_client, keyring, loss):
+    entry, coordinator, provider, records = keyring
     assert await async_key_rename_options(coordinator, "f" * 32) == {}
     provider.execute.assert_not_awaited()
     client = await hass_ws_client(hass)
@@ -221,12 +267,15 @@ async def test_key_removed_while_reconciling_the_fresh_rename_roster(hass, hass_
     child_id = inventory["items"][0]["device_id"]
     original = provider.execute.side_effect
 
-    async def remove_then_return(*args):
+    async def lose_target(*args):
+        if loss == "ineligible":
+            records[0]["activate"] = False
+            return await original(*args)
         result = await original(*args)
         dr.async_get(hass).async_remove_device(child_id)
         return result
 
-    provider.execute.side_effect = remove_then_return
+    provider.execute.side_effect = lose_target
     assert await async_key_rename_options(coordinator, child_id) == {}
     assert provider.execute.await_count == 2
 
