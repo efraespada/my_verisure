@@ -18,7 +18,7 @@ from homeassistant.util import dt as dt_util
 from .core.application.activity_photos import ActivityPhotoOrigin, ActivityPhotoSelection
 from .core.application.management import ManagementAction, ManagementContext, ManagementError
 from .core.application.inbox_read_state import InboxReadDialogue, InboxReadRequest, InboxSelection
-from .core.application.private_history import InboxPage
+from .core.application.private_history import ActivityPage, InboxPage
 from .core.application.private_history_state import HistoryIntent, PrivateHistoryState
 
 _LOGGER = logging.getLogger(__name__)
@@ -89,6 +89,13 @@ class PrivateHistoryResults:
         self._synchronize()
         try:
             return self._state.activity_photo(selection, now=self._hass.loop.time())
+        finally:
+            self._schedule()
+
+    def activity_export(self, instance: str, receipt: int) -> ActivityPage:
+        self._synchronize()
+        try:
+            return self._state.activity_export(instance, receipt, now=self._hass.loop.time())
         finally:
             self._schedule()
 

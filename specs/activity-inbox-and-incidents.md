@@ -53,6 +53,7 @@ Expose history by explicit source and range. Sources can share a view while keep
 |---|---|
 | Activity | `ActV2Timeline` and `ActV2Home` read `xSActV2`. The timeline uses 30-row offset pages and LASTMONTH or BETWEENTIMESTAMPS. Service TIMELINE is 506. `xSGetSignals` belongs to lock operation/state resolution, not general historical activity |
 | Activity event still | For a current event with reported media, one `xSGetThumbnail` read uses the original device and signal identity with the authorized installation and panel. An explicit service-529 detection choice adds one `xSGetDetectionMetadata` read after image verification. Media Platform retains its independent contract |
+| Activity CSV | From a non-empty current Activity receipt, one private `xSActV2` read exports up to 300 rows for the same HA dates and signal selection starting at offset zero. The attachment renders the five official columns without identifiers or media, and handles spreadsheet formula prefixes |
 | Focused key activity | The official legacy Keyring passes the selected key's slot and alias to `xSActV2` with the keys/remotes signal group. Requires Keyring and timeline grants, a fresh key observation and matching returned attribution. Each request shows one page of the last month |
 | Counters | `NotificationsNotifier` exposes category/unread information. Message bodies require a separate source |
 | Inbox | `xSGetNotificationsInbox` reads ALARM/EVENT by category and zero-based page, under MAILBOX service 89. Native `notifications.*` supplies NEWS listing/detail/count/deletion. A rollout flag and `newDesignInbox` metadata select official presentation; neither proves a different transport or permission |
@@ -167,6 +168,12 @@ reports unavailable, paused or verification required. [Detection overlay evidenc
 ## 9. UI/UX and content contract
 
 Label “Activity”, “Inbox message”, “Notice received” and “Verified result”. Show provider source, timestamps, uncertainty and pagination. If an inbox provider lacks supported transport, show “Inbox unavailable for this account or device”.
+
+**Download CSV** shares the Activity device link and panel. The latest
+non-empty Activity receipt governs one deliberate download. Revoked owner,
+expired or replaced receipt and an inactive HA administrator stop delivery.
+The attachment request does not load another history page or publish an
+automation result. [Export evidence](../docs/validation/2026-12-04-activity-csv.md)
 
 The current panel distinguishes the supported ALARM/EVENT categories from native NEWS, and reported category counts from complete-mailbox totals. It shows literal bounded body/actor text and provider occurrence strings, with separate page receipt times. Supported group filters use the official static signal membership; dates retain provider wall-clock semantics. The installation timeline and focused key activity show English or Spanish descriptions for 129 known event types and keep the provider code visible. Power codes 25 and 26 use a direction-neutral description while code 509 and unknown event types retain their literal values. The native installation link opens the timeline without a provider request. [Activity descriptions](../docs/validation/2026-12-04-activity-event-descriptions.md)
 

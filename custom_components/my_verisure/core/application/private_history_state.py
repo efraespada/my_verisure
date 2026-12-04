@@ -17,6 +17,7 @@ from uuid import uuid4
 
 from .inbox_read_state import InboxSelection
 from .activity_photos import ACTIVITY_PHOTO_UNAVAILABLE, ActivityPhotoOrigin, ActivityPhotoOrigins, ActivityPhotoSelection
+from .activity_export import ACTIVITY_EXPORT_UNAVAILABLE
 from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementAction as A, ManagementContext, ManagementError
 from .private_history import ActivityPage, ActivityPageResult, InboxPage, merge_history_items, validate_history_result
 
@@ -248,6 +249,14 @@ class PrivateHistoryState:
                 or selection.receipt != item["receipt"]):
             raise ManagementError(ACTIVITY_PHOTO_UNAVAILABLE)
         return self._activity_photos.resolve(selection.reference)
+
+    def activity_export(self, instance: str, receipt: int, *, now: float) -> ActivityPage:
+        self.expire(now=now)
+        item = self._sources.get("activity")
+        if (instance != self._instance_id or item is None or item["state"] != "confirmed"
+                or item["receipt"] != receipt or not item["value"]["items"]):
+            raise ManagementError(ACTIVITY_EXPORT_UNAVAILABLE)
+        return replace(ActivityPage.parse(item["value"]["query"]), offset=0)
 
     def expire(self, *, now: float) -> None:
         current = _clock(now)

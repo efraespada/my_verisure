@@ -107,6 +107,8 @@ _REDACT_KEYS_NORM = frozenset(
         "technician",
         "maintenances",
         "xsgetthumbnail",
+        "xsactv2",
+        "myverisureuser",
         "xsgetdetectionmetadata",
         "xssmartnotifthumbnailmetadata",
         "xssmartnotificationsthumbnail",

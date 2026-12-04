@@ -35,6 +35,9 @@ ACTIVITY = Query(
     "timeFilter: $timeFilter, singleActivityFilter: $singleActivityFilter, dateFrom: $dateFrom, dateTo: $dateTo}",
     "res reg { idSignal time type signalType alias device deviceName myVerisureUser source img incidenceId }",
 )
+ACTIVITY_EXPORT = replace(
+    ACTIVITY, fields="res reg { time alias device myVerisureUser source }", response_limit=1024 * 1024,
+)
 ACTIVITY_PHOTO = Query(
     "xSGetThumbnail", "numinst: String!, panel: String!, device: String, zoneId: String, idSignal: String",
     "numinst: $numinst, device: $device, panel: $panel, zoneId: $zoneId, idSignal: $idSignal",

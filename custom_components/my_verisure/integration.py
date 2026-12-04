@@ -26,6 +26,7 @@ from .sensor_suspensions_view import SensorSuspensionsView
 from .activity_photo_view import ActivityPhotoView
 from .system_information_view import SystemInformationView
 from .maintenance_history_view import MaintenanceHistoryView
+from .activity_export_view import ActivityExportView
 from .svk_sound_view import SvkSoundView
 from .doorbell_routing_view import DoorbellRoutingView
 from .reader_quick_locking_view import ReaderQuickLockingView
@@ -148,6 +149,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.http.register_view(ActivityPhotoView(hass))
     hass.http.register_view(SystemInformationView(hass))
     hass.http.register_view(MaintenanceHistoryView(hass))
+    hass.http.register_view(ActivityExportView(hass))
     hass.http.register_view(SvkSoundView(hass))
     hass.http.register_view(DoorbellRoutingView(hass))
     hass.http.register_view(ReaderQuickLockingView(hass))

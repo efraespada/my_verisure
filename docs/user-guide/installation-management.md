@@ -597,6 +597,11 @@ continúa la misma consulta actual, elimina solapamientos identificables y conse
 la fecha de recepción de cada página. La colección se limita a 200 registros o
 20 páginas; una nueva consulta con filtros empieza otra colección.
 
+En una consulta vigente con resultados, **Descargar CSV (hasta 300 eventos)**
+inicia una sola consulta con las mismas fechas y grupos de la lectura de
+Actividad. El fichero incluye fecha, alias, dispositivo, usuario y origen
+cuando Verisure los informa.
+
 Consultar un mensaje conserva su estado leído o sin leer. **Noticias** depende
 del transporte nativo de la app oficial; los contadores publicados no equivalen
 a todo el buzón. «Desconocido», cero y una lista vacía se muestran por separado.

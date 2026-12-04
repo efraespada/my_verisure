@@ -18,6 +18,11 @@ const messages = {
     from: "Provider date from", to: "Provider date to", filters: "Filters for a new activity read", all: "All events", alarm_status: "Alarm state", powercuts: "Power cuts",
     warnings: "Warnings", media: "Images and video events", keys: "Keys and remotes", doorlocks: "Lock events", lastmonth: "With no dates, Verisure uses its last-month filter.",
     media_note: "Historical media reference", incident_note: "Reported incident reference",
+    activity_export: "Download CSV (up to 300 events)",
+    activity_export_unavailable: "The Activity CSV could not be downloaded.",
+    activity_export_verification: "Verify access in the official Verisure app.",
+    activity_export_paused: "Verisure is temporarily limiting requests.",
+    activity_export_downloaded: "The Activity CSV was sent to your browser downloads.",
     activity_photo_open: "Open event photo", activity_photo_hide: "Hide event photo", activity_photo_description: "Historical event photo",
     activity_photo_unavailable: "The selected historical photo is unavailable.",
     activity_photo_verification: "Verify access in the official Verisure app.", activity_photo_paused: "Verisure is temporarily limiting requests.",
@@ -43,6 +48,11 @@ const messages = {
     from: "Fecha del proveedor desde", to: "Fecha del proveedor hasta", filters: "Filtros para una nueva consulta de actividad", all: "Todos los eventos", alarm_status: "Estado de la alarma", powercuts: "Cortes de energía",
     warnings: "Avisos", media: "Eventos de imágenes y vídeo", keys: "Llaves y mandos", doorlocks: "Eventos de cerradura", lastmonth: "Sin fechas, Verisure utiliza su filtro del último mes.",
     media_note: "Referencia a medios históricos", incident_note: "Referencia a una incidencia informada",
+    activity_export: "Descargar CSV (hasta 300 eventos)",
+    activity_export_unavailable: "No se pudo descargar el CSV de actividad.",
+    activity_export_verification: "Verifica el acceso en la app oficial de Verisure.",
+    activity_export_paused: "Verisure está limitando temporalmente las consultas.",
+    activity_export_downloaded: "El CSV de actividad se ha enviado a las descargas del navegador.",
     activity_photo_open: "Ver foto del evento", activity_photo_hide: "Ocultar foto del evento", activity_photo_description: "Foto histórica del evento",
     activity_photo_unavailable: "La foto histórica seleccionada no está disponible.",
     activity_photo_verification: "Verifica el acceso en la app oficial de Verisure.", activity_photo_paused: "Verisure está limitando temporalmente las consultas.",
@@ -60,7 +70,7 @@ const messages = {
 };
 
 export function historyView({ selected, model, language, formatTime, button, onRead, busy, scopeKey, inbox, onInboxEdit,
-  photoTargets, photo, onPhoto, onPhotoHide }) {
+  photoTargets, photo, onPhoto, onPhotoHide, activityExport, exportStatus, onExport }) {
   if (!model.sources.length) return html``;
   const m = messages[language?.startsWith("es") ? "es" : "en"];
   const t = key => m[key] ?? m.unknown;
@@ -137,6 +147,12 @@ export function historyView({ selected, model, language, formatTime, button, onR
       const record = observation.current ?? observation.history, value = record?.value;
       return html`<my-verisure-card-v1 .state=${cardState({ title: t(source), headingLevel: 3 })}>
         ${source === "activity" ? filters(observation) : button(m.read + " · " + t(source), () => onRead(source, {}), busy)}
+        ${source === "activity" && activityExport ? html`
+          ${button(m.activity_export, () => onExport(activityExport), busy)}
+          ${exportStatus?.pending ? html`<p role="status">${m.pending}</p>` : ""}
+          ${exportStatus?.error ? html`<p role="alert">${m[exportStatus.error]}</p>` : ""}
+          ${exportStatus?.downloaded ? html`<p role="status">${m.activity_export_downloaded}</p>` : ""}
+        ` : ""}
         ${observation.state !== "confirmed" ? html`<p role="status">${t(observation.state === "unknown" ? "not_read" : observation.state)}</p>` : ""}
         ${record ? html`<p><strong>${observation.current ? m.received : m.history}</strong>${formatTime(record.observed_at)}</p>` : ""}
         ${source.startsWith("inbox_") ? html`<p>${m.scope}</p>` : ""}

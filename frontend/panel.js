@@ -26,6 +26,7 @@ import { KeyTrackingFlow } from "./key-tracking-flow.js";
 import { KeyActivity, keyActivityAllowed } from "./key-activity.js";
 import { routinesView } from "./routines-view.js";
 import { historyView } from "./history-view.js";
+import { ActivityExport, activityExportSelection } from "./activity-export.js";
 import { ActivityPhotoRead, activityPhotoTargets } from "./activity-photo.js";
 import { inboxSelections } from "./history.js";
 import { InboxReadFlow } from "./inbox-read-flow.js";
@@ -1479,6 +1480,7 @@ class MyVerisurePanel extends LitElement {
     this._smartLockSettings = null;
     this._sensorSuspensions = null;
     this._activityPhoto = null;
+    this._activityExport = null;
     this._suspensionSelection = null;
     this._systemInformation = null;
     this._maintenanceHistory = null;
@@ -1596,6 +1598,7 @@ class MyVerisurePanel extends LitElement {
     this._activityPhoto = new ActivityPhotoRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++,
       undefined, () => this._controller.wall());
     this._systemInformation = new SystemInformationRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._activityExport = new ActivityExport((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._maintenanceHistory = new MaintenanceHistoryRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._svkSound = new SvkSoundRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._doorbell = new DoorbellRoutingRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
@@ -1641,6 +1644,7 @@ class MyVerisurePanel extends LitElement {
     this._smartLockSettings?.clear();
     this._sensorSuspensions?.clear();
     this._activityPhoto?.clear();
+    this._activityExport?.clear();
     this._suspensionSelection = null;
     this._systemInformation?.clear();
     this._maintenanceHistory?.clear();
@@ -1665,6 +1669,7 @@ class MyVerisurePanel extends LitElement {
     this._smartLockSettings?.reconcile(selected);
     this._sensorSuspensions?.reconcile(selected);
     this._activityPhoto?.reconcile(selected);
+    this._activityExport?.reconcile(activityExportSelection(selected, this._controller.history()));
     this._systemInformation?.reconcile(selected);
     this._maintenanceHistory?.reconcile(selected);
     this._svkSound?.reconcile(selected);
@@ -1719,6 +1724,8 @@ class MyVerisurePanel extends LitElement {
     const photoAllowed = this.hass?.user?.is_admin === true && typeof this.hass.fetchWithAuth === "function";
     return historyView({ selected, model, language: this.hass?.language,
       formatTime: value => this._time(value), button: (...args) => this._button(...args), busy, scopeKey: epoch,
+      activityExport: photoAllowed ? activityExportSelection(selected, model) : null,
+      exportStatus: this._activityExport?.state, onExport: selection => this._downloadActivity(selection),
       photoTargets: photoAllowed ? activityPhotoTargets(selected, model, this._controller.wall()) : null,
       photo: photoAllowed ? this._activityPhoto?.visible(selected, model) : null,
       onPhoto: (target, includeDetections) => {
@@ -1735,6 +1742,18 @@ class MyVerisurePanel extends LitElement {
         if (target?.instance === selection.instance && target.receipt === selection.receipt) this._inboxRead.start(current.entry_id, target);
       },
       onRead: (source, input) => { if (this.isConnected && this._routineEpoch === epoch && !this._privateActive()) this._controller?.readHistory(source, input, scope); } });
+  }
+  _downloadActivity(selection) {
+    const location = window.location.href, user = this.hass.user?.id, epoch = this._routineEpoch;
+    const current = () => {
+      if (!this.isConnected || this._privateActive() || this._routineEpoch !== epoch || window.location.href !== location
+        || this.hass.user?.id !== user || this.hass.user?.is_admin !== true) return false;
+      const state = this._controller.state;
+      const active = activityExportSelection(state.selected, this._controller.history());
+      return !state.busy && !state.loading && active?.entry === selection.entry && active.scope === selection.scope
+        && active.instance === selection.instance && active.receipt === selection.receipt;
+    };
+    return this._activityExport.download(selection, current, this._savePrivateFile);
   }
   _clearPrivateInputs() { this.renderRoot?.querySelectorAll(".private form").forEach(form => form.reset()); }
   _executeDevice(reference, action, values) {
@@ -2822,13 +2841,13 @@ class MyVerisurePanel extends LitElement {
       const form = event.currentTarget;
       const value = form.elements.namedItem("contract-value").value;
       form.reset();
-      if (current()) this._contract.submit(selected, action, value, current, this._savePrivatePdf);
+      if (current()) this._contract.submit(selected, action, value, current, this._savePrivateFile);
     };
     const phone = state?.step === "phone", code = state?.step === "code";
     return html`<section id="installation-contract" aria-label=${this._t("contract_document")}>
       <h2>${this._t("contract_document")}</h2>
       ${!state?.reference ? this._button(this._t("contract_read"),
-        () => this._contract.read(selected, current, this._savePrivatePdf), busy) : ""}
+        () => this._contract.read(selected, current, this._savePrivateFile), busy) : ""}
       ${state ? this._button(this._t("contract_cancel"), () => this._contract.clear()) : ""}
       ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
       ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
@@ -2874,7 +2893,7 @@ class MyVerisurePanel extends LitElement {
       ${rows?.invoices.length ? html`<ol>${rows.invoices.map(row => html`<li>
         ${row.date ? dateFormat.format(new Date(row.date + "T00:00:00Z")) : this._t("invoice_date_unknown")}
         ${this._button(this._t("invoice_download"),
-          () => this._invoices.download(selected, row.reference, current, this._savePrivatePdf), busy)}
+          () => this._invoices.download(selected, row.reference, current, this._savePrivateFile), busy)}
       </li>`)}</ol>` : ""}
       ${rows && !rows.invoices.length && !rows.omitted ? html`<p>${this._t("invoices_empty")}</p>` : ""}
       ${rows?.omitted ? html`<p role="status">${this._t("invoices_omitted")} (${rows.omitted})</p>` : ""}
@@ -2927,7 +2946,7 @@ class MyVerisurePanel extends LitElement {
             ${detail.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
             ${detail.error ? html`<p role="alert">${this._t(detail.error)}</p>` : ""}
             ${detail.value?.report ? this._button(this._t("incident_occupancy_report_download"),
-              () => this._incidents.downloadOccupancyReport(selected, row.reference, detail.value.report, liveSelection, this._savePrivatePdf), busy) : ""}
+              () => this._incidents.downloadOccupancyReport(selected, row.reference, detail.value.report, liveSelection, this._savePrivateFile), busy) : ""}
             ${detail.report?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
             ${detail.report?.error ? html`<p role="alert">${this._t(detail.report.error)}</p>` : ""}
             ${detail.report?.value ? html`<p role="status">${this._t("incident_occupancy_report_downloaded")}</p>` : ""}
@@ -2968,9 +2987,9 @@ class MyVerisurePanel extends LitElement {
     const current = () => this.isConnected && !this._privateActive() && window.location.href === location
       && this.hass.user?.id === user && this._controller?.state.selected?.entry_id === entry;
     if (!current()) return;
-    this._controller.downloadRemoteRevision((...args) => this.hass.fetchWithAuth(...args), this._savePrivatePdf, current);
+    this._controller.downloadRemoteRevision((...args) => this.hass.fetchWithAuth(...args), this._savePrivateFile, current);
   }
-  _savePrivatePdf(blob, filename) {
+  _savePrivateFile(blob, filename) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -3057,6 +3076,7 @@ class MyVerisurePanel extends LitElement {
       || !!this._smartLockSettings?.state?.pending
       || !!this._sensorSuspensions?.state?.pending
       || !!this._activityPhoto?.state?.pending
+      || !!this._activityExport?.state?.pending
       || !!this._systemInformation?.state?.pending
       || !!this._maintenanceHistory?.state?.pending
       || !!this._svkSound?.state?.pending

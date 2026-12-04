@@ -672,7 +672,7 @@
       "id": "activity-inbox-and-incidents",
       "title": "Activity, notification inbox and incidents",
       "status": "draft",
-      "scope": "Released live notification/incident baseline. Source candidate adds shared private activity and ALARM/EVENT pages, focused activity for eligible FAST/FSW keys, counters, native reads and administrator view with bounded scope/freshness/privacy. An installation-device link opens the activity timeline without a provider request. Installation and key history describe 129 verified event codes and preserve raw values and provenance. Eligible Activity events open their original GraphQL still within the current page lease and explicitly request service-529 detection overlays. Native installation and panel controls cover explicit ALARM/EVENT read state and separate on-demand Smart Notifications rosters, selected contextual event timelines with reported status, historical GraphQL stills with optional per-frame service-529 detection overlays, and eligible incident occupancy PDF downloads. Household reads, event context and reported status, historical stills and detections, occupancy PDF substitution and timing, focused attribution, deployed read state, provider timing, native NEWS, Media Platform and real-intrusion reports remain open.",
+      "scope": "Released live notification/incident baseline. Source candidate adds shared private activity and ALARM/EVENT pages, focused activity for eligible FAST/FSW keys, counters, native reads and administrator view with bounded scope/freshness/privacy. An installation-device link opens the activity timeline without a provider request. Installation and key history describe 129 verified event codes and preserve raw values and provenance. One private Activity CSV request follows the active HA search and exports at most 300 events. Eligible Activity events open their original GraphQL still within the current page lease and explicitly request service-529 detection overlays. Native installation and panel controls cover explicit ALARM/EVENT read state and separate on-demand Smart Notifications rosters, selected contextual event timelines with reported status, historical GraphQL stills with optional per-frame service-529 detection overlays, and eligible incident occupancy PDF downloads. Household reads, event context and reported status, historical stills and detections, occupancy PDF substitution and timing, focused attribution, deployed read state, provider timing, native NEWS, Media Platform and real-intrusion reports remain open.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-04",
       "specs": [
@@ -686,6 +686,7 @@
         "custom_components/my_verisure/history_management_entities.py",
         "custom_components/my_verisure/incident_history_read.py",
         "custom_components/my_verisure/activity_photo_view.py",
+        "custom_components/my_verisure/activity_export_view.py",
         "frontend/history-view.js"
       ],
       "code": [
@@ -697,6 +698,8 @@
         "custom_components/my_verisure/core/api/management_client.py",
         "frontend/history.js",
         "frontend/activity-event-description.js",
+        "frontend/activity-export.js",
+        "custom_components/my_verisure/core/application/activity_export.py",
         "custom_components/my_verisure/core/application/activity_photos.py",
         "custom_components/my_verisure/core/application/activity_detections.py",
         "frontend/activity-photo.js",
@@ -734,6 +737,9 @@
         "custom_components/my_verisure/core/tests/unit/test_activity_detections.py",
         "custom_components/my_verisure/tests/test_activity_photos_ha.py",
         "frontend/activity-photo.test.js",
+        "frontend/activity-export.test.js",
+        "custom_components/my_verisure/core/tests/unit/test_activity_export.py",
+        "custom_components/my_verisure/tests/test_activity_export_ha.py",
         "frontend/controller.test.js",
         "custom_components/my_verisure/core/tests/unit/test_key_activity.py",
         "custom_components/my_verisure/tests/test_key_activity.py",
@@ -778,6 +784,7 @@
         "docs/validation/2026-12-04-activity-photos.md",
         "docs/superpowers/plans/2026-12-04-activity-detections.md",
         "docs/validation/2026-12-04-activity-detections.md",
+        "docs/validation/2026-12-04-activity-csv.md",
         "docs/superpowers/plans/2026-12-04-incident-detections.md",
         "docs/validation/2026-12-04-incident-detections.md",
         "docs/superpowers/plans/2026-12-04-incident-occupancy-report.md",

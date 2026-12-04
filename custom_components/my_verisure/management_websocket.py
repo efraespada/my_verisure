@@ -86,6 +86,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
     lock_settings = coordinator.smart_lock_settings_scope()
     suspensions = coordinator.sensor_suspensions_scope()
     activity_photos = coordinator.activity_photo_scope()
+    activity_export = coordinator.activity_export_scope()
     information = coordinator.system_information_scope()
     maintenance_history = coordinator.maintenance_history_scope()
     keypad_sound = coordinator.svk_sound_scope()
@@ -116,6 +117,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
                                              "sensor_suspensions_scope": suspensions.binding if suspensions is not None else None,
                                              "sensor_suspensions_devices": [target.reference for target in suspensions.targets] if suspensions is not None else [],
                                              "activity_photo_scope": activity_photos.binding if activity_photos is not None else None,
+                                             "activity_export_scope": activity_export.binding if activity_export is not None else None,
                                              "activity_photo_detections": bool(activity_photos and activity_photos.allows_detections),
                                              "system_information_scope": information.binding if information is not None else None,
                                              "maintenance_history_scope": maintenance_history.binding if maintenance_history is not None else None,

@@ -46,6 +46,7 @@ from ..application.sensor_suspensions import SensorSuspensionsRepository
 from ..application.activity_photos import ActivityPhotoRepository
 from ..application.system_information import SystemInformationRepository
 from ..application.maintenance_history import MaintenanceHistoryRepository
+from ..application.activity_export import ActivityExportRepository
 from ..application.doorbell_routing import DoorbellRoutingRepository
 from ..application.svk_sound import SvkSoundRepository
 from ..application.conectame_status import ConectameStatusRepository
@@ -192,6 +193,10 @@ class MyVerisureModule(Module):
     @provider
     def provide_activity_photo_repository(self, management: ManagementRepository) -> ActivityPhotoRepository:
         return cast(ActivityPhotoRepository, management)
+
+    @provider
+    def provide_activity_export_repository(self, management: ManagementRepository) -> ActivityExportRepository:
+        return cast(ActivityExportRepository, management)
 
     @singleton
     @provider

@@ -58,6 +58,33 @@ def test_independent_explicit_pages_and_counters_keep_their_own_receipt_times(co
     assert "session" not in repr(state) and "provider time" not in repr(first)
 
 
+def test_export_uses_current_non_empty_search_and_restarts_at_zero_after_continuation(context):
+    state = PrivateHistoryState()
+    initial = view(state, context)
+    instance = initial["instance_id"]
+    with pytest.raises(ManagementError):
+        state.activity_export(instance, 1, now=0)
+
+    empty = begin(state, context)
+    first = state.confirm(empty, result(empty), now=1, observed_at=100)
+    with pytest.raises(ManagementError):
+        state.activity_export(instance, first["receipt"], now=2)
+
+    token = begin(state, context, values={"limit": 1, "date_from": "2028-02-29", "signal_types": [25, 26]}, now=2)
+    first = state.confirm(token, result(token, [1]), now=3, observed_at=102)
+    cursor = view(state, context, 3)["sources"]["activity"]["next_cursor"]
+    token = begin(state, context, values={"cursor": cursor}, now=4)
+    with pytest.raises(ManagementError):
+        state.activity_export(instance, first["receipt"], now=4)
+    latest = state.confirm(token, result(token, [2]), now=5, observed_at=104)
+    page = state.activity_export(instance, latest["receipt"], now=304)
+    assert page == ActivityPage(0, 1, "2028-02-29", None, (25, 26))
+    for wrong_instance, wrong_receipt, now in (("bad", latest["receipt"], 5), (instance, first["receipt"], 5),
+                                                (instance, latest["receipt"], 305)):
+        with pytest.raises(ManagementError):
+            state.activity_export(wrong_instance, wrong_receipt, now=now)
+
+
 def test_continuation_is_consumed_bound_to_query_and_deduplicates_overlap(context):
     state = PrivateHistoryState()
     token = begin(state, context, values={"limit": 2, "date_from": "2028-02-29", "date_to": "2028-03-01"})

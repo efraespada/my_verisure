@@ -80,6 +80,7 @@ from .core.application.system_information import (
 from .core.application.maintenance_history import (
     MAINTENANCE_HISTORY_UNAVAILABLE, MaintenanceHistory, MaintenanceHistoryRepository, MaintenanceHistoryScope,
 )
+from .core.application.activity_export import ACTIVITY_EXPORT_UNAVAILABLE, ActivityExportRepository, ActivityExportScope
 from .core.application.doorbell_routing import DOORBELL_UNAVAILABLE, DoorbellRouting, DoorbellRoutingRepository, DoorbellScope, doorbell_readers
 from .core.application.reader_quick_locking import (
     QUICK_LOCKING_EXPIRED, QUICK_LOCKING_UNAVAILABLE, QuickLockingReview, QuickLockingSnapshot,
@@ -2605,6 +2606,36 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             repository = self.composition_root.get(cast(type[ActivityPhotoRepository], ActivityPhotoRepository))
             context = self._private_installation_context(ACTIVITY_PHOTO_UNAVAILABLE)
             return await repository.activity_photo(context, scope, origin, guard, include_detections=include_detections)
+
+        return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def activity_export_scope(self) -> ActivityExportScope | None:
+        try:
+            context = self._private_installation_context(ACTIVITY_EXPORT_UNAVAILABLE)
+            return ActivityExportScope.open(context, self.get_session_hash())
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_activity_export(
+        self, binding: str, instance: str, receipt: int, user_allowed: Callable[[], bool],
+    ) -> bytes:
+        scope = self.activity_export_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(ACTIVITY_EXPORT_UNAVAILABLE)
+        history = self._history_results()
+        page = history.activity_export(instance, receipt)
+
+        def guard() -> None:
+            if (not user_allowed() or self.activity_export_scope() != scope
+                    or history.activity_export(instance, receipt) != page):
+                raise ManagementError(ACTIVITY_EXPORT_UNAVAILABLE)
+
+        async def read() -> bytes:
+            repository = self.composition_root.get(cast(type[ActivityExportRepository], ActivityExportRepository))
+            context = self._private_installation_context(ACTIVITY_EXPORT_UNAVAILABLE)
+            return await repository.activity_export(context, scope, page, self.hass.config.language, guard)
 
         return await self._async_read_private_installation(guard, read)
 
