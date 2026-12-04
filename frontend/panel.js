@@ -32,6 +32,7 @@ import { contactModel, contactsAllowed } from "./contact-states.js";
 import { remoteRevisionAllowed, remoteRevisionModel, remoteRevisionReport } from "./remote-revision.js";
 import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
 import { ConnectedCameraInventory, cameraCapabilities, cameraInventoryScope } from "./connected-camera-inventory.js";
+import { SmartLockStatusRead, smartLockStatusScope } from "./smart-lock-status.js";
 import { InstallationAlias, installationAliasScope, validInstallationAlias } from "./installation-alias.js";
 import { ContactLanguage, contactLanguageScope } from "./contact-language.js";
 import { ActionPlans, actionPlanScope } from "./action-plans.js";
@@ -77,6 +78,23 @@ const messages = {
     camera_inventory_unknown: "Verisure did not report this family",
     camera_inventory_unnamed: "Camera without a reported name",
     camera_inventory_omitted: "Cameras without an unambiguous identity",
+    smart_lock_status: "Verisure smart locks",
+    smart_lock_status_read: "Read reported lock state",
+    smart_lock_status_hide: "Hide lock status",
+    smart_lock_status_unavailable: "The lock state could not be read.",
+    smart_lock_status_verification: "Verify access in the official Verisure app.",
+    smart_lock_status_paused: "Verisure is temporarily limiting requests.",
+    smart_lock_status_unnamed: "Lock without a reported name",
+    smart_lock_status_reported: "Last reported lock state",
+    smart_lock_status_no_time: "Observation time unavailable",
+    smart_lock_state_unknown: "Unknown",
+    smart_lock_state_unlocked: "Unlocked",
+    smart_lock_state_locked: "Locked",
+    smart_lock_state_blocked: "Lock blocked",
+    smart_lock_state_busy: "Lock busy",
+    smart_lock_state_connection_error: "Connection error",
+    smart_lock_state_battery_error: "Battery error",
+    smart_lock_state_timeout: "Timed out",
     camera_family_samsung: "Samsung",
     camera_family_photo_detector: "Photo detectors",
     camera_family_vc4: "VC4",
@@ -427,6 +445,23 @@ const messages = {
     camera_inventory_unknown: "Verisure no ha informado de esta familia",
     camera_inventory_unnamed: "Cámara sin nombre informado",
     camera_inventory_omitted: "Cámaras sin identidad inequívoca",
+    smart_lock_status: "Cerraduras Verisure",
+    smart_lock_status_read: "Consultar estado de las cerraduras",
+    smart_lock_status_hide: "Ocultar estado de las cerraduras",
+    smart_lock_status_unavailable: "No se pudo consultar el estado de las cerraduras.",
+    smart_lock_status_verification: "Verifica el acceso en la app oficial de Verisure.",
+    smart_lock_status_paused: "Verisure está limitando temporalmente las consultas.",
+    smart_lock_status_unnamed: "Cerradura sin nombre informado",
+    smart_lock_status_reported: "Último estado comunicado de la cerradura",
+    smart_lock_status_no_time: "Hora de observación no disponible",
+    smart_lock_state_unknown: "Desconocido",
+    smart_lock_state_unlocked: "Desbloqueada",
+    smart_lock_state_locked: "Bloqueada con llave",
+    smart_lock_state_blocked: "Cerradura atascada",
+    smart_lock_state_busy: "Cerradura ocupada",
+    smart_lock_state_connection_error: "Error de conexión",
+    smart_lock_state_battery_error: "Error de batería",
+    smart_lock_state_timeout: "Tiempo de espera agotado",
     camera_family_samsung: "Samsung",
     camera_family_photo_detector: "Fotodetectores",
     camera_family_vc4: "VC4",
@@ -1065,6 +1100,7 @@ class MyVerisurePanel extends LitElement {
     this._contactLanguage = null;
     this._installationAlias = null;
     this._cameraInventory = null;
+    this._smartLockStatus = null;
     this._incidents = null;
     this._privateOpen = false;
     this._controller?.dispose();
@@ -1088,7 +1124,7 @@ class MyVerisurePanel extends LitElement {
     }
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
-    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
+    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1160,6 +1196,7 @@ class MyVerisurePanel extends LitElement {
     this._contactLanguage = new ContactLanguage((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._installationAlias = new InstallationAlias((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._cameraInventory = new ConnectedCameraInventory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._smartLockStatus = new SmartLockStatusRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._incidents = new IncidentHistory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     if (entryRoute(window.location.search).requested) this._routeChanged();
     else this._controller.refresh();
@@ -1191,6 +1228,7 @@ class MyVerisurePanel extends LitElement {
     this._contactLanguage?.clear();
     this._installationAlias?.clear();
     this._cameraInventory?.clear();
+    this._smartLockStatus?.clear();
     this._incidents?.clear();
   }
   _reconcileInstallationReads(selected) {
@@ -1200,6 +1238,7 @@ class MyVerisurePanel extends LitElement {
     this._contactLanguage?.reconcile(selected);
     this._installationAlias?.reconcile(selected);
     this._cameraInventory?.reconcile(selected);
+    this._smartLockStatus?.reconcile(selected);
     this._incidents?.reconcile(selected);
   }
   _scheduleObservationExpiry() {
@@ -1838,6 +1877,29 @@ class MyVerisurePanel extends LitElement {
         </section>`)}</div>` : ""}
     </section>`;
   }
+  _smartLockStatusView(selected, busy) {
+    const scope = smartLockStatusScope(selected);
+    if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
+    const current = this._smartLockStatus?.state;
+    const state = current?.scope === scope && current.entry === selected.entry_id ? current : null;
+    return html`<section id="smart-lock-status" aria-label=${this._t("smart_lock_status")}>
+      <h2>${this._t("smart_lock_status")}</h2>
+      ${this._button(this._t("smart_lock_status_read"), () => {
+        if (!this._privateActive() && this._controller.state.selected === selected) this._smartLockStatus.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("smart_lock_status_hide"), () => this._smartLockStatus.clear(), false) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${state?.rows ? html`<div aria-live="polite">${state.rows.locks.map(row => html`<div class="setting">
+        <h3><bdi>${row.alias ?? this._t("smart_lock_status_unnamed")}</bdi></h3>
+        <dl class="routine-details"><dt>${this._t("smart_lock_status_reported")}</dt>
+          <dd>${this._t("smart_lock_state_" + row.state)}</dd>
+          <dd>${row.reported_at
+            ? html`<time datetime=${row.reported_at}>${new Date(row.reported_at).toLocaleString(this.hass.language)}</time>`
+            : this._t("smart_lock_status_no_time")}</dd>
+        </dl></div>`)}</div>` : ""}
+    </section>`;
+  }
   _installationAliasView(selected, busy) {
     const scope = installationAliasScope(selected);
     if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
@@ -2079,6 +2141,7 @@ class MyVerisurePanel extends LitElement {
     };
     const privateOpen = this._privateActive();
     const busy = state.busy || state.loading || privateOpen || !!this._legacyUsers?.state?.pending || !!this._longTermSchedule?.state?.pending || !!this._actionPlans?.state?.pending || !!this._contactLanguage?.state?.pending || !!this._installationAlias?.state?.pending || !!this._cameraInventory?.state?.pending
+      || !!this._smartLockStatus?.state?.pending
       || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
       || !!this._incidents?.state?.detail?.photos?.pending;
     return html`<header>
@@ -2137,6 +2200,7 @@ class MyVerisurePanel extends LitElement {
         ${this._contactLanguageView(state.selected, busy)}
         ${this._installationAliasView(state.selected, busy)}
         ${this._cameraInventoryView(state.selected, busy)}
+        ${this._smartLockStatusView(state.selected, busy)}
         ${this._incidentHistoryView(state.selected, busy)}
         ${this._privateForm()}
         ${this._keyActivationForm()}

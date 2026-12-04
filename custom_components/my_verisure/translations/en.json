@@ -897,6 +897,9 @@
       "open_connected_camera_inventory": {
         "name": "Open Verisure camera inventory"
       },
+      "open_smart_lock_status": {
+        "name": "Open Verisure smart lock status"
+      },
       "open_installation_alias": {
         "name": "Open Verisure installation alias"
       },

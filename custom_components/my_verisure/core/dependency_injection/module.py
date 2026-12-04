@@ -39,6 +39,7 @@ from ..api.management_client import ManagementClient
 from ..application.management import ManagementRepository
 from ..application.legacy_installation_users import LegacyUsersRepository
 from ..application.connected_camera_inventory import CameraInventoryRepository
+from ..application.smart_lock_status import SmartLockStatusRepository
 from ..application.installation_alias import InstallationAliasRepository
 from ..application.contact_language import ContactLanguageRepository
 from ..application.action_plan_overview import ActionPlanRepository
@@ -158,6 +159,11 @@ class MyVerisureModule(Module):
     @provider
     def provide_camera_inventory_repository(self, management: ManagementRepository) -> CameraInventoryRepository:
         return cast(CameraInventoryRepository, management)
+
+    @singleton
+    @provider
+    def provide_smart_lock_status_repository(self, management: ManagementRepository) -> SmartLockStatusRepository:
+        return cast(SmartLockStatusRepository, management)
 
     @singleton
     @provider

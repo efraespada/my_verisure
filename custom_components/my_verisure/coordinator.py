@@ -19,6 +19,7 @@ from homeassistant.const import CONF_PASSWORD
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.storage import STORAGE_DIR
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.components.persistent_notification import async_create
 
@@ -59,6 +60,9 @@ from .core.application.legacy_installation_users import (
 )
 from .core.application.connected_camera_inventory import (
     CAMERA_INVENTORY_UNAVAILABLE, CameraFamily, CameraInventoryRepository, CameraInventoryScope,
+)
+from .core.application.smart_lock_status import (
+    SMART_LOCK_STATUS_UNAVAILABLE, SmartLockStatus, SmartLockStatusRepository, SmartLockStatusScope, smart_lock_targets,
 )
 from .core.application.installation_alias import (
     INSTALLATION_ALIAS_EXPIRED, INSTALLATION_ALIAS_UNAVAILABLE, InstallationAliasRepository,
@@ -936,6 +940,36 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             repository = self.composition_root.get(cast(type[CameraInventoryRepository], CameraInventoryRepository))
             context = self._private_installation_context(CAMERA_INVENTORY_UNAVAILABLE)
             return await repository.connected_camera_inventory(context, scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
+
+    @callback
+    def smart_lock_status_scope(self) -> SmartLockStatusScope | None:
+        try:
+            context = self._private_installation_context(SMART_LOCK_STATUS_UNAVAILABLE)
+            registry = dr.async_get(self.hass)
+            entry_id = self.config_entry.entry_id
+            records = physical_inventory(self.data, self.installation_id)
+            targets = tuple(target for target in smart_lock_targets(entry_id, self.installation_id, records)
+                            if (device := registry.async_get_device_by_identifier((DOMAIN, target.reference), entry_id))
+                            is not None and not device.disabled)
+            return SmartLockStatusScope.open(context, self.get_session_hash(), targets)
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_smart_lock_status(self, binding: str, user_allowed: Callable[[], bool]) -> list[SmartLockStatus]:
+        scope = self.smart_lock_status_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(SMART_LOCK_STATUS_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.smart_lock_status_scope() != scope:
+                raise ManagementError(SMART_LOCK_STATUS_UNAVAILABLE)
+
+        async def read() -> list[SmartLockStatus]:
+            repository = self.composition_root.get(cast(type[SmartLockStatusRepository], SmartLockStatusRepository))
+            return await repository.smart_lock_status(self._private_installation_context(SMART_LOCK_STATUS_UNAVAILABLE), scope, guard)
 
         return await self._async_read_private_installation(guard, read)
 

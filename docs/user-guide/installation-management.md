@@ -70,6 +70,17 @@ puede ocultar antes. El vídeo en directo y el cambio de alias de las cámaras
 siguen pendientes de verificar con equipos compatibles.
 [Evidencia de la consulta](../validation/2026-12-04-connected-camera-inventory.md)
 
+## Cerraduras Verisure
+
+Con Gestión de la instalación habilitada y una cerradura Verisure compatible,
+pulsa **Consultar estado de las cerraduras** en el panel. Desde la ficha de la
+instalación o de una cerradura admitida, **Abrir estado de cerraduras Verisure**
+lleva a esa misma consulta. Verás el último estado comunicado de la cerradura
+y su hora de observación cuando Verisure la informe. Los errores y el estado
+desconocido aparecen por separado. La apertura de la puerta se consulta en la
+sección de contactos magnéticos cuando existe un sensor compatible.
+[Evidencia de la consulta](../validation/2026-12-04-smart-lock-status.md)
+
 ## Tiempos del panel
 
 La rama añade **Tiempos de entrada y salida** al panel y **Consultar tiempos del

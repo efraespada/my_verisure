@@ -15,6 +15,7 @@ from typing import Any, cast
 
 from ..application.device_inventory import InventoryDevice
 from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
+from ..application.smart_lock_status import SMART_LOCK_STATUS_UNAVAILABLE, SmartLockStatus, SmartLockStatusScope, smart_lock_status
 from ..application.legacy_program_activation import (
     LegacyProgramActivation, LegacyProgramDefinitionEdit, legacy_programs, weekly_program_intent,
 )
@@ -323,6 +324,17 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError(INSTALLATION_ALIAS_UNAVAILABLE) from None
 
+    async def smart_lock_status(
+        self, context: ManagementContext, scope: SmartLockStatusScope, guard: Callable[[], None],
+    ) -> list[SmartLockStatus]:
+        wire = self._private_management_wire(context, scope, guard)
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                payload = await wire.read(q.SMART_LOCK_STATUS, guard=guard)
+                return smart_lock_status(payload, scope)
+        except TimeoutError:
+            raise ManagementError(SMART_LOCK_STATUS_UNAVAILABLE) from None
+
     async def change_installation_alias(
         self, context: ManagementContext, review: InstallationAliasReview, desired: str, guard: Callable[[], None],
     ) -> tuple[str | None, bool]:
@@ -448,7 +460,7 @@ class ManagementClient(BaseClient):
         except TimeoutError:
             raise ManagementError("The private codeword result requires reconciliation") from None
 
-    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope,
+    def _private_management_wire(self, context: ManagementContext, scope: CodewordsScope | UserPinScope | TerminalScope | VisitScope | BatteryScope | KeyActivationScope | InboxReadScope | LongTermScheduleScope | ActionPlanScope | ContactLanguageScope | InstallationAliasScope | CameraInventoryScope | SmartLockStatusScope,
                                  guard: Callable[[], None]) -> _ManagementRequest:
         """Use one entry client and independently bind its real transport headers."""
         guard()

@@ -897,6 +897,9 @@
       "open_connected_camera_inventory": {
         "name": "Abrir inventario de cámaras Verisure"
       },
+      "open_smart_lock_status": {
+        "name": "Abrir estado de cerraduras Verisure"
+      },
       "open_installation_alias": {
         "name": "Abrir alias de la instalación en Verisure"
       },

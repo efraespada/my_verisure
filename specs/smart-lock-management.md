@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: smart-lock-management
-- Delivery: Research only for physical lock operations. The management branch can list eligible lock schedules
-- Last verified: 2026-12-02, household hardware provenance; Smartlock/Danalock contracts remain based on the 2026-11-24 audit
+- Delivery: Private on-demand lock state and eligible lock program listings. Physical commands, settings and a HA lock entity require compatible hardware acceptance.
+- Last verified: 2026-12-04, official web read contract and synthetic HA acceptance. Household hardware provenance verified on 2026-12-02.
 - Owners: My Verisure maintainers
 - Scope: Door lock state, explicit actuation, settings, auto-lock, calibration and schedules
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -19,6 +19,8 @@ Expose a lock entity only for identified, entitled hardware with confirmed seman
 The official client declares Smartlock and Danalock discovery, state, mode changes, configuration, auto-lock and calibration. The app describes remote opening and closing and lock-specific permissions. The audit established static contracts. It did not verify physical actions. The branch lists eligible door lock programs through the routines adapter. It has no HA lock entity or lock actuation implementation. [App capability audit](../docs/technical/2026-11-24-app-capability-audit.md) · [Provider routines](provider-routines-and-schedules.md)
 
 The household hardware check identified a Nuki Smart Lock Ultra, model 161, exposed through Matter. The owner confirmed this is the previously reported lock and belongs to another HA integration. It provides no target for validating Verisure Smartlock/Danalock. An eligible provider resource, permissions and authoritative state read remain unverified. Physical actuation needs its own authorized test and restoration conditions. [Hardware readiness](../docs/validation/2026-12-02-connected-hardware-readiness.md)
+
+The public 3.9.0 web client discovers the devices of service 519, updates the roster from `xSDeviceList` rows of type `DR` and gates its current-mode query on service 52. The HA candidate reuses its installation's existing `xSDeviceList` snapshot and makes one new provider call per explicit read. A selected HA administrator, current Verisure owner scope, both service grants and a unique active `DR` slot with an enabled HA device are required. The panel and the native installation and lock-device cards open the same view. [Status contract and verification](../docs/validation/2026-12-04-smart-lock-status.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -50,7 +52,7 @@ Start with the model and read-only state. Add each actuation only when provider 
 
 | Function | Candidate contract and constraint |
 |---|---|
-| State | `xSGetLockCurrentMode`. Verify `lockStatus`, device and timestamp semantics for the exact family |
+| State | `xSGetLockCurrentMode` reads provider codes, device slots and the provider observation time. Codes 1 and 2 mean unlocked and locked. Unknown, blocked, busy, connection, battery and timeout remain distinct. Missing, ambiguous and unrelated replies never produce a lock state. Live identity and timing are pending by family |
 | Actuation | `xSChangeSmartlockMode` and status variants. A `lock:Boolean` input leaves the separate open capability unproven |
 | Configuration | Smartlock and Danalock get/edit operations and status variants |
 | Auto-lock | Configuration and `xSEditSmartlockAutolockStatus`. Confirm supported settings and readback |
@@ -61,15 +63,15 @@ Keep operation status idle, submitting, pending, confirmed, ambiguous or failed 
 
 ## 7. User-facing configuration
 
-Proposed lock support is opt-in after model verification. Present only supported HA lock features and configuration controls. Authorize manual and automated writes separately. Keep calibration in the official flow pending review.
+The status view requires the installation-management opt-in. The native device and panel share the same private read. A HA lock entity requires confirmed model and device behavior. Present only supported HA lock features and configuration controls. Authorize manual and automated writes separately. Keep calibration in the official flow pending review.
 
 ## 8. Clean Architecture design
 
-Propose `LockObservation`, `LockCommand` and `LockSettings` with a semantic repository. Keep provider enums and request documents in Smartlock/Danalock adapters. HA and CLI consume the same verified intent boundaries. Share installation ordering with alarm commands.
+`SmartLockStatusScope` binds the status repository to the current session, installation and enabled lock roster. The adapter owns the fixed query and shares the installation lock and transport pacing. Additional commands and settings require their own semantic ports and confirmation flow.
 
 ## 9. UI/UX and content contract
 
-Show “Locked”, “Unlocked”, “State unknown” and “Command sent. Result unconfirmed” with observation time. Explain physical presence requirements and keep alarm display separate. Identify the exact door and action before submission.
+The private view shows the last reported lock state and observation time when supplied. Physical door position is a separate observation. Any future command review must identify the exact lock and action before submission and distinguish ambiguous outcomes.
 
 ## 10. Failure, recovery and cleanup
 
@@ -77,7 +79,7 @@ A motor error, timeout or lost receipt keeps its uncertainty. Read before furthe
 
 ## 11. Security, permissions and privacy
 
-Resolve lock permissions independently of alarm and roster roles. A notification alone never authorizes actuation. Have the owner set allowed actions, occupied-door conditions and restoration for physical tests. Avoid exposing identifiers or credentials.
+Resolve the exact lock and status grants independently of alarm and roster roles. The authenticated status response uses `Cache-Control: no-store`. State and observation time stay out of the management WebSocket, entity state and diagnostics. The panel clears the display on navigation, grant loss, an unsuccessful refresh or five-minute expiry. A notification alone never authorizes actuation. Have the owner set allowed actions, occupied-door conditions and restoration for physical tests.
 
 ## 12. Observability and operations
 

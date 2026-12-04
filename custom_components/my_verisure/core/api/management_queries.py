@@ -54,6 +54,7 @@ INCIDENT_THUMBNAILS = Query(
     "xSSmartNotificationsThumbnail", "mediaId: String!", "mediaId: $mediaId", "image type",
 )
 CONTACT_STATES = Query("xSGetDSRDevicesInfo", fields="res devices { zoneId magneticState { value timestamp } }")
+SMART_LOCK_STATUS = Query("xSGetLockCurrentMode", fields="res smartlockInfo { lockStatus deviceId statusTimestamp }")
 LAST_REMOTE_REVISION = Query(
     "xSGetLastRemoteRevision", "numinst: String!, instIBS: String!",
     "numinst: $numinst, instIBS: $instIBS", "res lastRemoteRevision { date }",
