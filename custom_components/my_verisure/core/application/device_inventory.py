@@ -27,11 +27,10 @@ def physical_reference(entry_id: str, installation_id: str, device: InventoryDev
     return "physical_" + sha256(material.encode("utf-8")).hexdigest()
 
 
-def physical_inventory(
+def inventory_rows(
     snapshot: Mapping[str, Any] | None,
     installation_id: str,
-) -> tuple[InventoryDevice, ...]:
-    """Read identifiable rows from the installation bound to this entry."""
+) -> tuple[Mapping[str, Any], ...]:
     detail = (snapshot or {}).get("detailed_installation")
     installation = detail.get("installation") if isinstance(detail, Mapping) else None
     if not isinstance(installation, Mapping) or installation.get("numinst") != installation_id:
@@ -39,11 +38,16 @@ def physical_inventory(
     records = installation.get("devices")
     if not isinstance(records, list):
         return ()
+    return tuple(row for row in records if isinstance(row, Mapping))
 
+
+def physical_inventory(
+    snapshot: Mapping[str, Any] | None,
+    installation_id: str,
+) -> tuple[InventoryDevice, ...]:
+    """Read identifiable rows from the installation bound to this entry."""
     candidates = []
-    for row in records:
-        if not isinstance(row, Mapping):
-            continue
+    for row in inventory_rows(snapshot, installation_id):
         service, family, device_id = (
             row.get("id_service"), row.get("type"), row.get("id")
         )

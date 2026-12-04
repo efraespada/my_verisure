@@ -906,6 +906,9 @@
       "open_svk_sound": {
         "name": "Abrir volumen de teclados Verisure"
       },
+      "open_doorbell_routing": {
+        "name": "Abrir destinos del timbre Verisure"
+      },
       "open_conectame_status": {
         "name": "Abrir estado del servicio Conéctame"
       },

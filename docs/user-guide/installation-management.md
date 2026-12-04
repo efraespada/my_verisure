@@ -104,6 +104,16 @@ el cambio al volver a leer los niveles. Si el guardado queda sin confirmar,
 consulta el teclado antes de volver a intentarlo. El timbre de un contacto se
 gestiona por separado. [Consulta](../validation/2026-12-04-svk-sound-levels.md) · [Edición](../validation/2026-12-04-svk-sound-edit.md)
 
+## Destinos del timbre Verisure
+
+Con Gestión de la instalación habilitada y un lector compatible, abre
+**Destinos del timbre Verisure** desde el panel, la ficha del lector o la ficha
+de la instalación. Pulsa **Consultar destinos del timbre** para ver los
+teclados que Verisure lista como destinos en esa instalación. La vista indica
+si la respuesta carece de destinos, si Verisure no los informa o si alguno
+no coincide con los dispositivos registrados en HA. La hora indica cuándo
+llegó la consulta. [Evidencia](../validation/2026-12-04-doorbell-routing.md)
+
 ## Alimentación del panel Verisure
 
 Abre **Alimentación del panel Verisure** en el panel o desde la ficha de la

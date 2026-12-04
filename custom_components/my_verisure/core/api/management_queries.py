@@ -56,6 +56,7 @@ INCIDENT_THUMBNAILS = Query(
 CONTACT_STATES = Query("xSGetDSRDevicesInfo", fields="res devices { zoneId magneticState { value timestamp } }")
 SMART_LOCK_STATUS = Query("xSGetLockCurrentMode", fields="res smartlockInfo { lockStatus deviceId statusTimestamp }")
 SYSTEM_INFORMATION = Query("xSGetSystemInformation", fields="res systemInfo { panelVersion panelType installationDate }")
+DOORBELL_ROUTING = Query("xSGetDoorbellConfig", fields="res config { bindings { action } }")
 SVK_SOUND = Query(
     "xSGetSVKConfig", "numinst: String!, zoneId: String!", "numinst: $numinst, zoneId: $zoneId",
     "res zoneId serialNumber beepsEntryExitFeedbackDb soundsDb voiceDb",

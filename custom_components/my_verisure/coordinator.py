@@ -67,6 +67,7 @@ from .core.application.smart_lock_status import (
 from .core.application.system_information import (
     SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationRepository, SystemInformationScope,
 )
+from .core.application.doorbell_routing import DOORBELL_UNAVAILABLE, DoorbellRouting, DoorbellRoutingRepository, DoorbellScope, doorbell_readers
 from .core.application.svk_sound import (
     SVK_SOUND_EXPIRED, SVK_SOUND_UNAVAILABLE, SvkSoundLevels, SvkSoundRepository, SvkSoundReview,
     SvkSoundScope, SvkSoundSettings, SvkSoundSnapshot, svk_sound_targets,
@@ -1010,6 +1011,43 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             return SvkSoundScope.open(context, self.get_session_hash(), targets)
         except ManagementError:
             return None
+
+    @callback
+    def doorbell_scope(self) -> DoorbellScope | None:
+        try:
+            context = self._private_installation_context(DOORBELL_UNAVAILABLE)
+            if "508" not in context.services:
+                return None
+            registry = dr.async_get(self.hass)
+            entry_id = self.config_entry.entry_id
+
+            def enabled(reference: str) -> bool:
+                device = registry.async_get_device_by_identifier((DOMAIN, reference), entry_id)
+                return device is not None and not device.disabled
+
+            readers = tuple(reference for reference in doorbell_readers(entry_id, self.installation_id, self.data) if enabled(reference))
+            if not readers:
+                return None
+            keypads = tuple(target for target in svk_sound_targets(entry_id, self.installation_id, self.data) if enabled(target.reference))
+            return DoorbellScope.open(context, self.get_session_hash(), readers, keypads)
+        except ManagementError:
+            return None
+
+    @_entry_operation
+    async def async_doorbell_routing(self, binding: str, user_allowed: Callable[[], bool]) -> DoorbellRouting:
+        scope = self.doorbell_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(DOORBELL_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.doorbell_scope() != scope:
+                raise ManagementError(DOORBELL_UNAVAILABLE)
+
+        async def read() -> DoorbellRouting:
+            repository = self.composition_root.get(cast(type[DoorbellRoutingRepository], DoorbellRoutingRepository))
+            return await repository.doorbell_routing(self._private_installation_context(DOORBELL_UNAVAILABLE), scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
 
     @_entry_operation
     async def async_svk_sound_levels(

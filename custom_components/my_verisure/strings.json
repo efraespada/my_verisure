@@ -906,6 +906,9 @@
       "open_svk_sound": {
         "name": "Open Verisure keypad sound levels"
       },
+      "open_doorbell_routing": {
+        "name": "Open Verisure doorbell destinations"
+      },
       "open_conectame_status": {
         "name": "Open Conéctame service status"
       },

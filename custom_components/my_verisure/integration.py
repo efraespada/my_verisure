@@ -23,6 +23,7 @@ from .connected_camera_inventory_view import ConnectedCameraInventoryView
 from .smart_lock_status_view import SmartLockStatusView
 from .system_information_view import SystemInformationView
 from .svk_sound_view import SvkSoundView
+from .doorbell_routing_view import DoorbellRoutingView
 from .conectame_status_view import ConectameStatusView
 from .installation_alias_view import InstallationAliasView
 from .contact_language_view import ContactLanguageView
@@ -135,6 +136,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.http.register_view(SmartLockStatusView(hass))
     hass.http.register_view(SystemInformationView(hass))
     hass.http.register_view(SvkSoundView(hass))
+    hass.http.register_view(DoorbellRoutingView(hass))
     hass.http.register_view(ConectameStatusView(hass))
     hass.http.register_view(IncidentHistoryRead(hass))
     hass.http.register_view(IncidentDetailRead(hass))

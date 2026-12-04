@@ -11,7 +11,7 @@ import json
 import re
 from typing import Any, Protocol, TypedDict
 
-from .device_inventory import physical_inventory, physical_reference
+from .device_inventory import inventory_rows, physical_inventory, physical_reference
 from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementContext, ManagementError
 
 
@@ -35,14 +35,7 @@ def _serial(value: object) -> str | None:
 
 def svk_sound_targets(entry_id: str, installation_id: str, snapshot: Mapping[str, Any] | None) -> tuple[SvkSoundTarget, ...]:
     """Use the provider's actual zone and count collisions across active and inactive keypads."""
-    detail = (snapshot or {}).get("detailed_installation")
-    installation = detail.get("installation") if isinstance(detail, Mapping) else None
-    if not isinstance(installation, Mapping) or installation.get("numinst") != installation_id:
-        return ()
-    rows = installation.get("devices")
-    if not isinstance(rows, list):
-        return ()
-    keypads = [row for row in rows if isinstance(row, Mapping) and row.get("type") == "VV"]
+    keypads = [row for row in inventory_rows(snapshot, installation_id) if row.get("type") == "VV"]
     if len(keypads) > 64:
         return ()
     by_identity: dict[tuple[str, str, str], tuple[str, str | None]] = {}

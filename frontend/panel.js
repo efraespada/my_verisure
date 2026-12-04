@@ -35,6 +35,7 @@ import { ConnectedCameraInventory, cameraCapabilities, cameraInventoryScope } fr
 import { SmartLockStatusRead, smartLockStatusScope } from "./smart-lock-status.js";
 import { SystemInformationRead, systemInformationFields, systemInformationScope } from "./system-information.js";
 import { SvkSoundRead, svkSoundDevices, svkSoundFields, svkSoundOptions, svkSoundPreset, svkSoundScope } from "./svk-sound.js";
+import { DoorbellRoutingRead, doorbellScope } from "./doorbell-routing.js";
 import { ConectameStatusRead, conectameStatusScope } from "./conectame-status.js";
 import { activityEventDescription } from "./activity-event-description.js";
 import { panelPowerModel } from "./panel-power.js";
@@ -129,6 +130,15 @@ const messages = {
     svk_sound_verify_result: "Verify access in the official Verisure app and read the keypad before trying again.",
     svk_sound_unconfirmed: "Verisure could not confirm the change. Read the keypad before trying again.",
     svk_sound_paused: "Verisure is temporarily limiting requests. Read the keypad once requests resume.",
+    doorbell_routing: "Verisure doorbell destinations",
+    doorbell_description: "Verisure reports these keypad destinations for this installation.",
+    doorbell_read: "Read doorbell destinations",
+    doorbell_hide: "Hide doorbell destinations",
+    doorbell_empty: "No keypad destination was identified.",
+    doorbell_unresolved: "Unidentified destinations",
+    doorbell_unavailable: "The doorbell destinations could not be read.",
+    doorbell_verification: "Verify access in the official Verisure app.",
+    doorbell_paused: "Verisure is temporarily limiting requests.",
     conectame_status: "Conéctame service status",
     conectame_status_read: "Read Conéctame status",
     conectame_status_hide: "Hide Conéctame status",
@@ -545,6 +555,15 @@ const messages = {
     svk_sound_verify_result: "Verifica el acceso en la app de Verisure y consulta el teclado antes de volver a intentarlo.",
     svk_sound_unconfirmed: "Verisure no ha podido confirmar el cambio. Consulta el teclado antes de volver a intentarlo.",
     svk_sound_paused: "Verisure está limitando temporalmente las consultas. Consulta el teclado cuando se reanuden.",
+    doorbell_routing: "Destinos del timbre Verisure",
+    doorbell_description: "Verisure informa de los destinos del timbre para toda la instalación.",
+    doorbell_read: "Consultar destinos del timbre",
+    doorbell_hide: "Ocultar destinos del timbre",
+    doorbell_empty: "No se identificó un teclado de destino.",
+    doorbell_unresolved: "Destinos sin identificar",
+    doorbell_unavailable: "No se pudieron consultar los destinos del timbre.",
+    doorbell_verification: "Verifica el acceso en la app oficial de Verisure.",
+    doorbell_paused: "Verisure está limitando temporalmente las consultas.",
     conectame_status: "Estado del servicio Conéctame",
     conectame_status_read: "Consultar estado de Conéctame",
     conectame_status_hide: "Ocultar estado de Conéctame",
@@ -1206,6 +1225,7 @@ class MyVerisurePanel extends LitElement {
     this._smartLockStatus = null;
     this._systemInformation = null;
     this._svkSound = null;
+    this._doorbell = null;
     this._conectameStatus = null;
     this._incidents = null;
     this._privateOpen = false;
@@ -1231,7 +1251,7 @@ class MyVerisurePanel extends LitElement {
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
     const keypadRoute = /^#svk-sound(?:-[a-f0-9]{64})?$/.test(anchor);
-    if ((keypadRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#panel-power", "#inbox-history", "#incident-history", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
+    if ((keypadRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#panel-power", "#inbox-history", "#incident-history", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1306,6 +1326,7 @@ class MyVerisurePanel extends LitElement {
     this._smartLockStatus = new SmartLockStatusRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._systemInformation = new SystemInformationRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._svkSound = new SvkSoundRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._doorbell = new DoorbellRoutingRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._conectameStatus = new ConectameStatusRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._incidents = new IncidentHistory((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     if (entryRoute(window.location.search).requested) this._routeChanged();
@@ -1341,6 +1362,7 @@ class MyVerisurePanel extends LitElement {
     this._smartLockStatus?.clear();
     this._systemInformation?.clear();
     this._svkSound?.clear();
+    this._doorbell?.clear();
     this._conectameStatus?.clear();
     this._incidents?.clear();
   }
@@ -1354,6 +1376,7 @@ class MyVerisurePanel extends LitElement {
     this._smartLockStatus?.reconcile(selected);
     this._systemInformation?.reconcile(selected);
     this._svkSound?.reconcile(selected);
+    this._doorbell?.reconcile(selected);
     this._conectameStatus?.reconcile(selected);
     this._incidents?.reconcile(selected);
   }
@@ -1370,7 +1393,14 @@ class MyVerisurePanel extends LitElement {
     const expiries = current.map(row => row.observed_at + 300);
     const power = panelPowerModel(this._controller.state.selected, now);
     if (power?.state === "reported") expiries.push(power.expiresAt);
-    if (expiries.length) this._observationTimer = setTimeout(() => { this._observationTimer = null; this._revision++; }, Math.max(1, (Math.min(...expiries) - now) * 1000 + 1));
+    const privateState = this._doorbell?.state;
+    const privateWait = privateState ? privateState.expiry - this._doorbell.now() : Infinity;
+    const wait = Math.min(privateWait, (Math.min(...expiries) - now) * 1000);
+    if (Number.isFinite(wait)) this._observationTimer = setTimeout(() => {
+      this._observationTimer = null;
+      this._doorbell?.reconcile(this._controller?.state.selected);
+      this._revision++;
+    }, Math.max(1, wait + 1));
   }
   _routineView(busy) {
     if (!this._controller) return html``;
@@ -2052,6 +2082,29 @@ class MyVerisurePanel extends LitElement {
         <dd><bdi>${state.rows[field] ?? this._t("system_information_unknown")}</bdi></dd>`)}</dl>` : ""}
     </section>`;
   }
+  _doorbellView(selected, busy) {
+    const scope = doorbellScope(selected);
+    if (!scope || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
+    const current = this._doorbell?.state;
+    const state = current?.entry === selected.entry_id && current.scope === scope ? current : null;
+    const rows = state?.rows;
+    return html`<section id="doorbell-routing" aria-label=${this._t("doorbell_routing")}>
+      <h2>${this._t("doorbell_routing")}</h2>
+      <p>${this._t("doorbell_description")}</p>
+      ${this._button(this._t("doorbell_read"), () => {
+        if (!this._privateActive() && this._controller.state.selected === selected) this._doorbell.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("doorbell_hide"), () => this._doorbell.clear()) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${rows ? html`<div aria-live="polite">
+        ${rows.keypads?.length ? html`<ul>${rows.keypads.map(alias => html`<li><bdi>${alias ?? this._t("svk_sound_keypad")}</bdi></li>`)}</ul>`
+          : html`<p>${this._t(rows.keypads === null ? "system_information_unknown" : "doorbell_empty")}</p>`}
+        ${rows.unresolved ? html`<p>${this._t("doorbell_unresolved")} · ${rows.unresolved}</p>` : ""}
+        <p>${this._t("svk_sound_received")}${this._time(rows.receivedAt)}</p>
+      </div>` : ""}
+    </section>`;
+  }
   _svkSoundView(selected, busy) {
     const devices = svkSoundDevices(selected);
     if (!devices.length || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
@@ -2358,6 +2411,7 @@ class MyVerisurePanel extends LitElement {
       || !!this._smartLockStatus?.state?.pending
       || !!this._systemInformation?.state?.pending
       || !!this._svkSound?.state?.pending
+      || !!this._doorbell?.state?.pending
       || !!this._conectameStatus?.state?.pending
       || !!this._incidents?.state?.pending || !!this._incidents?.state?.detail?.pending
       || !!this._incidents?.state?.detail?.photos?.pending;
@@ -2420,6 +2474,7 @@ class MyVerisurePanel extends LitElement {
         ${this._smartLockStatusView(state.selected, busy)}
         ${this._systemInformationView(state.selected, busy)}
         ${this._svkSoundView(state.selected, busy)}
+        ${this._doorbellView(state.selected, busy)}
         ${this._panelPowerView(state.selected)}
         ${this._incidentHistoryView(state.selected, busy)}
         ${this._privateForm()}

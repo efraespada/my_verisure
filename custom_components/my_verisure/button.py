@@ -26,13 +26,14 @@ from .connected_camera_inventory_entities import ConnectedCameraInventoryButton
 from .smart_lock_status_entities import async_discover_smart_lock_status
 from .system_information_entities import SystemInformationButton
 from .svk_sound_entities import async_discover_svk_sound
+from .doorbell_routing_entities import DoorbellRoutingButton
 from .conectame_status_entities import ConectameStatusButton
 from .panel_power_entities import PanelPowerButton
 from .installation_alias_entities import InstallationAliasButton
 from .contact_language_entities import ContactLanguageButton
 from .action_plan_entities import ActionPlanOverviewButton
 from .long_term_schedule_entities import LongTermScheduleButton
-from .private_installation_entities import async_discover_private_installation_link
+from .private_installation_entities import async_discover_private_device_links, async_discover_private_installation_link
 from .keyring import async_discover_key_controls
 
 
@@ -178,6 +179,7 @@ async def async_setup_entry(
     async_discover_smart_lock_status(config_entry, async_add_entities)
     async_discover_private_installation_link(config_entry, async_add_entities, SystemInformationButton)
     async_discover_svk_sound(config_entry, async_add_entities)
+    async_discover_private_device_links(config_entry, async_add_entities, DoorbellRoutingButton)
     async_discover_private_installation_link(config_entry, async_add_entities, ConectameStatusButton)
     async_discover_private_installation_link(config_entry, async_add_entities, PanelPowerButton)
     async_discover_key_controls(hass, config_entry, async_add_entities)

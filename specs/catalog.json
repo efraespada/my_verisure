@@ -457,7 +457,7 @@
       "id": "installation-and-device-settings",
       "title": "Installation, panel, sensor and network settings",
       "status": "draft",
-      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and manual WPA2. Shared delay controls and private Wi-Fi panel/native access have synthetic acceptance, including scope, expiry, independent-form conflicts and readback. Household FAST reads are verified. Writes and partitioned-panel validation remain open. Private installation alias reads, changes and restoration use service 90. Service 94 has a private native/panel read of the official panel type, version and installation date. Service 508 provides interactive SVK entry/exit, general and voice settings from the installation and keypad. A single-use review, preflight, provider completion and independent readback have synthetic acceptance. Authenticated household grants, eligible SVK hardware and equivalent timing remain pending.",
+      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and manual WPA2. Shared delay controls and private Wi-Fi panel/native access have synthetic acceptance, including scope, expiry, independent-form conflicts and readback. Household FAST reads are verified. Writes and partitioned-panel validation remain open. Private installation alias reads, changes and restoration use service 90. Service 94 has a private native/panel system information read. Service 508 provides an installation-wide doorbell destination read from eligible VK readers and the panel and interactive SVK entry/exit, general and voice settings. Household grants, VK and SVK hardware, reader-trigger readback, sound effects and equivalent timings remain pending.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-04",
       "specs": [
@@ -475,7 +475,9 @@
         "custom_components/my_verisure/system_information_view.py",
         "custom_components/my_verisure/system_information_entities.py",
         "custom_components/my_verisure/svk_sound_entities.py",
-        "custom_components/my_verisure/svk_sound_view.py"
+        "custom_components/my_verisure/svk_sound_view.py",
+        "custom_components/my_verisure/doorbell_routing_entities.py",
+        "custom_components/my_verisure/doorbell_routing_view.py"
       ],
       "code": [
         "custom_components/my_verisure/core/application/management.py",
@@ -494,7 +496,9 @@
         "custom_components/my_verisure/core/application/system_information.py",
         "frontend/system-information.js",
         "custom_components/my_verisure/core/application/svk_sound.py",
-        "frontend/svk-sound.js"
+        "frontend/svk-sound.js",
+        "custom_components/my_verisure/core/application/doorbell_routing.py",
+        "frontend/doorbell-routing.js"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -517,7 +521,10 @@
         "frontend/system-information.test.js",
         "custom_components/my_verisure/core/tests/unit/test_svk_sound.py",
         "custom_components/my_verisure/tests/test_svk_sound_ha.py",
-        "frontend/svk-sound.test.js"
+        "frontend/svk-sound.test.js",
+        "custom_components/my_verisure/core/tests/unit/test_doorbell_routing.py",
+        "custom_components/my_verisure/tests/test_doorbell_routing_ha.py",
+        "frontend/doorbell-routing.test.js"
       ],
       "documentation": [
         "docs/technical/2026-11-24-configuration-screen-audit.md",
@@ -540,7 +547,9 @@
         "docs/validation/2026-12-04-svk-sound-levels.md",
         "docs/superpowers/plans/2026-12-04-svk-sound-levels.md",
         "docs/validation/2026-12-04-svk-sound-edit.md",
-        "docs/superpowers/plans/2026-12-04-svk-sound-edit.md"
+        "docs/superpowers/plans/2026-12-04-svk-sound-edit.md",
+        "docs/validation/2026-12-04-doorbell-routing.md",
+        "docs/superpowers/plans/2026-12-04-doorbell-routing.md"
       ]
     },
     {

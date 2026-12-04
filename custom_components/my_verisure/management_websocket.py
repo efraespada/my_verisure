@@ -83,6 +83,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
     locks = coordinator.smart_lock_status_scope()
     information = coordinator.system_information_scope()
     keypad_sound = coordinator.svk_sound_scope()
+    doorbell = coordinator.doorbell_scope() if view["reason"] is None else None
     conectame = coordinator.conectame_status_scope()
     incidents = coordinator.incident_history_scope()
     return {"entries": entries, "selected": {**view, "entry_id": entry.entry_id, "devices": devices,
@@ -102,6 +103,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
                                              "system_information_scope": information.binding if information is not None else None,
                                              "svk_sound_scope": keypad_sound.binding if keypad_sound is not None else None,
                                              "svk_sound_devices": [target.reference for target in keypad_sound.targets] if keypad_sound is not None else [],
+                                             "doorbell_scope": doorbell.binding if doorbell is not None else None,
                                              "conectame_status_scope": conectame.binding if conectame is not None else None,
                                              "incident_history_scope": incidents.binding if incidents is not None else None,
                                              "key_activity_view": coordinator.key_activity_view()}}

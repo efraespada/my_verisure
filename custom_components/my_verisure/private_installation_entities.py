@@ -7,9 +7,10 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.components.persistent_notification import async_create
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
-from homeassistant.core import callback
+from homeassistant.core import Event, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .coordinator import MyVerisureDataUpdateCoordinator
@@ -57,6 +58,58 @@ class PrivateInstallationLinkButton(CoordinatorEntity[MyVerisureDataUpdateCoordi
         language = 1 if self.hass.config.language.split("-")[0] == "es" else 0
         async_create(self.hass, f"[{self.labels[language]}]({path})", title=self.titles[language],
                      notification_id=f"{DOMAIN}_{self.notification}_{self._entry.entry_id}")
+
+
+class PrivateInstallationDeviceLinkButton(PrivateInstallationLinkButton):
+    def __init__(self, coordinator: MyVerisureDataUpdateCoordinator, entry: ConfigEntry, reference: str | None) -> None:
+        super().__init__(coordinator, entry)
+        self._reference = reference
+        if reference is not None:
+            self._attr_device_info = dr.DeviceInfo(identifiers={(DOMAIN, reference)})
+            self._attr_unique_id = f"{entry.entry_id}_{reference}_{self.translation_key}"
+
+    @staticmethod
+    def references(coordinator: MyVerisureDataUpdateCoordinator) -> tuple[str, ...]:
+        raise NotImplementedError  # pragma: no cover
+
+    @property
+    def available(self) -> bool:
+        references = self.references(self.coordinator)
+        return bool(references and (self._reference is None or self._reference in references))
+
+
+@callback
+def async_discover_private_device_links(
+    entry: ConfigEntry, add: AddEntitiesCallback, factory: type[PrivateInstallationDeviceLinkButton],
+) -> None:
+    coordinator = entry.runtime_data
+    if not isinstance(coordinator, MyVerisureDataUpdateCoordinator):
+        return
+    known: set[str | None] = set()
+    hass = coordinator.hass
+    registry = dr.async_get(hass)
+
+    @callback
+    def reconcile() -> None:
+        references = factory.references(coordinator)
+        if not references:
+            return
+        targets = (None, *references)
+        buttons = [factory(coordinator, entry, reference) for reference in targets if reference not in known]
+        known.update(targets)
+        if buttons:
+            add(buttons)
+
+    @callback
+    def registry_changed(event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
+        device = registry.async_get(event.data["device_id"])
+        if device is not None and device.config_entry_id == entry.entry_id:
+            reconcile()
+
+    reconcile()
+    entry.async_on_unload(entry.async_on_state_change(reconcile))
+    entry.async_on_unload(coordinator.async_add_listener(reconcile))
+    entry.async_on_unload(hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, registry_changed))
 
 
 @callback
