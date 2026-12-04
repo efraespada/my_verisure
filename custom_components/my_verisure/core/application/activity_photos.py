@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 import json
 import re
-from typing import Protocol, TypedDict
+from typing import NotRequired, Protocol, TypedDict
 
+from .activity_detections import ACTIVITY_DETECTIONS_SERVICE, ActivityDetections
 from .management import ManagementAction, ManagementContext, ManagementError
 
 ACTIVITY_PHOTO_UNAVAILABLE = "The selected Verisure activity photo is unavailable"
@@ -35,6 +36,7 @@ class ActivityPhotoSelection:
 @dataclass(frozen=True, repr=False)
 class ActivityPhotoScope:
     binding: str
+    allows_detections: bool = field(compare=False)
 
     @classmethod
     def open(cls, context: ManagementContext, session: object) -> ActivityPhotoScope:
@@ -42,7 +44,7 @@ class ActivityPhotoScope:
                 or not isinstance(session, str) or not session):
             raise ManagementError(ACTIVITY_PHOTO_UNAVAILABLE)
         material = ("activity-photo-v1", context.installation_id, context.panel, context.capabilities, session)
-        return cls(sha256(json.dumps(material).encode()).hexdigest())
+        return cls(sha256(json.dumps(material).encode()).hexdigest(), ACTIVITY_DETECTIONS_SERVICE in context.services)
 
     def require_context(self, context: ManagementContext, session: object) -> None:
         if self != self.open(context, session):
@@ -130,11 +132,12 @@ class ActivityPhotoOrigins:
 class ActivityPhoto(TypedDict):
     mime: str
     image: str
+    detections: NotRequired[ActivityDetections]
 
 
 class ActivityPhotoRepository(Protocol):
     async def activity_photo(
         self, context: ManagementContext, scope: ActivityPhotoScope, origin: ActivityPhotoOrigin,
-        guard: Callable[[], None],
+        guard: Callable[[], None], *, include_detections: bool = False,
     ) -> ActivityPhoto:
         ...

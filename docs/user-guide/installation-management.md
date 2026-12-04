@@ -586,6 +586,10 @@ El cuerpo se muestra como texto literal. En un evento de Actividad compatible,
 **Ocultar foto del evento** la retira. Cambiar de vista, perder el permiso o
 caducar la página retira también la foto. Abrir la foto histórica no activa la
 cámara.
+Si tu instalación dispone del servicio, **Ver foto con detecciones** muestra
+los recuadros y las categorías que Verisure informa para esa foto. Si la
+consulta de detecciones falla, la foto sigue disponible mientras tengas permiso
+y la página siga vigente.
 
 En la ficha de la instalación, **Estado de lectura del buzón** abre el mismo
 buzón privado que ves en el panel. Consulta una página y elige **Marcar como

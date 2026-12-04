@@ -72,7 +72,7 @@ test("the private read sends exactly the selected event and cancels in-flight re
   reader.reconcile(selected);
   release({ ok: true, json: async () => response() });
   await pending;
-  assert.equal(reader.visible(selected, model).rows, "data:image/png;base64,AAAA");
+  assert.deepEqual(reader.visible(selected, model).rows, { image: "data:image/png;base64,AAAA", detections: null });
   assert.equal(changes, 2);
   const next = reader.readSelection(selected, target);
   selected.history.sources.activity.receipt++;
@@ -107,5 +107,47 @@ test("the photo response must echo the selection and contain bounded static imag
     const reader = new ActivityPhotoRead(async () => ({ ok: false, status }), () => {}, () => 0, () => 1000);
     await reader.readSelection(selected, target);
     assert.equal(reader.state.error, `activity_photo_${error}`);
+  }
+});
+
+test("detections need a current explicit grant and disappear on its revocation", async () => {
+  const selected = fixture(), calls = [];
+  const detection = { state: "reported", boxes: [{ kind: "person", left: 10, top: 20, width: 40, height: 50 }] };
+  const reader = new ActivityPhotoRead(async (_path, options) => {
+    calls.push(options.headers);
+    return { ok: true, json: async () => response({ picture: { ...photo, detections: detection } }) };
+  }, () => {}, () => 0, () => 1000);
+  await reader.readSelection(selected, target, true);
+  assert.equal(calls.length, 0);
+  selected.activity_photo_detections = true;
+  await reader.readSelection(selected, target, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]["X-My-Verisure-Activity-Detections"], "include");
+  assert.deepEqual(reader.visible(selected, historyModel(selected, 1000)).rows.detections, detection);
+  selected.activity_photo_detections = false;
+  assert.equal(reader.visible(selected, historyModel(selected, 1000)), null);
+  reader.reconcile(selected);
+  assert.equal(reader.state, null);
+});
+
+test("overlay projection accepts only bounded geometry and preserves recoverable metadata states", async () => {
+  const selected = { ...fixture(), activity_photo_detections: true };
+  const box = { kind: "person", left: 0, top: 0, width: 100, height: 100 };
+  for (const detection of [null, { state: "other", boxes: [] }, { state: "empty", boxes: null },
+    { state: "reported", boxes: Array(33).fill(box) }, { state: "reported", boxes: [] }, { state: "empty", boxes: [box] },
+    ...[null, { ...box, kind: "<literal>" }, { ...box, left: -1 }, { ...box, left: 101 }, { ...box, top: "0" },
+      { ...box, width: 0 }, { ...box, height: 0 }, { ...box, left: 1 }, { ...box, top: 1 }].map(invalid => ({ state: "reported", boxes: [invalid] }))]) {
+    const reader = new ActivityPhotoRead(async () => ({ ok: true, json: async () => response({ picture: { ...photo, detections: detection } }) }),
+      () => {}, () => 0, () => 1000);
+    await reader.readSelection(selected, target, true);
+    assert.equal(reader.state.rows, null);
+    assert.equal(reader.state.error, "activity_photo_unavailable");
+  }
+  for (const state of ["empty", "unavailable", "verification", "paused"]) {
+    const picture = { ...photo, detections: { state, boxes: [] } };
+    const reader = new ActivityPhotoRead(async () => ({ ok: true, json: async () => response({ picture }) }), () => {}, () => 0, () => 1000);
+    await reader.readSelection(selected, target, true);
+    assert.equal(reader.state.rows.detections.state, state);
+    assert.equal(reader.state.rows.image, "data:image/png;base64,AAAA");
   }
 });

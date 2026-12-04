@@ -114,6 +114,7 @@ def management_catalog(hass: HomeAssistant, entry_id: str | None) -> dict[str, A
                                              "sensor_suspensions_scope": suspensions.binding if suspensions is not None else None,
                                              "sensor_suspensions_devices": [target.reference for target in suspensions.targets] if suspensions is not None else [],
                                              "activity_photo_scope": activity_photos.binding if activity_photos is not None else None,
+                                             "activity_photo_detections": bool(activity_photos and activity_photos.allows_detections),
                                              "system_information_scope": information.binding if information is not None else None,
                                              "svk_sound_scope": keypad_sound.binding if keypad_sound is not None else None,
                                              "svk_sound_devices": [target.reference for target in keypad_sound.targets] if keypad_sound is not None else [],

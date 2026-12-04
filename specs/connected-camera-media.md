@@ -59,7 +59,7 @@ Start with model and capability reads and the current photo baseline. Add existi
 | Area | Candidate contract and gate |
 |---|---|
 | Discovery and tokens | The private metadata inventory uses a minimal `mkGetAllCameras` projection. `VC4GenerateToken` and `VerisureCameraGenerateToken` require independent availability, target and expiry evidence |
-| Historical Activity still | The private timeline reads `xSGetThumbnail` for one current event with a matching GraphQL detector and signal. Media Platform playback and per-event detection metadata retain separate gates. [Activity photo evidence](../docs/validation/2026-12-04-activity-photos.md) |
+| Historical Activity still | The private timeline reads `xSGetThumbnail` for one current event with a matching GraphQL detector and signal. Explicit service-529 metadata adds scoped first-image detections to an eligible still. Media Platform playback retains a separate gate. [Activity photo evidence](../docs/validation/2026-12-04-activity-photos.md) · [Detection overlay evidence](../docs/validation/2026-12-04-activity-detections.md) |
 | Arlo | Create/confirm authorization, linked installation and revocation. Honor account scope and explicit consent |
 | Detection and privacy | Streaming blacklists and `mkGetDetectionMetadata`. Use only necessary fields and confirm support per family |
 | Native playback | `xsCameras.getEvents`, `startStreaming` and `startSDVideo`. Verify authenticated backing transport and codec |

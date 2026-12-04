@@ -12,8 +12,9 @@ from PIL import Image, PngImagePlugin
 import pytest
 
 from custom_components.my_verisure.core.api.management_client import ManagementClient
+from custom_components.my_verisure.core.application.activity_photos import ActivityPhotoOrigin, ActivityPhotoScope
 from custom_components.my_verisure.core.application.exceptions import MyVerisureServiceBlockedError
-from custom_components.my_verisure.core.application.management import ManagementAction as A
+from custom_components.my_verisure.core.application.management import ManagementAction as A, ManagementContext, ManagementError
 from custom_components.my_verisure.core.tests.unit.test_inbox_read_state_client import challenge
 from custom_components.my_verisure.integration import async_setup
 from custom_components.my_verisure.management_websocket import management_catalog
@@ -23,7 +24,9 @@ _SCOPE = "X-My-Verisure-Scope"
 _INSTANCE = "X-My-Verisure-Activity-Instance"
 _EVENT = "X-My-Verisure-Activity-Event"
 _RECEIPT = "X-My-Verisure-Activity-Receipt"
+_DETECTIONS = "X-My-Verisure-Activity-Detections"
 _ROOT = "xSGetThumbnail"
+_METADATA = "xSGetDetectionMetadata"
 _SIGNAL = "8164012137"
 
 
@@ -54,6 +57,18 @@ async def photos(hass, installation, monkeypatch):
         if query.startswith("query xSActV2"):
             calls.append("activity")
             return {"data": {"xSActV2": {"res": "OK", "reg": state["images"]}}}
+        if query.startswith("query mkGetDetectionMetadata"):
+            assert query == ("query mkGetDetectionMetadata($numinst: String!, $zoneId: String, $idSignal: String) "
+                             "{ xSGetDetectionMetadata(numinst: $numinst, zoneId: $zoneId, idSignal: $idSignal) "
+                             "{ res status idSignal zoneId images { results { level type bbox { coordinateX coordinateY width height } } } } }")
+            assert variables == {"numinst": "test", "idSignal": _SIGNAL}
+            assert options == {"response_limit": 64 * 1024}
+            calls.append("detections")
+            if hook := state.get("detections_hook"):
+                await hook()
+            return state.get("detections_packet", {"data": {_METADATA: {"res": "OK", "status": "200", "idSignal": _SIGNAL,
+                "zoneId": "YP06", "images": [{"results": [{"level": "HIGH_SCORING", "type": "person",
+                                "bbox": {"coordinateX": 2, "coordinateY": 1.5, "width": 2, "height": 1}}]}]}}})
         assert query == ("query mkGetThumbnail($numinst: String!, $panel: String!, $device: String, "
                          "$zoneId: String, $idSignal: String) { xSGetThumbnail(numinst: $numinst, device: $device, "
                          "panel: $panel, zoneId: $zoneId, idSignal: $idSignal) { idSignal deviceCode image } }")
@@ -106,6 +121,74 @@ async def test_exact_timeline_photo_uses_existing_observation_and_sanitizes_imag
     assert calls == ["activity", "photo"]
     assert _SIGNAL not in caplog.text and b"synthetic-marker" not in raw
     assert result["picture"]["image"] not in repr(coordinator.management_history())
+
+
+async def test_detections_are_explicit_and_follow_one_validated_still(hass, hass_client, admin, photos, caplog):
+    entry, _, _, stored, calls, _ = photos
+    path, headers = await read_activity(hass, admin, photos)
+    http = await hass_client()
+    include = {**headers, _DETECTIONS: "include"}
+    assert management_catalog(hass, entry.entry_id)["selected"]["activity_photo_detections"] is False
+    assert (await http.post(path, headers={**headers, _DETECTIONS: "42"})).status == 400
+    assert (await http.post(path, headers=include)).status == 404
+    assert calls == ["activity"]
+    stored["services"].append({"id_service": "529", "visible": True, "active": True})
+    assert management_catalog(hass, entry.entry_id)["selected"]["activity_photo_detections"] is True
+    response = await http.post(path, headers=headers)
+    assert response.status == 200 and "detections" not in (await response.json())["picture"]
+    assert calls == ["activity", "photo"]
+    response = await http.post(path, headers=include)
+    assert response.status == 200 and response.headers["Cache-Control"] == "no-store"
+    assert (await response.json())["picture"]["detections"] == {"state": "reported", "boxes": [
+        {"kind": "person", "left": 25, "top": 100 / 3, "width": 50, "height": 100 / 3},
+    ]}
+    assert calls == ["activity", "photo", "photo", "detections"]
+    assert _SIGNAL not in caplog.text
+
+
+async def test_photo_adapter_checks_detection_service_before_using_the_transport():
+    context = ManagementContext("installation", "SDVFAST", "capabilities", {"506": {}})
+    scope = ActivityPhotoScope.open(context, "session")
+    client = ManagementClient(Mock())
+    guard = Mock()
+    with pytest.raises(ManagementError):
+        await client.activity_photo(context, scope, ActivityPhotoOrigin(_SIGNAL, "YP06", 33, 330), guard,
+                                    include_detections=True)
+    guard.assert_not_called()
+
+
+@pytest.mark.parametrize("failure", ["wrong_zone", "missing", "challenge", "paused", "timeout", "revoked", "bad_still"])
+async def test_detection_read_failure_keeps_only_the_authorized_photo(hass, hass_client, admin, photos, failure):
+    _, _, _, stored, calls, state = photos
+    service = {"id_service": "529", "visible": True, "active": True}
+    stored["services"].append(service)
+    path, headers = await read_activity(hass, admin, photos)
+    if failure == "bad_still":
+        state["packet"] = {"data": {_ROOT: {"idSignal": _SIGNAL, "deviceCode": "YP06", "image": "AAAA"}}}
+    elif failure == "wrong_zone":
+        state["detections_packet"] = {"data": {_METADATA: {"res": "OK", "idSignal": _SIGNAL, "zoneId": "YP09"}}}
+    elif failure == "missing":
+        state["detections_packet"] = {"data": {_METADATA: {"status": "204"}}}
+    elif failure == "challenge":
+        state["detections_packet"] = challenge(root=_METADATA)
+    else:
+        async def hook():
+            if failure == "paused":
+                raise MyVerisureServiceBlockedError("synthetic")
+            if failure == "timeout":
+                raise TimeoutError
+            service["active"] = False
+
+        state["detections_hook"] = hook
+    response = await (await hass_client()).post(path, headers={**headers, _DETECTIONS: "include"})
+    assert calls == (["activity", "photo"] if failure == "bad_still" else ["activity", "photo", "detections"])
+    if failure in ("revoked", "bad_still"):
+        assert response.status == 404
+        return
+    assert response.status == 200
+    outcome = {"challenge": "verification", "paused": "paused"}.get(failure, "unavailable")
+    picture = (await response.json())["picture"]
+    assert picture["image"] and picture["detections"] == {"state": outcome, "boxes": []}
 
 
 @pytest.mark.parametrize(("failure", "status"), [

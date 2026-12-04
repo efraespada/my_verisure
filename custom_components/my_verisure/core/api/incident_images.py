@@ -2,6 +2,9 @@
 
 from base64 import b64decode, b64encode
 from collections.abc import Mapping
+from io import BytesIO
+
+from PIL import Image
 
 from ..application.incident_history import INCIDENT_HISTORY_UNAVAILABLE, IncidentImage
 from ..application.management import ManagementError
@@ -32,3 +35,9 @@ def incident_images(payload: object) -> list[IncidentImage]:
             raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE) from None
         results.append({"mime": mime, "image": b64encode(sanitized).decode("ascii")})
     return results
+
+
+def historical_image_size(image: IncidentImage) -> tuple[int, int]:
+    """Read the dimensions of a previously sanitized static image."""
+    with Image.open(BytesIO(b64decode(image["image"])), formats=["JPEG", "PNG"]) as source:
+        return source.size

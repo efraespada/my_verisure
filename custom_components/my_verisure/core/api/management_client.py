@@ -27,6 +27,7 @@ from ..application.smart_lock_settings import (
 from ..application.sensor_suspensions import (
     SENSOR_SUSPENSIONS_UNAVAILABLE, SensorSuspensions, SensorSuspensionsScope, SuspensionTarget, sensor_suspensions,
 )
+from ..application.activity_detections import ACTIVITY_DETECTIONS_SERVICE, ActivityDetections, activity_detections
 from ..application.activity_photos import (
     ACTIVITY_PHOTO_UNAVAILABLE, ActivityPhoto, ActivityPhotoOrigin, ActivityPhotoScope,
 )
@@ -65,7 +66,7 @@ from ..application.incident_history import (
     INCIDENT_HISTORY_UNAVAILABLE, IncidentDetailObservation, IncidentHistoryObservation, IncidentHistoryScope,
     IncidentImage, incident_detail_observation, incident_history_observation,
 )
-from .incident_images import incident_images
+from .incident_images import historical_image_size, incident_images
 from ..application.contact_states import ContactReadScope, contact_states
 from ..application.remote_revision import (
     REPORT_UNAVAILABLE, RemoteRevisionRead, RemoteRevisionReportRead, remote_revision, report_contents,
@@ -442,18 +443,43 @@ class ManagementClient(BaseClient):
 
     async def activity_photo(
         self, context: ManagementContext, scope: ActivityPhotoScope, origin: ActivityPhotoOrigin,
-        guard: Callable[[], None],
+        guard: Callable[[], None], *, include_detections: bool = False,
     ) -> ActivityPhoto:
+        if include_detections and ACTIVITY_DETECTIONS_SERVICE not in context.services:
+            raise ManagementError(ACTIVITY_PHOTO_UNAVAILABLE)
         wire = self._private_management_wire(context, scope, guard)
+        picture: ActivityPhoto | None = None
         try:
             async with asyncio.timeout(_OPERATION_SECONDS):
                 reply = await wire.read(q.ACTIVITY_PHOTO, expect_result=False, guard=guard,
                                         device=origin.detector, idSignal=origin.signal_id)
                 if not origin.matches(reply):
                     raise ManagementError(ACTIVITY_PHOTO_UNAVAILABLE)
-                return (await asyncio.to_thread(incident_images, [reply]))[0]
+                still = (await asyncio.to_thread(incident_images, [reply]))[0]
+                picture = {"mime": still["mime"], "image": still["image"]}
+                if include_detections:
+                    picture["detections"] = await self._activity_detections(wire, origin, reply["deviceCode"], still, guard)
+                return picture
         except TimeoutError:
-            raise ManagementError(ACTIVITY_PHOTO_UNAVAILABLE) from None
+            if picture is None:
+                raise ManagementError(ACTIVITY_PHOTO_UNAVAILABLE) from None
+            picture["detections"] = {"state": "unavailable", "boxes": []}
+            return picture
+
+    async def _activity_detections(
+        self, wire: _ManagementRequest, origin: ActivityPhotoOrigin, device_code: object,
+        still: IncidentImage, guard: Callable[[], None],
+    ) -> ActivityDetections:
+        try:
+            reply = await wire.read(q.ACTIVITY_DETECTIONS, expect_result=False, guard=guard, idSignal=origin.signal_id)
+            dimensions = await asyncio.to_thread(historical_image_size, still)
+            return activity_detections(reply, origin.signal_id, device_code, dimensions)
+        except ManagementVerificationRequired:
+            return {"state": "verification", "boxes": []}
+        except MyVerisureServiceBlockedError:
+            return {"state": "paused", "boxes": []}
+        except ManagementError:
+            return {"state": "unavailable", "boxes": []}
 
     async def system_information(
         self, context: ManagementContext, scope: SystemInformationScope, guard: Callable[[], None],

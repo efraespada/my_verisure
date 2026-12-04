@@ -1232,6 +1232,32 @@ class MyVerisurePanel extends LitElement {
       max-height: 320px;
       object-fit: contain;
     }
+    .activity-still {
+      display: inline-block;
+      position: relative;
+      vertical-align: top;
+      max-width: 100%;
+    }
+    .activity-still img {
+      display: block;
+      max-width: 100%;
+      max-height: 320px;
+    }
+    .activity-detection-box {
+      position: absolute;
+      box-sizing: border-box;
+      border: 2px solid #ffbc45;
+      box-shadow: 0 0 0 1px #171717;
+      pointer-events: none;
+    }
+    .activity-detection-box span {
+      display: block;
+      width: max-content;
+      padding: 1px 3px;
+      color: #fff;
+      background: #171717;
+      font-size: 0.75rem;
+    }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
@@ -1620,10 +1646,10 @@ class MyVerisurePanel extends LitElement {
       formatTime: value => this._time(value), button: (...args) => this._button(...args), busy, scopeKey: epoch,
       photoTargets: photoAllowed ? activityPhotoTargets(selected, model, this._controller.wall()) : null,
       photo: photoAllowed ? this._activityPhoto?.visible(selected, model) : null,
-      onPhoto: target => {
+      onPhoto: (target, includeDetections) => {
         if (this.isConnected && this._routineEpoch === epoch && !this._privateActive()
           && this.hass.user?.is_admin === true && this._controller.state.selected === selected
-          && !this._controller.state.busy && !this._controller.state.loading) this._activityPhoto.readSelection(selected, target);
+          && !this._controller.state.busy && !this._controller.state.loading) this._activityPhoto.readSelection(selected, target, includeDetections);
       },
       onPhotoHide: () => this._activityPhoto.clear(),
       inbox: this._inboxRead, onInboxEdit: (source, selection) => {

@@ -52,7 +52,7 @@ Expose history by explicit source and range. Sources can share a view while keep
 | Source | Contract and scope |
 |---|---|
 | Activity | `ActV2Timeline` and `ActV2Home` read `xSActV2`. The timeline uses 30-row offset pages and LASTMONTH or BETWEENTIMESTAMPS. Service TIMELINE is 506. `xSGetSignals` belongs to lock operation/state resolution, not general historical activity |
-| Activity event still | For a current event with reported media, one `xSGetThumbnail` read uses the original device and signal identity with the authorized installation and panel. The separate Media Platform branch and detection metadata have independent contracts |
+| Activity event still | For a current event with reported media, one `xSGetThumbnail` read uses the original device and signal identity with the authorized installation and panel. An explicit service-529 detection choice adds one `xSGetDetectionMetadata` read after image verification. Media Platform retains its independent contract |
 | Focused key activity | The official legacy Keyring passes the selected key's slot and alias to `xSActV2` with the keys/remotes signal group. Requires Keyring and timeline grants, a fresh key observation and matching returned attribution. Each request shows one page of the last month |
 | Counters | `NotificationsNotifier` exposes category/unread information. Message bodies require a separate source |
 | Inbox | `xSGetNotificationsInbox` reads ALARM/EVENT by category and zero-based page, under MAILBOX service 89. Native `notifications.*` supplies NEWS listing/detail/count/deletion. A rollout flag and `newDesignInbox` metadata select official presentation; neither proves a different transport or permission |
@@ -130,6 +130,12 @@ authority, the active token and Verisure owner scope before and after the
 bounded thumbnail read. The adapter verifies signal and device identity and
 sanitizes the static image before delivery. [Activity photo evidence](../docs/validation/2026-12-04-activity-photos.md)
 
+An opted-in detection read uses the original signal, validates the returned
+full zone against the thumbnail, and projects bounded rectangles for the first
+frame. The request keeps the original private lease and checks service 529 before
+dispatch and publication. A failed metadata read preserves the scoped image and
+reports unavailable, paused or verification required. [Detection overlay evidence](../docs/validation/2026-12-04-activity-detections.md)
+
 ## 9. UI/UX and content contract
 
 Label “Activity”, “Inbox message”, “Notice received” and “Verified result”. Show provider source, timestamps, uncertainty and pagination. If an inbox provider lacks supported transport, show “Inbox unavailable for this account or device”.
@@ -139,6 +145,10 @@ The current panel distinguishes the supported ALARM/EVENT categories from native
 **Open event photo** opens a reported GraphQL still directly in its eligible
 Activity record. Hide, expiry, navigation and permission loss remove the
 displayed image. Other media markers remain informational. [Activity photo evidence](../docs/validation/2026-12-04-activity-photos.md)
+
+**Open photo with detections** adds reported rectangles and readable
+classifications on eligible records. The result distinguishes a successful
+empty response and unavailable metadata. [Detection overlay evidence](../docs/validation/2026-12-04-activity-detections.md)
 
 ## 10. Failure, recovery and cleanup
 

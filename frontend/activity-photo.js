@@ -5,6 +5,23 @@ import { historyModel } from "./history.js";
 const unavailable = "activity_photo_unavailable";
 const maxEncoded = 4 * (Math.ceil(2 * 1024 * 1024 / 3) + 8);
 const digest = /^[a-f0-9]{64}$/;
+const kinds = new Set(["person", "pet", "bus", "bicycle", "car", "machinery", "motorcycle", "truck", "unknown"]);
+const detectionStates = new Set(["reported", "empty", "unavailable", "verification", "paused"]);
+
+function percentage(value) {
+  return Number.isFinite(value) && value >= 0 && value <= 100;
+}
+
+function detections(value) {
+  if (!exact(value, ["state", "boxes"]) || !detectionStates.has(value.state) || !Array.isArray(value.boxes)
+      || value.boxes.length > 32 || (value.state === "reported") !== (value.boxes.length > 0)) throw Error(unavailable);
+  for (const box of value.boxes) {
+    if (!exact(box, ["kind", "left", "top", "width", "height"]) || !kinds.has(box.kind)
+        || ![box.left, box.top, box.width, box.height].every(percentage) || box.width === 0 || box.height === 0
+        || box.left + box.width > 100.00000001 || box.top + box.height > 100.00000001) throw Error(unavailable);
+  }
+  return value;
+}
 
 function photoScope(selected) {
   return selected?.reason === null ? privateInstallationScope(selected, "activity_photo_scope") : null;
@@ -43,10 +60,12 @@ export class ActivityPhotoRead extends PrivateInstallationRead {
       errors: { 409: "activity_photo_verification", 503: "activity_photo_paused", unavailable },
       project({ instance, reference, receipt, picture }, selection) {
         if (instance !== selection.instance || reference !== selection.reference || receipt !== selection.receipt
-            || !exact(picture, ["mime", "image"]) || !["image/jpeg", "image/png"].includes(picture.mime)
+            || !exact(picture, selection.includeDetections ? ["mime", "image", "detections"] : ["mime", "image"])
+            || !["image/jpeg", "image/png"].includes(picture.mime)
             || typeof picture.image !== "string" || picture.image.length > maxEncoded || picture.image.length % 4 !== 0
             || !/^[A-Za-z0-9+/]+={0,2}$/.test(picture.image)) throw Error(unavailable);
-        return `data:${picture.mime};base64,${picture.image}`;
+        return { image: `data:${picture.mime};base64,${picture.image}`,
+          detections: selection.includeDetections ? detections(picture.detections) : null };
       },
     });
     this.wall = wall;
@@ -61,6 +80,7 @@ export class ActivityPhotoRead extends PrivateInstallationRead {
   visible(selected, model) {
     const state = this.state, selection = this.selection;
     return state && selection && state.entry === selected?.entry_id && state.scope === photoScope(selected)
+      && (!selection.includeDetections || selected.activity_photo_detections === true)
       && sameSelection(activityPhotoTargets(selected, model, this.wall()).get(selection.reference), selection)
       ? { ...state, selection } : null;
   }
@@ -70,14 +90,17 @@ export class ActivityPhotoRead extends PrivateInstallationRead {
     if (this.state && !this.visible(selected, historyModel(selected, this.wall()))) this.clear();
   }
 
-  async readSelection(selected, selection) {
+  async readSelection(selected, selection, includeDetections = false) {
     const now = this.wall();
     const current = activityPhotoTargets(selected, historyModel(selected, now), now).get(selection.reference);
-    if (this.state?.pending || !sameSelection(current, selection)) return;
-    this.selection = current;
-    return this.exchange(selected, { method: "POST", headers: {
+    if (this.state?.pending || !sameSelection(current, selection)
+        || (includeDetections && selected.activity_photo_detections !== true)) return;
+    this.selection = { ...current, includeDetections };
+    const headers = {
       "X-My-Verisure-Activity-Instance": current.instance, "X-My-Verisure-Activity-Event": current.reference,
       "X-My-Verisure-Activity-Receipt": String(current.receipt),
-    } }, current);
+    };
+    if (includeDetections) headers["X-My-Verisure-Activity-Detections"] = "include";
+    return this.exchange(selected, { method: "POST", headers }, this.selection);
   }
 }

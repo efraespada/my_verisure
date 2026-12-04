@@ -21,11 +21,16 @@ class ActivityPhotoView(PrivateInstallationSessionView):
         receipts = request.headers.getall("X-My-Verisure-Activity-Receipt", [])
         if len(receipts) != 1 or re.fullmatch(r"[1-9][0-9]{0,15}", receipts[0]) is None:
             raise web.HTTPBadRequest(headers=NO_STORE)
+        detections = request.headers.getall("X-My-Verisure-Activity-Detections", [])
+        if detections and detections != ["include"]:
+            raise web.HTTPBadRequest(headers=NO_STORE)
         try:
             selection = ActivityPhotoSelection.parse({"instance": instance, "reference": reference, "receipt": int(receipts[0])})
         except ManagementError:
             raise web.HTTPBadRequest(headers=NO_STORE) from None
-        picture = await self.read_result(coordinator.async_activity_photo(scope, selection, allowed))
+        picture = await self.read_result(coordinator.async_activity_photo(
+            scope, selection, allowed, include_detections=bool(detections),
+        ))
         return self.json({"entry_id": entry_id, "scope": scope, "instance": instance, "reference": reference,
                           "receipt": selection.receipt, "picture": picture},
                          headers={**NO_STORE, "X-Content-Type-Options": "nosniff"})

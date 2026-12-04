@@ -2464,31 +2464,34 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         return results.view() if results is not None else {}
 
     @callback
-    def activity_photo_scope(self) -> ActivityPhotoScope | None:
+    def activity_photo_scope(self, *, include_detections: bool = False) -> ActivityPhotoScope | None:
         try:
             context = self._private_installation_context(ACTIVITY_PHOTO_UNAVAILABLE)
-            return ActivityPhotoScope.open(context, self.get_session_hash())
+            scope = ActivityPhotoScope.open(context, self.get_session_hash())
+            return None if include_detections and not scope.allows_detections else scope
         except ManagementError:
             return None
 
     @_entry_operation
     async def async_activity_photo(
         self, binding: str, selection: ActivityPhotoSelection, user_allowed: Callable[[], bool],
+        *, include_detections: bool = False,
     ) -> ActivityPhoto:
-        scope = self.activity_photo_scope()
+        scope = self.activity_photo_scope(include_detections=include_detections)
         if scope is None or scope.binding != binding:
             raise ManagementError(ACTIVITY_PHOTO_UNAVAILABLE)
         history = self._history_results()
         origin = history.activity_photo(selection)
 
         def guard() -> None:
-            if not user_allowed() or self.activity_photo_scope() != scope or history.activity_photo(selection) != origin:
+            if (not user_allowed() or self.activity_photo_scope(include_detections=include_detections) != scope
+                    or history.activity_photo(selection) != origin):
                 raise ManagementError(ACTIVITY_PHOTO_UNAVAILABLE)
 
         async def read() -> ActivityPhoto:
             repository = self.composition_root.get(cast(type[ActivityPhotoRepository], ActivityPhotoRepository))
             context = self._private_installation_context(ACTIVITY_PHOTO_UNAVAILABLE)
-            return await repository.activity_photo(context, scope, origin, guard)
+            return await repository.activity_photo(context, scope, origin, guard, include_detections=include_detections)
 
         return await self._async_read_private_installation(guard, read)
 

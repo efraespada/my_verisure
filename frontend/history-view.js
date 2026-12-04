@@ -1,5 +1,6 @@
 import { html } from "lit";
 import { keyed } from "lit/directives/keyed.js";
+import { styleMap } from "lit/directives/style-map.js";
 import { cardState } from "@vypdev/ha-ui/card-contracts";
 import { buttonState } from "@vypdev/ha-ui/button-contracts";
 import { activityEventDescription } from "./activity-event-description.js";
@@ -20,6 +21,10 @@ const messages = {
     activity_photo_open: "Open event photo", activity_photo_hide: "Hide event photo", activity_photo_description: "Historical event photo",
     activity_photo_unavailable: "The selected historical photo is unavailable.",
     activity_photo_verification: "Verify access in the official Verisure app.", activity_photo_paused: "Verisure is temporarily limiting requests.",
+    activity_detections_open: "Open photo with detections", activity_detections_title: "Reported detections",
+    activity_detections_empty: "No detections reported for this photo.", activity_detections_unavailable: "Detections are unavailable for this photo.",
+    detection_kinds: { person: "Person", pet: "Animal", bus: "Bus", bicycle: "Bicycle", car: "Car", machinery: "Machinery",
+      motorcycle: "Motorcycle", truck: "Truck", unknown: "Unknown detection" },
     inbox_mark_read: "Mark as read", inbox_mark_unread: "Mark as unread", inbox_read_review: "Inbox read state",
     inbox_confirm: "Confirm this change in Verisure", cancel: "Cancel", send: "Send SMS", phone: "Verification phone", otp: "Six-digit SMS code",
     verify: "Verify and save", inbox_read_input_invalid: "Check the selected option or code.",
@@ -43,6 +48,10 @@ const messages = {
     activity_photo_open: "Ver foto del evento", activity_photo_hide: "Ocultar foto del evento", activity_photo_description: "Foto histórica del evento",
     activity_photo_unavailable: "La foto histórica seleccionada no está disponible.",
     activity_photo_verification: "Verifica el acceso en la app oficial de Verisure.", activity_photo_paused: "Verisure está limitando temporalmente las consultas.",
+    activity_detections_open: "Ver foto con detecciones", activity_detections_title: "Detecciones informadas",
+    activity_detections_empty: "Verisure no informa de detecciones en esta foto.", activity_detections_unavailable: "Las detecciones de esta foto no están disponibles.",
+    detection_kinds: { person: "Persona", pet: "Animal", bus: "Autobús", bicycle: "Bicicleta", car: "Coche", machinery: "Maquinaria",
+      motorcycle: "Motocicleta", truck: "Camión", unknown: "Detección desconocida" },
     inbox_mark_read: "Marcar como leído", inbox_mark_unread: "Marcar como no leído", inbox_read_review: "Estado de lectura del buzón",
     inbox_confirm: "Confirmo el cambio en Verisure", cancel: "Cancelar", send: "Enviar SMS", phone: "Teléfono de verificación", otp: "Código SMS de seis dígitos",
     verify: "Verificar y guardar", inbox_read_input_invalid: "Comprueba la opción seleccionada o el código.",
@@ -92,6 +101,10 @@ export function historyView({ selected, model, language, formatTime, button, onR
     const description = activityEventDescription(row.kind, language);
     const target = photoTargets?.get(row.reference);
     const opened = photo?.selection.reference === row.reference ? photo : null;
+    const reading = opened?.rows;
+    const detections = reading?.detections;
+    const detectionStatus = { empty: m.activity_detections_empty, unavailable: m.activity_detections_unavailable,
+      verification: m.activity_photo_verification, paused: m.activity_photo_paused };
     return html`<dl>
       <dt>${m.type}</dt><dd>${description ? html`${description} <small>(${m.code} ${row.kind})</small>` : row.kind ?? m.unknown}</dd>
       ${row.actor !== null ? html`<dt>${m.actor}</dt><dd>${row.actor}</dd>` : ""}
@@ -100,11 +113,21 @@ export function historyView({ selected, model, language, formatTime, button, onR
     </dl>
     ${target ? button(m.activity_photo_open, () => onPhoto(target), busy)
       : row.has_media === true ? html`<p>${m.media_note}</p>` : ""}
+    ${target && selected.activity_photo_detections === true ? button(m.activity_detections_open, () => onPhoto(target, true), busy) : ""}
     ${opened ? html`
       ${button(m.activity_photo_hide, onPhotoHide)}
       ${opened.pending ? html`<p role="status">${m.pending}</p>` : ""}
       ${opened.error ? html`<p role="alert">${m[opened.error]}</p>` : ""}
-      ${opened.rows ? html`<div class="incident-gallery"><img src=${opened.rows} alt=${m.activity_photo_description} /></div>` : ""}
+      ${reading ? html`<div class="activity-still">
+        <img src=${reading.image} alt=${m.activity_photo_description} />
+        ${detections?.boxes.map(box => html`<span aria-hidden="true" class="activity-detection-box"
+          style=${styleMap({ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%` })}>
+          <span>${m.detection_kinds[box.kind]}</span>
+        </span>`)}
+      </div>` : ""}
+      ${detections?.state === "reported" ? html`<ul aria-label=${m.activity_detections_title}>
+        ${detections.boxes.map(box => html`<li>${m.detection_kinds[box.kind]}</li>`)}
+      </ul>` : detections ? html`<p role="status">${detectionStatus[detections.state]}</p>` : ""}
     ` : ""}
     ${row.incident_reported === true ? html`<p>${m.incident_note}</p>` : ""}`;
   };

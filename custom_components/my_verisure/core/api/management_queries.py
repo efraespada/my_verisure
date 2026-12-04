@@ -40,6 +40,12 @@ ACTIVITY_PHOTO = Query(
     "numinst: $numinst, device: $device, panel: $panel, zoneId: $zoneId, idSignal: $idSignal",
     "idSignal deviceCode image", operation_name="mkGetThumbnail", response_limit=3 * 1024 * 1024,
 )
+ACTIVITY_DETECTIONS = Query(
+    "xSGetDetectionMetadata", "numinst: String!, zoneId: String, idSignal: String",
+    "numinst: $numinst, zoneId: $zoneId, idSignal: $idSignal",
+    "res status idSignal zoneId images { results { level type bbox { coordinateX coordinateY width height } } }",
+    operation_name="mkGetDetectionMetadata", response_limit=64 * 1024,
+)
 KEY_ACTIVITY = Query(
     "xSActV2",
     f"{_NUMINST}, panel: String, offset: Int, numRows: Int, timeFilter: TimeFilter!, "
