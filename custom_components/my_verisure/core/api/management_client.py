@@ -17,7 +17,10 @@ from ..application.device_inventory import InventoryDevice
 from ..application.legacy_installation_users import LEGACY_USERS_UNAVAILABLE, LegacyUsersScope, LegacyUsersView, legacy_users_view
 from ..application.smart_lock_status import SMART_LOCK_STATUS_UNAVAILABLE, SmartLockStatus, SmartLockStatusScope, smart_lock_status
 from ..application.system_information import SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationScope, system_information
-from ..application.svk_sound import SVK_SOUND_UNAVAILABLE, SvkSoundLevels, SvkSoundScope, svk_sound_levels
+from ..application.svk_sound import (
+    SVK_SOUND_UNAVAILABLE, SvkSoundReview, SvkSoundScope, SvkSoundSettings, SvkSoundSnapshot,
+    SvkSoundUnconfirmed, svk_sound_snapshot,
+)
 from ..application.conectame_status import CONECTAME_STATUS_UNAVAILABLE, ConectameStatus, ConectameStatusScope, conectame_status
 from ..application.legacy_program_activation import (
     LegacyProgramActivation, LegacyProgramDefinitionEdit, legacy_programs, weekly_program_intent,
@@ -53,7 +56,7 @@ from ..application.remote_revision import (
     REPORT_UNAVAILABLE, RemoteRevisionRead, RemoteRevisionReportRead, remote_revision, report_contents,
 )
 from ..application.exceptions import (
-    MyVerisureAuthenticationError, MyVerisureServiceBlockedError,
+    MyVerisureAuthenticationError, MyVerisureError, MyVerisureServiceBlockedError,
 )
 from ..application.key_rename import KeyRenameChallenge, KeyRenameIntent, KeyRenameVerificationRequired
 from ..application.key_assignment import KeyAssignmentRequest, KeyAssignmentResult, KeyAssignmentReview, KeyAssignmentSms
@@ -350,14 +353,45 @@ class ManagementClient(BaseClient):
 
     async def svk_sound_levels(
         self, context: ManagementContext, scope: SvkSoundScope, reference: str, guard: Callable[[], None],
-    ) -> SvkSoundLevels:
+    ) -> SvkSoundSnapshot:
         target = scope.target(reference)
         wire = self._private_management_wire(context, scope, guard)
         try:
             async with asyncio.timeout(_OPERATION_SECONDS):
-                return svk_sound_levels(await wire.read(q.SVK_SOUND, zoneId=target.zone, guard=guard), target)
+                return svk_sound_snapshot(await wire.read(q.SVK_SOUND, zoneId=target.zone, guard=guard), target)
         except TimeoutError:
             raise ManagementError(SVK_SOUND_UNAVAILABLE) from None
+
+    async def change_svk_sound(
+        self, context: ManagementContext, review: SvkSoundReview, desired: SvkSoundSettings, guard: Callable[[], None],
+    ) -> tuple[SvkSoundSnapshot, bool]:
+        target = review.scope.target(review.target)
+        wire = self._private_management_wire(context, review.scope, guard)
+        attempted = accepted = False
+        try:
+            async with asyncio.timeout(_OPERATION_SECONDS):
+                current = svk_sound_snapshot(await wire.read(q.SVK_SOUND, zoneId=target.zone, guard=guard), target)
+                values = review.variables(current, desired)
+                if current.levels == desired:
+                    return current, False
+                attempted = True
+                initial = await wire.read(q.SET_SVK_SOUND, expect_result=False, guard=guard, zoneId=target.zone, input=values)
+                accepted = initial.get("res") in ("OK", "WAIT")
+                await wire.wait_for_completion(initial, q.SVK_SOUND_STATUS, {}, accept_immediate=True, guard=guard)
+                observed = svk_sound_snapshot(await wire.read(q.SVK_SOUND, zoneId=target.zone, guard=guard), target)
+        except ManagementVerificationRequired as exc:
+            if not accepted:
+                raise
+            raise ManagementVerificationRequired(sms=exc.reason == "sms_verification_required", operation_accepted=True) from None
+        except MyVerisureServiceBlockedError:
+            raise
+        except (MyVerisureError, TimeoutError):
+            if attempted:
+                raise SvkSoundUnconfirmed("Read the keypad sound levels before retrying") from None
+            raise ManagementError(SVK_SOUND_UNAVAILABLE) from None
+        if observed.levels != desired or observed.serial != current.serial:
+            raise SvkSoundUnconfirmed("Verisure did not confirm the requested keypad sound levels")
+        return observed, True
 
     async def conectame_status(
         self, context: ManagementContext, scope: ConectameStatusScope, guard: Callable[[], None],
@@ -1876,6 +1910,7 @@ class _ManagementRequest:
 
     async def wait_for_completion(
         self, initial: Mapping[str, Any], status: q.Query, values: Mapping[str, Any], *, accept_immediate: bool,
+        guard: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         reference = initial.get("referenceId")
         if accept_immediate and initial.get("res") == "OK" and reference is None:
@@ -1885,7 +1920,7 @@ class _ManagementRequest:
         for counter in range(1, _MAX_POLLS + 1):
             result = await self._send(status, {
                 **values, "referenceId": reference, "counter": counter,
-            })
+            }, guard=guard)
             if result.get("res") == "OK":
                 return result
             if result.get("res") != "WAIT":

@@ -60,7 +60,7 @@ def async_discover_svk_sound(entry: ConfigEntry, add: AddEntitiesCallback) -> No
     @callback
     def registry_changed(event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
         device = registry.async_get(event.data["device_id"])
-        if device is not None and entry.entry_id in device.config_entries:
+        if device is not None and device.config_entry_id == entry.entry_id:
             reconcile()
 
     reconcile()

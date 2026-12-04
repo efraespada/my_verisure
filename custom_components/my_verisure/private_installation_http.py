@@ -1,7 +1,10 @@
 """Shared admission for authenticated, uncacheable installation responses."""
 
+import asyncio
 from collections.abc import Callable
+import json
 import re
+from typing import Any
 
 from aiohttp import web
 from homeassistant.components.http import KEY_HASS_USER, HomeAssistantView
@@ -11,6 +14,32 @@ from .coordinator import MyVerisureDataUpdateCoordinator
 from .management_websocket import entry_coordinator
 
 NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _unique_json_members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate JSON member")
+    return result
+
+
+async def read_private_settings_body(request: web.Request) -> dict[str, Any]:
+    """Read a bounded JSON object with unambiguous fields."""
+    if request.content_type != "application/json":
+        raise web.HTTPBadRequest(headers=NO_STORE)
+    try:
+        async with asyncio.timeout(10):
+            try:
+                await request.content.readexactly(513)
+            except asyncio.IncompleteReadError as exc:
+                payload = json.loads(exc.partial.decode("utf-8"), object_pairs_hook=_unique_json_members)
+            else:
+                raise web.HTTPBadRequest(headers=NO_STORE)
+    except (TimeoutError, UnicodeError, ValueError, RecursionError):
+        raise web.HTTPBadRequest(headers=NO_STORE) from None
+    if not isinstance(payload, dict):
+        raise web.HTTPBadRequest(headers=NO_STORE)
+    return payload
 
 
 def require_private_reference(request: web.Request, header: str, length: int) -> str:

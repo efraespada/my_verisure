@@ -68,7 +68,8 @@ from .core.application.system_information import (
     SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationRepository, SystemInformationScope,
 )
 from .core.application.svk_sound import (
-    SVK_SOUND_UNAVAILABLE, SvkSoundLevels, SvkSoundRepository, SvkSoundScope, svk_sound_targets,
+    SVK_SOUND_EXPIRED, SVK_SOUND_UNAVAILABLE, SvkSoundLevels, SvkSoundRepository, SvkSoundReview,
+    SvkSoundScope, SvkSoundSettings, SvkSoundSnapshot, svk_sound_targets,
 )
 from .core.application.conectame_status import (
     CONECTAME_STATUS_UNAVAILABLE, ConectameStatus, ConectameStatusRepository, ConectameStatusScope,
@@ -226,6 +227,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         self._operation_state: ProviderOperationState | None = None
         self._contact_language_review: ContactLanguageReview | None = None
         self._installation_alias_review: InstallationAliasReview | None = None
+        self._svk_sound_review: SvkSoundReview | None = None
         
         project_root = Path(hass.config.path(STORAGE_DIR)) / f"my_verisure_{entry.entry_id}"
         session_file = project_root / "data" / "session.json"
@@ -1010,7 +1012,10 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             return None
 
     @_entry_operation
-    async def async_svk_sound_levels(self, binding: str, reference: str, user_allowed: Callable[[], bool]) -> SvkSoundLevels:
+    async def async_svk_sound_levels(
+        self, binding: str, reference: str, actor: str, user_allowed: Callable[[], bool],
+        update: tuple[str, SvkSoundSettings] | None = None,
+    ) -> tuple[SvkSoundLevels, str | None, bool | None]:
         scope = self.svk_sound_scope()
         if scope is None or scope.binding != binding:
             raise ManagementError(SVK_SOUND_UNAVAILABLE)
@@ -1020,12 +1025,31 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             if not user_allowed() or self.svk_sound_scope() != scope:
                 raise ManagementError(SVK_SOUND_UNAVAILABLE)
 
-        async def read() -> SvkSoundLevels:
+        async def execute() -> tuple[SvkSoundSnapshot, bool | None]:
             repository = self.composition_root.get(cast(type[SvkSoundRepository], SvkSoundRepository))
             context = self._private_installation_context(SVK_SOUND_UNAVAILABLE)
-            return await repository.svk_sound_levels(context, scope, reference, guard)
+            if update is None:
+                self._svk_sound_review = None
+                return await repository.svk_sound_levels(context, scope, reference, guard), None
+            review = self._svk_sound_review
+            if review is None:
+                raise ManagementError(SVK_SOUND_EXPIRED)
+            token, desired = update
+            review.require(scope, reference, actor, token, monotonic())
+            self._svk_sound_review = None
 
-        return await self._async_read_private_installation(guard, read)
+            def require_current_review() -> None:
+                guard()
+                if monotonic() >= review.deadline:
+                    raise ManagementError(SVK_SOUND_EXPIRED)
+
+            return await repository.change_svk_sound(context, review, desired, require_current_review)
+
+        snapshot, changed = await self._async_read_private_installation(guard, execute)
+        token = token_hex(16) if snapshot.editable else None
+        if token is not None:
+            self._svk_sound_review = SvkSoundReview(token, scope, reference, actor, snapshot.fingerprint(), monotonic() + 300)
+        return snapshot.levels, token, changed
 
     @callback
     def conectame_status_scope(self) -> ConectameStatusScope | None:
@@ -2561,6 +2585,7 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         self._closing = True
         self._contact_language_review = None
         self._installation_alias_review = None
+        self._svk_sound_review = None
         owner = self.__dict__.get("_cleanup_task")
         if owner is None:
             owner = asyncio.create_task(self._async_cleanup_owned(), name="my_verisure_entry_cleanup")

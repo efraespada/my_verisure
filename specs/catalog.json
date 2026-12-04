@@ -457,7 +457,7 @@
       "id": "installation-and-device-settings",
       "title": "Installation, panel, sensor and network settings",
       "status": "draft",
-      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and manual WPA2. Shared delay controls and private Wi-Fi panel/native access have synthetic acceptance, including scope, expiry, independent-form conflicts and readback. Household FAST reads are verified. Writes and partitioned-panel validation remain open. Private installation alias reads, changes and restoration use service 90 with a minimized identity-checked read and one scoped mutation. Service 94 has a private native/panel read of the official panel type, version and installation date. Service 508 has a private installation/keypad/panel view of configured SVK entry/exit, general and voice levels, with one query for the selected keypad and synthetic acceptance. Authenticated household grants, SVK hardware and equivalent timing remain pending.",
+      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and manual WPA2. Shared delay controls and private Wi-Fi panel/native access have synthetic acceptance, including scope, expiry, independent-form conflicts and readback. Household FAST reads are verified. Writes and partitioned-panel validation remain open. Private installation alias reads, changes and restoration use service 90. Service 94 has a private native/panel read of the official panel type, version and installation date. Service 508 provides interactive SVK entry/exit, general and voice settings from the installation and keypad. A single-use review, preflight, provider completion and independent readback have synthetic acceptance. Authenticated household grants, eligible SVK hardware and equivalent timing remain pending.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-04",
       "specs": [
@@ -538,7 +538,9 @@
         "docs/validation/2026-12-04-system-information.md",
         "docs/superpowers/plans/2026-12-04-system-information.md",
         "docs/validation/2026-12-04-svk-sound-levels.md",
-        "docs/superpowers/plans/2026-12-04-svk-sound-levels.md"
+        "docs/superpowers/plans/2026-12-04-svk-sound-levels.md",
+        "docs/validation/2026-12-04-svk-sound-edit.md",
+        "docs/superpowers/plans/2026-12-04-svk-sound-edit.md"
       ]
     },
     {

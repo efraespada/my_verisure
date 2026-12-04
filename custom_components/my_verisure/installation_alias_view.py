@@ -1,8 +1,5 @@
 """Private HTTP contract for the remote alias of one installation."""
 
-import asyncio
-import json
-
 from aiohttp import web
 from homeassistant.components.http import KEY_HASS_USER
 
@@ -10,26 +7,15 @@ from .core.application.exceptions import MyVerisureError, MyVerisureServiceBlock
 from .core.application.installation_alias import InstallationAliasUnconfirmed, installation_alias_input
 from .core.application.management import ManagementError
 from .core.application.management_access import ManagementVerificationRequired
-from .private_installation_http import NO_STORE, PrivateInstallationView, require_private_reference
+from .private_installation_http import NO_STORE, PrivateInstallationView, read_private_settings_body, require_private_reference
 
 
 async def _read_alias(request: web.Request) -> str:
-    if request.content_type != "application/json":
+    payload = await read_private_settings_body(request)
+    if payload.keys() != {"alias"}:
         raise web.HTTPBadRequest(headers=NO_STORE)
     try:
-        async with asyncio.timeout(10):
-            try:
-                await request.content.readexactly(513)
-            except asyncio.IncompleteReadError as exc:
-                payload = json.loads(exc.partial.decode("utf-8"), object_pairs_hook=list)
-            else:
-                raise web.HTTPBadRequest(headers=NO_STORE)
-    except (TimeoutError, UnicodeError, ValueError, RecursionError):
-        raise web.HTTPBadRequest(headers=NO_STORE) from None
-    if not isinstance(payload, list) or len(payload) != 1 or not isinstance(payload[0], tuple) or payload[0][0] != "alias":
-        raise web.HTTPBadRequest(headers=NO_STORE)
-    try:
-        return installation_alias_input(payload[0][1])
+        return installation_alias_input(payload["alias"])
     except ManagementError:
         raise web.HTTPBadRequest(headers=NO_STORE) from None
 

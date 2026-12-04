@@ -34,7 +34,7 @@ import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
 import { ConnectedCameraInventory, cameraCapabilities, cameraInventoryScope } from "./connected-camera-inventory.js";
 import { SmartLockStatusRead, smartLockStatusScope } from "./smart-lock-status.js";
 import { SystemInformationRead, systemInformationFields, systemInformationScope } from "./system-information.js";
-import { SvkSoundRead, svkSoundDevices, svkSoundFields, svkSoundPreset, svkSoundScope } from "./svk-sound.js";
+import { SvkSoundRead, svkSoundDevices, svkSoundFields, svkSoundOptions, svkSoundPreset, svkSoundScope } from "./svk-sound.js";
 import { ConectameStatusRead, conectameStatusScope } from "./conectame-status.js";
 import { activityEventDescription } from "./activity-event-description.js";
 import { panelPowerModel } from "./panel-power.js";
@@ -122,9 +122,13 @@ const messages = {
     svk_sound_high: "High",
     svk_sound_very_high: "Very high",
     svk_sound_received: "Received by Home Assistant",
-    svk_sound_unavailable: "The sound levels could not be read.",
+    svk_sound_save: "Save sound levels",
+    svk_sound_saved: "Verisure confirmed the saved sound levels.",
+    svk_sound_unavailable: "The sound levels are unavailable. Read the keypad again before editing.",
     svk_sound_verification: "Verify access in the official Verisure app.",
-    svk_sound_paused: "Verisure is temporarily limiting requests.",
+    svk_sound_verify_result: "Verify access in the official Verisure app and read the keypad before trying again.",
+    svk_sound_unconfirmed: "Verisure could not confirm the change. Read the keypad before trying again.",
+    svk_sound_paused: "Verisure is temporarily limiting requests. Read the keypad once requests resume.",
     conectame_status: "Conéctame service status",
     conectame_status_read: "Read Conéctame status",
     conectame_status_hide: "Hide Conéctame status",
@@ -534,9 +538,13 @@ const messages = {
     svk_sound_high: "Alto",
     svk_sound_very_high: "Muy alto",
     svk_sound_received: "Recibido en Home Assistant",
-    svk_sound_unavailable: "No se pudieron consultar los niveles de sonido.",
+    svk_sound_save: "Guardar niveles de sonido",
+    svk_sound_saved: "Verisure ha confirmado los niveles guardados.",
+    svk_sound_unavailable: "Los niveles no están disponibles. Vuelve a consultar el teclado antes de editar.",
     svk_sound_verification: "Verifica el acceso en la app oficial de Verisure.",
-    svk_sound_paused: "Verisure está limitando temporalmente las consultas.",
+    svk_sound_verify_result: "Verifica el acceso en la app de Verisure y consulta el teclado antes de volver a intentarlo.",
+    svk_sound_unconfirmed: "Verisure no ha podido confirmar el cambio. Consulta el teclado antes de volver a intentarlo.",
+    svk_sound_paused: "Verisure está limitando temporalmente las consultas. Consulta el teclado cuando se reanuden.",
     conectame_status: "Estado del servicio Conéctame",
     conectame_status_read: "Consultar estado de Conéctame",
     conectame_status_hide: "Ocultar estado de Conéctame",
@@ -2056,15 +2064,32 @@ class MyVerisurePanel extends LitElement {
       ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
       <div class="grid">${devices.map(device => {
         const rows = state?.rows?.reference === device.reference ? state.rows : null;
+        const draft = state?.draft ?? rows?.levels;
+        const isCurrent = () => !this._privateActive() && this._controller.state.selected === selected;
         return html`<my-verisure-card-v1 id=${"svk-sound-" + device.reference.slice(9)}
           .state=${cardState({ title: device.alias ?? this._t("svk_sound_keypad"), headingLevel: 3 })}>
           ${this._button(this._t("svk_sound_read"), () => {
-            if (!this._privateActive() && this._controller.state.selected === selected) this._svkSound.readKeypad(selected, device.reference);
-          }, busy)}
+            if (isCurrent()) this._svkSound.readKeypad(selected, device.reference);
+          }, busy || state?.pending)}
           ${rows ? html`<div aria-live="polite"><dl class="routine-details">${svkSoundFields.map(field => {
             const level = rows.levels[field], preset = svkSoundPreset(field, level);
             return html`<dt>${this._t("svk_sound_" + field)}</dt><dd>${preset ? `${this._t("svk_sound_" + preset)} · ${level} dB` : this._t("system_information_unknown")}</dd>`;
-          })}</dl><p>${this._t("svk_sound_received")}${this._time(rows.receivedAt)}</p></div>` : ""}
+          })}</dl><p>${this._t("svk_sound_received")}${this._time(rows.receivedAt)}</p>
+            ${rows.changed ? html`<p role="status">${this._t("svk_sound_saved")}</p>` : ""}
+          </div>` : ""}
+          ${rows?.review ? html`<div class="routine-inputs">
+            ${svkSoundFields.map(field => html`<label>${this._t("svk_sound_" + field)}
+              <select .value=${String(draft[field])} ?disabled=${busy} @change=${event => {
+                if (isCurrent()) this._svkSound.edit(selected, rows.review, field, Number(event.target.value));
+              }}>
+                ${svkSoundOptions(field).map(({ level, preset }) => html`
+                  <option value=${level} ?selected=${draft[field] === level}>${this._t("svk_sound_" + preset)} · ${level} dB</option>`)}
+              </select>
+            </label>`)}
+            ${this._button(this._t("svk_sound_save"), () => {
+              if (isCurrent()) this._svkSound.save(selected, rows.review);
+            }, busy || svkSoundFields.every(field => draft[field] === rows.levels[field]))}
+          </div>` : ""}
         </my-verisure-card-v1>`;
       })}</div>
     </section>`;

@@ -60,6 +60,14 @@ SVK_SOUND = Query(
     "xSGetSVKConfig", "numinst: String!, zoneId: String!", "numinst: $numinst, zoneId: $zoneId",
     "res zoneId serialNumber beepsEntryExitFeedbackDb soundsDb voiceDb",
 )
+SET_SVK_SOUND = Query(
+    "xSUpdateSVKConfig", "numinst: String!, zoneId: String!, input: XSUpdateSVKConfigInput!",
+    "numinst: $numinst, zoneId: $zoneId, input: $input", "res referenceId", mutation=True,
+)
+SVK_SOUND_STATUS = Query(
+    "xSUpdateSVKConfigStatus", "numinst: String!, referenceId: String!, counter: Int!",
+    "numinst: $numinst, referenceId: $referenceId, counter: $counter",
+)
 CONECTAME_STATUS = Query("xSGetUnprotectedHomeConf", fields="status")
 LAST_REMOTE_REVISION = Query(
     "xSGetLastRemoteRevision", "numinst: String!, instIBS: String!",

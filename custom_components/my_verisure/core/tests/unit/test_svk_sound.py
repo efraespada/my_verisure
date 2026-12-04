@@ -8,7 +8,8 @@ from custom_components.my_verisure.core.api.mappers.device_mapper import device_
 from custom_components.my_verisure.core.api.models.dto.device_dto import DeviceDTO
 from custom_components.my_verisure.core.application.management import ManagementContext, ManagementError
 from custom_components.my_verisure.core.application.svk_sound import (
-    SvkSoundScope, SvkSoundTarget, svk_sound_levels, svk_sound_targets,
+    SvkSoundReview, SvkSoundScope, SvkSoundSnapshot, SvkSoundTarget, svk_sound_levels,
+    svk_sound_settings, svk_sound_snapshot, svk_sound_targets,
 )
 
 
@@ -93,3 +94,40 @@ def test_project_only_known_level_settings_and_reject_wrong_hardware():
     for payload in ({**raw, "zoneId": "VV08"}, {**raw, "serialNumber": "changed"}, {"zoneId": "VV09"}):
         with pytest.raises(ManagementError):
             svk_sound_levels(payload, target)
+
+
+PRESETS = {"entry_exit": 62, "general": 77, "voice": 90}
+
+
+@pytest.mark.parametrize("invalid", [None, [], {}, {**PRESETS, "extra": 1}, {**PRESETS, "entry_exit": True},
+                                      {**PRESETS, "general": 82}, {**PRESETS, "voice": "90"}, {**PRESETS, "voice": None}])
+def test_write_accepts_only_the_three_exact_presets(invalid):
+    assert svk_sound_settings(PRESETS) == PRESETS
+    with pytest.raises(ManagementError):
+        svk_sound_settings(invalid)
+
+
+def test_review_binds_the_exact_reported_keypad_levels_and_one_current_actor():
+    target = SvkSoundTarget("physical_" + "1" * 64, "VV09", None)
+    payload = {"zoneId": "VV09", "serialNumber": "serial", "beepsEntryExitFeedbackDb": 62, "soundsDb": 77, "voiceDb": 90}
+    snapshot = svk_sound_snapshot(payload, target)
+    assert snapshot == SvkSoundSnapshot(PRESETS, "serial") and snapshot.editable
+    assert not svk_sound_snapshot({**payload, "serialNumber": ""}, target).editable
+    assert not svk_sound_snapshot({**payload, "voiceDb": 85}, target).editable
+    scope = SvkSoundScope("scope", (target,))
+    review = SvkSoundReview("token", scope, target.reference, "actor", snapshot.fingerprint(), 10.0)
+    desired = svk_sound_settings({**PRESETS, "entry_exit": 85})
+    assert review.variables(snapshot, desired) == {"beepsEntryExitFeedbackDb": 85, "soundsDb": 77, "voiceDb": 90}
+    args = [scope, target.reference, "actor", "token", 9.0]
+    review.require(*args)
+    for index, value in enumerate((replace(scope, binding="another"), "another-device", "another-actor", "another-token", 10.0)):
+        changed = args.copy()
+        changed[index] = value
+        with pytest.raises(ManagementError):
+            review.require(*changed)
+    for observed in (replace(snapshot, serial="replaced"), replace(snapshot, levels={**PRESETS, "voice": 82})):
+        with pytest.raises(ManagementError):
+            review.variables(observed, desired)
+    incomplete = replace(snapshot, serial=None)
+    with pytest.raises(ManagementError):
+        replace(review, baseline=incomplete.fingerprint()).variables(incomplete, desired)

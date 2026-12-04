@@ -98,8 +98,11 @@ Con Gestión de la instalación habilitada y un teclado SVK compatible, pulsa
 Elige **Consultar niveles de sonido** en el teclado que quieras revisar. HA
 muestra los ajustes de entrada y salida, sonidos generales y voz que informa
 Verisure. La hora indica cuándo llegó la lectura y esta caduca a los cinco
-minutos. Esta vista es de consulta. El timbre de un contacto se gestiona por
-separado. [Evidencia de la consulta](../validation/2026-12-04-svk-sound-levels.md)
+minutos. Si Verisure informa de los tres niveles y se puede identificar el
+teclado, elige los valores y pulsa **Guardar niveles de sonido**. HA confirma
+el cambio al volver a leer los niveles. Si el guardado queda sin confirmar,
+consulta el teclado antes de volver a intentarlo. El timbre de un contacto se
+gestiona por separado. [Consulta](../validation/2026-12-04-svk-sound-levels.md) · [Edición](../validation/2026-12-04-svk-sound-edit.md)
 
 ## Alimentación del panel Verisure
 
