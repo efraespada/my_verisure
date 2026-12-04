@@ -11,6 +11,7 @@ from typing import NotRequired, Protocol, TypedDict
 
 from .activity_detections import IMAGE_METADATA_SERVICE
 from .incident_detections import IncidentDetections
+from .incident_event_context import IncidentEventContext, incident_event_context
 from .incident_occupancy_report import OccupancyReport, prepare_occupancy_report
 from .management import LEGACY_PANELS, PARTITION_PANELS, ManagementContext, ManagementError
 
@@ -23,21 +24,6 @@ _MEDIA_ID = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 _PHOTO_TEMPLATES = frozenset({"F1-Imagen-Fotodetector", "F3-Imagen-Informe"})
 _SELECTION_SECONDS = 300
 _MAX_ROSTERS = 8
-_EVENT_KINDS = {
-    "F1-DX": "disarmed",
-    "F1-DX-FAST-MYVERISURE": "disarmed",
-    "F1-Intrusion": "intrusion_signal",
-    "F1-Imagen-Fotodetector": "camera_detection",
-    "F3-Imagen-Informe": "camera_report",
-    "F1-Wifi-Sensing": "wifi_sensing",
-    "F2-Contacts-round": "contact_round",
-    "F2-Verify-1": "verification",
-    "F2-Verify-2": "verification",
-    "F2-Close-Incident": "closed",
-    "F3-Guardian": "guard_service",
-    "F3-Police": "police",
-    "F3-Incoming": "incoming_contact",
-}
 
 
 @dataclass(frozen=True, repr=False)
@@ -83,6 +69,7 @@ class IncidentHistoryObservation:
 class IncidentEvent(TypedDict):
     date: int | None
     kind: str
+    context: NotRequired[IncidentEventContext]
 
 
 class IncidentEventView(IncidentEvent):
@@ -198,8 +185,11 @@ def incident_detail_observation(payload: object, number: int, panel: str) -> Inc
         if (date := _unix_time(row.get("incidenceDate"))) is not None:
             dates.add(date)
         template = row.get("template")
-        kind = _EVENT_KINDS.get(template, "other") if isinstance(template, str) else "other"
-        events.append(IncidentObservedEvent({"date": _unix_time(row.get("date")), "kind": kind}, _photo_id(row, template)))
+        kind, context = incident_event_context(row, template)
+        event: IncidentEvent = {"date": _unix_time(row.get("date")), "kind": kind}
+        if context:
+            event["context"] = context
+        events.append(IncidentObservedEvent(event, _photo_id(row, template)))
         rows.append(row)
     if len(dates) > 1:
         raise ManagementError(INCIDENT_HISTORY_UNAVAILABLE)
@@ -277,7 +267,7 @@ class IncidentSelections:
                 photo = references.get(observed.media_id)
                 if photo is None:
                     photo = references[observed.media_id] = token_hex(16)
-            visible.append({"date": observed.event["date"], "kind": observed.event["kind"], "photo_reference": photo})
+            visible.append({**observed.event, "photo_reference": photo})
         roster.detail = incident
         roster.photos = {ref: media_id for media_id, ref in references.items()}
         roster.report = None

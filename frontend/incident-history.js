@@ -1,12 +1,9 @@
 import { PrivateInstallationRead, privateInstallationScope } from "./private-installation-read.js";
 import { exact } from "./private-rest-flow.js";
 import { detectionBoxes, detectionStates } from "./image-detections.js";
+import { incidentKinds, validIncidentContext } from "./incident-events.js";
 
 const errors = { 409: "incidents_intervention", 503: "incidents_paused", unavailable: "incidents_unavailable" };
-const kinds = new Set([
-  "disarmed", "intrusion_signal", "camera_detection", "camera_report", "wifi_sensing", "contact_round", "verification",
-  "closed", "guard_service", "police", "incoming_contact", "other",
-]);
 const validDate = date => date === null || (Number.isInteger(date) && date > 0 && date <= 253402300799);
 const validReference = reference => typeof reference === "string" && /^[a-f0-9]{32}$/.test(reference);
 const MAX_GALLERY_ENCODED = 4 * (Math.ceil(2 * 1024 * 1024 / 3) + 8);
@@ -79,10 +76,9 @@ export class IncidentHistory extends PrivateInstallationRead {
         if (report !== undefined) fields.push("report_reference");
         if (!exact(result, fields) || result.reference !== reference || report !== undefined && !validReference(report)
           || !validDate(result.incidence_date) || !Array.isArray(result.events) || !result.events.length
-          || result.events.length > 256 || result.events.some(row => !exact(row, ["date", "kind", "photo_reference"])
-            || !validDate(row.date) || !kinds.has(row.kind)
-            || (row.photo_reference !== null && !validReference(row.photo_reference)))) throw Error("incident_detail_unavailable");
-        return { date: result.incidence_date, events: result.events.map(row => ({ ...row })),
+          || result.events.length > 256 || result.events.some(row => !validEvent(row))) throw Error("incident_detail_unavailable");
+        return { date: result.incidence_date, events: result.events.map(row => row.context
+          ? { ...row, context: { ...row.context } } : { ...row }),
           ...(report === undefined ? {} : { report }) };
       },
     });
@@ -192,4 +188,13 @@ export class IncidentHistory extends PrivateInstallationRead {
       if (current()) { target.pending = false; this.changed(); }
     }
   }
+}
+
+function validEvent(row) {
+  const fields = ["date", "kind", "photo_reference"];
+  const context = row?.context;
+  if (context !== undefined) fields.push("context");
+  return exact(row, fields) && validDate(row.date) && incidentKinds.has(row.kind)
+    && (row.photo_reference === null || validReference(row.photo_reference))
+    && (context === undefined || validIncidentContext(row.kind, context));
 }

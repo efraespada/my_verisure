@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import re
 
+from .incident_event_context import INTERFACE_CODES, USER_DEVICE_CODES, incident_zone_family
 from .management import PARTITION_PANELS, ManagementError
 
 OCCUPANCY_EVENT = "F2-Ocupacion"
@@ -45,27 +46,6 @@ _DESCRIPTIONS = {
     _IMAGE_REPORT: ("Imagen de la incidencia", "Se incorporó una imagen al informe."),
     "CorrectVerificationEvent": ("Comprobación del vigilante", "El vigilante no observó señales de intrusión."),
     "F1-Wifi-Sensing": ("Detección Wi-Fi", "Un especialista está revisando las señales Wi-Fi."),
-}
-_USER_DEVICE = {
-    "RR": "mando", "PC": "código PIN", "TI": "llave", "BT": "botón del mando",
-    "HF": "mando manos libres", "CU": "panel de control",
-}
-_INTERFACE = {
-    "KF": "mando", "TI": "lector de llaves", "KV": "teclado", "VV": "teclado con voz",
-    "RR": "solicitud remota", "UU": "interfaz desconocida",
-}
-_ZONES = {
-    **dict.fromkeys(("XR", "YR", "YS", "VR"), "fotodetector"),
-    **dict.fromkeys(("CENT", "CE"), "panel de control"),
-    **dict.fromkeys(("SR", "MG"), "detector sísmico"),
-    **dict.fromkeys(("MC", "MR", "JS", "DDI"), "detector magnético"),
-    **dict.fromkeys(("TI", "TO", "TR", "VK"), "lector de llaves"),
-    **dict.fromkeys(("JX", "JZ", "J2", "J3"), "Sentinel"),
-    **dict.fromkeys(("YP", "XP", "PP", "MP", "QP"), "detector perimetral"),
-    **dict.fromkeys(("FR", "FR5"), "detector de humo"),
-    "ZR": "sirena", "FG": "ZeroVision", "FX": "Nox", "B3": "botón SOS",
-    "WR": "detector de agua", "V7": "videoportero", "VV": "teclado con voz", "KP": "teclado",
-    "VT": "Smart Dot", "DR": "cerradura", "QR": "detector de interior", "SP": "enchufe sensor",
 }
 
 
@@ -116,10 +96,10 @@ def _disarmed(
     row: Mapping[str, object], partitioned: bool, labels: dict[str, dict[str, str]],
 ) -> _Description:
     device, interface = row.get("userDeviceType"), row.get("interfaceType")
-    if isinstance(device, str) and device in _USER_DEVICE:
-        labels.setdefault("USERDEVICETYPE", {})[device] = _USER_DEVICE[device]
-    if isinstance(interface, str) and interface in _INTERFACE:
-        labels.setdefault("INTERFACETYPE", {})[interface] = _INTERFACE[interface]
+    if isinstance(device, str) and device in USER_DEVICE_CODES:
+        labels.setdefault("USERDEVICETYPE", {})[device] = USER_DEVICE_CODES[device][1]
+    if isinstance(interface, str) and interface in INTERFACE_CODES:
+        labels.setdefault("INTERFACETYPE", {})[interface] = INTERFACE_CODES[interface][1]
     selected = ""
     if partitioned:
         actor = "%USERNAME%"
@@ -145,11 +125,8 @@ def _descriptions(
     event = _Description(template, title, body)
     if template == _INTRUSION:
         zone = row.get("zone")
-        if isinstance(zone, str):
-            suffix = zone[-2:]
-            family = zone[:-2] if suffix.isascii() and suffix.isdecimal() and int(suffix) else zone
-            if text := _ZONES.get(family):
-                labels.setdefault("ZONE", {})[zone] = text
+        if isinstance(zone, str) and (family := incident_zone_family(zone)) is not None:
+            labels.setdefault("ZONE", {})[zone] = family[1]
         presence = _Description("PresenseAnalysis", *_DESCRIPTIONS["PresenseAnalysis"])
         if row.get("modeDev") == "E_retardado":
             return (presence, event, _Description("Inmediate24h", *_DESCRIPTIONS["Inmediate24h"]))

@@ -78,7 +78,8 @@ def test_detail_retains_only_safe_events_and_reported_dates():
     assert detail.incidence_date == 1780000000
     assert [row.event for row in detail.events] == [
         {"date": None, "kind": "other"}, {"date": None, "kind": "other"},
-        {"date": 1780000120, "kind": "verification"}, {"date": 1780000100, "kind": "intrusion_signal"},
+        {"date": 1780000120, "kind": "verification", "context": {"verification_method": "panel"}},
+        {"date": 1780000100, "kind": "intrusion_signal"},
     ]
     assert all(row.media_id is None for row in detail.events)
     assert incident_detail_observation(rows[-1:], 31, "SDVFAST").incidence_date is None

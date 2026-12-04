@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { IncidentHistory, incidentHistoryScope } from "./incident-history.js";
+import { incidentEventText, incidentKinds } from "./incident-events.js";
 
 const scope = "b".repeat(64);
 const entry = { entry_id: "fixture", reason: null, incident_history_scope: scope };
@@ -81,7 +82,7 @@ test("detail only admits exact receipt, recognized event shape and terminal resu
     { ...timeline, events: [] }, { ...timeline, events: Array(257).fill(timeline.events[0]) },
     { ...timeline, events: [{ ...timeline.events[0], label: "private" }] },
     { ...timeline, events: [{ ...timeline.events[0], date: -1 }] }, { ...timeline, events: [{ ...timeline.events[0], kind: "unknown" }] },
-    { ...timeline, events: [{ ...timeline.events[0], photo_reference: "invalid" }] },
+    { ...timeline, events: [{ ...timeline.events[0], photo_reference: "invalid" }] }, { ...timeline, events: [null] },
     { ...timeline, report_reference: null }, { ...timeline, report_reference: "private" }]) {
     const model = new IncidentHistory(async path => ok(path.includes("/incident_history/") ? reply : result), () => {});
     await model.read(entry);
@@ -95,6 +96,51 @@ test("detail only admits exact receipt, recognized event shape and terminal resu
     await model.readDetail(entry, reference);
     assert.equal(model.state.detail.error, error);
     assert.equal(model.state.detail.value, null);
+  }
+});
+
+test("the authorized detail preserves bounded non-identifying context and labels it in both languages", async () => {
+  const photographed = { date: 1790000010, kind: "intrusion_signal", photo_reference: photo,
+    context: { device_family: "photo_detector", entry_delay: true } };
+  const events = [photographed, { date: null, kind: "disarmed", photo_reference: null,
+    context: { credential: "pin", interface: "keypad" } },
+  { date: null, kind: "contact_round", photo_reference: null, context: { contact_position: 3 } },
+  { date: null, kind: "verification", photo_reference: null, context: { verification_method: "landline" } },
+  { date: null, kind: "confirmed_intrusion", photo_reference: null }];
+  const model = new IncidentHistory(async path => ok(path.includes("/incident_history/") ? reply : { ...timeline, events }), () => {});
+  await model.read(entry);
+  await model.readDetail(entry, reference);
+  const selected = model.state.detail.value.events;
+  assert.deepEqual(selected, events);
+  assert.notEqual(selected[0].context, photographed.context);
+  assert.deepEqual(selected.map(event => incidentEventText(event, "es-ES")), [
+    "Señal de intrusión · Fotodetector · Retardo de entrada", "Sistema desconectado · Usó un PIN · Desde un teclado",
+    "Ronda de contactos · Contacto 3", "Verificación · Llamada al teléfono fijo", "Intrusión confirmada",
+  ]);
+  assert.equal(incidentEventText(selected[0], "en"), "Intrusion signal · Photo detector · Entry delay");
+  assert.equal(incidentEventText(selected[2]), "Contact round · Contact 3");
+  for (const kind of incidentKinds) {
+    assert.ok(incidentEventText({ kind }, "en") && incidentEventText({ kind }, "es"));
+  }
+});
+
+test("event context is exact, typed, and specific to the event kind", async () => {
+  const entries = [
+    ["disarmed", {}], ["disarmed", null], ["disarmed", []], ["disarmed", { credential: "private-name" }],
+    ["disarmed", { interface: true }], ["disarmed", { userName: "private" }],
+    ["disarmed", JSON.parse('{"__proto__":{"credential":"pin"}}')],
+    ["closed", { interface: "keypad" }], ["intrusion_signal", { entry_delay: false }],
+    ["intrusion_signal", { device_family: "YR09" }], ["disarmed", { device_family: "photo_detector" }],
+    ...[0, 7, 2.5, "3", true].map(contact_position => ["contact_round", { contact_position }]),
+    ["verification", { verification_method: "private" }], ["verification", { verification_method: "constructor" }],
+  ];
+  for (const [kind, context] of entries) {
+    const events = [{ ...timeline.events[0], kind, context }];
+    const model = new IncidentHistory(async path => ok(path.includes("/incident_history/") ? reply : { ...timeline, events }), () => {});
+    await model.read(entry);
+    await model.readDetail(entry, reference);
+    assert.equal(model.state.detail.value, null);
+    assert.equal(model.state.detail.error, "incident_detail_unavailable");
   }
 });
 

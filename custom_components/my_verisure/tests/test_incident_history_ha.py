@@ -85,7 +85,7 @@ async def incident_fixture(hass, installation, monkeypatch):
             assert query == (
                 "query xSSmartNotificationsIncidence($numinst: String!, $incidenceNumber: Int!) { "
                 "xSSmartNotificationsIncidence(numinst: $numinst, incidenceNumber: $incidenceNumber) "
-                "{ template incidenceNumber incidenceDate date mediaId type zone modeDev userName userDeviceType interfaceType } }"
+                "{ template incidenceNumber incidenceDate date mediaId type zone modeDev userName userDeviceType interfaceType eventId } }"
             )
             assert variables == {"numinst": "test", "incidenceNumber": DETAIL_NUMBER}
             assert options == {"response_limit": 256 * 1024}
@@ -423,6 +423,36 @@ async def test_obsolete_selection_stops_before_provider_dispatch(hass, hass_clie
         HEADER: scope, SELECTION_HEADER: reference,
     })
     assert response.status == 404 and len(calls) == before
+
+
+async def test_context_is_bounded_to_the_private_detail_and_uses_the_same_provider_request(hass, hass_client, incident_fixture, caplog):
+    entry, _, _, _, calls, behavior = incident_fixture
+    scope = incident_scope(hass, entry)
+    client = await hass_client()
+    reference = await select_incident(client, entry, scope, behavior)
+    common = {"incidenceNumber": DETAIL_NUMBER, "incidenceDate": 1780000000, "date": 1780000060}
+    behavior["detail"] = {"data": {DETAIL_ROOT: [
+        {**common, "template": "F1-DX", "userDeviceType": "PC", "interfaceType": "KV", "userName": "synthetic-private-person"},
+        {**common, "template": "F1-Intrusion", "zone": "YR09", "modeDev": "E_retardado", "area": "synthetic-private-room"},
+        {**common, "template": "F2-Contacts-round", "eventId": "22", "contactName": "synthetic-private-contact"},
+        {**common, "template": "F2-Verify-2"},
+        {**common, "template": "F3-Cancelacion-Real", "incomingComment": "synthetic-private-comment"},
+    ]}}
+    with caplog.at_level(logging.DEBUG):
+        response = await client.post(f"/api/my_verisure/incident_detail/{entry.entry_id}", headers={
+            HEADER: scope, SELECTION_HEADER: reference,
+        })
+        result = await response.json()
+    assert response.status == 200 and response.headers["Cache-Control"] == "no-store"
+    assert [(event["kind"], event.get("context")) for event in result["events"]] == [
+        ("confirmed_intrusion", None), ("verification", {"verification_method": "landline"}),
+        ("contact_round", {"contact_position": 3}),
+        ("intrusion_signal", {"device_family": "photo_detector", "entry_delay": True}),
+        ("disarmed", {"credential": "pin", "interface": "keypad"}),
+    ]
+    assert all(phrase not in repr(result) + caplog.text for phrase in ("synthetic-private", "YR09", "E_retardado"))
+    assert "contact_position" not in repr(management_catalog(hass, entry.entry_id))
+    assert len(calls) == 2 and all(value.startswith("query") for value in calls)
 
 
 @pytest.mark.parametrize("outcome,status", [("expired", 404), ("challenge", 409), ("pause", 503), ("wrong-incident", 404)])

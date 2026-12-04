@@ -628,7 +628,9 @@ envía un enlace de HA a esa misma sección.
 
 Pulsa **Consultar incidencias** para ver la fecha en UTC y el estado que informa
 Verisure. En una fila compatible, **Consultar detalle** muestra la secuencia
-de sucesos con su fecha en UTC. Si un suceso incluye imágenes compatibles,
+de sucesos con su fecha en UTC. Según el suceso, también muestra el tipo de
+credencial o dispositivo, si hubo retardo de entrada, la posición del contacto
+en el plan de acción o el canal de verificación. Si un suceso incluye imágenes compatibles,
 **Ver fotos históricas** abre su galería en el detalle. Con el permiso
 correspondiente, **Ver fotos con detecciones** muestra los recuadros que
 Verisure informa para cada imagen. **Ocultar fotos**
@@ -645,6 +647,7 @@ permiso y caducidad que al detalle.
 
 [Evidencia del historial](../validation/2026-12-03-incident-history.md)
 [Evidencia del detalle](../validation/2026-12-03-incident-detail.md)
+[Evidencia del contexto de los sucesos](../validation/2026-12-04-incident-event-context.md)
 [Evidencia de fotos históricas](../validation/2026-12-03-incident-photos.md)
 [Evidencia de detecciones en incidencias](../validation/2026-12-04-incident-detections.md)
 [Evidencia del informe de ocupación](../validation/2026-12-04-incident-occupancy-report.md)

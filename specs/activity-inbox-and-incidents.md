@@ -108,10 +108,13 @@ The detail route accepts an opaque roster reference from the same
 Home Assistant browser session. It rechecks current owner, installation,
 provider session and the exact selection before dispatch and after receipt.
 One bounded read produces an incident occurrence date and event times and
-classes. The provider number and private contact, free text, media and
+classes. Recognized templates also expose reported credential and interface
+categories, device family, positive entry delay, action-plan contact position
+and verification channel. The provider number and private contact, free text, media and
 location fields stay outside the detail response. Browser-session rosters
 expire after five minutes, and a fresh roster supersedes the earlier one.
 [Incident detail evidence](../docs/validation/2026-12-03-incident-detail.md)
+[Event context evidence](../docs/validation/2026-12-04-incident-event-context.md)
 
 The historical photo read requires a reference minted for an event in the
 latest selected incident detail. The adapter uses the authorized installation
@@ -159,6 +162,11 @@ reports unavailable, paused or verification required. [Detection overlay evidenc
 Label “Activity”, “Inbox message”, “Notice received” and “Verified result”. Show provider source, timestamps, uncertainty and pagination. If an inbox provider lacks supported transport, show “Inbox unavailable for this account or device”.
 
 The current panel distinguishes the supported ALARM/EVENT categories from native NEWS, and reported category counts from complete-mailbox totals. It shows literal bounded body/actor text and provider occurrence strings, with separate page receipt times. Supported group filters use the official static signal membership; dates retain provider wall-clock semantics. The installation timeline and focused key activity show English or Spanish descriptions for 129 known event types and keep the provider code visible. Power codes 25 and 26 use a direction-neutral description while code 509 and unknown event types retain their literal values. The native installation link opens the timeline without a provider request. [Activity descriptions](../docs/validation/2026-12-04-activity-event-descriptions.md)
+
+The selected incident uses English and Spanish event descriptions. It shows
+context from each event inline. An unrecognized context value leaves the event's
+time and category visible. Provider event dates and the existing photo and PDF
+selection remain in the same detail.
 
 **Open event photo** opens a reported GraphQL still directly in its eligible
 Activity record. Hide, expiry, navigation and permission loss remove the
@@ -216,6 +224,7 @@ Document source availability, observed category coverage, filter bounds and priv
 | HIST-2 | Actual HA history/continuation/expiry checks with the live notification hub and advanced event bus; no history replay or notification hint |
 | HIST-2–4, HIST-7 | Activity photo policy and HA route tests cover page provenance, bounded static image validation, invalidated reads and private delivery. A compiled panel fixture checks inline display, absence of a read on navigation and removal on permission loss. [Activity photo evidence](../docs/validation/2026-12-04-activity-photos.md) |
 | HIST-4, HIST-7 | Occupancy report constructor and private attachment route verify the template, event projection, scoped reference, PDF validation and concurrent request handling. [Occupancy report evidence](../docs/validation/2026-12-04-incident-occupancy-report.md) |
+| HIST-2–4, HIST-7 | Selected incident event context verifies exact template matches, allowlisted values and typed UI rendering with the existing single query and private access. [Event context evidence](../docs/validation/2026-12-04-incident-event-context.md) |
 
 ## 18. Implementation or maintenance sequence
 
@@ -230,6 +239,8 @@ The [Activity photo plan](../docs/superpowers/plans/2026-12-04-activity-photos.m
 tracks the separate timeline thumbnail delivery. The [occupancy report plan](../docs/superpowers/plans/2026-12-04-incident-occupancy-report.md)
 tracks the separate PDF. NEWS, deletion, Media Platform and the real-intrusion
 report retain their scoped acceptance gates.
+The [event context plan](../docs/superpowers/plans/2026-12-04-incident-event-context.md)
+records the contextual timeline delivery.
 
 ## 19. Definition of Done
 

@@ -49,6 +49,7 @@ import { ContactLanguage, contactLanguageScope } from "./contact-language.js";
 import { ActionPlans, actionPlanScope } from "./action-plans.js";
 import { LongTermSchedule, longTermScheduleScope } from "./long-term-schedule.js";
 import { IncidentHistory, incidentHistoryScope } from "./incident-history.js";
+import { incidentEventText } from "./incident-events.js";
 import { historicalPhotoView } from "./historical-photo-view.js";
 import { InvoicesRead, invoiceScope } from "./invoices.js";
 import { ContractDocument, contractScope } from "./contract-document.js";
@@ -354,10 +355,6 @@ const messages = {
     incident_occupancy_report_download: "Download occupancy report",
     incident_occupancy_report_unavailable: "The occupancy report could not be downloaded.",
     incident_occupancy_report_downloaded: "The report was sent to your browser downloads.",
-    incident_event_disarmed: "System disarmed",
-    incident_event_intrusion_signal: "Intrusion signal",
-    incident_event_camera_detection: "Camera detection",
-    incident_event_camera_report: "Camera image in report",
     incident_photos_show: "View historical photos",
     incident_photos_with_detections: "View photos with detections",
     incident_photos_hide: "Hide photos",
@@ -366,14 +363,6 @@ const messages = {
     incident_detections_empty: "No detections reported for these photos.",
     incident_detections_unavailable: "Detections are unavailable for these photos.",
     incident_photo: "Photo from Verisure",
-    incident_event_wifi_sensing: "Wi-Fi sensing",
-    incident_event_contact_round: "Contact round",
-    incident_event_verification: "Verification",
-    incident_event_closed: "Incident closed",
-    incident_event_guard_service: "Guard service",
-    incident_event_police: "Police",
-    incident_event_incoming_contact: "Incoming contact",
-    incident_event_other: "Other event",
     contact_open: "Open", contact_closed: "Closed", contact_unknown: "Unknown", contact_reported_at: "Reported time",
     installation: "Installation",
     choose: "Choose an installation",
@@ -875,10 +864,6 @@ const messages = {
     incident_occupancy_report_download: "Descargar informe de ocupación",
     incident_occupancy_report_unavailable: "No se pudo descargar el informe de ocupación.",
     incident_occupancy_report_downloaded: "El informe se ha enviado a las descargas del navegador.",
-    incident_event_disarmed: "Sistema desconectado",
-    incident_event_intrusion_signal: "Señal de intrusión",
-    incident_event_camera_detection: "Detección de cámara",
-    incident_event_camera_report: "Imagen de cámara en el informe",
     incident_photos_show: "Ver fotos históricas",
     incident_photos_with_detections: "Ver fotos con detecciones",
     incident_photos_hide: "Ocultar fotos",
@@ -887,14 +872,6 @@ const messages = {
     incident_detections_empty: "Verisure no informa de detecciones en estas fotos.",
     incident_detections_unavailable: "Las detecciones de estas fotos no están disponibles.",
     incident_photo: "Foto de Verisure",
-    incident_event_wifi_sensing: "Detección por Wi-Fi",
-    incident_event_contact_round: "Ronda de contactos",
-    incident_event_verification: "Verificación",
-    incident_event_closed: "Incidencia cerrada",
-    incident_event_guard_service: "Servicio de vigilante",
-    incident_event_police: "Policía",
-    incident_event_incoming_contact: "Contacto entrante",
-    incident_event_other: "Otro suceso",
     contact_open: "Abierto", contact_closed: "Cerrado", contact_unknown: "Desconocido", contact_reported_at: "Fecha informada",
     installation: "Instalación",
     choose: "Elige una instalación",
@@ -2861,7 +2838,7 @@ class MyVerisurePanel extends LitElement {
             ${detail.report?.error ? html`<p role="alert">${this._t(detail.report.error)}</p>` : ""}
             ${detail.report?.value ? html`<p role="status">${this._t("incident_occupancy_report_downloaded")}</p>` : ""}
             ${detail.value ? html`<p>${renderTime(detail.value.date)}</p><ul>
-              ${detail.value.events.map(event => html`<li>${renderTime(event.date)} · ${this._t("incident_event_" + event.kind)}
+              ${detail.value.events.map(event => html`<li>${renderTime(event.date)} · ${incidentEventText(event, this.hass.language)}
                 ${event.photo_reference ? this._button(this._t("incident_photos_show"), () => {
                   if (!this._privateActive() && this._controller.state.selected === selected)
                     this._incidents.readPhotos(selected, row.reference, event.photo_reference);

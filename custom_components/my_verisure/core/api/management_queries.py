@@ -76,7 +76,7 @@ INCIDENT_HISTORY = Query("xSSmartNotificationsIncidenceList", fields="incidences
 INCIDENT_DETAIL = Query(
     "xSSmartNotificationsIncidence", "numinst: String!, incidenceNumber: Int!",
     "numinst: $numinst, incidenceNumber: $incidenceNumber",
-    "template incidenceNumber incidenceDate date mediaId type zone modeDev userName userDeviceType interfaceType",
+    "template incidenceNumber incidenceDate date mediaId type zone modeDev userName userDeviceType interfaceType eventId",
     response_limit=256 * 1024,
 )
 INCIDENT_OCCUPANCY_REPORT = Query(
