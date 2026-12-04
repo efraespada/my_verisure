@@ -191,6 +191,9 @@ RENAME = Query(
     "res referenceId", True,
 )
 RENAME_STATUS = _status("xSUpdateDeviceStatus")
+DEVICE_ALIAS_INVENTORY = Query(
+    "xSDeviceList", _PANEL, _PANEL_ARG, "res devices { id code name type idService }", response_limit=128 * 1024,
+)
 SENSOR_MODES = Query("xSGetDeviceProgram", _CODE, _CODE_ARG, "res referenceId")
 SENSOR_MODES_STATUS = _status("xSGetDeviceProgramStatus", panel=True, fields="res armModes")
 SET_SENSOR_MODES = Query(

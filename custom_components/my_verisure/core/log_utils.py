@@ -98,6 +98,7 @@ _REDACT_KEYS_NORM = frozenset(
         "autolock",
         "devicenumber",
         "deviceid",
+        "xsdevicelist",
         "xsgetdevicescheduler",
         "xsgetthumbnail",
         "xsgetdetectionmetadata",

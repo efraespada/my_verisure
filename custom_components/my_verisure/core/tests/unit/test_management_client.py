@@ -36,16 +36,26 @@ def sensor():
     return InventoryDevice(("1", "MG", "registry-id"), "MG", "Contact", "06", True)
 
 
+def _alias_roster(name="Contact", **changes):
+    return {"res": "OK", "devices": [
+        {"idService": "1", "type": "MG", "id": "registry-id", "code": "06", "name": name, **changes},
+    ]}
+
+
 @pytest.fixture
 def transport(monkeypatch):
     calls = []
     replies = []
     manager = Mock(hash_token="session", get_current_session_data=Mock(return_value={"user": "owner"}))
 
-    async def execute(query, variables, headers):
+    async def execute(query, variables, headers, **options):
         operation = re.match(r"(query|mutation) (\w+)\(", query)
         assert operation is not None
         kind, root = operation.groups()
+        if root == "xSDeviceList":
+            assert query == ("query xSDeviceList($numinst: String!, $panel: String!) { xSDeviceList(numinst: $numinst, panel: $panel) "
+                             "{ res devices { id code name type idService } } }")
+            assert options == {"response_limit": 128 * 1024}
         assert headers["numinst"] == "installation" and headers["x-capabilities"] == "permissions"
         calls.append((kind, root, deepcopy(variables)))
         reply = replies.pop(0)
@@ -76,13 +86,21 @@ async def test_device_mutation_uses_provider_code_waits_and_does_not_repeat(
     transport, context, sensor, action, values, root, expected, payload,
 ):
     client, calls, replies, _ = transport
+    alias_reads = action is ManagementAction.RENAME_DEVICE
+    if alias_reads:
+        replies.append(_alias_roster())
     replies.extend([{"res": "WAIT", "referenceId": "r"}, {"res": "WAIT"}, {"res": "OK"}])
+    if alias_reads:
+        replies.append(_alias_roster(values["alias"]))
     assert await client.execute(action, context, sensor, values) == payload
-    status_scope = {} if action is ManagementAction.RENAME_DEVICE else {"panel": "SDVFAST"}
+    status_scope = {} if alias_reads else {"panel": "SDVFAST"}
+    roster = [("query", "xSDeviceList", {"numinst": "installation", "panel": "SDVFAST"})] if alias_reads else []
     assert calls == [
+        *roster,
         ("mutation", root, {"numinst": "installation", "panel": "SDVFAST", **expected}),
         ("query", root + "Status", {"numinst": "installation", **status_scope, "referenceId": "r", "counter": 1}),
         ("query", root + "Status", {"numinst": "installation", **status_scope, "referenceId": "r", "counter": 2}),
+        *roster,
     ]
 
 
@@ -90,11 +108,63 @@ async def test_device_mutation_uses_provider_code_waits_and_does_not_repeat(
 async def test_uncertain_write_is_never_replayed(transport, context, sensor, terminal, monkeypatch):
     monkeypatch.setattr(management_client, "_MAX_POLLS", 1)
     client, calls, replies, _ = transport
-    replies.extend([{"res": "OK", "referenceId": "r"}, terminal])
+    replies.extend([_alias_roster(), {"res": "OK", "referenceId": "r"}, terminal])
     with pytest.raises(MyVerisureError, match="has not confirmed") as error:
         await client.execute(ManagementAction.RENAME_DEVICE, context, sensor, {"alias": "New"})
     assert "secret" not in str(error.value)
-    assert [kind for kind, _, _ in calls] == ["mutation", "query"]
+    assert [kind for kind, _, _ in calls] == ["query", "mutation", "query"]
+
+
+@pytest.mark.parametrize(("current", "result"), [("New", {"alias": "New"}), ("Other", None), (None, None)])
+async def test_device_alias_needs_a_matching_baseline_and_skips_a_same_value(transport, context, sensor, current, result):
+    client, calls, replies, _ = transport
+    replies.append(_alias_roster(current))
+    if result is None:
+        with pytest.raises(MyVerisureError, match="changed in Verisure|could not be verified"):
+            await client.execute(ManagementAction.RENAME_DEVICE, context, sensor, {"alias": "New"})
+    else:
+        assert await client.execute(ManagementAction.RENAME_DEVICE, context, sensor, {"alias": "New"}) == result
+    assert [root for _, root, _ in calls] == ["xSDeviceList"]
+
+
+async def test_alias_readback_supports_a_legacy_snapshot_without_a_cached_name(transport, context, sensor):
+    client, calls, replies, _ = transport
+    replies.extend([_alias_roster(), {"res": "WAIT", "referenceId": "r"}, {"res": "OK"}, _alias_roster("New")])
+    assert await client.execute(
+        ManagementAction.RENAME_DEVICE, context, replace(sensor, alias=None), {"alias": "New"},
+    ) == {"alias": "New"}
+    assert [root for _, root, _ in calls] == ["xSDeviceList", "xSUpdateDevice", "xSUpdateDeviceStatus", "xSDeviceList"]
+
+
+@pytest.mark.parametrize("observed", [_alias_roster(), _alias_roster("New", id="replacement"), {"res": "ERR"}])
+async def test_successful_command_does_not_confirm_wrong_alias_or_device(transport, context, sensor, observed):
+    client, calls, replies, _ = transport
+    replies.extend([_alias_roster(), {"res": "OK", "referenceId": "r"}, {"res": "OK"}, observed])
+    with pytest.raises(MyVerisureError, match="has not confirmed the device alias"):
+        await client.execute(ManagementAction.RENAME_DEVICE, context, sensor, {"alias": "New"})
+    assert [root for _, root, _ in calls] == ["xSDeviceList", "xSUpdateDevice", "xSUpdateDeviceStatus", "xSDeviceList"]
+
+
+@pytest.mark.parametrize("phase", ["preflight", "submit", "status", "readback"])
+async def test_alias_challenge_reports_the_accepted_phase_without_sending_sms(transport, context, sensor, phase):
+    client, calls, replies, _ = transport
+    stages = [
+        ("preflight", "xSDeviceList", _alias_roster()),
+        ("submit", "xSUpdateDevice", {"res": "WAIT", "referenceId": "r"}),
+        ("status", "xSUpdateDeviceStatus", {"res": "OK"}),
+        ("readback", "xSDeviceList", _alias_roster("New")),
+    ]
+    expected = []
+    for step, root, result in stages:
+        expected.append(root)
+        if step == phase:
+            replies.append(challenge(root=root))
+            break
+        replies.append(result)
+    with pytest.raises(ManagementVerificationRequired) as caught:
+        await client.execute(ManagementAction.RENAME_DEVICE, context, sensor, {"alias": "New"})
+    assert caught.value.operation_accepted is (phase in {"status", "readback"})
+    assert [root for _, root, _ in calls] == expected
 
 
 @pytest.mark.parametrize("initial", [{}, {"res": "OK"}, {"res": "OK", "referenceId": ""}, {"res": "ERROR", "referenceId": "r"}])
@@ -111,7 +181,7 @@ async def test_session_change_stops_confirmation_without_switching_identity(tran
     manager.get_current_session_data.side_effect = [
         {"user": "owner"}, {"user": "owner"}, {"user": "someone else"},
     ]
-    send = AsyncMock(side_effect=lambda *args: _change_session(manager, *args))
+    send = AsyncMock(side_effect=lambda *args, **_options: _change_session(manager, *args))
     client._execute_query_direct = send
     with pytest.raises(MyVerisureAuthenticationError, match="session changed"):
         await client.execute(ManagementAction.RENAME_DEVICE, context, sensor, {"alias": "New"})
@@ -325,10 +395,10 @@ async def test_cooldown_and_deadline_end_without_retry(transport, context, senso
         await client.execute(ManagementAction.RENAME_DEVICE, context, sensor, {"alias": "New"})
     monkeypatch.setattr(management_client, "_POLL_SECONDS", 5)
     monkeypatch.setattr(management_client, "_OPERATION_SECONDS", 0.001)
-    replies.append({"res": "WAIT", "referenceId": "r"})
+    replies.append(_alias_roster())
     with pytest.raises(MyVerisureError, match="has not confirmed"):
         await client.execute(ManagementAction.RENAME_DEVICE, context, sensor, {"alias": "New"})
-    assert [item[0] for item in calls] == ["mutation", "mutation"]
+    assert [item[1] for item in calls] == ["xSDeviceList", "xSDeviceList"]
 
 
 @pytest.mark.parametrize("panel", ["SDVFAST", "SDVECU"])

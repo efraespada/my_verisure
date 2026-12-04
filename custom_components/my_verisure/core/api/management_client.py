@@ -14,6 +14,9 @@ from time import monotonic
 from typing import Any, cast
 
 from ..application.device_inventory import InventoryDevice
+from ..application.device_alias import (
+    DEVICE_ALIAS_CONFLICT, DEVICE_ALIAS_UNCONFIRMED, observed_device_alias,
+)
 from ..application.invoices import INVOICES_UNAVAILABLE, Invoice, InvoiceScope, InvoiceTarget, invoice_observation
 from ..application.contract_document import ContractAccess, ContractRequest, ContractVerification
 from ..application.wifi_signal import WIFI_SIGNAL_UNAVAILABLE, WifiSignal, WifiSignalScope, wifi_signal
@@ -1639,9 +1642,7 @@ class ManagementClient(BaseClient):
         device: InventoryDevice, values: Mapping[str, Any],
     ) -> dict[str, Any]:
         if action is ManagementAction.RENAME_DEVICE:
-            alias = validate_alias(values["alias"])
-            await request.complete(q.RENAME, q.RENAME_STATUS, device=device.code, type=device.family, alias=alias)
-            return {"alias": alias}
+            return await self._rename_device(request, device, validate_alias(values["alias"]))
         if action is ManagementAction.SET_DEVICE_CHIME:
             await request.complete(
                 q.SET_CHIME, q.SET_CHIME_STATUS, device=device.code,
@@ -1668,6 +1669,26 @@ class ManagementClient(BaseClient):
             if observed != desired:
                 raise ManagementError(_UNCONFIRMED)
         return desired.response()
+
+    async def _rename_device(self, request: _ManagementRequest, device: InventoryDevice, desired: str) -> dict[str, Any]:
+        current = observed_device_alias(await request.read(q.DEVICE_ALIAS_INVENTORY), device)
+        if current == desired:
+            return {"alias": current}
+        if device.alias is not None and current.strip() != device.alias:
+            raise ManagementError(DEVICE_ALIAS_CONFLICT)
+        initial = await request.read(q.RENAME, expect_result=False, device=device.code, type=device.family, alias=desired)
+        try:
+            await request.wait_for_completion(initial, q.RENAME_STATUS, {}, accept_immediate=False)
+            observed = observed_device_alias(await request.read(q.DEVICE_ALIAS_INVENTORY), device)
+        except ManagementVerificationRequired as exc:
+            raise ManagementVerificationRequired(
+                sms=exc.reason == "sms_verification_required", operation_accepted=True,
+            ) from None
+        except ManagementError:
+            raise ManagementError(DEVICE_ALIAS_UNCONFIRMED) from None
+        if observed != desired:
+            raise ManagementError(DEVICE_ALIAS_UNCONFIRMED)
+        return {"alias": observed}
 
     async def _delays(
         self, request: _ManagementRequest, context: ManagementContext,

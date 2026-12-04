@@ -534,9 +534,11 @@ Estas superficies están comprobadas con HA y respuestas sintéticas; todavía n
 constituyen un despliegue doméstico. La [validación de rutinas](../validation/2026-12-02-routine-surfaces.md)
 separa la evidencia oficial, las pruebas y la aceptación real pendiente.
 
-En una ficha, cambiar el nombre local en HA sólo modifica su personalización.
-Para editar el nombre en Verisure, selecciona el dispositivo en la acción
-`rename_device`. Puedes usar un nombre local distinto.
+En un dispositivo FAST/FSW compatible, puedes editar **Nombre en Verisure**
+en su ficha o en el panel de My Verisure. Home Assistant consulta el nombre
+actual y, si lo cambia, lo comprueba con una nueva lectura. Si Verisure muestra
+otro nombre desde la última lectura, comprueba el inventario antes de editar
+otra vez. Puedes usar un nombre local distinto para el mismo dispositivo.
 
 Para cambiar el Wi-Fi, abre **Reconfigurar** en la entrada de My Verisure y
 elige **Conexión Wi-Fi** si aparece el menú de gestión. A continuación,

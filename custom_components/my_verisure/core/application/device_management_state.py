@@ -128,7 +128,9 @@ class DeviceManagementState:
             self.fail(intent)
             return False
         self._pending.pop(intent.reference)
-        source = "device_program" if intent.action in {A.GET_SENSOR_MODES, A.SET_SENSOR_MODES} else "panel_confirmation"
+        source = "device_program" if intent.action in {A.GET_SENSOR_MODES, A.SET_SENSOR_MODES} else (
+            "inventory" if intent.action is A.RENAME_DEVICE else "panel_confirmation"
+        )
         for field, value in values.items():
             previous = self._records[intent.reference][field].get("last_confirmed")
             self._records[intent.reference][field] = {

@@ -68,6 +68,13 @@ Start with model and capability reads and the current photo baseline. Add existi
 
 A stream progresses from authorized to preparing, playing, expired or closed. A photo remains a static snapshot. Talkback, night vision and other settings need their own evidence. Receiving a camera notification does not initiate a new image or stream.
 
+An eligible photo detector already registered as a FAST/FSW physical device
+uses the shared device-name control in HA. The control confirms the requested
+name in a fresh inventory of the same device. The service-91 camera inventory
+remains an on-demand metadata view. Native Samsung synchronization and the
+other connected-camera settings require their own availability and readback
+evidence. [Device alias readback evidence](../docs/validation/2026-12-04-device-alias-readback.md)
+
 ## 7. User-facing configuration
 
 Current photo configuration stays available. Proposed media is opt-in and on demand. Use private streams or downloads with expiry and a provisional cap of 64 MiB/120 seconds per download, subject to the verified media format. Use a typed settings screen per camera.

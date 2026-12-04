@@ -63,7 +63,7 @@ The branch panel and native configuration entities share supported device contro
 | Legacy delays | `xSGetPanelConfig`, `xSUpdatePanelConfig` and status variants. Four fields represent total and partial entry and exit. The observed legacy read sends the login user |
 | Partition delays | `xSGetAlarmPartitions` and `xSUpdateAlarmPartitions` with status. Service 511 and an observed mode ID. Keep other mode settings and use the panel's allowed values |
 | Participation | `xSGetDeviceProgram` and `xSUpdateDeviceProgram` with status. Map `TOTAL`, `PARTIALDAY` and `PARTIALNIGHT` from provider data to UI equivalents |
-| Alias | `xSUpdateDevice` and status cover supported FAST/FSW devices. Interactive installation alias uses service 90, a minimized `xSGetInstallationFullData` read and `xSUpdateInstallationAlias`. Connected camera aliases need their own identity and contract check |
+| Alias | `xSUpdateDevice` and status cover supported FAST/FSW devices. One `xSDeviceList` preflight resolves the exact device and a second read confirms a completed change. Interactive installation alias uses service 90, a minimized `xSGetInstallationFullData` read and `xSUpdateInstallationAlias`. Connected-camera settings have separate eligibility gates |
 | System information | `xSGetSystemInformation` with service 94. Bound to the current HA administrator, Verisure owner, installation and session. The three technical fields travel over authenticated private HTTP and clear on expiry, navigation or loss of grant |
 | Chime and reader | `xSUpdateChime` and status are implemented for supported ShockSensors. A private `xSGetDoorbellConfig(numinst)` read maps reported doorbell destinations to known VV keypads when the installation has an enabled VK reader with a reported button flag and service 508. `xSEditDoorbellConfig` targets a reader trigger whose readback remains unverified. `xSUpdMokSetting` and the panel bell require separate evidence |
 | Audio | A private `xSGetSVKConfig` read selects one active registered `VV` keypad with service 508. Entry/exit and general sounds use 62, 70, 77 or 85 dB. Voice uses 67, 75, 82 or 90 dB. A complete reviewed configuration allows `xSUpdateSVKConfig` and `xSUpdateSVKConfigStatus`, followed by an independent read of all three levels and the keypad identity. Physical sound effects and live timings need an eligible device |
@@ -74,6 +74,14 @@ The branch panel and native configuration entities share supported device contro
 Inspected FAST defaults included entry [30, 45, 60] and exit [60, 75, 90, 120] seconds. Another branch showed [30, 60, 90, 120]. Validate effective options and overrides from the selected panel. Unknown and stale fields stay distinct from confirmed values.
 
 Interactive delay edits require a complete, current baseline for the concrete resource. Legacy edits send all four fields; partition edits preserve the other field and every unrelated mode. Both accept an optional complete `expected` baseline in the existing action API; the panel and native selectors always supply it. The adapter reads the current program before mutation, rejects conflicts, skips same-value writes and requires a fresh matching read after a mutation. Mutation status alone never confirms legacy settings. Current observations expire after five minutes, while successful history retains its original time. A partition write does not re-date other modes or the full-inventory receipt.
+
+The shared physical-device alias action requires a unique provider code and
+the same installation-scoped physical identity in each fresh inventory.
+A same-value request needs one read. A change confirmed by the panel still
+needs a matching read before HA publishes the alias. Conflicts preserve the
+displayed baseline until the next inventory observation. Automation retains
+its existing opt-in and reports intervention on verification challenges.
+[Device alias readback evidence](../docs/validation/2026-12-04-device-alias-readback.md)
 
 Partial day and night have four combinations. Fixed Total and fixed exterior stay read-only. Confirm the whole sensor program before and after a targeted write. Keep `chime_enabled`, the `doorbellButton` capability and physical panel bell state distinct. If the panel bell cannot be read, chime effectiveness stays unknown. A single-device chime action targets one device.
 

@@ -457,7 +457,7 @@
       "id": "installation-and-device-settings",
       "title": "Installation, panel, sensor and network settings",
       "status": "draft",
-      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and manual WPA2. Shared delay controls and private Wi-Fi panel/native access have synthetic acceptance, including scope, expiry, independent-form conflicts and readback. Household FAST reads are verified. Writes and partitioned-panel validation remain open. Private installation alias reads, changes and restoration use service 90. Service 94 has a private native/panel system information read. Service 508 provides an installation-wide doorbell destination read from eligible VK readers and the panel and interactive SVK entry/exit, general and voice settings. Household grants, VK and SVK hardware, reader-trigger readback, sound effects and equivalent timings remain pending. The private service-509 Wi-Fi signal measurement uses a current positive connection from ordinary alarm status. FAST/FSW and CU share one explicit installation control with bounded status polls, a four-level scale and a private receipt. Household signal and app/HA timing remain pending. Native and panel views share private service-98 reads for the installation and selected detectors. Their live entitlement, readings and protection-effect acceptance remain pending.",
+      "scope": "Management branch implements supported aliases, sensor modes, chime, delays and manual WPA2. Shared physical-device names verify the exact target in a fresh preflight and confirm the saved name after command status. Shared delay controls and private Wi-Fi panel/native access have synthetic acceptance, including scope, expiry, independent-form conflicts and readback. Household FAST reads are verified. Writes and partitioned-panel validation remain open. Private installation alias reads, changes and restoration use service 90. Service 94 has a private native/panel system information read. Service 508 provides an installation-wide doorbell destination read from eligible VK readers and the panel and interactive SVK entry/exit, general and voice settings. Household grants, VK and SVK hardware, reader-trigger readback, sound effects and equivalent timings remain pending. The private service-509 Wi-Fi signal measurement uses a current positive connection from ordinary alarm status. FAST/FSW and CU share one explicit installation control with bounded status polls, a four-level scale and a private receipt. Household signal and app/HA timing remain pending. Native and panel views share private service-98 reads for the installation and selected detectors. Their live entitlement, readings and protection-effect acceptance remain pending.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-04",
       "specs": [
@@ -481,7 +481,8 @@
         "custom_components/my_verisure/wifi_signal_view.py",
         "custom_components/my_verisure/wifi_signal_entities.py",
         "custom_components/my_verisure/sensor_suspensions_entities.py",
-        "custom_components/my_verisure/sensor_suspensions_view.py"
+        "custom_components/my_verisure/sensor_suspensions_view.py",
+        "custom_components/my_verisure/text.py"
       ],
       "code": [
         "custom_components/my_verisure/core/application/management.py",
@@ -507,7 +508,8 @@
         "custom_components/my_verisure/core/application/panel_observation.py",
         "frontend/wifi-signal.js",
         "frontend/sensor-suspensions.js",
-        "custom_components/my_verisure/core/application/sensor_suspensions.py"
+        "custom_components/my_verisure/core/application/sensor_suspensions.py",
+        "custom_components/my_verisure/core/application/device_alias.py"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -539,7 +541,8 @@
         "frontend/wifi-signal.test.js",
         "frontend/sensor-suspensions.test.js",
         "custom_components/my_verisure/core/tests/unit/test_sensor_suspensions.py",
-        "custom_components/my_verisure/tests/test_sensor_suspensions_ha.py"
+        "custom_components/my_verisure/tests/test_sensor_suspensions_ha.py",
+        "custom_components/my_verisure/core/tests/unit/test_device_alias.py"
       ],
       "documentation": [
         "docs/technical/2026-11-24-configuration-screen-audit.md",
@@ -568,7 +571,9 @@
         "docs/validation/2026-12-04-wifi-signal.md",
         "docs/superpowers/plans/2026-12-04-wifi-signal.md",
         "docs/validation/2026-12-04-sensor-suspensions.md",
-        "docs/superpowers/plans/2026-12-04-sensor-suspensions.md"
+        "docs/superpowers/plans/2026-12-04-sensor-suspensions.md",
+        "docs/superpowers/plans/2026-12-04-device-alias-readback.md",
+        "docs/validation/2026-12-04-device-alias-readback.md"
       ]
     },
     {
@@ -756,7 +761,7 @@
       "id": "connected-camera-media",
       "title": "Connected cameras, live video and media settings",
       "status": "draft",
-      "scope": "Released static photo baseline. Private service-91 inventory of six camera families, with minimized fields and current owner/HA administrator admission, has synthetic panel and native-device acceptance. Reported household cameras are Reolink devices under other HA integrations. Eligible Verisure/Arlo hardware and authenticated streaming, gallery, SD and settings remain unverified.",
+      "scope": "Released static photo baseline. Private service-91 inventory of six camera families, with minimized fields and current owner/HA administrator admission, has synthetic panel and native-device acceptance. Eligible registered FAST/FSW photo detectors use the shared physical-device alias editor with fresh inventory readback. Reported household cameras are Reolink devices under other HA integrations. Eligible Verisure/Arlo hardware and authenticated streaming, gallery, SD and settings remain unverified.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-04",
       "specs": [
@@ -784,7 +789,8 @@
         "docs/adr/0001-core-and-adapter-dependencies.md",
         "docs/validation/2026-12-02-connected-hardware-readiness.md",
         "docs/validation/2026-12-04-connected-camera-inventory.md",
-        "docs/superpowers/plans/2026-12-04-connected-camera-inventory.md"
+        "docs/superpowers/plans/2026-12-04-connected-camera-inventory.md",
+        "docs/validation/2026-12-04-device-alias-readback.md"
       ]
     },
     {

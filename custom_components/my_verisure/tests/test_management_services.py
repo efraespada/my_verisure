@@ -261,6 +261,69 @@ async def test_confirmed_alias_updates_shared_inventory_and_keeps_local_customiz
     client.execute.assert_awaited_once()
 
 
+async def test_registered_photo_detector_alias_readback_is_shared_by_the_panel_and_native_entity(
+    hass, installation, admin, monkeypatch,
+):
+    from custom_components.my_verisure.management_websocket import management_catalog
+    from custom_components.my_verisure.text import DeviceAliasText
+
+    entry, _, coordinator, _ = installation
+    roster = coordinator.data["detailed_installation"]["installation"]["devices"]
+    roster.append({"type": "YP", "id": "test-photo-id", "id_service": "1", "code": "08", "is_active": True, "name": "Photo"})
+    async_track_physical_devices(hass, entry, coordinator)
+    selected = management_catalog(hass, entry.entry_id)["selected"]
+    camera = next(row for row in selected["devices"] if row["family"] == "YP")
+    device_id, reference = camera["device_id"], camera["reference"]
+    assert "rename_device" in camera["actions"]
+    native = DeviceAliasText(coordinator, entry, reference, "alias")
+    native.hass = hass
+    native.async_set_context(admin)
+    assert native.available and native.native_value == "Photo"
+
+    session = Mock(hash_token="session", get_current_session_data=Mock(return_value={"user": "synthetic-owner"}))
+    client = ManagementClient(session)
+    coordinator.composition_root.get.return_value = client
+    alias, pending = "Photo", None
+    calls = []
+
+    async def execute(query, variables, headers, **options):
+        nonlocal alias, pending
+        assert headers["numinst"] == "test" and headers["panel"] == "SDVFAST"
+        if query.startswith("query xSDeviceList"):
+            assert variables == {"numinst": "test", "panel": "SDVFAST"}
+            assert options == {"response_limit": 128 * 1024}
+            calls.append("inventory")
+            return {"data": {"xSDeviceList": {"res": "OK", "devices": [
+                {"id": "test-photo-id", "code": "08", "name": alias, "type": "YP", "idService": "1"},
+            ]}}}
+        if query.startswith("mutation xSUpdateDevice"):
+            assert variables == {"numinst": "test", "panel": "SDVFAST", "device": "08", "type": "YP", "alias": variables["alias"]}
+            calls.append("write")
+            pending = variables["alias"]
+            return {"data": {"xSUpdateDevice": {"res": "WAIT", "referenceId": "synthetic-reference"}}}
+        assert query.startswith("query xSUpdateDeviceStatus")
+        assert variables == {"numinst": "test", "referenceId": "synthetic-reference", "counter": 1}
+        calls.append("status")
+        if pending != "Mismatch":
+            alias = pending
+        return {"data": {"xSUpdateDeviceStatus": {"res": "OK"}}}
+
+    monkeypatch.setattr(client, "_execute_query_direct", execute)
+    monkeypatch.setattr("custom_components.my_verisure.core.api.management_client._POLL_SECONDS", 0)
+    assert await _call(hass, ManagementAction.RENAME_DEVICE, {"device_id": device_id, "alias": "Example"}, admin, response=True) == {"alias": "Example"}
+    assert native.native_value == "Example"
+    await native.async_set_value("Photo")
+    assert coordinator.management_device_settings(reference)["alias"]["source"] == "inventory"
+    assert coordinator.management_device_settings(reference)["alias"]["value"] == "Photo"
+    with pytest.raises(HomeAssistantError, match="has not confirmed the device alias"):
+        await native.async_set_value("Mismatch")
+    assert native.native_value is None
+    assert roster[1]["name"] == "Photo"
+    current = coordinator.data["detailed_installation"]["installation"]["devices"]
+    assert current[1]["name"] == "Photo"
+    assert calls == ["inventory", "write", "status", "inventory"] * 3
+
+
 @pytest.mark.parametrize("finish", ["confirm", "fail", "session"])
 async def test_shared_results_expose_pending_without_desired_values(hass, installation, admin, finish):
     from custom_components.my_verisure.management_websocket import management_catalog
