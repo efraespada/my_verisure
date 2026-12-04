@@ -4,7 +4,7 @@
 - Date: 2026-11-24
 - Catalog capability ID: activity-inbox-and-incidents
 - Delivery: Shared private activity/ALARM/EVENT pages, focused key activity, counters, native controls and administrator panel implemented in the source candidate. The explicit ALARM/EVENT read-state control has synthetic HA, transport and compiled panel verification. Smart Notifications incident rosters, selected event timelines and historical GraphQL stills have explicit private reads through the administrator panel and installation device.
-- Last verified: 2026-12-03, pinned HA service/registry tests and compiled synthetic browser; public contract snapshot dated 2026-12-02. No new authenticated household read
+- Last verified: 2026-12-04, pinned HA service and registry tests and compiled synthetic timeline and key history. Household presentation comparison remains pending
 - Owners: My Verisure maintainers
 - Scope: Private historical activity, inbox counters and messages, and incident details
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -124,7 +124,7 @@ provider has a distinct Media Platform branch for some events.
 
 Label “Activity”, “Inbox message”, “Notice received” and “Verified result”. Show provider source, timestamps, uncertainty and pagination. If an inbox provider lacks supported transport, show “Inbox unavailable for this account or device”.
 
-The current panel distinguishes the supported ALARM/EVENT categories from native NEWS, and reported category counts from complete-mailbox totals. It shows literal bounded body/actor text and provider occurrence strings, with separate page receipt times. Supported group filters use the official static signal membership; dates retain provider wall-clock semantics. Unknown event types remain literal rather than receiving an invented contextual description. Historical media/incident references are informational and issue no capture or action.
+The current panel distinguishes the supported ALARM/EVENT categories from native NEWS, and reported category counts from complete-mailbox totals. It shows literal bounded body/actor text and provider occurrence strings, with separate page receipt times. Supported group filters use the official static signal membership; dates retain provider wall-clock semantics. The installation timeline and focused key activity show English or Spanish descriptions for 129 known event types and keep the provider code visible. Power codes 25 and 26 use a direction-neutral description while code 509 and unknown event types retain their literal values. The native installation link opens the timeline without a provider request. Historical media/incident references are informational and issue no capture or action. [Activity descriptions](../docs/validation/2026-12-04-activity-event-descriptions.md)
 
 ## 10. Failure, recovery and cleanup
 

@@ -50,12 +50,12 @@ async def test_cached_discovery_and_each_source_share_the_existing_installation(
     assert entities == []
     grant(coordinator)
     coordinator.async_update_listeners(); coordinator.async_update_listeners()
-    assert {e.source for e in entities} == {"activity", "inbox_ALARM", "inbox_EVENT", "counts", "inbox_review"}
+    assert {e.source for e in entities} == {"activity", "activity_review", "inbox_ALARM", "inbox_EVENT", "counts", "inbox_review"}
     assert all(e.device_info["identifiers"] == {(DOMAIN, entry.entry_id)} for e in entities)
     client.execute.assert_not_awaited(); coordinator.async_login.assert_not_awaited()
     for entity in entities:
         assert entity.available
-        if entity.source == "inbox_review":
+        if entity.source in {"inbox_review", "activity_review"}:
             continue
         entity._context = admin
         if entity.source == "activity": client.execute.return_value = page(limit=30)
@@ -68,6 +68,37 @@ async def test_cached_discovery_and_each_source_share_the_existing_installation(
     counter = next(e for e in entities if e.source == "counts")
     assert counter.extra_state_attributes["reported_unread"] == 0
     assert client.execute.await_count == 4
+
+
+async def test_activity_link_opens_the_same_private_timeline_without_reading(hass, installation, admin, monkeypatch):
+    entry, _, coordinator, client = installation
+    stored = coordinator.data["detailed_installation"]["installation"]
+    stored["services"].append({"id_service": "506", "active": True, "visible": True})
+    entities = controls(hass, installation)
+    assert {row.source for row in entities} == {"activity", "activity_review"}
+    link = next(row for row in entities if row.source == "activity_review")
+    notices = Mock()
+    monkeypatch.setattr("custom_components.my_verisure.history_management_entities.async_create", notices)
+
+    link.async_set_context(Context())
+    with pytest.raises(HomeAssistantError):
+        await link.async_press()
+    notices.assert_not_called()
+
+    hass.config.language = "es"
+    link.async_set_context(admin)
+    assert link.available and link.extra_state_attributes == {}
+    await link.async_press()
+    assert notices.call_args.args[1] == f"[Abrir la actividad privada](/my-verisure?config_entry_id={entry.entry_id}#inbox-history)"
+    assert notices.call_args.kwargs["title"] == "Actividad de Verisure"
+
+    stored["services"][-1]["visible"] = False
+    assert not link.available
+    with pytest.raises(HomeAssistantError):
+        await link.async_press()
+    assert notices.call_count == 1
+    client.execute.assert_not_awaited()
+    coordinator.async_login.assert_not_awaited()
 
 
 @pytest.mark.parametrize("failure", ["disabled", "registry", "removed", "stale", "role", "permission", "closing", "runtime", "installation", "busy"])

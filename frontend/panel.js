@@ -35,6 +35,7 @@ import { ConnectedCameraInventory, cameraCapabilities, cameraInventoryScope } fr
 import { SmartLockStatusRead, smartLockStatusScope } from "./smart-lock-status.js";
 import { SystemInformationRead, systemInformationFields, systemInformationScope } from "./system-information.js";
 import { ConectameStatusRead, conectameStatusScope } from "./conectame-status.js";
+import { activityEventDescription } from "./activity-event-description.js";
 import { panelPowerModel } from "./panel-power.js";
 import { InstallationAlias, installationAliasScope, validInstallationAlias } from "./installation-alias.js";
 import { ContactLanguage, contactLanguageScope } from "./contact-language.js";
@@ -1189,7 +1190,7 @@ class MyVerisurePanel extends LitElement {
     }
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
-    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#panel-power", "#incident-history", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor) && route.entryId
+    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#panel-power", "#inbox-history", "#incident-history", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1564,9 +1565,14 @@ class MyVerisurePanel extends LitElement {
       ${state.busy ? html`<p role="status">${this._t("pending")}</p>` : ""}
       ${state.error ? html`<p class="status error" role="alert">${this._t(state.error)}</p>` : ""}
       ${observation ? html`<my-verisure-card-v1 .state=${cardState({ title: observation.alias, headingLevel: 3 })}>
-        ${observation.items.length ? html`<ul>${observation.items.map(row => html`<li>
-          <strong>${row.title ?? this._t("unknown")}</strong> · ${row.occurred_at ?? this._t("unknown")}
-        </li>`)}</ul>` : html`<p role="status">${this._t("key_activity_empty")}</p>`}
+        ${observation.items.length ? html`<ul>${observation.items.map(row => {
+          const description = activityEventDescription(row.kind, this.hass.language);
+          const title = row.title || description || this._t("unknown");
+          return html`<li><strong>${title}</strong>
+            ${description && title !== description ? html` · ${description}` : ""}
+            <small>(${row.kind})</small> · ${row.occurred_at ?? this._t("unknown")}
+          </li>`;
+        })}</ul>` : html`<p role="status">${this._t("key_activity_empty")}</p>`}
         ${observation.unattributed ? html`<p role="status">${this._t("key_activity_unattributed")}</p>` : ""}
         <div class="actions">
           ${observation.offset ? this._button(this._t("key_activity_first"), () => this._readKeyActivity(state.deviceId, state.entryId), disabled) : ""}

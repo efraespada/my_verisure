@@ -951,6 +951,9 @@
       "history_read_activity": {
         "name": "Read activity"
       },
+      "history_read_activity_review": {
+        "name": "Open Verisure activity history"
+      },
       "history_read_inbox_alarm": {
         "name": "Read alarm inbox"
       },

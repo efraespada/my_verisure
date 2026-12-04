@@ -2,6 +2,7 @@ import { html } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import { cardState } from "@vypdev/ha-ui/card-contracts";
 import { buttonState } from "@vypdev/ha-ui/button-contracts";
+import { activityEventDescription } from "./activity-event-description.js";
 import { historyGroups, inboxSelections } from "./history.js";
 
 const messages = {
@@ -9,7 +10,7 @@ const messages = {
     title: "Private activity and inbox", note: "Read one Verisure page at a time. Provider timestamps keep their reported form; the effective time zone is unverified.",
     activity: "Activity", inbox_ALARM: "Alarm inbox", inbox_EVENT: "Event inbox", counts: "Inbox counters", read: "Read", more: "Read next page", not_read: "Not read",
     unknown: "Unknown", pending: "Reading", unconfirmed: "Read unconfirmed", stale: "Read again for a current page", history: "Last confirmed read", received: "Last page received",
-    empty: "No records in this page.", unnamed: "Untitled record", date: "Reported date", actor: "User", source: "Source", device: "Device", type: "Reported event type",
+    empty: "No records in this page.", unnamed: "Untitled record", date: "Reported date", actor: "User", source: "Source", device: "Device", type: "Reported event", code: "Code",
     unread: "Unread", already_read: "Read", read_state: "Read state", body_missing: "Message body unavailable", scope: "Reading preserves the message's read state.",
     native: "News uses the official app's native transport. These categories and counters do not establish a complete mailbox.", count: "Reported unread", category: "Category",
     pages: "Page", position: "Offset", provenance: "Pages received", added: "new records", capped: "The collection limit was reached. Start another filtered read to continue exploring.",
@@ -29,7 +30,7 @@ const messages = {
     title: "Actividad y buzón privados", note: "Consulta una página de Verisure cada vez. Las fechas conservan el formato publicado; la zona horaria efectiva no está verificada.",
     activity: "Actividad", inbox_ALARM: "Buzón de alarmas", inbox_EVENT: "Buzón de eventos", counts: "Contadores del buzón", read: "Consultar", more: "Consultar página siguiente", not_read: "Sin consultar",
     unknown: "Desconocido", pending: "Consultando", unconfirmed: "Lectura sin confirmar", stale: "Consulta de nuevo para obtener una página actual", history: "Última lectura confirmada", received: "Última página recibida",
-    empty: "No hay registros en esta página.", unnamed: "Registro sin título", date: "Fecha publicada", actor: "Usuario", source: "Origen", device: "Dispositivo", type: "Tipo de evento publicado",
+    empty: "No hay registros en esta página.", unnamed: "Registro sin título", date: "Fecha publicada", actor: "Usuario", source: "Origen", device: "Dispositivo", type: "Evento informado", code: "Código",
     unread: "Sin leer", already_read: "Leído", read_state: "Estado de lectura", body_missing: "Cuerpo del mensaje no disponible", scope: "La consulta conserva el estado leído o sin leer del mensaje.",
     native: "Noticias usa el transporte nativo de la app oficial. Estas categorías y contadores no acreditan un buzón completo.", count: "Sin leer informados", category: "Categoría",
     pages: "Página", position: "Posición", provenance: "Páginas recibidas", added: "registros nuevos", capped: "Se ha alcanzado el límite de la colección. Inicia otra consulta con filtros para seguir explorando.",
@@ -80,18 +81,22 @@ export function historyView({ selected, model, language, formatTime, button, onR
       </fieldset>
     </form>`);
   };
+  const activityDetails = row => {
+    const description = activityEventDescription(row.kind, language);
+    return html`<dl>
+      <dt>${m.type}</dt><dd>${description ? html`${description} <small>(${m.code} ${row.kind})</small>` : row.kind ?? m.unknown}</dd>
+      ${row.actor !== null ? html`<dt>${m.actor}</dt><dd>${row.actor}</dd>` : ""}
+      ${row.device_name !== null ? html`<dt>${m.device}</dt><dd>${row.device_name}</dd>` : ""}
+      ${row.source !== null ? html`<dt>${m.source}</dt><dd>${row.source}</dd>` : ""}
+    </dl>${row.has_media === true ? html`<p>${m.media_note}</p>` : ""}${row.incident_reported === true ? html`<p>${m.incident_note}</p>` : ""}`;
+  };
   const records = (source, value, targets) => html`${!value.items.length ? html`<p>${m.empty}</p>` : ""}
     ${value.items.map(row => html`<article class="setting history-record">
       <h4>${row.title || m.unnamed}</h4>
       ${source.startsWith("inbox_") ? html`<p>${m.read_state}: ${row.unread === true ? m.unread : row.unread === false ? m.already_read : m.unknown}</p>
         <p class="history-body">${row.body ?? m.body_missing}</p>
         ${targets.has(row.reference) ? button(row.unread ? m.inbox_mark_read : m.inbox_mark_unread,
-          () => onInboxEdit(source, targets.get(row.reference)), busy) : ""}` : html`<dl>
-          <dt>${m.type}</dt><dd>${row.kind ?? m.unknown}</dd>
-          ${row.actor !== null ? html`<dt>${m.actor}</dt><dd>${row.actor}</dd>` : ""}
-          ${row.device_name !== null ? html`<dt>${m.device}</dt><dd>${row.device_name}</dd>` : ""}
-          ${row.source !== null ? html`<dt>${m.source}</dt><dd>${row.source}</dd>` : ""}
-        </dl>${row.has_media === true ? html`<p>${m.media_note}</p>` : ""}${row.incident_reported === true ? html`<p>${m.incident_note}</p>` : ""}`}
+          () => onInboxEdit(source, targets.get(row.reference)), busy) : ""}` : activityDetails(row)}
       <p>${m.date}: ${row.occurred_at ?? m.unknown}</p>
     </article>`)}
     <details><summary>${m.provenance}</summary><ul>${value.pages_read.map(page => html`<li>${source === "activity" ? m.position : m.pages} ${source === "activity" ? page.position : page.position + 1}${formatTime(page.observed_at)} · ${page.added} ${m.added}</li>`)}</ul></details>

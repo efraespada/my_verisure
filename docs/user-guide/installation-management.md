@@ -501,12 +501,16 @@ para ver los flujos que todavía están en investigación.
 El panel incorpora consultas explícitas de **Actividad**, **Buzón de alarmas**,
 **Buzón de eventos** y **Contadores del buzón** cuando el propietario tiene el
 servicio habilitado. La ficha de la instalación ofrece los mismos botones de
-lectura y su enlace abre el panel para ver texto privado, filtros y páginas.
+lectura. **Abrir historial de actividad de Verisure** abre los filtros y las
+lecturas del panel, sin iniciar una consulta.
 Los cuerpos y los usuarios no se guardan en los estados de las entidades ni en
 los diagnósticos. Las lecturas históricas no generan avisos en vivo.
 
 Actividad consulta hasta 30 registros por página. Puedes elegir fechas del
 proveedor y grupos de eventos; sin fechas se usa su filtro del último mes.
+La actividad de la instalación y de cada llave muestra una descripción junto
+al código cuando se conoce su significado. Los códigos sin descripción se
+muestran tal como los informa Verisure.
 La zona horaria efectiva sigue sin verificar. **Consultar página siguiente**
 continúa la misma consulta actual, elimina solapamientos identificables y conserva
 la fecha de recepción de cada página. La colección se limita a 200 registros o

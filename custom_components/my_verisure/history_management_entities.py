@@ -26,9 +26,11 @@ from .core.const import CONF_MANAGEMENT_ENABLED, DOMAIN
 from .device import get_device_info
 
 _ACTIONS = {"activity": A.LIST_ACTIVITY, "inbox_ALARM": A.LIST_INBOX, "inbox_EVENT": A.LIST_INBOX, "counts": A.GET_INBOX_COUNTS}
+_ACTIVITY_REVIEW = "activity_review"
 _INBOX_REVIEW = "inbox_review"
 _INCIDENTS = "incidents"
 _PRIVATE_LINKS = {
+    _ACTIVITY_REVIEW: ("Verisure activity", "Actividad de Verisure", "Open private activity", "Abrir la actividad privada"),
     _INBOX_REVIEW: ("Inbox read state", "Estado de lectura del buzón", "Open the private inbox", "Abrir el buzón privado"),
     _INCIDENTS: ("Verisure incident history", "Historial de incidencias de Verisure", "Open incident history", "Abrir historial de incidencias"),
 }
@@ -56,6 +58,8 @@ def async_discover_history_reads(hass: HomeAssistant, entry: ConfigEntry, add: A
     def reconcile() -> None:
         view = _view(entry, coordinator, discovery=True)
         sources = [source for source, action in _ACTIONS.items() if action.value in view["actions"] and source not in known]
+        if A.LIST_ACTIVITY.value in view["actions"] and _ACTIVITY_REVIEW not in known:
+            sources.append(_ACTIVITY_REVIEW)
         if A.LIST_INBOX.value in view["actions"] and _INBOX_REVIEW not in known:
             sources.append(_INBOX_REVIEW)
         if (_INCIDENTS not in known and isinstance(coordinator, MyVerisureDataUpdateCoordinator)
@@ -93,12 +97,13 @@ class HistoryReadButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Butt
             return self.coordinator.incident_history_scope() is not None
         device = dr.async_get(self.hass).async_get_device_by_identifier((DOMAIN, self._entry.entry_id), self._entry.entry_id)
         view = _view(self._entry, self.coordinator)
+        action = A.LIST_ACTIVITY if self.source == _ACTIVITY_REVIEW else _ACTIONS[self.source]
         return bool(
             not self._busy and not getattr(self.coordinator, "_closing", False)
             and self._entry.domain == DOMAIN and self._entry.state is ConfigEntryState.LOADED
             and getattr(self._entry, "runtime_data", None) is self.coordinator
             and self._entry.data.get("installation_id") == self.coordinator.installation_id
-            and device is not None and not device.disabled and _ACTIONS[self.source].value in view["actions"]
+            and device is not None and not device.disabled and action.value in view["actions"]
         )
 
     @property
@@ -141,6 +146,8 @@ class HistoryReadButton(CoordinatorEntity[MyVerisureDataUpdateCoordinator], Butt
         if self.source == _INBOX_REVIEW:
             query["inbox"] = "1"
             anchor, notification = "", "inbox"
+        elif self.source == _ACTIVITY_REVIEW:
+            anchor, notification = "#inbox-history", "activity"
         else:
             anchor, notification = "#incident-history", "incidents"
         path = "/my-verisure?" + urlencode(query) + anchor

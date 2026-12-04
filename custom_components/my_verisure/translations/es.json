@@ -951,6 +951,9 @@
       "history_read_activity": {
         "name": "Consultar actividad"
       },
+      "history_read_activity_review": {
+        "name": "Abrir historial de actividad de Verisure"
+      },
       "history_read_inbox_alarm": {
         "name": "Consultar buzón de alarmas"
       },
