@@ -10,6 +10,15 @@ query Status($numinst: String!) {
 }
 """
 
+PANEL_STATUS_WITH_POWER_QUERY = """
+query Status($numinst: String!) {
+    xSStatus(numinst: $numinst) {
+        status
+        powerStatus
+    }
+}
+"""
+
 CHECK_ALARM_QUERY = """
 query CheckAlarm($numinst: String!, $panel: String!) {
     xSCheckAlarm(numinst: $numinst, panel: $panel) {

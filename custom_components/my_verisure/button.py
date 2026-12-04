@@ -25,6 +25,7 @@ from .legacy_users_entities import async_discover_legacy_users
 from .connected_camera_inventory_entities import ConnectedCameraInventoryButton
 from .smart_lock_status_entities import async_discover_smart_lock_status
 from .system_information_entities import SystemInformationButton
+from .panel_power_entities import PanelPowerButton
 from .installation_alias_entities import InstallationAliasButton
 from .contact_language_entities import ContactLanguageButton
 from .action_plan_entities import ActionPlanOverviewButton
@@ -174,6 +175,7 @@ async def async_setup_entry(
     async_discover_private_installation_link(config_entry, async_add_entities, ConnectedCameraInventoryButton)
     async_discover_smart_lock_status(config_entry, async_add_entities)
     async_discover_private_installation_link(config_entry, async_add_entities, SystemInformationButton)
+    async_discover_private_installation_link(config_entry, async_add_entities, PanelPowerButton)
     async_discover_key_controls(hass, config_entry, async_add_entities)
     
     # Wait for coordinator data to be available

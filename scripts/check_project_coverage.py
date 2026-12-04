@@ -58,6 +58,8 @@ COMPLETE_MODULES = (
     "core/application/system_information.py",
     "system_information_entities.py",
     "system_information_view.py",
+    "core/application/panel_power.py",
+    "panel_power_entities.py",
     "legacy_users_read.py",
     "management_results.py",
     "core/application/management_view.py",

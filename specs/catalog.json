@@ -772,15 +772,16 @@
       "id": "system-health-and-maintenance",
       "title": "System health, Comfort, maintenance and battery replacement",
       "status": "draft",
-      "scope": "Management branch implements Comfort, appointment and battery management slices. HA/native forecast-only reads and the native welcome-screen weather card are verified. On-demand panel Comfort and outdoor weather have synthetic acceptance. The panel and native MG/MR device cards share one on-demand, service-531 magnetic contact read with distinct provider-reported and HA receipt times. Open, closed, unknown, expiry, failure and scope revocation have official source and synthetic HA/Chrome evidence. Authenticated contact hardware and timing, other diagnostics, eligible indoor devices, non-empty cases and guided replacement remain open. The latest remote inspection calendar date is readable from the panel and native installation card. One paced date-only query uses an existing scoped IBS identity and reports a separate HA receipt. The official Spanish source and synthetic HA/Chrome behavior are verified. The dedicated private report reads exactly the date on the current receipt and returns a bounded authenticated PDF attachment. The official document format and synthetic HA behavior are verified. Authenticated date/report availability, verification behavior and equivalent timing remain open.",
+      "scope": "Management branch implements Comfort, appointment and battery management slices. HA/native forecast-only reads and the native welcome-screen weather card are verified. On-demand panel Comfort and outdoor weather have synthetic acceptance. The existing xSStatus poll reports service-97 panel power to the administrator panel and installation card with a local receipt and expiry. The panel and native MG/MR device cards share one on-demand service-531 magnetic contact read. Remote inspection dates and private bounded PDF reports use an independent scoped IBS identity and dated receipt. These diagnostics have public source and synthetic acceptance. Authenticated power, contact and inspection readings and timings, other diagnostics, eligible indoor devices, non-empty cases and guided replacement remain open.",
       "owner": "My Verisure maintainers",
-      "lastVerified": "2026-12-03",
+      "lastVerified": "2026-12-04",
       "specs": [
         "specs/system-health-and-maintenance.md"
       ],
       "workflows": [],
       "entrypoints": [
-        "custom_components/my_verisure/management_services.py"
+        "custom_components/my_verisure/management_services.py",
+        "custom_components/my_verisure/panel_power_entities.py"
       ],
       "code": [
         "custom_components/my_verisure/core/application/management.py",
@@ -795,7 +796,10 @@
         "custom_components/my_verisure/remote_revision_download.py",
         "frontend/remote-revision.js",
         "frontend/contact-states.js",
-        "frontend/comfort.js"
+        "frontend/comfort.js",
+        "custom_components/my_verisure/core/application/panel_power.py",
+        "custom_components/my_verisure/core/api/alarm_client.py",
+        "frontend/panel-power.js"
       ],
       "tests": [
         "custom_components/my_verisure/core/tests/unit/test_management_client.py",
@@ -808,7 +812,10 @@
         "custom_components/my_verisure/tests/test_remote_revision_report_ha.py",
         "frontend/remote-revision.test.js",
         "frontend/comfort.test.js",
-        "frontend/controller.test.js"
+        "frontend/controller.test.js",
+        "custom_components/my_verisure/core/tests/unit/test_panel_power.py",
+        "custom_components/my_verisure/tests/test_panel_power_ha.py",
+        "frontend/panel-power.test.js"
       ],
       "documentation": [
         "docs/technical/2026-11-24-configuration-screen-audit.md",
@@ -822,7 +829,9 @@
         "docs/validation/2026-12-02-connected-hardware-readiness.md",
         "docs/validation/2026-12-02-comfort-panel.md",
         "docs/validation/2026-12-03-magnetic-contact-state.md",
-        "docs/validation/2026-12-03-last-remote-revision.md"
+        "docs/validation/2026-12-03-last-remote-revision.md",
+        "docs/validation/2026-12-04-panel-power-status.md",
+        "docs/superpowers/plans/2026-12-04-panel-power-status.md"
       ]
     },
     {

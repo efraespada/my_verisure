@@ -67,6 +67,9 @@ from .core.application.smart_lock_status import (
 from .core.application.system_information import (
     SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationRepository, SystemInformationScope,
 )
+from .core.application.panel_power import (
+    POWER_UNAVAILABLE, PanelPowerReceipt, bind_panel_power, panel_power_scope, panel_power_view,
+)
 from .core.application.installation_alias import (
     INSTALLATION_ALIAS_EXPIRED, INSTALLATION_ALIAS_UNAVAILABLE, InstallationAliasRepository,
     InstallationAliasReview, InstallationAliasScope, installation_alias_baseline,
@@ -511,6 +514,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             ):
                 return None
             state.generation += 1
+            options = getattr(getattr(self, "config_entry", None), "options", {})
+            power_session = auth_hash if options.get(CONF_MANAGEMENT_ENABLED) is True else None
+            bind_panel_power(snapshot, self.installation_id, power_session)
             results = self.__dict__.get("_management_results")
             if inventory_observed and results is not None:
                 results.reconcile(snapshot, self.config_entry.entry_id, self.installation_id)
@@ -983,6 +989,17 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             return SystemInformationScope.open(context, self.get_session_hash())
         except ManagementError:
             return None
+
+    @callback
+    def management_panel_power(self) -> dict[str, str | float]:
+        try:
+            context = self._private_installation_context(POWER_UNAVAILABLE)
+        except ManagementError:
+            return {}
+        scope = panel_power_scope(context, self.get_session_hash())
+        interval = self.update_interval or timedelta(minutes=DEFAULT_SCAN_INTERVAL)
+        return panel_power_view((self.data or {}).get("panel_power_receipt"), scope,
+                                time.time(), interval.total_seconds() + 60)
 
     @_entry_operation
     async def async_system_information(self, binding: str, user_allowed: Callable[[], bool]) -> SystemInformation:
@@ -2357,6 +2374,9 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         state = self._get_operation_state()
         async with state.publication_lock:
             state.generation += 1
+            power = (self.data or {}).get("panel_power_receipt")
+            if isinstance(power, PanelPowerReceipt):
+                snapshot["panel_power_receipt"] = power
             await self._apply_snapshot_while_locked(snapshot, create_dummy_images=False)
             runtime = getattr(self, "_notification_runtime", None)
             if runtime is not None:

@@ -34,6 +34,7 @@ import { LegacyUsers, legacyUsersScope } from "./legacy-users.js";
 import { ConnectedCameraInventory, cameraCapabilities, cameraInventoryScope } from "./connected-camera-inventory.js";
 import { SmartLockStatusRead, smartLockStatusScope } from "./smart-lock-status.js";
 import { SystemInformationRead, systemInformationFields, systemInformationScope } from "./system-information.js";
+import { panelPowerModel } from "./panel-power.js";
 import { InstallationAlias, installationAliasScope, validInstallationAlias } from "./installation-alias.js";
 import { ContactLanguage, contactLanguageScope } from "./contact-language.js";
 import { ActionPlans, actionPlanScope } from "./action-plans.js";
@@ -106,6 +107,14 @@ const messages = {
     system_information_unavailable: "The system information could not be read.",
     system_information_verification: "Verify access in the official Verisure app.",
     system_information_paused: "Verisure is temporarily limiting requests.",
+    panel_power: "Verisure panel power",
+    panel_power_mains: "Mains power available",
+    panel_power_restored: "Mains power restored",
+    panel_power_battery: "Running on battery",
+    panel_power_no_mains: "Mains power unavailable",
+    panel_power_unknown: "Verisure has not reported panel power.",
+    panel_power_stale: "The last power reading has expired.",
+    panel_power_received: "Received by Home Assistant",
     camera_family_samsung: "Samsung",
     camera_family_photo_detector: "Photo detectors",
     camera_family_vc4: "VC4",
@@ -483,6 +492,14 @@ const messages = {
     system_information_unavailable: "No se pudo consultar la información del sistema.",
     system_information_verification: "Verifica el acceso en la app oficial de Verisure.",
     system_information_paused: "Verisure está limitando temporalmente las consultas.",
+    panel_power: "Alimentación del panel Verisure",
+    panel_power_mains: "Red eléctrica disponible",
+    panel_power_restored: "Alimentación restablecida",
+    panel_power_battery: "Funcionando con batería",
+    panel_power_no_mains: "Sin alimentación de red",
+    panel_power_unknown: "Verisure no ha informado de la alimentación del panel.",
+    panel_power_stale: "La última lectura de alimentación ha caducado.",
+    panel_power_received: "Recibido en Home Assistant",
     camera_family_samsung: "Samsung",
     camera_family_photo_detector: "Fotodetectores",
     camera_family_vc4: "VC4",
@@ -1146,7 +1163,7 @@ class MyVerisurePanel extends LitElement {
     }
     const anchor = window.location.hash;
     const deviceRoute = route.entryId + anchor;
-    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
+    if (["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#panel-power", "#incident-history", "#conectame-reminders", "#routine-smart"].includes(anchor) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1276,7 +1293,10 @@ class MyVerisurePanel extends LitElement {
     if (contacts.observedAt !== null) current.push({ observed_at: contacts.observedAt });
     const revision = remoteRevisionModel(this._controller.state.selected, now);
     if (revision.observedAt !== null) current.push({ observed_at: revision.observedAt });
-    if (current.length) this._observationTimer = setTimeout(() => { this._observationTimer = null; this._revision++; }, Math.max(1, (Math.min(...current.map(row => row.observed_at + 300)) - now) * 1000 + 1));
+    const expiries = current.map(row => row.observed_at + 300);
+    const power = panelPowerModel(this._controller.state.selected, now);
+    if (power?.state === "reported") expiries.push(power.expiresAt);
+    if (expiries.length) this._observationTimer = setTimeout(() => { this._observationTimer = null; this._revision++; }, Math.max(1, (Math.min(...expiries) - now) * 1000 + 1));
   }
   _routineView(busy) {
     if (!this._controller) return html``;
@@ -1925,6 +1945,16 @@ class MyVerisurePanel extends LitElement {
         </dl></div>`)}</div>` : ""}
     </section>`;
   }
+  _panelPowerView(selected) {
+    const power = panelPowerModel(selected, this._controller?.wall());
+    if (power === null || this.hass.user?.is_admin === false) return "";
+    return html`<section id="panel-power" aria-label=${this._t("panel_power")}>
+      <h2>${this._t("panel_power")}</h2>
+      ${power.state === "reported"
+        ? html`<p>${this._t("panel_power_" + power.power)}</p><p>${this._t("panel_power_received")}${this._time(power.receivedAt)}</p>`
+        : html`<p>${this._t("panel_power_" + power.state)}</p>`}
+    </section>`;
+  }
   _systemInformationView(selected, busy) {
     const scope = systemInformationScope(selected);
     if (scope === null || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin === false) return "";
@@ -2246,6 +2276,7 @@ class MyVerisurePanel extends LitElement {
         ${this._cameraInventoryView(state.selected, busy)}
         ${this._smartLockStatusView(state.selected, busy)}
         ${this._systemInformationView(state.selected, busy)}
+        ${this._panelPowerView(state.selected)}
         ${this._incidentHistoryView(state.selected, busy)}
         ${this._privateForm()}
         ${this._keyActivationForm()}

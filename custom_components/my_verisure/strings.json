@@ -903,6 +903,9 @@
       "open_system_information": {
         "name": "Open Verisure system information"
       },
+      "open_panel_power": {
+        "name": "Open Verisure panel power status"
+      },
       "open_installation_alias": {
         "name": "Open Verisure installation alias"
       },

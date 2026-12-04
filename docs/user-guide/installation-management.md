@@ -91,6 +91,16 @@ campos ausentes aparecen como **No informado**. Puedes ocultar la consulta y la
 vista la retira al caducar o al perder los permisos.
 [Evidencia de la consulta](../validation/2026-12-04-system-information.md)
 
+## Alimentación del panel Verisure
+
+Abre **Alimentación del panel Verisure** en el panel o desde la ficha de la
+instalación. Con Gestión de la instalación habilitada y el servicio disponible,
+verás si Verisure comunica red eléctrica, alimentación restablecida,
+funcionamiento con batería o ausencia de red. El panel indica cuándo recibió
+Home Assistant la lectura. Abrir la vista reutiliza el sondeo habitual y la
+lectura caduca después de un intervalo de sondeo más un minuto.
+[Evidencia de la consulta](../validation/2026-12-04-panel-power-status.md)
+
 ## Tiempos del panel
 
 La rama añade **Tiempos de entrada y salida** al panel y **Consultar tiempos del

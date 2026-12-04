@@ -2,6 +2,7 @@
 
 import logging
 from pathlib import Path
+import time
 from typing import Any, Dict, Optional
 
 from ..session_manager import SessionManager
@@ -9,12 +10,13 @@ from .alarm_command_poller import AlarmCommandPoller
 from .alarm_command_response import AlarmCommandResponseInterpreter
 from .alarm_command_workflow import AlarmCommandWorkflow
 from .alarm_graphql_requests import AlarmGraphQLRequestPolicy
-from .graphql_alarm_queries import PANEL_STATUS_QUERY
+from .graphql_alarm_queries import PANEL_STATUS_QUERY, PANEL_STATUS_WITH_POWER_QUERY
 from ..application.alarm_status_service import AlarmStatusService, KNOWN_PANEL_CODES
 from .realtime_alarm_status_workflow import (
     RealtimeAlarmStatusWorkflow,
 )
 from ..application.models.alarm import ArmResult, DisarmResult
+from ..application.panel_power import PanelPowerSample, panel_power_sample, with_panel_power
 from .base_client import BaseClient
 from .native_profile import ProfileContext
 from .exceptions import (
@@ -125,10 +127,10 @@ class AlarmClient(BaseClient):
         hash_token, session_data = self._get_current_credentials()
         if not hash_token:
             raise MyVerisureAuthenticationError("Authenticated session unavailable")
-        code = await self._get_current_panel_status(
+        code, power = await self._get_current_panel_status(
             installation_id, panel, capabilities, hash_token, session_data
         )
-        return self._status_service.from_panel_code(code)
+        return with_panel_power(self._status_service.from_panel_code(code), power)
 
 
     async def get_alarm_status(
@@ -148,11 +150,11 @@ class AlarmClient(BaseClient):
 
         try:
             try:
-                code = await self._get_current_panel_status(
+                code, power = await self._get_current_panel_status(
                     installation_id, panel, capabilities, hash_token, session_data
                 )
                 if code in KNOWN_PANEL_CODES:
-                    return self._status_service.from_panel_code(code)
+                    return with_panel_power(self._status_service.from_panel_code(code), power)
                 service_id = "EST"
 
                 check_alarm_result = await self._execute_check_alarm_direct(
@@ -193,7 +195,7 @@ class AlarmClient(BaseClient):
 
                 # Process the alarm message and return the structured response
                 if alarm_message:
-                    return await self._process_alarm_message(alarm_message)
+                    return with_panel_power(await self._process_alarm_message(alarm_message), power)
                 raise MyVerisureError("Failed to get alarm status") from None
 
             except MyVerisureError:
@@ -244,8 +246,8 @@ class AlarmClient(BaseClient):
             hash_token, session_data = self._get_current_credentials()
 
             if current_status is None:
-                current_status = await self._get_current_panel_status(
-                    installation_id, panel, capabilities, hash_token, session_data
+                current_status, _ = await self._get_current_panel_status(
+                    installation_id, panel, capabilities, hash_token, session_data, include_power=False,
                 )
 
             async def command_transport() -> dict[str, Any]:
@@ -375,19 +377,30 @@ class AlarmClient(BaseClient):
 
     async def _get_current_panel_status(
         self, installation_id: str, panel: str, capabilities: str,
-        hash_token: str | None, session_data: Dict[str, Any],
-    ) -> str:
+        hash_token: str | None, session_data: Dict[str, Any], *, include_power: bool = True,
+    ) -> tuple[str, PanelPowerSample | None]:
         """Read the same inexpensive status used by the native home screen."""
+        query = PANEL_STATUS_WITH_POWER_QUERY if include_power else PANEL_STATUS_QUERY
         result = await self._execute_alarm_graphql(
-            "Status", PANEL_STATUS_QUERY, {"numinst": installation_id},
+            "Status", query, {"numinst": installation_id},
             installation_id, panel, capabilities, hash_token, session_data,
         )
+        if "errors" in result:
+            errors = result["errors"]
+            if not (include_power and isinstance(errors, list) and errors and all(
+                isinstance(error, dict) and error.get("path") == ["xSStatus", "powerStatus"] for error in errors
+            )):
+                raise MyVerisureError("Current panel status unavailable")
+            include_power = False
         data = result.get("data")
         payload = data.get("xSStatus") if isinstance(data, dict) else None
-        code = payload.get("status") if isinstance(payload, dict) else None
-        if "errors" in result or not isinstance(code, str) or not code.strip():
+        if not isinstance(payload, dict):
             raise MyVerisureError("Current panel status unavailable")
-        return code
+        code = payload.get("status")
+        if not isinstance(code, str) or not code.strip():
+            raise MyVerisureError("Current panel status unavailable")
+        power = panel_power_sample(payload.get("powerStatus"), time.time()) if include_power else None
+        return code, power
 
     # Helper methods for direct GraphQL execution
     async def _execute_check_alarm_direct(

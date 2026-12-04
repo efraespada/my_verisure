@@ -3,8 +3,8 @@
 - Status: Draft
 - Date: 2026-11-24
 - Catalog capability ID: system-health-and-maintenance
-- Delivery: On-demand magnetic contact diagnostics, latest remote inspection date and private PDF download, Comfort, private native/panel field visits with phase-owned SMS and confirmed changes, and battery task/shipment observations on the management branch
-- Last verified: 2026-12-03, synthetic remote inspection, contact diagnostics and private visits in HA and compiled Chrome, plus earlier household forecast-only reads and empty appointment/battery lists
+- Delivery: Reported panel power from the existing alarm poll, on-demand magnetic contact diagnostics, latest remote inspection date and private PDF download, Comfort, private visits and battery task/shipment observations
+- Last verified: 2026-12-04, official panel power mapping and synthetic HA acceptance. Previous contact, inspection and household observations retain their separate evidence.
 - Owners: My Verisure maintainers
 - Scope: Device health, environment, support visits and battery replacement
 - Required review gates: behavior, architecture, testing, documentation, security/operations
@@ -30,6 +30,12 @@ The public Home Status consumer supplies the magnetic state and reported
 timestamp contract for active, unambiguously matched MG and MR contacts.
 The HA panel and device diagnostics share one on-demand observation.
 [Magnetic contact validation](../docs/validation/2026-12-03-magnetic-contact-state.md)
+
+The official System Status screen derives the panel's power state from
+`powerStatus` in `xSStatus`. HA selects that same field during its existing
+alarm read. A fresh, entitled service-97 owner view presents the reported state
+and HA receipt time through the dashboard and installation card. Opening the
+view adds no provider request. [Panel power validation](../docs/validation/2026-12-04-panel-power-status.md)
 
 ## 3. Actors, surfaces and terminology
 
@@ -64,6 +70,7 @@ The implemented branch reads supported fields on demand and validates an explici
 | Area | Contract and evidence |
 |---|---|
 | Magnetic contacts | With service 531 and a compatible panel, one `xSGetDSRDevicesInfo` query reads the exact MG/MR magnetic projection. HA distinguishes open, closed and unknown and expires current observations at five minutes |
+| Panel power | With service 97 and management enabled, the existing `xSStatus` poll reports mains power, power restored, operating on battery or mains unavailable. Missing or unsupported codes remain unknown. The receipt expires after one configured poll interval plus one minute |
 | Panel type, version and installation date | A private service-94 read uses the official System Information route. This is installation metadata. Sensor health and observed age have separate contracts. [System information](installation-and-device-settings.md) |
 | Remote inspection | A Spanish installation with System Status service 97 and an eligible maintenance source can read its latest `xSGetLastRemoteRevision` calendar date. One paced query uses its existing scoped IBS identity. The native installation card and panel show the date and a separate HA query receipt |
 | Remote inspection report | A recent `xSGetLastRemoteRevision` receipt authorizes a separate explicit `xSGetRemoteRevisionReport` request for exactly its observed date. The authenticated attachment is bounded to 8 MiB and requires current HA administrator, installation owner and service permissions |
@@ -156,7 +163,9 @@ query owns transport. The HA entry publishes a volatile, scope-bound result
 through native entities and the panel catalog. `remote_revision.py` projects
 a bounded provider calendar date and validates service grants and the previously
 observed IBS scope. The native and panel observations share one entry-owned
-receipt. Other system health, environment and guided replacement still need
+receipt. The panel power policy binds accepted `xSStatus` observations to the
+installation, provider session, service grant and the existing publication
+generation. Other system health, environment and guided replacement still need
 their own validated semantic ports.
 
 ## 9. UI/UX and content contract
@@ -166,7 +175,9 @@ Show “Forecast”, “Indoor measurement unavailable”, “Available slot”,
 ## 10. Failure, recovery and cleanup
 
 Clear the current magnetic contact projection on expiry, failure, scope loss
-or reload. Preserve timestamps where the observation is still valid. Reconcile a
+or reload. Power expires against its own receipt. A new accepted poll without
+a usable value shows unknown, while command confirmation leaves the original
+receipt time intact. Preserve timestamps where the observation is still valid. Reconcile a
 possible appointment change after timeout. On restart during DIY, read the current
 authorized panel state and surface unfinished work. Avoid restarting or extending
 physical steps automatically. Clean incomplete local downloads.
@@ -209,6 +220,7 @@ Document supported Comfort sources, visit permissions, valid shipment states and
 |---|---|
 | HEALTH-2, HEALTH-5–6 | Management client, typed thresholds and appointment intent. See `test_management_client.py`, `test_management_services.py` and the household receipt |
 | HEALTH-1 (magnetic state) | `contact_states.py`, `contact_results.py`, `contact_entities.py`, and the panel. Pure policy, native HA, browser and coverage evidence in the magnetic contact report |
+| HEALTH-1 (panel power) | `panel_power.py`, the existing alarm status client and coordinator, the administrator catalog and native installation link. Reported state, distinct alarm-command ordering, cached/restart behavior, partial provider errors and exact request count have synthetic evidence |
 | HEALTH-1, HEALTH-6 (remote inspection) | `remote_revision.py`, `remote_revision_results.py`, `remote_revision_download.py` and the native and panel surfaces. Official date/PDF contracts, exact wire packets, receipt scope and synthetic acceptance in the remote inspection evidence |
 | HEALTH-1 (other diagnostics), HEALTH-3–4, HEALTH-7 | Proposed health and replacement policies, tested against the §14 and §16 cases as contracts are collected |
 
