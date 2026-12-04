@@ -45,6 +45,7 @@ from ..application.smart_lock_settings import SmartLockSettingsRepository
 from ..application.sensor_suspensions import SensorSuspensionsRepository
 from ..application.activity_photos import ActivityPhotoRepository
 from ..application.system_information import SystemInformationRepository
+from ..application.maintenance_history import MaintenanceHistoryRepository
 from ..application.doorbell_routing import DoorbellRoutingRepository
 from ..application.svk_sound import SvkSoundRepository
 from ..application.conectame_status import ConectameStatusRepository
@@ -196,6 +197,10 @@ class MyVerisureModule(Module):
     @provider
     def provide_system_information_repository(self, management: ManagementRepository) -> SystemInformationRepository:
         return cast(SystemInformationRepository, management)
+
+    @provider
+    def provide_maintenance_history_repository(self, management: ManagementRepository) -> MaintenanceHistoryRepository:
+        return cast(MaintenanceHistoryRepository, management)
 
     @singleton
     @provider

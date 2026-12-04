@@ -918,6 +918,9 @@
       "open_system_information": {
         "name": "Open Verisure system information"
       },
+      "open_maintenance_history": {
+        "name": "Open Verisure maintenance history"
+      },
       "open_svk_sound": {
         "name": "Open Verisure keypad sound levels"
       },

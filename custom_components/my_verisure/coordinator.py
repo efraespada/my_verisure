@@ -77,6 +77,9 @@ from .core.application.activity_photos import (
 from .core.application.system_information import (
     SYSTEM_INFORMATION_UNAVAILABLE, SystemInformation, SystemInformationRepository, SystemInformationScope,
 )
+from .core.application.maintenance_history import (
+    MAINTENANCE_HISTORY_UNAVAILABLE, MaintenanceHistory, MaintenanceHistoryRepository, MaintenanceHistoryScope,
+)
 from .core.application.doorbell_routing import DOORBELL_UNAVAILABLE, DoorbellRouting, DoorbellRoutingRepository, DoorbellScope, doorbell_readers
 from .core.application.reader_quick_locking import (
     QUICK_LOCKING_EXPIRED, QUICK_LOCKING_UNAVAILABLE, QuickLockingReview, QuickLockingSnapshot,
@@ -1097,6 +1100,14 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
             return None
 
     @callback
+    def maintenance_history_scope(self) -> MaintenanceHistoryScope | None:
+        try:
+            context = self._private_installation_context(MAINTENANCE_HISTORY_UNAVAILABLE)
+            return MaintenanceHistoryScope.open(context, self.get_session_hash())
+        except ManagementError:
+            return None
+
+    @callback
     def svk_sound_scope(self) -> SvkSoundScope | None:
         try:
             context = self._private_installation_context(SVK_SOUND_UNAVAILABLE)
@@ -1334,6 +1345,23 @@ class MyVerisureDataUpdateCoordinator(DataUpdateCoordinator):
         async def read() -> SystemInformation:
             repository = self.composition_root.get(cast(type[SystemInformationRepository], SystemInformationRepository))
             return await repository.system_information(self._private_installation_context(SYSTEM_INFORMATION_UNAVAILABLE), scope, guard)
+
+        return await self._async_read_private_installation(guard, read)
+
+    @_entry_operation
+    async def async_maintenance_history(self, binding: str, user_allowed: Callable[[], bool]) -> MaintenanceHistory:
+        scope = self.maintenance_history_scope()
+        if scope is None or scope.binding != binding:
+            raise ManagementError(MAINTENANCE_HISTORY_UNAVAILABLE)
+
+        def guard() -> None:
+            if not user_allowed() or self.maintenance_history_scope() != scope:
+                raise ManagementError(MAINTENANCE_HISTORY_UNAVAILABLE)
+
+        async def read() -> MaintenanceHistory:
+            repository = self.composition_root.get(cast(type[MaintenanceHistoryRepository], MaintenanceHistoryRepository))
+            context = self._private_installation_context(MAINTENANCE_HISTORY_UNAVAILABLE)
+            return await repository.maintenance_history(context, scope, guard)
 
         return await self._async_read_private_installation(guard, read)
 

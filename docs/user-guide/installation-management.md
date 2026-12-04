@@ -840,6 +840,15 @@ No se crea un calendario ni se convierten la zona horaria o la unidad de
 duración que Verisure no ha confirmado. La sustitución física de pilas,
 los pedidos y el contacto con soporte conservan sus propios flujos y permisos.
 
+### Historial de mantenimiento
+
+Abre **Historial de mantenimiento de Verisure** en el panel o usa el botón de
+la ficha de instalación. Pulsa **Consultar historial de mantenimiento** para
+ver las visitas que Verisure comunica, con la fecha, el trabajo realizado y
+el técnico cuando esos datos estén disponibles. La consulta requiere Gestión
+de la instalación y acceso de propietario. **Ocultar historial de
+mantenimiento** retira los datos del panel.
+
 ### Tareas de pilas privadas
 
 Abre **Reconfigurar → Tareas de pilas privadas → Consultar tareas de pilas**, o

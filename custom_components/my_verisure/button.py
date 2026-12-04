@@ -30,6 +30,7 @@ from .smart_lock_status_entities import async_discover_smart_lock_status
 from .smart_lock_settings_entities import SmartLockSettingsButton
 from .sensor_suspensions_entities import SensorSuspensionsButton
 from .system_information_entities import SystemInformationButton
+from .maintenance_history_entities import MaintenanceHistoryButton
 from .svk_sound_entities import async_discover_svk_sound
 from .doorbell_routing_entities import DoorbellRoutingButton
 from .reader_quick_locking_entities import ReaderQuickLockingButton
@@ -194,6 +195,7 @@ async def async_setup_entry(
     async_discover_private_device_links(config_entry, async_add_entities, SensorSuspensionsButton,
                                         installation_without_devices=True)
     async_discover_private_installation_link(config_entry, async_add_entities, SystemInformationButton)
+    async_discover_private_installation_link(config_entry, async_add_entities, MaintenanceHistoryButton)
     async_discover_svk_sound(config_entry, async_add_entities)
     async_discover_private_device_links(config_entry, async_add_entities, DoorbellRoutingButton)
     async_discover_private_device_links(config_entry, async_add_entities, ReaderQuickLockingButton)

@@ -918,6 +918,9 @@
       "open_system_information": {
         "name": "Abrir información del sistema Verisure"
       },
+      "open_maintenance_history": {
+        "name": "Abrir historial de mantenimiento de Verisure"
+      },
       "open_svk_sound": {
         "name": "Abrir volumen de teclados Verisure"
       },

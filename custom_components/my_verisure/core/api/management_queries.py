@@ -303,6 +303,10 @@ KEY_TRACKING_UPDATE = Query(
 )
 MAINTENANCE = Query("xSListAppointment", fields="res maintenances { id date slot duration type suspended }")
 MAINTENANCE_HISTORY = Query("xSGetMaintenanceHistory", fields="res maintenances { date callType }")
+PRIVATE_MAINTENANCE_HISTORY = Query(
+    "xSGetMaintenanceHistory", fields="res maintenances { maintenanceIndex date description technician }",
+    response_limit=512 * 1024,
+)
 _APPOINTMENT = f"{_NUMINST}, maintenanceId: String!"
 _APPOINTMENT_ARG = f"{_NUMINST_ARG}, maintenanceId: $maintenanceId"
 MAINTENANCE_SLOTS = Query(

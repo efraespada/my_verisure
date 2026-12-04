@@ -874,7 +874,7 @@
       "id": "system-health-and-maintenance",
       "title": "System health, Comfort, maintenance and battery replacement",
       "status": "draft",
-      "scope": "Management branch implements Comfort, appointment and battery management slices. HA/native forecast-only reads and the native welcome-screen weather card are verified. On-demand panel Comfort and outdoor weather have synthetic acceptance. The existing xSStatus poll reports service-97 panel power and alerts to the administrator panel and installation card with a local receipt and expiry. The exception list is available through an authenticated local read with no extra provider traffic. The panel and native MG/MR device cards share one on-demand service-531 magnetic contact read. Remote inspection dates and private bounded PDF reports use an independent scoped IBS identity and dated receipt. These diagnostics have public source and synthetic acceptance. Authenticated power, alert, contact and inspection readings and timings, other diagnostics, eligible indoor devices, non-empty cases and guided replacement remain open.",
+      "scope": "Management branch implements Comfort, appointment and battery management slices. HA/native forecast-only reads and the native welcome-screen weather card are verified. On-demand panel Comfort and outdoor weather have synthetic acceptance. The existing xSStatus poll reports service-97 panel power and alerts to the administrator panel and installation card with a local receipt and expiry. The exception list is available through an authenticated local read with no extra provider traffic. The panel and native MG/MR device cards share one on-demand service-531 magnetic contact read. Remote inspection dates and private bounded PDF reports use an independent scoped IBS identity and dated receipt. These diagnostics have public source and synthetic acceptance. The panel and installation card offer one private service-95 read for the reported date, visit number, work and technician in maintenance history. Authenticated power, alert, contact and inspection readings and timings, other diagnostics, eligible indoor devices, non-empty cases and guided replacement remain open.",
       "owner": "My Verisure maintainers",
       "lastVerified": "2026-12-04",
       "specs": [
@@ -885,7 +885,9 @@
         "custom_components/my_verisure/management_services.py",
         "custom_components/my_verisure/panel_power_entities.py",
         "custom_components/my_verisure/panel_exceptions_entities.py",
-        "custom_components/my_verisure/panel_exceptions_view.py"
+        "custom_components/my_verisure/panel_exceptions_view.py",
+        "custom_components/my_verisure/maintenance_history_view.py",
+        "custom_components/my_verisure/maintenance_history_entities.py"
       ],
       "code": [
         "custom_components/my_verisure/core/application/management.py",
@@ -905,6 +907,8 @@
         "custom_components/my_verisure/core/api/alarm_client.py",
         "frontend/panel-power.js",
         "frontend/panel-exceptions.js",
+        "custom_components/my_verisure/core/application/maintenance_history.py",
+        "frontend/maintenance-history.js",
         "custom_components/my_verisure/core/application/panel_exceptions.py",
         "custom_components/my_verisure/core/api/graphql_alarm_queries.py"
       ],
@@ -924,6 +928,9 @@
         "custom_components/my_verisure/tests/test_panel_power_ha.py",
         "frontend/panel-power.test.js",
         "frontend/panel-exceptions.test.js",
+        "custom_components/my_verisure/core/tests/unit/test_maintenance_history.py",
+        "custom_components/my_verisure/tests/test_maintenance_history_ha.py",
+        "frontend/maintenance-history.test.js",
         "custom_components/my_verisure/core/tests/unit/test_panel_exceptions.py",
         "custom_components/my_verisure/core/tests/unit/test_native_current_status_reader.py",
         "custom_components/my_verisure/tests/test_panel_exceptions_ha.py"
@@ -944,6 +951,7 @@
         "docs/validation/2026-12-04-panel-power-status.md",
         "docs/superpowers/plans/2026-12-04-panel-power-status.md",
         "docs/validation/2026-12-04-panel-exceptions.md",
+        "docs/validation/2026-12-04-private-maintenance-history.md",
         "docs/superpowers/plans/2026-12-04-panel-exceptions.md"
       ]
     },

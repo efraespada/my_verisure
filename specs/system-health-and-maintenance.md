@@ -147,6 +147,15 @@ acceptance. [Private battery report](../docs/validation/2026-12-03-private-batte
 
 A DIY workflow progresses from eligible to prepared, active and confirmed complete or requiring intervention. Measure closing behavior, attempt limits and panel protection on failure, cancellation, connection loss and restart. Acceptance, receipt, rejection, resend and contingency remain distinct steps. Time passing supplies insufficient proof of restoration.
 
+The My Verisure panel and installation card share a private completed-visit
+history for the current service-95 owner and HA administrator. An explicit read
+uses one paced request for the reported visit number, date, work description
+and technician. A bounded, uncached HTTP response keeps details out of the
+management catalog, entity state and automation responses. Empty, incomplete,
+unavailable and changed scope have distinct behavior. The existing automation
+continues to return only date and call type.
+[Private history evidence](../docs/validation/2026-12-04-private-maintenance-history.md)
+
 Public source shows the official tutorial invokes `DIYInit` on mount. HA must
 require a separate explicit eligible intent instead. `deviceOK`, successful
 check and pending validation do not establish restored protection. These

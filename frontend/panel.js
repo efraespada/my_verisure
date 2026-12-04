@@ -37,6 +37,7 @@ import { SmartLockStatusRead, smartLockStatusScope } from "./smart-lock-status.j
 import { SmartLockSettingsRead, smartLockSettingsDevices, smartLockSettingsScope } from "./smart-lock-settings.js";
 import { SensorSuspensionsRead, sensorSuspensionDevices, sensorSuspensionsScope } from "./sensor-suspensions.js";
 import { SystemInformationRead, systemInformationFields, systemInformationScope } from "./system-information.js";
+import { MaintenanceHistoryRead, maintenanceHistoryScope } from "./maintenance-history.js";
 import { SvkSoundRead, svkSoundDevices, svkSoundFields, svkSoundOptions, svkSoundPreset, svkSoundScope } from "./svk-sound.js";
 import { DoorbellRoutingRead, doorbellScope } from "./doorbell-routing.js";
 import { ReaderQuickLockingRead, readerQuickLockingScope } from "./reader-quick-locking.js";
@@ -144,6 +145,18 @@ const messages = {
     system_information_unavailable: "The system information could not be read.",
     system_information_verification: "Verify access in the official Verisure app.",
     system_information_paused: "Verisure is temporarily limiting requests.",
+    maintenance_history: "Verisure maintenance history",
+    maintenance_history_read: "Read maintenance history",
+    maintenance_history_hide: "Hide maintenance history",
+    maintenance_history_empty: "Verisure reported no past visits.",
+    maintenance_history_omitted: "Visits without readable details",
+    maintenance_history_unavailable: "The maintenance history could not be read.",
+    maintenance_history_verification: "Verify access in the official Verisure app.",
+    maintenance_history_paused: "Verisure is temporarily limiting requests.",
+    maintenance_history_visit: "Visit",
+    maintenance_history_date: "Date",
+    maintenance_history_description: "Work reported",
+    maintenance_history_technician: "Technician",
     svk_sound: "Verisure keypad sound levels",
     svk_sound_read: "Read sound levels",
     svk_sound_hide: "Hide sound levels",
@@ -663,6 +676,18 @@ const messages = {
     system_information_unavailable: "No se pudo consultar la información del sistema.",
     system_information_verification: "Verifica el acceso en la app oficial de Verisure.",
     system_information_paused: "Verisure está limitando temporalmente las consultas.",
+    maintenance_history: "Historial de mantenimiento de Verisure",
+    maintenance_history_read: "Consultar historial de mantenimiento",
+    maintenance_history_hide: "Ocultar historial de mantenimiento",
+    maintenance_history_empty: "Verisure no ha comunicado visitas anteriores.",
+    maintenance_history_omitted: "Visitas sin datos legibles",
+    maintenance_history_unavailable: "No se pudo consultar el historial de mantenimiento.",
+    maintenance_history_verification: "Verifica el acceso en la app oficial de Verisure.",
+    maintenance_history_paused: "Verisure está limitando temporalmente las consultas.",
+    maintenance_history_visit: "Visita",
+    maintenance_history_date: "Fecha",
+    maintenance_history_description: "Trabajo realizado según Verisure",
+    maintenance_history_technician: "Técnico",
     svk_sound: "Volumen de los teclados Verisure",
     svk_sound_read: "Consultar niveles de sonido",
     svk_sound_hide: "Ocultar niveles de sonido",
@@ -1456,6 +1481,7 @@ class MyVerisurePanel extends LitElement {
     this._activityPhoto = null;
     this._suspensionSelection = null;
     this._systemInformation = null;
+    this._maintenanceHistory = null;
     this._svkSound = null;
     this._doorbell = null;
     this._readerQuickLocking = null;
@@ -1492,7 +1518,7 @@ class MyVerisurePanel extends LitElement {
     const deviceRoute = route.entryId + anchor;
     const deviceSettingsRoute = /^#(?:svk-sound|smart-lock-settings)(?:-[a-f0-9]{64})?$/.test(anchor) || anchor === "#reader-quick-locking";
     const suspensionRoute = /^#sensor-suspensions(?:-[a-f0-9]{64})?$/.test(anchor);
-    if ((deviceSettingsRoute || suspensionRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#doorbell-routing", "#wifi-signal", "#panel-power", "#panel-exceptions", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
+    if ((deviceSettingsRoute || suspensionRoute || ["#remote-inspection", "#secondary-accounts", "#long-term-schedule", "#action-plans", "#contact-language", "#installation-alias", "#connected-camera-inventory", "#smart-lock-status", "#system-information", "#maintenance-history", "#doorbell-routing", "#wifi-signal", "#panel-power", "#panel-exceptions", "#inbox-history", "#incident-history", "#installation-invoices", "#installation-contract", "#conectame-reminders", "#conectame-status", "#routine-smart"].includes(anchor)) && route.entryId
       && this._controller?.state.selected?.entry_id === route.entryId && this._deviceRouteObserved !== deviceRoute) {
       const section = this.renderRoot.querySelector(suspensionRoute ? "#sensor-suspensions" : anchor);
       if (section) { this._deviceRouteObserved = deviceRoute; section.scrollIntoView({ block: "start" }); }
@@ -1570,6 +1596,7 @@ class MyVerisurePanel extends LitElement {
     this._activityPhoto = new ActivityPhotoRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++,
       undefined, () => this._controller.wall());
     this._systemInformation = new SystemInformationRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
+    this._maintenanceHistory = new MaintenanceHistoryRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._svkSound = new SvkSoundRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._doorbell = new DoorbellRoutingRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
     this._readerQuickLocking = new ReaderQuickLockingRead((...args) => this.hass.fetchWithAuth(...args), () => this._revision++);
@@ -1616,6 +1643,7 @@ class MyVerisurePanel extends LitElement {
     this._activityPhoto?.clear();
     this._suspensionSelection = null;
     this._systemInformation?.clear();
+    this._maintenanceHistory?.clear();
     this._svkSound?.clear();
     this._doorbell?.clear();
     this._readerQuickLocking?.clear();
@@ -1638,6 +1666,7 @@ class MyVerisurePanel extends LitElement {
     this._sensorSuspensions?.reconcile(selected);
     this._activityPhoto?.reconcile(selected);
     this._systemInformation?.reconcile(selected);
+    this._maintenanceHistory?.reconcile(selected);
     this._svkSound?.reconcile(selected);
     this._doorbell?.reconcile(selected);
     this._readerQuickLocking?.reconcile(selected);
@@ -2476,6 +2505,33 @@ class MyVerisurePanel extends LitElement {
         <dd><bdi>${state.rows[field] ?? this._t("system_information_unknown")}</bdi></dd>`)}</dl>` : ""}
     </section>`;
   }
+  _maintenanceHistoryView(selected, busy) {
+    const scope = maintenanceHistoryScope(selected);
+    if (!scope || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin !== true) return "";
+    const current = this._maintenanceHistory?.state;
+    const state = current?.scope === scope && current.entry === selected.entry_id ? current : null;
+    const history = state?.rows;
+    const visit = this._t("maintenance_history_visit");
+    const fields = ["date", "description", "technician"];
+    return html`<section id="maintenance-history" aria-label=${this._t("maintenance_history")}>
+      <h2>${this._t("maintenance_history")}</h2>
+      ${this._button(this._t("maintenance_history_read"), () => {
+        if (!this._privateActive() && this._controller.state.selected === selected) this._maintenanceHistory.read(selected);
+      }, busy)}
+      ${state ? this._button(this._t("maintenance_history_hide"), () => this._maintenanceHistory.clear(), false) : ""}
+      ${state?.pending ? html`<p role="status">${this._t("pending")}</p>` : ""}
+      ${state?.error ? html`<p role="alert">${this._t(state.error)}</p>` : ""}
+      ${history && history.visits.length === 0 && history.omitted === 0
+        ? html`<p>${this._t("maintenance_history_empty")}</p>` : ""}
+      ${history?.omitted ? html`<p role="status">${this._t("maintenance_history_omitted")} (${history.omitted})</p>` : ""}
+      ${history?.visits.map(row => html`<my-verisure-card-v1
+        .state=${cardState({ title: row.number === null ? visit : `${visit} ${row.number}`, headingLevel: 3 })}>
+        <dl class="routine-details">${fields.map(field => html`
+          <dt>${this._t("maintenance_history_" + field)}</dt>
+          <dd><bdi>${row[field] ?? this._t("system_information_unknown")}</bdi></dd>`)}</dl>
+      </my-verisure-card-v1>`)}
+    </section>`;
+  }
   _wifiSignalView(selected, busy) {
     const scope = wifiSignalScope(selected);
     if (!scope || typeof this.hass?.fetchWithAuth !== "function" || this.hass.user?.is_admin !== true) return "";
@@ -3002,6 +3058,7 @@ class MyVerisurePanel extends LitElement {
       || !!this._sensorSuspensions?.state?.pending
       || !!this._activityPhoto?.state?.pending
       || !!this._systemInformation?.state?.pending
+      || !!this._maintenanceHistory?.state?.pending
       || !!this._svkSound?.state?.pending
       || !!this._doorbell?.state?.pending
       || !!this._readerQuickLocking?.state?.pending
@@ -3093,6 +3150,7 @@ class MyVerisurePanel extends LitElement {
         ${this._userPinView(busy)}
         ${this._terminalsView(busy)}
         ${this._visitsView(busy)}
+        ${this._maintenanceHistoryView(state.selected, busy)}
         ${this._batteriesView(busy)}
         ${state.error
           ? html`<p class="status error" role="alert">
